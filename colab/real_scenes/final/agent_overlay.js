@@ -1,18 +1,26 @@
 // NAMMA assistant in the tour page: type or talk, in any language. Gemini answers about anything the visitor can see (each
 // question carries a picture of the current view, the first one also the filmed spots' photos) and acts through the tour's own
 // tools: walk to a place (the route line), jump to a filmed spot, open a help card, and put a pin on a thing it sees (a ray from
-// that point of the view onto the walk collision, as the admin's "tap to place"). ElevenLabs turns speech into text and the
-// answer back into speech. The keys stay on the relay (agent_relay/, a Hugging Face Space); the page only knows its address,
-// from agent.json beside the tour. No agent.json: nothing here runs, the tour is unchanged.
+// that point of the view onto the walk collision, as the admin's "tap to place").
+// Voice is free and keyless, in the visitor's browser: its speech recognition (Google's, in Chrome and Android) listens in the
+// chosen language, and its own voices read the answer. Where a browser has no speech recognition (Firefox), the recording goes to
+// Gemini itself, which understands speech and the language. The Gemini key stays on the relay (agent_worker/, a Cloudflare
+// Worker with a hard daily cap); the page only knows its address, from agent.json beside the tour. No agent.json: nothing here
+// runs, the tour is unchanged.
 // make_tour.py puts this file in OVERLAY's script after poi_overlay.js, in the same block, so it uses that code's o, go, q, hits,
 // pick, more, toast, openCard, routeTo, addPoi, pois, rayAt, view, slug, esc, getJson, searchOn directly.
 const AG = await getJson('./agent.json');
 if (AG && AG.url) {
   const RELAY = String(AG.url).replace(/\/+$/, '');
-  const LANGS = [['auto', 'Same as I speak'], ['English', 'English'], ['Hindi', 'हिन्दी'], ['Kannada', 'ಕನ್ನಡ'], ['Tamil', 'தமிழ்'],
-    ['Telugu', 'తెలుగు'], ['Malayalam', 'മലയാളം'], ['Marathi', 'मराठी'], ['Bengali', 'বাংলা'], ['Gujarati', 'ગુજરાતી'], ['Punjabi', 'ਪੰਜਾਬੀ']];
-  const CODE = { eng: 'English', en: 'English', hin: 'Hindi', hi: 'Hindi', kan: 'Kannada', kn: 'Kannada', tam: 'Tamil', ta: 'Tamil', tel: 'Telugu', te: 'Telugu',
-    mal: 'Malayalam', ml: 'Malayalam', mar: 'Marathi', mr: 'Marathi', ben: 'Bengali', bn: 'Bengali', guj: 'Gujarati', gu: 'Gujarati', pan: 'Punjabi', pa: 'Punjabi' };
+  // [answer language, label, speech tag]
+  const LANGS = [['auto', 'Same as I speak', ''], ['English', 'English', 'en-IN'], ['Hindi', 'हिन्दी', 'hi-IN'], ['Kannada', 'ಕನ್ನಡ', 'kn-IN'],
+    ['Tamil', 'தமிழ்', 'ta-IN'], ['Telugu', 'తెలుగు', 'te-IN'], ['Malayalam', 'മലയാളം', 'ml-IN'], ['Marathi', 'मराठी', 'mr-IN'], ['Bengali', 'বাংলা', 'bn-IN'],
+    ['Gujarati', 'ગુજરાતી', 'gu-IN'], ['Punjabi', 'ਪੰਜਾਬੀ', 'pa-IN']];
+  const TAG = Object.fromEntries(LANGS.filter((l) => l[2]).map((l) => [l[0], l[2]]));
+  // "Same as I speak" while talking: the browser's own language when it is one of these, else Indian English
+  const guessTag = () => { const n = (navigator.languages || [navigator.language || '']).map((x) => String(x).toLowerCase());
+    for (const x of n) for (const l of LANGS) if (l[2] && x.split('-')[0] === l[2].split('-')[0]) return l[2]; return 'en-IN'; };
+  const nameOf = (tag) => (LANGS.find((l) => l[2] === tag) || [])[0] || 'auto';
   const st = document.createElement('style');
   st.textContent = `#nm-askbtn{position:fixed;right:16px;top:72px;z-index:20;display:flex;align-items:center;gap:7px;height:42px;padding:0 15px;border-radius:14px;font:600 14px Arial,sans-serif;color:var(--nm-text);cursor:pointer}
   #nm-askbtn:hover{color:var(--nm-light)} #nm-askbtn i{width:9px;height:9px;border-radius:50%;background:var(--nm-acc)}
@@ -33,7 +41,7 @@ if (AG && AG.url) {
   document.head.appendChild(st);
   const btn = document.createElement('button'); btn.id = 'nm-askbtn'; btn.className = 'nm-panel'; btn.innerHTML = '<i></i>Ask NAMMA'; btn.title = 'Ask about anything here, by typing or talking';
   const box = document.createElement('div'); box.id = 'nm-agent'; box.className = 'nm-panel';
-  box.innerHTML = `<div class="hd"><b>Ask NAMMA</b><select title="Answer language">${LANGS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
+  box.innerHTML = `<div class="hd"><b>Ask NAMMA</b><select title="Language (answers, and what the mic listens for)">${LANGS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
     <button class="ic" data-k="spk" title="Speak the answers">🔈</button><button class="ic" data-k="x" title="Close">✕</button></div>
     <div class="log"></div><div class="in"><input placeholder="Ask about anything you see …" enterkeyhint="send"><button class="mic" title="Talk (tap again to stop)">🎤</button></div>`;
   const ui = document.querySelector('.nm-ui') || document.body; ui.append(btn, box);
@@ -119,13 +127,14 @@ PLACES:\n${places}\nSPOTS:\n${spots}\nVISITOR: ${near ? `nearest place is ${near
   let hist = [], thumbsTurn = null, busy = false;
   const slim = (h) => { let last = -1; h.forEach((c, i) => { if (c !== thumbsTurn && c.role === 'user' && c.parts.some((p) => p.inlineData)) last = i; });
     return h.map((c, i) => (c === thumbsTurn || i === last || !c.parts.some((p) => p.inlineData)) ? c : { role: c.role, parts: c.parts.map((p) => (p.inlineData ? { text: '[an earlier view]' } : p)) }); };
-  async function ask(text, langCode, viaVoice) {
-    text = String(text || '').trim(); if (!text || busy) return; busy = true; open(true); say('me', text); const wait = say('bot', '…'); const mark = hist.length;
-    const lang = langI.value !== 'auto' ? langI.value : (CODE[String(langCode || '').toLowerCase()] || 'auto');
+  async function ask(text, langName, viaVoice, audio) {
+    text = String(text || '').trim(); if ((!text && !audio) || busy) return; busy = true; open(true); say('me', text || '🎤 voice message'); const wait = say('bot', '…'); const mark = hist.length;
+    const lang = langI.value !== 'auto' ? langI.value : (langName || 'auto');
     try {
       if (!hist.length) { const th = await thumbs(); if (th.length) { thumbsTurn = { role: 'user', parts: [{ text: 'Photos of the filmed SPOTS, in order from 1:' }, ...th] }; hist.push(thumbsTurn, { role: 'model', parts: [{ text: 'Thanks, I have the spot photos.' }] }); } }
       const img = await capture(), parts = [{ text: (img ? '[CURRENT VIEW attached] ' : '[no view picture available] ') + text }];
       if (img) parts.push({ inlineData: { mimeType: 'image/jpeg', data: img } });
+      if (audio) parts.push({ text: '[the visitor\'s question is this voice recording: understand it, then answer in the language they spoke]' }, { inlineData: audio });
       hist.push({ role: 'user', parts }); let reply = '';
       for (let step = 0; step < 5; step++) {
         const res = await (await relay('/chat', { contents: slim(hist), tools: TOOLS, systemInstruction: { parts: [{ text: system(lang) }] } })).json();
@@ -141,18 +150,43 @@ PLACES:\n${places}\nSPOTS:\n${spots}\nVISITOR: ${near ? `nearest place is ${near
   }
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { const t = inp.value; inp.value = ''; ask(t); } });
 
-  // ---- voice: ElevenLabs through the relay ----
-  let audio = null; const hush = () => { if (audio) { audio.pause(); audio = null; } };
-  async function speak(text) { hush(); try { const b = await (await relay('/tts', { text: text.slice(0, 700) })).blob(); audio = new Audio(URL.createObjectURL(b)); await audio.play(); } catch (e) { console.warn('speak', e); } }
-  let rec = null;
-  mic.onclick = async () => { if (rec) { if (rec.state === 'recording') rec.stop(); return; } hush();
-    try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }), chunks = []; rec = new MediaRecorder(s);
+  // ---- voice, in the browser: speech recognition listens, the device's voices speak (no key, no cost) ----
+  const synth = window.speechSynthesis, SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const hush = () => { try { if (synth) synth.cancel(); } catch (e) {} };
+  const voiceFor = (tag) => { const vs = synth ? synth.getVoices() : [], p = tag.split('-')[0];
+    return vs.find((v) => v.lang.replace('_', '-').toLowerCase() === tag.toLowerCase()) || vs.find((v) => v.lang.toLowerCase().startsWith(p)) || null; };
+  if (synth) { synth.getVoices(); synth.onvoiceschanged = () => synth.getVoices(); }
+  // the language an answer is written in, from its script (for "Same as I speak" when speaking it)
+  const scriptTag = (t) => (/[ऀ-ॿ]/.test(t) ? (/(?:आहे|नाही|आणि)/.test(t) ? 'mr-IN' : 'hi-IN') : /[ಀ-೿]/.test(t) ? 'kn-IN' : /[஀-௿]/.test(t) ? 'ta-IN'
+    : /[ఀ-౿]/.test(t) ? 'te-IN' : /[ഀ-ൿ]/.test(t) ? 'ml-IN' : /[ঀ-৿]/.test(t) ? 'bn-IN' : /[઀-૿]/.test(t) ? 'gu-IN'
+    : /[਀-੿]/.test(t) ? 'pa-IN' : 'en-IN');
+  const noVoiceSaid = {};
+  function speak(text) { if (!synth) return; hush(); const tag = TAG[langI.value] || scriptTag(text), v = voiceFor(tag);
+    if (!v && !tag.startsWith('en')) { if (!noVoiceSaid[tag]) { noVoiceSaid[tag] = 1; say('act', 'This device has no voice for ' + nameOf(tag) + ', so answers are shown as text.'); } return; }
+    const u = new SpeechSynthesisUtterance(text.slice(0, 900)); u.lang = tag; if (v) u.voice = v; synth.speak(u); }
+  let rec = null, listening = null;
+  mic.onclick = async () => {
+    if (listening) { listening.stop(); return; } if (rec) { if (rec.state === 'recording') rec.stop(); return; } hush();
+    if (SR) {                                                                            // Chrome, Edge, Android, Safari
+      const tag = TAG[langI.value] || guessTag(), r = new SR(); r.lang = tag; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+      let finalText = ''; listening = r; mic.classList.add('on'); inp.placeholder = 'Listening (' + nameOf(tag) + ') …';
+      r.onresult = (e) => { let t = ''; for (const res of e.results) t += res[0].transcript; inp.value = t; if (e.results[e.results.length - 1].isFinal) finalText = t; };
+      r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') say('act', 'Microphone permission was refused.').classList.add('err');
+        else if (e.error === 'language-not-supported') say('act', nameOf(tag) + ' speech is not supported in this browser; pick another language or type.').classList.add('err');
+        else if (e.error !== 'no-speech' && e.error !== 'aborted') say('act', 'Could not hear that (' + e.error + ').').classList.add('err'); };
+      r.onend = () => { listening = null; mic.classList.remove('on'); inp.placeholder = 'Ask about anything you see …';
+        const t = (finalText || inp.value).trim(); inp.value = ''; if (t) ask(t, nameOf(tag), true); };
+      try { r.start(); } catch (e) { listening = null; mic.classList.remove('on'); }
+      return;
+    }
+    try {                                                                                // Firefox: the recording goes to Gemini itself
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true }), type = MediaRecorder.isTypeSupported('audio/ogg;codecs=opus') ? 'audio/ogg;codecs=opus' : '';
+      if (!type) { s.getTracks().forEach((t) => t.stop()); say('act', 'Voice is not supported in this browser: please type.').classList.add('err'); return; }
+      const chunks = []; rec = new MediaRecorder(s, { mimeType: type });
       rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-      rec.onstop = async () => { s.getTracks().forEach((t) => t.stop()); mic.classList.remove('on'); const type = rec.mimeType || 'audio/webm'; rec = null;
-        const blob = new Blob(chunks, { type }); if (blob.size < 1500) return; const w = say('act', 'Listening …');
-        try { const fd = new FormData(); fd.append('file', blob, 'speech.' + (type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm')); const j = await (await relay('/stt', fd)).json();
-          w.remove(); if (j.text && j.text.trim()) ask(j.text, j.language_code, true); else say('act', 'I did not catch that.'); }
-        catch (e) { w.textContent = 'Could not hear that: ' + (e.message || e); w.classList.add('err'); } };
+      rec.onstop = async () => { s.getTracks().forEach((t) => t.stop()); mic.classList.remove('on'); rec = null; const blob = new Blob(chunks, { type: 'audio/ogg' });
+        if (blob.size < 1500) return; const data = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(String(f.result).split(',')[1]); f.readAsDataURL(blob); });
+        ask('', 'auto', true, { mimeType: 'audio/ogg', data }); };
       rec.start(); mic.classList.add('on'); setTimeout(() => { if (rec && rec.state === 'recording') rec.stop(); }, 20000);
     } catch (e) { rec = null; mic.classList.remove('on'); say('act', 'Microphone not available here: ' + (e.message || e)).classList.add('err'); } };
 

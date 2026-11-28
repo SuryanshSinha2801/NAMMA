@@ -24,7 +24,7 @@ on:
       agent_url:
         description: "Assistant relay address (deploy-agent.yml); empty = no assistant"
         required: false
-        default: "https://jarvis2801-namma-agent.hf.space"
+        default: "https://namma-agent.suryanshsinha28.workers.dev"
 
 permissions:
   contents: read

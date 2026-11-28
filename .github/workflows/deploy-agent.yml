@@ -1,16 +1,15 @@
-name: Deploy the NAMMA assistant relay to Hugging Face
+name: Deploy the NAMMA assistant relay to Cloudflare
 
-# The relay (agent_relay/) keeps the Gemini and ElevenLabs keys on a Hugging Face Docker Space, so tour pages can use the
-# assistant without the keys ever being in a page. Manual only.
-# Keys: GitHub secrets GEMINI_API_KEY and ELEVENLABS_API_KEY are copied into the Space's secrets when present. Keys added
-# directly in the Space's settings (Settings -> Variables and secrets) work too, and are left alone when the GitHub ones are absent.
+# The relay (agent_worker/) is a Cloudflare Worker (free plan) that keeps the Gemini key off the public tour pages, with a hard
+# daily cap so a free-tier key is never run over (wrangler.toml: PER_DAY, PER_MINUTE). Manual only.
+# Secrets: CLOUDFLARE_API_TOKEN ("Edit Cloudflare Workers" token), CLOUDFLARE_ACCOUNT_ID, GEMINI_API_KEY (stored as a Worker secret).
 on:
   workflow_dispatch:
     inputs:
-      space:
-        description: "Relay Space, owner/name"
+      relay_url:
+        description: "The Worker's address (namma-agent.<your workers.dev subdomain>)"
         required: true
-        default: "jarvis2801/namma-agent"
+        default: "https://namma-agent.suryanshsinha28.workers.dev"
 
 permissions:
   contents: read
@@ -22,56 +21,38 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.11"
-      - run: pip install --disable-pip-version-check -q huggingface_hub
-      - name: Create, set keys, upload, wait, test
+          node-version: "20"
+      - name: Test the relay
+        run: node --test tests/browser/agent_worker.test.mjs
+      - name: Deploy the Worker and store the Gemini key as its secret
+        working-directory: agent_worker
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
-          SPACE: ${{ github.event.inputs.space }}
         run: |
-          python - <<'PY'
-          import os, time, json, urllib.request
-          from huggingface_hub import HfApi
-          token, space = os.environ.get("HF_TOKEN"), os.environ["SPACE"].strip()
-          if not token: raise SystemExit("Missing HF_TOKEN repository secret.")
-          api = HfApi(token=token)
-          api.create_repo(repo_id=space, repo_type="space", space_sdk="docker", exist_ok=True)
-          for k in ("GEMINI_API_KEY", "ELEVENLABS_API_KEY"):
-              if os.environ.get(k): api.add_space_secret(space, k, os.environ[k]); print(k, "copied from GitHub secrets")
-              else: print(k, "not in GitHub secrets: the Space's own secret is used, if it has one")
-          api.upload_folder(folder_path="agent_relay", repo_id=space, repo_type="space", commit_message="Deploy NAMMA assistant relay")
-          api.restart_space(space)
-          owner, name = space.split("/", 1); url = f"https://{owner}-{name}".lower() + ".hf.space"
-          t0 = time.time(); stage = None
-          while time.time() - t0 < 900:
-              stage = api.get_space_runtime(space).stage
-              if stage == "RUNNING": break
-              if stage in ("BUILD_ERROR", "RUNTIME_ERROR", "CONFIG_ERROR"): raise SystemExit(f"Space failed: {stage} (see its Logs tab)")
-              time.sleep(15)
-          print("stage:", stage)
-          def call(path, body=None):
-              req = urllib.request.Request(url + path, data=json.dumps(body).encode() if body else None,
-                                           headers={"content-type": "application/json", "origin": "https://jarvis2801-namma-tour.static.hf.space"})
-              for i in range(8):
-                  try:
-                      with urllib.request.urlopen(req, timeout=90) as r: return r.status, r.headers.get("content-type", ""), r.read()
-                  except urllib.error.HTTPError as e: return e.code, "", e.read()
-                  except Exception: time.sleep(10)
-              return 0, "", b"unreachable"
-          s, _, b = call("/health"); health = json.loads(b) if s == 200 else {}; print("health:", s, health)
-          s, _, b = call("/chat", {"contents": [{"role": "user", "parts": [{"text": "Reply with the single word OK."}]}]})
-          gem = json.loads(b) if s == 200 else {}; txt = ''.join(p.get("text", "") for p in (gem.get("candidates") or [{}])[0].get("content", {}).get("parts", []))
-          print("gemini:", s, repr(txt[:60]) if s == 200 else b[:300])
-          s2, ct, b2 = call("/tts", {"text": "नमस्ते, मैं नम्मा हूँ।"}); print("elevenlabs tts:", s2, ct, len(b2), "bytes" if s2 == 200 else b2[:300])
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-              f.write(f"## NAMMA assistant relay\n\n**{url}**\n\n- Gemini: {'OK' if s == 200 else 'FAILED ' + str(s)}\n"
-                      f"- ElevenLabs voice: {'OK' if s2 == 200 else 'FAILED ' + str(s2)}\n")
-          if s != 200 or s2 != 200: raise SystemExit("relay is up but a provider call failed (see above)")
-          PY
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN secret"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Missing CLOUDFLARE_ACCOUNT_ID secret"; exit 1; }
+          test -n "$GEMINI_API_KEY" || { echo "Missing GEMINI_API_KEY secret"; exit 1; }
+          npx --yes wrangler@4 deploy
+          printf '%s' "$GEMINI_API_KEY" | npx --yes wrangler@4 secret put GEMINI_API_KEY
+      - name: Test it live (one Gemini call)
+        env:
+          URL: ${{ github.event.inputs.relay_url }}
+        run: |
+          O="origin: https://jarvis2801-namma-tour.static.hf.space"
+          for i in 1 2 3 4 5 6; do curl -s -o health.json -w '%{http_code}' -H "$O" "$URL/health" | grep -q 200 && break; sleep 10; done
+          echo "health: $(cat health.json)"
+          code=$(curl -s -o out.json -w '%{http_code}' -X POST -H 'content-type: application/json' -H "$O" "$URL/chat" \
+            -d '{"contents":[{"role":"user","parts":[{"text":"Reply with the single word OK."}]}]}')
+          echo "gemini: $code"; head -c 300 out.json; echo
+          blocked=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' "$URL/chat" -d '{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}')
+          echo "call without a tour page origin: $blocked (must be 403)"
+          { echo "## NAMMA assistant relay"; echo; echo "**$URL**"; echo; echo "- Gemini: $([ "$code" = 200 ] && echo OK || echo "FAILED $code")"; echo "- Non-tour callers blocked: $([ "$blocked" = 403 ] && echo yes || echo "NO ($blocked)")"; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$code" = 200 ] && [ "$blocked" = 403 ]

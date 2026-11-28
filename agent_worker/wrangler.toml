@@ -1,0 +1,19 @@
+# NAMMA assistant relay on Cloudflare Workers (free plan). Deployed by .github/workflows/deploy-agent.yml.
+# The Gemini key is a Worker secret (GEMINI_API_KEY), never in this file.
+name = "namma-agent"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[vars]
+PER_DAY = "200"        # Gemini calls per day for everyone together: keep it below your free-tier daily limit
+PER_MINUTE = "10"      # Gemini calls per minute for one visitor
+GEMINI_MODEL = "gemini-2.5-flash,gemini-2.0-flash"
+
+[[durable_objects.bindings]]
+name = "LIMITER"
+class_name = "Limiter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Limiter"]
