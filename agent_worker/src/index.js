@@ -111,7 +111,7 @@ export default {
     if (!gate.ok) return reply({ error: gate.why === 'day' ? 'The assistant has reached today\'s limit. Please try again tomorrow.' : 'Too many questions this minute. Please wait a little.' }, 429, origin);
     const payload = { generationConfig: { temperature: 0.4, maxOutputTokens: 800 } };
     for (const k of ['contents', 'tools', 'systemInstruction']) if (body[k] !== undefined) payload[k] = body[k];
-    let last = '';
+    let last = '', quota = '';
     const tried = new Set(), queue = found ? [found, ...cfg.models] : [...cfg.models];
     for (let i = 0; i < queue.length; i++) {
       const m = queue[i]; if (tried.has(m) || tried.size >= 5) continue; tried.add(m);
@@ -119,12 +119,18 @@ export default {
       let r = await call();
       if (r.status === 502 || r.status === 504) return reply({ error: 'The assistant could not reach Gemini: ' + scrub(await r.text(), env.GEMINI_API_KEY) }, 504, origin);   // a hop timed out: stop, say where
       if (r.status === 500 || r.status === 503) { await sleep(+env.RETRY_MS || 1200); r = await call(); }   // busy for a moment: once more
-      if (r.status === 429) return reply({ error: 'The free Gemini quota is used up for now. Please try again later.' }, 429, origin);
+      if (r.status === 429) {                                       // this model's free quota (each model has its own): try the others
+        const t = await r.text(); let msg = t; try { msg = JSON.parse(t).error.message || t; } catch (e) {}
+        quota = scrub(msg, env.GEMINI_API_KEY).replace(/\s+/g, ' ');
+        if (i === queue.length - 1) for (const n of await flashModels(env)) if (!tried.has(n) && !queue.includes(n)) queue.push(n);
+        continue;
+      }
       if (r.ok) { found = m; return new Response(await r.text(), { status: 200, headers: { 'content-type': 'application/json', 'x-namma-model': m, ...cors(origin) } }); }
       last = `${r.status}: ${scrub(await r.text(), env.GEMINI_API_KEY)}`;
       if (r.status !== 404 && r.status < 500) return reply({ error: last }, 502, origin);           // a real error in the request: say so
       if (i === queue.length - 1) for (const n of await flashModels(env)) if (!tried.has(n) && !queue.includes(n)) queue.push(n);   // retired or busy: other Flash models
     }
+    if (quota) return reply({ error: 'The free Gemini quota is used up for now. Google says: ' + quota }, 429, origin);
     return reply({ error: /UNAVAILABLE|high demand|503/.test(last) ? 'Gemini is very busy right now. Please try again in a minute.' : 'No Gemini model answered: ' + last }, 503, origin);
   },
 };
