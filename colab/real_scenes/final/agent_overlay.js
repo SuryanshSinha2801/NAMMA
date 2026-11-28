@@ -57,7 +57,9 @@ if (AG && AG.url) {
 
   // ---- the relay ----
   async function relay(path, body) { const form = body instanceof FormData;
-    const r = await fetch(RELAY + path, { method: 'POST', headers: form ? undefined : { 'content-type': 'application/json' }, body: form ? body : JSON.stringify(body) });
+    let r; try { r = await fetch(RELAY + path, { method: 'POST', headers: form ? undefined : { 'content-type': 'application/json' }, body: form ? body : JSON.stringify(body),
+      signal: AbortSignal.timeout(75000) }); }                                         // never wait forever
+    catch (e) { throw new Error(e && e.name === 'TimeoutError' ? 'the assistant took too long to answer, please try again' : 'could not reach the assistant (' + (e.message || e) + ')'); }
     if (!r.ok) { let m = ''; try { const j = await r.json(); m = j.error || j.detail || ''; } catch (e) {} throw new Error(m || (r.status === 503 ? 'the assistant is waking up, try again in a minute' : 'relay ' + r.status)); }
     return r; }
 

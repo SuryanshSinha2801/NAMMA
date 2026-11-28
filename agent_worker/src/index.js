@@ -25,16 +25,29 @@ export const _reset = () => { pool = null; found = null; };
 export class GeminiCaller {
   constructor(ctx, env) { this.env = env; }
   async fetch(request) {
-    const { url, init } = await request.json();
-    const r = await fetch(url, { ...init, headers: { ...(init.headers || {}), 'x-goog-api-key': this.env.GEMINI_API_KEY } });
-    return new Response(await r.text(), { status: r.status, headers: { 'content-type': r.headers.get('content-type') || 'application/json' } });
+    const { url, init } = await request.json(), t0 = Date.now();
+    try {
+      const r = await fetch(url, { ...init, headers: { ...(init.headers || {}), 'x-goog-api-key': this.env.GEMINI_API_KEY }, signal: AbortSignal.timeout(+this.env.GOOGLE_TIMEOUT_MS || 40000) });
+      return new Response(await r.text(), { status: r.status, headers: { 'content-type': r.headers.get('content-type') || 'application/json', 'x-google-ms': String(Date.now() - t0) } });
+    } catch (e) {
+      return new Response(JSON.stringify({ error: { message: `Google did not answer the relay (${e.name || 'error'} after ${Date.now() - t0} ms)` } }), { status: 504 });
+    }
   }
 }
-// fetch to Google: through GeminiCaller when bound (the key is added there), else directly (tests, local runs)
-const google = (env) => (url, init = {}) => {
-  if (!env.CALLER) return fetch(url, { ...init, headers: { ...(init.headers || {}), 'x-goog-api-key': env.GEMINI_API_KEY } });
+// fetch to Google: through GeminiCaller when bound (the key is added there), else directly (tests, local runs). Never hangs:
+// a hop that does not answer in time comes back as a 504 saying which hop it was.
+const google = (env) => async (url, init = {}) => {
+  const t0 = Date.now(), limit = +env.HOP_TIMEOUT_MS || 50000;
+  const late = (where) => new Response(JSON.stringify({ error: { message: `${where} did not answer in ${Math.round(limit / 1000)} s` } }), { status: 504 });
+  if (!env.CALLER) {
+    try { return await fetch(url, { ...init, headers: { ...(init.headers || {}), 'x-goog-api-key': env.GEMINI_API_KEY }, signal: AbortSignal.timeout(limit) }); }
+    catch (e) { return late('Google'); }
+  }
   const stub = env.CALLER.get(env.CALLER.idFromName('gemini-' + (env.LOCATION_HINT || 'enam')), { locationHint: env.LOCATION_HINT || 'enam' });
-  return stub.fetch('https://caller/', { method: 'POST', body: JSON.stringify({ url, init }) });
+  let timer; const timeout = new Promise((res) => { timer = setTimeout(() => res(late('The pinned caller (' + (env.LOCATION_HINT || 'enam') + ')')), limit); });
+  try { return await Promise.race([stub.fetch('https://caller/', { method: 'POST', body: JSON.stringify({ url, init }) }), timeout]); }
+  catch (e) { return new Response(JSON.stringify({ error: { message: 'pinned caller failed: ' + String(e && e.message || e).slice(0, 200) } }), { status: 502 }); }
+  finally { clearTimeout(timer); void t0; }
 };
 
 export async function flashModels(env) {
@@ -104,6 +117,7 @@ export default {
       const m = queue[i]; if (tried.has(m) || tried.size >= 5) continue; tried.add(m);
       const call = () => google(env)(GEMINI(env.GEMINI_BASE, m), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
       let r = await call();
+      if (r.status === 502 || r.status === 504) return reply({ error: 'The assistant could not reach Gemini: ' + scrub(await r.text(), env.GEMINI_API_KEY) }, 504, origin);   // a hop timed out: stop, say where
       if (r.status === 500 || r.status === 503) { await sleep(+env.RETRY_MS || 1200); r = await call(); }   // busy for a moment: once more
       if (r.status === 429) return reply({ error: 'The free Gemini quota is used up for now. Please try again later.' }, 429, origin);
       if (r.ok) { found = m; return new Response(await r.text(), { status: 200, headers: { 'content-type': 'application/json', 'x-namma-model': m, ...cors(origin) } }); }
