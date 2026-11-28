@@ -262,3 +262,45 @@ tour (`20261116-2207`) in Chrome on a 1512 x 862 window, device pixel ratio 2:
   sharp (0.99-1.18). So the page code, respot (fov 43.5 -> 71.4) and the new view checks work on viewer 1.42. Not yet
   done: a look at it on a real small phone, and its picture against the single file in dB (`tour-fidelity`), so the
   single file stays the default (`TOUR_FORMAT`).
+
+## Own tour link, 3D help cards, the assistant (28 Nov, `SuryanshSinha2801/NAMMA` main)
+Measured on 28 Nov unless a date says otherwise; claims not yet checked are marked "not tested".
+- **Merges into `SuryanshSinha2801/NAMMA` main**: `claude/smart-budget-poi`, `feature/streetview-panorama-3d`,
+  `feature/streetview-selector` (19 Nov), `claude/fast-train` (28 Nov). One conflict each time, both in the tour page: the
+  device-quality default (kept `nammaQ` 4) and the search `pick` (help point opens its card; place routes; spot/thing shows it).
+- **3D help cards** (`poi_core.js` category `help` + `card` text up to 1500 chars; `poi_overlay.js`; `make_tour.py`): an amber
+  "?" pin; a tap opens a card anchored over it that follows it in 3D. POI e2e 11/11 pass. Saved through `pois.json` like places.
+- **Own copy of the switch-room tour** (`scripts/copy_tour.py`, workflow `deploy-tour.yml`): folder
+  `anasrazy/namma-tour-2/20261116-2207-1870a44c643c7a1c193e` (22 files, 42.6 MB) copied to `jarvis2801/namma-tour`, page code
+  renewed the way `tour_publish.py head` does it (head, overlay, patch_js, ar_page). Live: loads, 6 spots, places, help card
+  opens. A Space's own `pois.json` is never overwritten by a redeploy.
+- **Hugging Face**: creating a Docker or Gradio Space now answers 402 ("requires a PRO subscription"); static Spaces stay free.
+- **Gemini free tier, which models answer** (`gemini-check.yml`, from a GitHub runner in the US):
+  | model | result |
+  |---|---|
+  | gemini-2.5-flash, gemini-2.5-flash-lite | 404, "no longer available to new users" |
+  | gemini-flash-latest (and gemini-3.8-flash via the relay) | 503 "high demand"; once 429; once no answer in 40 s |
+  | gemini-flash-lite-latest | 200 in 0.5 s |
+  | gemini-3-flash-preview | 200 in 0.9 s |
+  So the relay asks `gemini-3.5-flash-lite`, then `gemini-flash-lite-latest`, then `gemini-3.8-flash`, and finds the newest
+  Flash by itself if all are retired.
+- **"User location is not supported for the API use"** (400): the Worker ran in Cloudflare Tokyo (NRT) for a visitor whose
+  traffic enters Cloudflare in Chennai (MAA); the same call from the US runner worked. Calls to Google now go out from a
+  Durable Object pinned to eastern North America (`LOCATION_HINT=enam`). After that: from India 200 in 2.5 s (text only).
+- **Assistant on the live tour** (from India, test browser): "What can you see in front of me?" -> "a barred window with a
+  recess underneath, alongside some electrical equipment and cable trays on the left" (correct) and it pinned the window,
+  9.5 s including the first-time spot photos. "मुझे स्टेबलाइज़र तक ले चलो" -> Hindi answer and the route to the Stabliser
+  (3.5 m), 6.2 s. Each question sends the current view (checked: a real picture, mean 120, contrast 51, not a blank WebGL
+  frame); the first also the 6 spot photos.
+- **Microphone**: works in Chrome on a laptop (owner, Suryansh, 28 Nov). Not tested: a phone, Firefox (sends the recording to
+  Gemini), spoken answers in Indian languages on a desktop (the test browser had 3 voices, none Indian: answers then show as
+  text with a one-time note).
+- **Quota guard**: hard cap 200 Gemini calls a day for everyone together (a question is 2-3 calls), 10 a minute per visitor,
+  callers that are not tour pages get 403 (tested). The key is only in GitHub and the Worker's secrets.
+- **Why `NAMMA Panorama to 3D` fails on this repo** (29 runs, all failed): it is Anas's timed job from the panorama merge
+  (cron every 5 min). Each run polls the browser-job inbox in Anas's private Hugging Face datasets
+  (`anasrazy/namma-panorama-inbox`, `-out`). Until 28 Nov 08:43 the repo had no `HF_TOKEN` ("HF_TOKEN secret is required");
+  since then it has the owner's token, which may not create or read datasets in Anas's account (403, "You don't have the rights
+  to create a dataset under the namespace anasrazy"). It never reaches Kaggle; it only uses Actions minutes and sends failure
+  mails. It can only work here with its own inbox datasets (`PANORAMA_INBOX_DATASET`, `PANORAMA_OUTPUT_DATASET`) and a Kaggle
+  token, or it should be turned off on this repo.

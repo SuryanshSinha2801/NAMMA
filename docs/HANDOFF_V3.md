@@ -713,3 +713,47 @@ Measured on the switch room: 55 min on Kaggle from video to model, mesh and obje
 = a copy under its own link).
 **Preset `quality`**: `PIPELINE.json`; first run = `FASTRUN.json` n 2. Numbers in NOTES "Preset quality".
 
+
+## Your own tour link, help cards and the assistant (28 Nov, `SuryanshSinha2801/NAMMA` main)
+This repo (`SuryanshSinha2801/NAMMA`, main) is the main repo now. It has everything from Anas's branches up to
+`claude/fast-train` (merged 28 Nov), plus the work below. Measured results: `colab/real_scenes/final/NOTES.md` (28 Nov).
+
+**Links (Hugging Face account `jarvis2801`)**
+- Tour (the switch room, same as Anas's link, with the newest page code): https://jarvis2801-namma-tour.static.hf.space/
+  (`?admin=1` to add places and help points, saved for every visitor)
+- Walking demo in the Three.js viewer (`viewer/`): https://jarvis2801-namma-viewer-demo.static.hf.space/
+- Assistant relay (Cloudflare Worker): https://namma-agent.suryanshsinha28.workers.dev (`/health` shows today's use)
+
+**Workflows (all manual: Actions -> the workflow -> Run workflow)**
+| workflow | does |
+|---|---|
+| `deploy-tour.yml` | copies a published tour folder from a public Space to your Space and renews its page code (`scripts/copy_tour.py`); writes `agent.json` (assistant on); keeps the Space's own `pois.json` |
+| `deploy-viewer-demo.yml` | builds `viewer/` (walk demo) with a scene from the repo, uploads it to a static Space |
+| `deploy-agent.yml` | tests and deploys the relay (`agent_worker/`) to Cloudflare, stores the Gemini key as its secret, checks it live |
+| `gemini-check.yml` | lists the Gemini models the key can use and times one tiny request each (uses a few free requests) |
+
+**Secrets (repo Settings -> Secrets and variables -> Actions)**: `HF_TOKEN` (Hugging Face write), `GEMINI_API_KEY` (free tier),
+`CLOUDFLARE_API_TOKEN` ("Edit Cloudflare Workers"), `CLOUDFLARE_ACCOUNT_ID`. Never in git or chat.
+
+**The assistant** (`colab/real_scenes/final/agent_overlay.js`, in every tour page; on only where the tour has `agent.json`)
+- "Ask NAMMA" panel and an "Ask NAMMA: ..." row in search. Answers in the visitor's language (picker: auto + 10 Indian
+  languages and English). Each question carries a picture of the current view (the first also the spot photos), so it answers
+  about anything visible. Tools: go to a place (route), show a spot, open a help card, pin a thing it sees.
+- Voice: the browser's speech recognition (Chrome/Android: Google's) and the device's voices; free, no key. Firefox sends
+  the recording to Gemini. No ElevenLabs.
+- Relay (`agent_worker/`, Cloudflare free plan): holds the key; tour pages only; hard daily cap `PER_DAY` = 200 Gemini calls
+  for everyone (Durable Object `Limiter`), `PER_MINUTE` = 10 per visitor; Google is called from a Durable Object pinned to
+  eastern North America (`GeminiCaller`, `LOCATION_HINT`), because Google refuses the free API from some Cloudflare places.
+  Model order `GEMINI_MODEL` = gemini-3.5-flash-lite, gemini-flash-lite-latest, gemini-3.8-flash; a busy model is tried once
+  more, then the others; every hop has a time limit. Change the cap or models in `agent_worker/wrangler.toml`, then run
+  `deploy-agent.yml`. Tests: `node --test tests/browser/agent_worker.test.mjs` (7).
+- Hugging Face Docker Spaces need PRO now (402), so the relay is not on Hugging Face.
+
+**Not done / next**
+1. Feature "fix a bad spot with a photo" (owner's task 4): needs the owner's photo of the bad spot and a training job
+   (localise the photo against the run, retrain that area with the photo weighted up). Not started.
+2. Try the microphone on a phone (laptop Chrome works).
+3. `NAMMA Panorama to 3D` fails on every timed run here: it polls Anas's private inbox datasets with this repo's token (403).
+   Turn it off on this repo, or give it its own inbox datasets and a Kaggle token (NOTES.md, 28 Nov).
+4. Anas's fork does not have this work: pull `SuryanshSinha2801/NAMMA` main before new work there, or the search code will
+   conflict again.
