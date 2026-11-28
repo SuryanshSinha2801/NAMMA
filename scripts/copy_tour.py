@@ -43,7 +43,17 @@ def update_page(tour):
     return dict(format=fmt, budget=int(b.group(1)) if b else 4, files=len(os.listdir(tour)))
 
 
+def set_agent(tour, url):
+    """agent.json: where the page's assistant finds its relay (agent_relay/). No url: no assistant on this tour."""
+    import json
+    p = os.path.join(tour, 'agent.json')
+    if url: json.dump({'url': url.rstrip('/')}, open(p, 'w', encoding='utf-8')); return url
+    if os.path.exists(p): os.remove(p)
+    return None
+
+
 if __name__ == '__main__':
     space, folder, out = sys.argv[1:4]
     print('copied:', fetch(space, folder, out), flush=True)
     print('page updated:', update_page(out), flush=True)
+    print('assistant relay:', set_agent(out, sys.argv[4] if len(sys.argv) > 4 else ''), flush=True)

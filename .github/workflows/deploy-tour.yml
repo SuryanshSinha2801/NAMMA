@@ -21,6 +21,10 @@ on:
         description: "Tour folder in that Space"
         required: true
         default: "20261116-2207-1870a44c643c7a1c193e"
+      agent_url:
+        description: "Assistant relay address (deploy-agent.yml); empty = no assistant"
+        required: false
+        default: "https://jarvis2801-namma-agent.hf.space"
 
 permissions:
   contents: read
@@ -45,7 +49,7 @@ jobs:
 
       - name: Copy the tour and update its page
         run: |
-          python scripts/copy_tour.py "${{ github.event.inputs.source_space }}" "${{ github.event.inputs.folder }}" out/tour
+          python scripts/copy_tour.py "${{ github.event.inputs.source_space }}" "${{ github.event.inputs.folder }}" out/tour "${{ github.event.inputs.agent_url }}"
           cat > out/tour/README.md <<'EOF'
           ---
           title: NAMMA tour

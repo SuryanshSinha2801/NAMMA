@@ -372,10 +372,12 @@ def _places_js():
     """The places code for the tour page: poi_core.js (spatial index, walkable grid, A*; also imported as a module by the Node
     tests, so its `export` words are dropped here) + poi_overlay.js (pins, search, route, arrival, admin), in one block inside
     OVERLAY's script so they share its floor plan and camera helpers without sharing names. Files missing: no places, same tour."""
-    d = os.path.dirname(os.path.abspath(__file__))
-    try: core, ui = open(os.path.join(d, 'poi_core.js')).read(), open(os.path.join(d, 'poi_overlay.js')).read()
+    d = os.path.dirname(os.path.abspath(__file__)); rd = lambda f: open(os.path.join(d, f), encoding='utf-8').read()
+    try: core, ui = rd('poi_core.js'), rd('poi_overlay.js')
     except OSError: return ''
-    return '  {\n' + re.sub(r'(?m)^export\s+', '', core) + '\n' + ui + '\n  }'
+    try: agent = rd('agent_overlay.js')      # the assistant (chat + voice); it stays off unless the tour has an agent.json
+    except OSError: agent = ''
+    return '  {\n' + re.sub(r'(?m)^export\s+', '', core) + '\n' + ui + '\n' + agent + '\n  }'
 
 OVERLAY = OVERLAY.replace('/*NM_POI*/', _places_js())
 

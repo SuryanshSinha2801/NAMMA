@@ -1,0 +1,77 @@
+name: Deploy the NAMMA assistant relay to Hugging Face
+
+# The relay (agent_relay/) keeps the Gemini and ElevenLabs keys on a Hugging Face Docker Space, so tour pages can use the
+# assistant without the keys ever being in a page. Manual only.
+# Keys: GitHub secrets GEMINI_API_KEY and ELEVENLABS_API_KEY are copied into the Space's secrets when present. Keys added
+# directly in the Space's settings (Settings -> Variables and secrets) work too, and are left alone when the GitHub ones are absent.
+on:
+  workflow_dispatch:
+    inputs:
+      space:
+        description: "Relay Space, owner/name"
+        required: true
+        default: "jarvis2801/namma-agent"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: namma-agent-relay
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install --disable-pip-version-check -q huggingface_hub
+      - name: Create, set keys, upload, wait, test
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          SPACE: ${{ github.event.inputs.space }}
+        run: |
+          python - <<'PY'
+          import os, time, json, urllib.request
+          from huggingface_hub import HfApi
+          token, space = os.environ.get("HF_TOKEN"), os.environ["SPACE"].strip()
+          if not token: raise SystemExit("Missing HF_TOKEN repository secret.")
+          api = HfApi(token=token)
+          api.create_repo(repo_id=space, repo_type="space", space_sdk="docker", exist_ok=True)
+          for k in ("GEMINI_API_KEY", "ELEVENLABS_API_KEY"):
+              if os.environ.get(k): api.add_space_secret(space, k, os.environ[k]); print(k, "copied from GitHub secrets")
+              else: print(k, "not in GitHub secrets: the Space's own secret is used, if it has one")
+          api.upload_folder(folder_path="agent_relay", repo_id=space, repo_type="space", commit_message="Deploy NAMMA assistant relay")
+          api.restart_space(space)
+          owner, name = space.split("/", 1); url = f"https://{owner}-{name}".lower() + ".hf.space"
+          t0 = time.time(); stage = None
+          while time.time() - t0 < 900:
+              stage = api.get_space_runtime(space).stage
+              if stage == "RUNNING": break
+              if stage in ("BUILD_ERROR", "RUNTIME_ERROR", "CONFIG_ERROR"): raise SystemExit(f"Space failed: {stage} (see its Logs tab)")
+              time.sleep(15)
+          print("stage:", stage)
+          def call(path, body=None):
+              req = urllib.request.Request(url + path, data=json.dumps(body).encode() if body else None,
+                                           headers={"content-type": "application/json", "origin": "https://jarvis2801-namma-tour.static.hf.space"})
+              for i in range(8):
+                  try:
+                      with urllib.request.urlopen(req, timeout=90) as r: return r.status, r.headers.get("content-type", ""), r.read()
+                  except urllib.error.HTTPError as e: return e.code, "", e.read()
+                  except Exception: time.sleep(10)
+              return 0, "", b"unreachable"
+          s, _, b = call("/health"); health = json.loads(b) if s == 200 else {}; print("health:", s, health)
+          s, _, b = call("/chat", {"contents": [{"role": "user", "parts": [{"text": "Reply with the single word OK."}]}]})
+          gem = json.loads(b) if s == 200 else {}; txt = ''.join(p.get("text", "") for p in (gem.get("candidates") or [{}])[0].get("content", {}).get("parts", []))
+          print("gemini:", s, repr(txt[:60]) if s == 200 else b[:300])
+          s2, ct, b2 = call("/tts", {"text": "नमस्ते, मैं नम्मा हूँ।"}); print("elevenlabs tts:", s2, ct, len(b2), "bytes" if s2 == 200 else b2[:300])
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"## NAMMA assistant relay\n\n**{url}**\n\n- Gemini: {'OK' if s == 200 else 'FAILED ' + str(s)}\n"
+                      f"- ElevenLabs voice: {'OK' if s2 == 200 else 'FAILED ' + str(s2)}\n")
+          if s != 200 or s2 != 200: raise SystemExit("relay is up but a provider call failed (see above)")
+          PY
