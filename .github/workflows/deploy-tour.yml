@@ -1,0 +1,88 @@
+name: Deploy a NAMMA tour to your Hugging Face Space
+
+# Copies a published tour (a folder of a public static Space, e.g. Anas's switch room) to your own static Space and gives its
+# page the current code from this repo (scripts/copy_tour.py: floor plan, spots, search, places, 3D help cards, AR page).
+# The model, floor plan, spots, collision and AR files are copied unchanged, so it looks exactly like the source tour.
+#
+# Manual only. Needs the HF_TOKEN repo secret (a Hugging Face write token). Run again after page-code changes to update it;
+# help points saved on the site (pois.json) are kept, never overwritten by a redeploy.
+on:
+  workflow_dispatch:
+    inputs:
+      space:
+        description: "Your static Space, owner/name"
+        required: true
+        default: "jarvis2801/namma-tour"
+      source_space:
+        description: "Public Space the tour is copied from"
+        required: true
+        default: "anasrazy/namma-tour-2"
+      folder:
+        description: "Tour folder in that Space"
+        required: true
+        default: "20261116-2207-1870a44c643c7a1c193e"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: namma-tour-copy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install
+        run: pip install --disable-pip-version-check -q huggingface_hub numpy
+
+      - name: Copy the tour and update its page
+        run: |
+          python scripts/copy_tour.py "${{ github.event.inputs.source_space }}" "${{ github.event.inputs.folder }}" out/tour
+          cat > out/tour/README.md <<'EOF'
+          ---
+          title: NAMMA tour
+          emoji: 🏠
+          colorFrom: red
+          colorTo: yellow
+          sdk: static
+          pinned: false
+          hf_oauth: true
+          hf_oauth_scopes:
+            - write-repos
+          ---
+
+          A NAMMA 3D tour: walk the reconstructed room, search it, follow routes, open 3D help cards.
+          Open with `?admin=1` to add places and help points and save them for every visitor.
+          EOF
+          grep -q 'nm-hcard' out/tour/index.html
+
+      - name: Upload to the Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          SPACE: ${{ github.event.inputs.space }}
+        run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          token, space = os.environ.get("HF_TOKEN"), (os.environ.get("SPACE") or "").strip()
+          if not token: raise SystemExit("Missing HF_TOKEN repository secret.")
+          if "/" not in space: raise SystemExit("`space` must be owner/name")
+          api = HfApi(token=token)
+          api.create_repo(repo_id=space, repo_type="space", space_sdk="static", exist_ok=True)
+          # places saved on the site win: the copied pois.json only seeds a Space that has none yet
+          if api.file_exists(space, "pois.json", repo_type="space"):
+              os.remove("out/tour/pois.json"); print("kept the Space's own pois.json")
+          api.upload_folder(folder_path="out/tour", repo_id=space, repo_type="space", commit_message="Deploy NAMMA tour")
+          owner, name = space.split("/", 1); url = f"https://{owner}-{name}".lower() + ".static.hf.space/"
+          print("PUBLIC LINK:", url)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write(f"## NAMMA tour is live\n\n**{url}**\n\nAdmin (places, help points): `{url}?admin=1`\n")
+          PY
