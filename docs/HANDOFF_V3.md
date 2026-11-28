@@ -753,7 +753,8 @@ This repo (`SuryanshSinha2801/NAMMA`, main) is the main repo now. It has everyth
 1. Feature "fix a bad spot with a photo" (owner's task 4): needs the owner's photo of the bad spot and a training job
    (localise the photo against the run, retrain that area with the photo weighted up). Not started.
 2. Try the microphone on a phone (laptop Chrome works).
-3. `NAMMA Panorama to 3D` fails on every timed run here: it polls Anas's private inbox datasets with this repo's token (403).
-   Turn it off on this repo, or give it its own inbox datasets and a Kaggle token (NOTES.md, 28 Nov).
+3. `NAMMA Panorama to 3D` is turned off on this repo (28 Nov, owner's word): every timed run failed because it polls Anas's
+   private inbox datasets with this repo's token (403). To use it here: give it its own inbox datasets and a Kaggle token
+   (NOTES.md, 28 Nov), then Actions -> NAMMA Panorama to 3D -> Enable workflow.
 4. Anas's fork does not have this work: pull `SuryanshSinha2801/NAMMA` main before new work there, or the search code will
    conflict again.

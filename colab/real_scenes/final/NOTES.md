@@ -303,4 +303,4 @@ Measured on 28 Nov unless a date says otherwise; claims not yet checked are mark
   since then it has the owner's token, which may not create or read datasets in Anas's account (403, "You don't have the rights
   to create a dataset under the namespace anasrazy"). It never reaches Kaggle; it only uses Actions minutes and sends failure
   mails. It can only work here with its own inbox datasets (`PANORAMA_INBOX_DATASET`, `PANORAMA_OUTPUT_DATASET`) and a Kaggle
-  token, or it should be turned off on this repo.
+  token. Turned off on this repo on 28 Nov (owner's word); Anas's fork is unaffected.
