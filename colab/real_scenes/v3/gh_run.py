@@ -140,9 +140,15 @@ else:
     elif src.startswith('reuse:'):                                                            # an earlier run's frames + camera model
         datasets, env['REUSE'] = [], '1'; info['reuse'] = src[6:]                                # (its Kaggle output; own account)
     elif src.startswith('kaggle:'):
-        datasets, env['SOURCE'] = [src[7:]], f'kaggle:{src[7:].split("/")[-1]}'
+        ds_ = src[7:] if '/' in src[7:] else f'{KU}/{src[7:]}'                                  # no owner named: the token's own account
+        rc, st = kg('datasets', 'status', ds_, check=False)                                     # (e.g. an inbox job's video, namma-in-<job>)
+        if rc or 'ready' not in st.lower(): sys.exit(f'dataset {ds_.split("/")[-1]} is not on this Kaggle account (status: {st[-120:]}): nothing started')
+        datasets, env['SOURCE'] = [ds_], f'kaggle:{ds_.split("/")[-1]}'
     else: sys.exit(f'unknown source {src}')
 
+    if cfg.get('only_if_idle'):                # never beside another of the owner's Kaggle jobs (one GPU session at a time)
+        b = kaggle_io.busy(KU, say)
+        if b: sys.exit(f'another Kaggle job is running or queued ({b}): nothing started. Push again when it has finished.')
     # the Kaggle job = v3/run.py with these settings in front, plus the input dataset
     os.makedirs('kern', exist_ok=True)
     meta = json.load(open(f'{V}/kernel-metadata.json')); meta.update(id=KID, title=KID.split('/')[1], dataset_sources=datasets)
@@ -172,7 +178,8 @@ if 'running' in s or 'queued' in s:                     # longer than one GitHub
 
 os.makedirs(OUT, exist_ok=True); kg('kernels', 'output', KID, '-p', OUT, '-o', '--page-size', '200', check=False)
 json.dump(info, open(f'{OUT}/github_run.json', 'w'))
-for f in ['sfm_report.json', 'precheck.json', 'v3_summary.json', 'preview/metrics.json', 'full/metrics.json']:
+for f in ['sfm_report.json', 'precheck.json', 'v3_summary.json', 'preview/metrics.json', 'full/metrics.json', 'budget.json', 'dense_report.json',
+          'speed_bench.json', 'speed_report.json']:
     if os.path.exists(f'{OUT}/{f}'): print(f'==== {f}\n' + open(f'{OUT}/{f}').read(), flush=True)
 for lg in glob.glob(f'{OUT}/*.log'): print(f'==== {os.path.basename(lg)} (last 120 lines)\n' + ''.join(open(lg, errors='ignore').readlines()[-120:]), flush=True)
 say('files:', sorted(os.path.relpath(f, OUT) for f in glob.glob(f'{OUT}/**/*', recursive=True) if os.path.isfile(f)))
@@ -187,7 +194,7 @@ def tour_step():
     run('pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q opencv-python-headless imageio tqdm plyfile scipy trimesh fast-simplification '
         'typing_extensions "git+https://github.com/rmbrualla/pycolmap@cc7ea4b7301720ac29287dbe450952511b32125e" && sed -i '
         '"s/np.uint64(-1)/np.uint64(np.iinfo(np.uint64).max)/" $(python -c "import importlib.util as u; print(u.find_spec(\'pycolmap\').submodule_search_locations[0])")/scene_manager.py')
-    run(f'cd {T} && npm init -y >/dev/null && npm i -s --no-audit --no-fund playcanvas@2.23.2 @playcanvas/supersplat-viewer@1.37.0 @playcanvas/splat-transform@3.10.1 | tail -1')
+    run(f'cd {T} && npm init -y >/dev/null && npm i -s --no-audit --no-fund playcanvas@2.23.2 @playcanvas/supersplat-viewer@1.42.0 @playcanvas/splat-transform@3.10.1 | tail -1')
     data = f'{T}/data'; os.makedirs(data, exist_ok=True); shutil.copytree(f'{OUT}/sparse', f'{data}/sparse', dirs_exist_ok=True)
     if os.path.isdir(f'{OUT}/images'): os.symlink(f'{OUT}/images', f'{data}/images')
     else:                                                                                  # same frames as the job made (frames.py)
@@ -241,6 +248,8 @@ if tok:
     except Exception as e: say('HF upload failed:', str(e)[:300])
 if cfg.get('env', {}).get('PREP_ONLY') == '1':                                       # whole-house pre-check: no model expected
     if ok and not os.path.exists(f'{OUT}/precheck.json'): ok, s = False, 'complete, but no precheck.json'
+elif cfg.get('env', {}).get('SPEED') == '1':                                         # speed check: a report, no deliverable model
+    if ok and not os.path.exists(f'{OUT}/speed_report.json'): ok, s = False, 'complete, but no speed_report.json'
 elif ok and not os.path.exists(f'{OUT}/full/metrics.json'): ok, s = False, 'complete, but no full model (metrics.json missing)'
 if not ok: stage('failed', reason=f'Kaggle job ended with: {s[-200:]}')
 elif os.environ.get('INBOX_JOB') and not os.path.exists('tour_url.txt'): stage('failed', reason='no tour was published (see the GitHub log)')

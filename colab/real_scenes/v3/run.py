@@ -68,7 +68,26 @@ deps = (f'git clone -q --depth 1 -b v1.5.3 https://github.com/nerfstudio-project
         'sed -i "s/np.uint64(-1)/np.uint64(np.iinfo(np.uint64).max)/" $(python -c "import importlib.util as u; print(u.find_spec(\'pycolmap\').submodule_search_locations[0])")/scene_manager.py; '
         'TORCH_CUDA_ARCH_LIST=7.5 pip install -q --no-build-isolation "git+https://github.com/rahul-goel/fused-ssim@328dc9836f513d00c4b5bc38fe30478b4435cbb5" '
         '|| echo "fused-ssim did not build"')
+if os.environ.get('FAST_DEPS') == '1':      # fast recipe (26 Nov): the fused colour grid (MIT; the plain grid's maths in one CUDA kernel)
+    deps += ('; TORCH_CUDA_ARCH_LIST=7.5 pip install -q --no-build-isolation '
+             '"git+https://github.com/harry7557558/fused-bilagrid@3bd774b644c3194225a5a0ddf46157092511ba3d" || echo "fused-bilagrid did not build"')
+if os.environ.get('FAST') == '1' and not glob.glob('/kaggle/input/**/gsplat_ext.tgz', recursive=True):
+    # no stored build of gsplat's CUDA code (speed run 1: 322 s of compiling AFTER the camera solve): compile it here, behind the
+    # installs, while the frames are read and the cameras solved. The same call further down then takes seconds.
+    deps += f'; python {F}/gsplat_warm.py'
 dep_proc = subprocess.Popen(deps, shell=True, executable='/bin/bash', stdout=open(f'{W}/deps.log', 'w'), stderr=subprocess.STDOUT)
+# FAST=1 (preset 'fast', plan of 26 Nov): a room in minutes. At most FAST_FRAMES frames for a 5-minute walk, one short
+# training with the fast recipe (final/fast_patch.py), a mesh from 100 cameras, mesh and object layer side by side.
+FAST = os.environ.get('FAST') == '1'
+if FAST: os.environ.setdefault('MESH_CAMS', '100'); os.environ.setdefault('MESH_VOXELS', '384')
+E = f'{W}/sfmenv/bin/python'; P = f'--python {E}'                                           # the camera solve's own Python (hloc)
+SFM_SETUP = (f'pip -q install uv 2>&1 | tail -1; unset UV_SYSTEM_PYTHON UV_PYTHON PIP_TARGET; uv venv -q -p 3.10 {W}/sfmenv && '
+             f'uv pip install -q {P} torch==2.1.2 torchvision==0.16.2 --index-url https://download.pytorch.org/whl/cu118 > {W}/sfm_pip.log 2>&1; '
+             f'git clone -q --recursive https://github.com/cvg/Hierarchical-Localization {W}/hloc && '
+             f'uv pip install -q {P} "numpy<2" -e {W}/hloc "lightglue @ git+https://github.com/cvg/LightGlue" >> {W}/sfm_pip.log 2>&1; tail -3 {W}/sfm_pip.log')
+SFM_ENV = None                                   # FAST: installed while the frames are read (it was ~8 min of waiting before each solve)
+if FAST and os.environ.get('REUSE') != '1':
+    SFM_ENV = subprocess.Popen(SFM_SETUP, shell=True, executable='/bin/bash', stdout=open(f'{W}/sfm_env.log', 'w'), stderr=subprocess.STDOUT)
 
 def hf_token():
     try:
@@ -106,6 +125,10 @@ def source():
         return folder
     hf_setup(hf_token())                         # also for kaggle: sources (every run started from GitHub): without it nothing was
     if SOURCE.startswith('kaggle:'): return attached(SOURCE[7:])   # sent to HF while the job ran, the snapshots included (test 1, 16 Nov)
+    if SOURCE.startswith('hf:'):                                    # a website job (27 Nov): the video's parts in the visitor's own inbox
+        import inbox; rp, man = SOURCE[3:].split(':', 1); tok = hf_token(); assert tok, 'this job needs the Hugging Face sign-in token'
+        m = inbox.assemble(rp, man, f'{W}/video.tmp', tok); v = f"{W}/video{os.path.splitext(str(m.get('name') or 'v.mp4'))[1].lower() or '.mp4'}"
+        os.replace(f'{W}/video.tmp', v); json.dump(dict(source=SOURCE), open(f'{O}/source.json', 'w')); return v
     if SOURCE == 'kaggle':
         v = sorted(glob.glob('/kaggle/input/**/*.mp4', recursive=True) + glob.glob('/kaggle/input/**/*.mov', recursive=True)
                    + glob.glob('/kaggle/input/**/*.MOV', recursive=True))
@@ -162,6 +185,7 @@ else:
         # and never more than the solve is predicted to finish in its share of the session (budget.sfm_minutes)
         global FPS, CAP_N
         FPS = fps; CAP_N = min(int(os.environ.get('SFM_MAX', budget.SFM_MAX)), budget.sfm_max_frames(budget.sfm_budget_min(CLK.left_h())))
+        if FAST and VTOT > 0: CAP_N = min(CAP_N, budget.fast_frame_cap(VTOT / fps, int(os.environ.get('FAST_FRAMES', 300))))
         if NF.startswith('auto') and VTOT > 0: NFRAMES = budget.frame_count(VTOT / fps, CAP_N)
         say('video frames', VTOT, '-> frames to extract', NFRAMES, f'(camera solve: at most {CAP_N} frames)')
 
@@ -193,11 +217,8 @@ else:
     CLK.mark('frames', t_fr, frames=n, video_frames=VTOT, pick={k: v for k, v in (PICK or dict(mode='time')).items() if k != 'kept'}, bands=frames.BANDS)
 
     # 2 cameras (same hloc venv that solved 574/578 frames of the 22 Oct video)
-    E = f'{W}/sfmenv/bin/python'; P = f'--python {E}'
-    sh(f'pip -q install uv 2>&1 | tail -1; unset UV_SYSTEM_PYTHON UV_PYTHON PIP_TARGET; uv venv -q -p 3.10 {W}/sfmenv && '
-       f'uv pip install -q {P} torch==2.1.2 torchvision==0.16.2 --index-url https://download.pytorch.org/whl/cu118 > {W}/sfm_pip.log 2>&1; '
-       f'git clone -q --recursive https://github.com/cvg/Hierarchical-Localization {W}/hloc && '
-       f'uv pip install -q {P} "numpy<2" -e {W}/hloc "lightglue @ git+https://github.com/cvg/LightGlue" >> {W}/sfm_pip.log 2>&1; tail -3 {W}/sfm_pip.log')
+    if SFM_ENV is not None: say('camera-solve environment, installed while the frames were read: exit', SFM_ENV.wait()); sh(f'tail -3 {W}/sfm_env.log')
+    else: sh(SFM_SETUP)
     sh(f'{E} -c "import hloc, lightglue, pycolmap; print(\'hloc ok, pycolmap\', pycolmap.__version__)"', check=True)
     def solve(limit_min):
         """One camera solve with a time limit (30 Oct: 3,470 frames ran 7.6 h with nothing to stop it). hloc keeps its features
@@ -279,6 +300,13 @@ import geo_prior                                                                
 say('geo prior patched in:', geo_prior.patch(f'{EX}/simple_trainer.py'))
 import budget_patch                                                                     # the trainer stops itself at NM_DEADLINE
 TIMED = budget_patch.patch(f'{EX}/simple_trainer.py'); say('deadline stop patched in:', TIMED)
+import fast_patch                                                                       # fast training (kinds fbg, thin<k>, res<s>_<f>, dense, cache)
+FASTP = fast_patch.patch(f'{EX}/simple_trainer.py'); say('fast training patched in:', FASTP)
+FBG = os.environ.get('FAST_DEPS') == '1' and sh('python -c "from fused_bilagrid import BilateralGrid, color_correct, slice, total_variation_loss"') == 0
+if os.environ.get('FAST_DEPS') == '1': say('fused colour grid:', 'installed' if FBG else 'NOT installed (the plain grid is used)')
+SPEED = os.environ.get('SPEED') == '1'; DENSE_NPZ = None; BENCH_OUT = {}; TIMES = {}      # SPEED: the speed check (v3/SPEED.json)
+if FAST and 'VARIANTS' not in os.environ:        # the fast recipe as the only model: it is done before a preview would be
+    VARIANTS = [['full', int(os.environ.get('FAST_STEPS', 15000)), int(os.environ.get('FAST_CAP', 1_000_000)), os.environ.get('FAST_KIND', 'fbg+res0.5_0.6+dense')]]
 if any(len(v) > 3 and 'geo' in v[3] for v in VARIANTS):                                  # DA3 depth per frame, before training
     sh(f'cd {EX} && PYTHONPATH={EX}:{F}:$PYTHONPATH python {F}/geo_prior.py {D} {W}/geo 2>&1 | grep -v "it/s" | tail -15')
     if os.path.exists(f'{W}/geo/geo_report.json'): shutil.copy(f'{W}/geo/geo_report.json', O); push(f'{O}/geo_report.json', 'geo_report.json')
@@ -296,6 +324,35 @@ if PREP_ONLY:                                    # plan of 30 Oct: prove a whole
         if os.path.exists(f'{O}/{f}'): push(f'{O}/{f}', f)
     assert os.path.exists(f'{O}/precheck.json'), 'pre-check failed (see its log above)'
     say('PRE-CHECK DONE', json.load(open(f'{O}/precheck.json')).get('decision')); raise SystemExit(0)
+
+if FASTP and (any(len(v) > 3 and 'dense' in v[3] for v in VARIANTS) or os.environ.get('DENSE') == '1'):   # dense start points, once
+    t_d = time.time()
+    sh(f"cd {EX} && PYTHONPATH={EX}:{F}:$PYTHONPATH python {F}/dense_init.py {D} {W}/dense {int(os.environ.get('DENSE_EVERY', 4))} 2>&1 | grep -v 'it/s' | tail -12")
+    if os.path.exists(f'{W}/dense/dense.npz'):
+        DENSE_NPZ = f'{W}/dense/dense.npz'; shutil.copy(f'{W}/dense/dense_report.json', O); push(f'{O}/dense_report.json', 'dense_report.json')
+    else: say('dense start: no points were made, variants that ask for them start sparse')
+    CLK.mark('dense start', t_d, ok=bool(DENSE_NPZ))
+
+if SPEED and FASTP:                              # speed per step of each change alone (precheck.bench: 700 steps, splats grown to
+    import math, threading, precheck             # the cap by step 500, s/step over the last 200), two at a time on the two T4s
+    precheck.setup(EX, D, W, O, {}, PP); precheck.DEPTH = DEPTH; t_b = time.time()
+    def bench_one(b, gpu):
+        name, kind, cap = b; two = '2gpu' in kind
+        fr = fast_patch.recipe(kind, 30000, FBG, DENSE_NPZ) or dict(env='', flags='', grid='--use-bilateral-grid', notes=[])
+        extra = fr['flags'] + (' --packed' if two or 'packed' in kind else '') + (' --visible-adam' if 'vadam' in kind else '')
+        try: r = precheck.bench(name, '0,1' if two else str(gpu), math.ceil(cap / 2) if two else cap, extra, env=fr['env'], grid=fr['grid'])
+        except Exception as e: r = dict(ok=False, exit=repr(e)[:200])
+        r.update(kind=kind, cap=cap, notes=fr['notes'], gpu='0,1' if two else gpu); BENCH_OUT[name] = r
+    todo = [b for b in json.loads(os.environ.get('BENCH', '[]')) if '2gpu' not in b[1]]
+    while todo:
+        batch, todo = todo[:max(1, min(NGPU, 2))], todo[max(1, min(NGPU, 2)):]
+        ths = [threading.Thread(target=bench_one, args=(b, g)) for g, b in enumerate(batch)]
+        [t.start() for t in ths]; [t.join() for t in ths]
+    for b in [b for b in json.loads(os.environ.get('BENCH', '[]')) if '2gpu' in b[1]]:
+        if NGPU >= 2: bench_one(b, 0)
+    json.dump(BENCH_OUT, open(f'{O}/speed_bench.json', 'w'), indent=1); push(f'{O}/speed_bench.json', 'speed_bench.json')
+    for b in glob.glob(f'{W}/bench_*.log'): shutil.copy(b, O)
+    CLK.mark('speed checks', t_b, n=len(BENCH_OUT)); say('SPEED CHECKS', json.dumps({k: v.get('s_per_step') for k, v in BENCH_OUT.items()}))
 
 SPS = {}                                                                                   # model name -> predicted s/step
 if os.environ.get('AUTO_STEPS') == '1':     # run 4's recipe for any size (~83.6 steps per training view, 1.5 M splats per 37 m2)
@@ -352,9 +409,16 @@ def start(name, steps, cap, gpu, kind='gs'):
         # MCMC refreshes splats until step 25k whatever the length: keep run 4's share (25k of 30k) on longer runs (the house's
         # 71.8k steps ran 47k without a refresh). Shorter runs keep the stock setting they were measured with.
         rs = f' --strategy.refine-stop-iter {budget.refine_stop(steps)}' if steps > 30000 else ''
+        fr = fast_patch.recipe(kind, steps, FBG, DENSE_NPZ) if FASTP else None
         cmd = (f'cd {EX} && NM_DEADLINE={TRAIN_END:.0f} CUDA_VISIBLE_DEVICES={gpu} {pr}{PP}:$PYTHONPATH python simple_trainer.py mcmc --data-dir {D} '
                f'--data-factor 1 --result-dir {res} --max-steps {steps} --eval-steps {steps} --save-steps {ss} --ply-steps {steps} --save-ply '
                f'--disable-viewer --use-bilateral-grid {DEPTH} --strategy.cap-max {cap}{po}{rs}')
+        if fr:                                 # fast recipe: gsplat's 30k-step schedules (colour detail, splat refresh, eval, save)
+            N = fast_patch.NOMINAL             # shrunk together to `steps` by --steps-scaler; one save at the end (short runs)
+            cmd = (f'cd {EX} && NM_DEADLINE={TRAIN_END:.0f} {fr["env"]} CUDA_VISIBLE_DEVICES={gpu} {pr}{PP}:$PYTHONPATH python simple_trainer.py mcmc --data-dir {D} '
+                   f'--data-factor 1 --result-dir {res} --max-steps {N} --eval-steps {N} --save-steps {N} --ply-steps {N} --save-ply '
+                   f'--steps-scaler {fr["scaler"]:.8f} --disable-viewer {fr["grid"]} {DEPTH} --strategy.cap-max {cap}{po} {fr["flags"]}' + (' --disable-video' if SPEED or FAST else ''))   # no fly-through video
+            if fr['notes']: say(name, 'recipe notes:', fr['notes'])
     say(cmd); return dict(name=name, gpu=gpu, res=res, kind=kind, t=time.time(), steps=steps, snap=-1,
                           p=subprocess.Popen(cmd, shell=True, executable='/bin/bash', stdout=open(f'{res}.log', 'w'), stderr=subprocess.STDOUT,
                                              start_new_session=True))                      # its own group: stop() ends the python too
@@ -417,6 +481,12 @@ def finish(j):
         st = sorted(glob.glob(f"{j['res']}/stats/val_step*.json"))
         if st: m = json.load(open(st[-1])); json.dump({k: round(v, 3) for k, v in m.items() if isinstance(v, float)}, open(f'{out}/metrics.json', 'w'))
     else: sh(f"cd {EX} && CUDA_VISIBLE_DEVICES={j['gpu']} python {F}/v3_qa.py {EX} {D} {j['res']} {out}")
+    st_ = sorted(glob.glob(f"{j['res']}/stats/train_step*_rank0.json"))                     # the trainer's own clock: training only,
+    try: tr = json.load(open(st_[-1])) if st_ else {}                                       # without loading, eval and the fly-through
+    except Exception: tr = {}
+    TIMES[j['name']] = dict(kind=j['kind'], steps=j['steps'], train_min=round(tr['ellipse_time'] / 60, 2) if tr.get('ellipse_time') else None,
+                            wall_min=round((time.time() - j['t']) / 60, 1), splats=tr.get('num_GS'), train_mem_gb=round(tr['mem'], 2) if tr.get('mem') else None)
+    if SPEED and os.path.exists(f'{out}/model.ply'): os.remove(f'{out}/model.ply')          # the speed check keeps the small .splat only
     v = sorted(glob.glob(f"{j['res']}/videos/traj_*.mp4"))
     if v: shutil.copy(v[-1], f'{out}/walkthrough.mp4')
     push(out, j['name'])
@@ -436,6 +506,12 @@ while running:
     if time.time() - last > 300: last = time.time(); [say(j['name'], progress(j), f'| {CLK.left_h():.1f} h left') for j in running]
 
 S = {n: json.load(open(f'{O}/{n}/metrics.json')) for n in [v[0] for v in VARIANTS] if os.path.exists(f'{O}/{n}/metrics.json')}
+if TIMES:                                        # minutes of pure training per model, beside its held-out scores
+    keys = ('heldout_psnr_exposure_fair', 'heldout_ssim_exposure_fair', 'heldout_psnr', 'heldout_ssim', 'heldout_lpips', 'needle_fraction', 'pass')
+    runs = {n: dict(t, **{k: S.get(n, {}).get(k) for k in keys}) for n, t in TIMES.items()}
+    json.dump(dict(frames=len(os.listdir(f'{D}/images')), fused_grid=FBG, dense=bool(DENSE_NPZ), bench=BENCH_OUT, runs=runs,
+                   reference=os.environ.get('SPEED_REF', '')), open(f'{O}/speed_report.json', 'w'), indent=1)
+    push(f'{O}/speed_report.json', 'speed_report.json'); say('SPEED REPORT', json.dumps(runs))
 BEST = 'full'                                    # CHALLENGER: the alternative replaces full only if it is clearly better on the
 if 'challenger' in S and 'full' in S:            # held-out frames (exposure-fair PSNR + 0.2 dB, LPIPS not worse); both stay on HF
     q = lambda m: (m.get('heldout_psnr_exposure_fair') or m.get('heldout_psnr') or 0, -(m.get('heldout_lpips') or 9))
@@ -448,15 +524,21 @@ if 'challenger' in S and 'full' in S:            # held-out frames (exposure-fai
 # what still fits before the deadline: QA is done; the mesh on the finest grid its predicted time allows (budget.mesh_minutes),
 # after the object layer's share if that was asked for (else the tour walks on the room box, make_tour.room_collision)
 NIMG = len(os.listdir(f'{D}/images'))
-TL = budget.tail(CLK.left_h() * 60, mesh=MESH, objects=os.environ.get('OBJECTS') == '1', frames=NIMG, voxels=int(os.environ.get('MESH_VOXELS', 512)))
+MCAM = min(NIMG, int(os.environ.get('MESH_CAMS') or NIMG))                                # cameras the mesh looks through (mesh_tsdf MESH_CAMS)
+TL = budget.tail(CLK.left_h() * 60, mesh=MESH, objects=os.environ.get('OBJECTS') == '1', frames=MCAM, voxels=int(os.environ.get('MESH_VOXELS', 512)))
 say(f'{CLK.left_h() * 60:.0f} min left, {NIMG} frames ->', TL)
 # the mould: a solid mesh in the same coordinates as full/model.splat, from the 2DGS model if one was trained, else the full model
 geo = next(([v[0], '2dgs'] for v in VARIANTS if len(v) > 3 and v[3] == '2dgs'), [BEST, '3dgs'])
-if os.path.isdir(f'{W}/{geo[0]}/ckpts') and TL['mesh']:
+def do_mesh():
     t_mesh = time.time()
     sh(f"cd {EX} && timeout -k 30 {int(TL['mesh_timeout_min'] * 60)} python {F}/mesh_tsdf.py {EX} {D} {W}/{geo[0]} {O}/mesh {O}/full/level.json {geo[1]} {TL['mesh_voxels']}")
     if os.path.exists(f'{O}/mesh/mesh.json'): S['mesh'] = json.load(open(f'{O}/mesh/mesh.json'))
-    CLK.mark('mesh', t_mesh, ok='mesh' in S, voxels=TL['mesh_voxels'], limit_min=TL['mesh_timeout_min'], predicted_min=round(budget.mesh_minutes(NIMG, TL['mesh_voxels']), 1))
+    CLK.mark('mesh', t_mesh, ok='mesh' in S, voxels=TL['mesh_voxels'], cameras=MCAM, limit_min=TL['mesh_timeout_min'], predicted_min=round(budget.mesh_minutes(MCAM, TL['mesh_voxels']), 1))
+MESH_TH = None                                   # FAST with two T4s: the mesh runs on GPU 0 while the object layer runs on GPU 1
+if os.path.isdir(f'{W}/{geo[0]}/ckpts') and TL['mesh']:
+    if FAST and NGPU >= 2 and TL['objects']:
+        import threading; MESH_TH = threading.Thread(target=do_mesh); MESH_TH.start()
+    else: do_mesh()
 elif MESH: say('mesh skipped: not enough time left (the tour uses the room box for walking)'); CLK.note(mesh_skipped=True)
 # the object layer + the search index for the tour's "find anything" (final/objects3d.py, ai_find.region_index; 14.5 min on a
 # T4, 27 Oct), only with OBJECTS=1 and 33 min still left, with a time limit, and never failing the run: the tour works without
@@ -465,7 +547,8 @@ if os.environ.get('OBJECTS') == '1' and os.path.exists(f'{O}/full/model.ply') an
         t_ob = time.time(); lim = int((min(budget.TAIL_MIN['objects'] + 15, CLK.left_h() * 60 - budget.TAIL_MIN['base'])) * 60); OB = f'{W}/objects'
         sh(f'pip install -q -c {W}/pin.txt plyfile open3d scipy accelerate 2>&1 | tail -2; '
            f'SAM2_BUILD_CUDA=0 pip install -q -c {W}/pin.txt "git+https://github.com/facebookresearch/sam2.git" 2>&1 | tail -2')
-        r_ob = sh(f"cd {EX} && PYTHONPATH={EX}:{F}:$PYTHONPATH timeout -k 30 {lim} python {F}/objects3d.py {D} {O}/full/model.ply {O}/full/level.json 0 {OB} "
+        g_ob = 'CUDA_VISIBLE_DEVICES=1 ' if MESH_TH is not None else ''
+        r_ob = sh(f"cd {EX} && {g_ob}PYTHONPATH={EX}:{F}:$PYTHONPATH timeout -k 30 {lim} python {F}/objects3d.py {D} {O}/full/model.ply {O}/full/level.json 0 {OB} "
                   f"{int(os.environ.get('OBJECT_FRAMES', 40))} 2>&1 | grep -v 'it/s' | tail -60")
         if os.path.exists(f'{OB}/objects.json'):                                            # not its tinted full/model.ply
             for x in ('objects.json', 'objects_sheet.jpg', 'regions.json', 'regions.f16'):
@@ -473,6 +556,7 @@ if os.environ.get('OBJECTS') == '1' and os.path.exists(f'{O}/full/model.ply') an
             shutil.copytree(f'{OB}/crops', f'{O}/crops', dirs_exist_ok=True); S['objects'] = len(json.load(open(f'{O}/objects.json'))['objects'])
         CLK.mark('objects', t_ob, ok=os.path.exists(f'{O}/objects.json'), objects=S.get('objects'), regions=os.path.exists(f'{O}/regions.f16'))
     else: say('object layer skipped: under 33 min left'); CLK.note(objects_skipped=True)
+if MESH_TH is not None: MESH_TH.join()
 shutil.copytree(f'{D}/sparse', f'{O}/sparse', dirs_exist_ok=True)                        # cameras, so QA can be redone later
 shutil.copytree(f'{D}/images', f'{O}/images', dirs_exist_ok=True)                        # frames, for the tour (cameras need them)
 json.dump(dict(source=SOURCE, sfm=rep, models=S, minutes=round((time.time() - T0) / 60)), open(f'{O}/v3_summary.json', 'w'), indent=1)
@@ -480,4 +564,7 @@ push(f'{O}/v3_summary.json', 'v3_summary.json')
 CLK.note(done=True, minutes=round((time.time() - T0) / 60)); push(f'{O}/budget.json', 'budget.json')
 say(f'time: {CLK.elapsed_h():.2f} h used, {CLK.left_h():.2f} h before the deadline, {budget.HARD_H - CLK.elapsed_h():.2f} h before Kaggle stops the session')
 say('V3 DONE', json.dumps(S)); sh(f'ls -la {O} {O}/*/ | head -40')
-if 'full' not in S: raise SystemExit('V3 FAILED: no full model (see the trainer logs above)')
+if os.environ.get('SITE_JOB') == '1':                                                       # started from the website: the tour is built and
+    import site_tail                                                                        # published here, to the visitor's own account
+    site_tail.run(W, O, D, EX, F, RUN, hf_token(), say, sh, S)
+if 'full' not in S and not SPEED: raise SystemExit('V3 FAILED: no full model (see the trainer logs above)')

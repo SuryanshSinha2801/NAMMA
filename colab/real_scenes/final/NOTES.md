@@ -182,3 +182,83 @@ not match the video. Earlier notes calling its contents "real" were reported, ne
 - Clean-up (solidify, never-seen splats) dropped 69 % (580,850 kept of 1,889,189). Checked with final/model_compare.py
   (fidelity/20261101-0056): trained vs cleaned rendered from 40 held-out + 9 off-path cameras: >= 79 dB, 0 changed pixels.
   The dropped splats are invisible; the tour ships the cleaned model.
+
+## Fast training (26 Nov, branch `claude/fast-train`; owner: "6 hours is too much, do it in minutes")
+Switch room, same video as run 20261116-2207 (5.8 h in all, 67,549 steps, 1.5 M splats, 30.59 dB exposure-fair / SSIM 0.951).
+- **Speed run 1** (kernel `namma-speed`, `v3/SPEED.json`, GitHub run 45792182511): that run's 924 frames and cameras reused,
+  same 116 held-out frames for every row, cap 1 M splats. Tokens are `fast_patch.recipe` kinds.
+
+  | row | kind | steps | train min | PSNR ef | SSIM ef | LPIPS | needles |
+  |---|---|---|---|---|---|---|---|
+  | t0 | fbg (808 frames) | 15000 | 24.4 | 29.38 | 0.943 | 0.136 | 14.6 % |
+  | t1 | fbg+thin3 (270 frames) | 15000 | 22.7 | 29.16 | 0.942 | 0.135 | 15.3 % |
+  | t2 | t1 + res0.5_0.6 | 15000 | 18.8 | 28.95 | 0.942 | 0.133 | 15.8 % |
+  | t3 | t2 + dense | 15000 | 18.7 | 29.66 | 0.945 | 0.122 | 9.4 % |
+  | t4 | t2 + dense | 7000 | 8.3 | 29.22 | 0.937 | 0.138 | 2.1 % |
+
+  s/step over 700 steps: plain grid 0.205, fused grid 0.102, no grid 0.094, fused at 1 M 0.079, at half size 0.065.
+  The fused grid halves the step time; the dense start (DA3-BASE, 377 k points, 0.8 min) is worth +0.7 dB and far fewer
+  needles; three times the frames only +0.2 dB; the resolution schedule saves 4 min for -0.2 dB. The frame-cache check was
+  too short to mean anything. Two-GPU training still fails (CUDA illegal memory access with `--packed`), not used.
+- gsplat's fly-through (`render_traj`, scipy `splprep` "Invalid inputs") crashed after every training in that run, also the
+  row without any fast change; model and scores are written before it. SPEED/FAST runs pass `--disable-video`. Not checked
+  whether `best` runs on the production branch lose `walkthrough.mp4` the same way.
+- The token's Kaggle account cannot use the stored gsplat build (`anasrazy/namma-prep`): 322 s of compiling per run. FAST
+  runs compile behind the installs while the frames are read (`run.py`, `gsplat_warm.py`).
+- **End-to-end run** (`v3/FASTRUN.json`, workflow `fast`, GitHub run 45807293260, results `20261126-1119`), preset `fast`
+  from the video: Kaggle job 55 min (frames 2.1, cameras 21.5 against 7.5 predicted, dense start 1.3, training 19.1 with
+  17.6 of pure training, mesh 2.7, object layer 9.6), tour build + publish 4 min on GitHub, 14 min waiting in Kaggle's queue
+  before it. 300 frames picked, 304 of 308 registered, 266 trained on, 38 held out.
+  `full` (15k steps): 29.12 dB ef / SSIM 0.938 / LPIPS 0.120 / needles 8.4 %, QA pass. `quick` (10k, second T4, 11.7 min):
+  28.88 / 0.934 / 0.127 / 4.0 %. These 38 held-out frames are not the 116 of the table above.
+  Against the plan's marks: training <= 20 min yes; needles < 10 % yes; video-to-tour <= 45 min no (59); PSNR >= 29.6 no;
+  SSIM >= 0.94 no. Tour opened and looked at (5 of 6 spots): door, window, panels and cable trays are clean, slightly softer
+  than the 5.8 h model up close; not put side by side with the old tour.
+- Open: the camera stage took 21.5 min for 308 frames (the formula says 7.5); that is now the largest stage after training.
+  Not merged anywhere; `best` is unchanged.
+
+## The tour page lowered the picture for everyone; spots were zoomed (27 Nov, branch `claude/fast-train`)
+Owner, after the fast tour: patches, low frame rate on small devices, wrong views at spots. Measured on the live switch-room
+tour (`20261116-2207`) in Chrome on a 1512 x 862 window, device pixel ratio 2:
+- **Half resolution on every device.** `make_tour.head()` wrote `quality=performance` + `performanceMode=true` into every
+  visitor's browser (a 17 Nov default). The canvas was 1512 x 862; with performance mode off it is 3024 x 1724, at 85 fps on
+  this laptop. So part of "the tour looks soft" was the page, not the model.
+- **Spots 1.6x zoomed.** The camera had fov 43.6 with `horizontalFov` true: the frames' VERTICAL angle applied across the
+  window. The frames are 71.4 deg wide (1440 px, f 1001.9). The 1 Nov fix (63e52c0) was lost in the 2DGS revert (b40e616);
+  the live check compared only the part view and photo share, so it passed. `respot` could not repair walks over 420 frames
+  (it tried smoothing n//60 only; plan() caps it at 6).
+- Fixed: horizontal fov (`lens_fov`), `respot` accepts both smoothings and writes the one used, spot markers kept inside
+  the room (`look_inside`), walk eye height 1.35 m (the filmed height, was 1.5), walker 0.35 m from walls (was 0.2), a
+  search hit for a spot or a thing shows it (it started a route), walk starts on arrival (was a fixed 1.6 s), wall sight
+  on the grid in cells (`poi_core.hiddenParts` passed metres).
+- **Quality by device** (`head()`): low = half resolution (phones with <= 4 GB or <= 4 cores), balanced = full resolution,
+  high = the same + the viewer's high level (>= 8 cores and >= 8 GB, not a phone). Auto steps down to half resolution when
+  the frame rate stays under 24 fps while moving (kept for the browser session). Settings > Picture quality: Auto / Low /
+  Balanced / High; `?q=low` in a link. The splat budget stays above the splat count for the single-file format (30 Oct:
+  a lower budget left black patches); fewer splats on small devices needs the streamed format (trial 2 below).
+- Viewer pinned to 1.42.0 in `gh_run.py` too (it was 1.37 there and 1.42 in `tour_publish.py`, so tours behaved
+  differently by which script built them). 1.42 has quality levels; its performance mode is a softer, unsorted renderer
+  on WebGPU, so the level goes into `quality` there and performance mode stays off (`viewer_levels`).
+- Live check (`scripts/site_look/view_check.py`): a spot view's zoom (best-matching scale against its photo must be ~1.0)
+  and direction are now measured; warnings until they have run on a few tours. The check draws with `?q=low`.
+- Trial 1 (`PUBLISH.json` n 48, copy `tour_ux` of the fast tour, old viewer file): phone window 375 x 812 draws 750 x 1624,
+  fov 71.4 on the longer side; laptop window draws at full size, Auto: high; spot 1 shows the whole door wall as its photo.
+- Not fixed today: the help card still opens on every visit (owner's decision of 31 Oct), a tap still walks AND opens an
+  object card, the app's own checklist still says "keep the floor out".
+- **What the three screenshots were**: floor blob = floor never filmed (`CAPTURE_GUIDE.md` said keep it out of the frame:
+  now an eye-level loop, then one tilted ~20 deg down and one up); smeared panel = standing 20 cm from a wall filmed from
+  1 m; ceiling needles = trainable, the needle guard (`room_prior.py`) was off in both presets.
+
+## Preset `quality` and website jobs (27 Nov)
+- `PIPELINE.json` preset `quality`: 420 frames, 28,000 steps, 1.5 M splats, full size all the way, fused grid, dense start,
+  needle guard on (`FAST_KIND=fbg+dense+prior`). `FASTRUN.json` run 2 trains it with a no-guard twin on the second T4.
+  Results: see below when the run has reported.
+- `v3/site_tail.py` (SITE_JOB=1): the Kaggle job builds the tour (Node 22 installed in the kernel) and publishes it to the
+  visitor's own Hugging Face account, then writes `status.json` done + link and a row in `library.json`. `run.py` takes
+  `SOURCE=hf:<repo>:<job>/video.json`. Tested with fakes only; not yet run on Kaggle.
+- Trial 2 (`PUBLISH.json` n 49, copy `tour_lod` of the fast tour, viewer 1.42, streamed format): built in 3 min 52 s on the
+  GitHub runner, 57.7 MB in 250 files (the single file is 54 MB), levels 884,976 / 265,493 / 88,498 / 26,549 splats, all 3
+  colour bands. Live check passed: the six spots match their photos 0.86-0.97, zoom 1.0, direction 0.0 deg, walk views
+  sharp (0.99-1.18). So the page code, respot (fov 43.5 -> 71.4) and the new view checks work on viewer 1.42. Not yet
+  done: a look at it on a real small phone, and its picture against the single file in dB (`tour-fidelity`), so the
+  single file stays the default (`TOUR_FORMAT`).

@@ -1,0 +1,19 @@
+{
+ "n": 2,
+ "source": "kaggle:namma-in-20261116-132659-2f21",
+ "kernel": "namma-speed",
+ "only_if_idle": true,
+ "env": {
+  "NAMMA_REF": "claude/fast-train",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "NFRAMES": "auto",
+  "LONG": "1440",
+  "OBJECTS": "1",
+  "FAST_FRAMES": "420",
+  "VARIANTS": "[[\"full\", 28000, 1500000, \"fbg+dense+prior\"], [\"plain\", 28000, 1500000, \"fbg+dense\"]]"
+ },
+ "scene": "the switch room's own video (app job 20261116-132659-2f21, already on Kaggle as a private dataset), video to tour",
+ "how": "change n and push to claude/fast-train: .github/workflows/fast.yml -> gh_run.py (RUN_JSON) -> v3/run.py with preset fast's settings. The tour goes to a new folder; the old tours stay.",
+ "note": "run 2 (27 Nov): preset quality end to end on the same video. 'full' is the preset's model (needle guard on) and makes the tour; 'plain' is the same recipe without the guard on the second T4 at the same time, so the guard's effect is measured, not assumed. The tour is built with viewer 1.42, horizontal field of view and quality by device. Run 1 (26 Nov): preset fast, 55 min, 29.12 dB (final/NOTES.md, 'Fast training')."
+}

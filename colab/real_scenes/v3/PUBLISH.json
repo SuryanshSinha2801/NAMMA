@@ -1,11 +1,15 @@
 {
- "run": "20261031-1528",
- "rebuild": false,
+ "run": "20261126-1119",
+ "rebuild": true,
+ "format": "lod",
  "model": "solid/clean.ply",
  "sh": 3,
- "dst": "tour_v2",
- "url_name": "tour_v2_url.txt",
+ "dst": "tour_lod",
+ "url_name": "tour_lod_url.txt",
+ "check": true,
  "prune": false,
+ "floorplan": false,
+ "collision": false,
  "keep": [
   "20261025-2336-78b302e60a23f66548af",
   "20261026-0309-3e9ccf6779bde2c1df3f",
@@ -20,10 +24,6 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "folder": "20261031-1528-c83619ed2c647e9986fe",
- "head": true,
- "floorplan": false,
- "collision": true,
- "n": 47,
- "note": "same stable tour URL: redeploy fixed editor that fetches live HTML on every Apply, persists edited mesh + collision + viewer HTML in dataset; do not roll viewer back"
+ "n": 49,
+ "note": "27 Nov, branch claude/fast-train: trial 2 on the fast switch-room tour: the streamed format (levels of detail, so a small device draws fewer splats) with viewer 1.42 and its quality levels, as its own copy and link (tour_lod_url.txt). Measures the build time and how it looks and runs against the single-file tour. Trial 1 (tour_ux, n 48): the new page on the old file."
 }
