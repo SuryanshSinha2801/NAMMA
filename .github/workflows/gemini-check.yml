@@ -1,0 +1,52 @@
+name: Check which Gemini models answer (free tier)
+
+# Lists the Flash models the GEMINI_API_KEY can use and times one tiny request to each (a few requests of the free quota),
+# to choose GEMINI_MODEL in agent_worker/wrangler.toml. Prints model names, HTTP status, time and Google's error text only.
+on:
+  workflow_dispatch:
+    inputs:
+      max_models:
+        description: "How many models to try"
+        default: "5"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: List and time
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MAX: ${{ github.event.inputs.max_models }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, time, urllib.request, urllib.error
+          key = os.environ["GEMINI_API_KEY"]; base = "https://generativelanguage.googleapis.com/v1beta"
+          def call(url, body=None, t=45):
+              req = urllib.request.Request(url, data=json.dumps(body).encode() if body else None, headers={"x-goog-api-key": key, "content-type": "application/json"})
+              t0 = time.time()
+              try:
+                  with urllib.request.urlopen(req, timeout=t) as r: return r.status, r.read().decode(), time.time() - t0
+              except urllib.error.HTTPError as e: return e.code, e.read().decode(), time.time() - t0
+              except Exception as e: return 0, f"{type(e).__name__}", time.time() - t0
+          s, b, _ = call(f"{base}/models?pageSize=1000")
+          names = [m["name"].split("/", 1)[1] for m in json.loads(b).get("models", []) if "generateContent" in m.get("supportedGenerationMethods", [])] if s == 200 else []
+          flash = [n for n in names if "flash" in n and not re.search(r"image|tts|audio|live|embedding", n)]
+          print("flash models this key can use:", flash or f"(list failed: {s})")
+          rows = []
+          for n in flash[: int(os.environ.get("MAX") or 5)]:
+              s, b, dt = call(f"{base}/models/{n}:generateContent", {"contents": [{"role": "user", "parts": [{"text": "Reply with the single word OK."}]}]})
+              msg = ""
+              if s != 200:
+                  try: msg = json.loads(b)["error"]["message"]
+                  except Exception: msg = b
+                  msg = msg.replace(key, "***")[:220]
+              else:
+                  msg = "".join(p.get("text", "") for p in json.loads(b)["candidates"][0]["content"]["parts"])[:40]
+              rows.append((n, s, round(dt, 1), msg)); print(f"{n:40s} {s}  {dt:5.1f}s  {msg}")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write("| model | status | seconds | answer / error |\n|---|---|---|---|\n" + "".join(f"| {a} | {b} | {c} | {d} |\n" for a, b, c, d in rows))
+          PY
