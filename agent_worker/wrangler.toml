@@ -6,14 +6,25 @@ compatibility_date = "2025-09-01"
 workers_dev = true
 
 [vars]
-PER_DAY = "200"        # Gemini calls per day for everyone together: keep it below your free-tier daily limit
-PER_MINUTE = "10"      # Gemini calls per minute for one visitor
+PER_DAY = "200"          # Gemini calls per day for everyone together: keep it below your free-tier daily limit
+PER_MINUTE = "10"        # Gemini calls per minute for one visitor
+LOCATION_HINT = "enam"   # where calls to Google go out from (GeminiCaller): eastern North America
 GEMINI_MODEL = "gemini-3.8-flash"   # tried first; if Google retires it, the relay finds the newest Flash itself
 
+# LIMITER: the daily cap and per-visitor limit. CALLER: sends the calls to Google from one fixed region where the
+# Gemini API is offered (a Worker itself runs wherever Cloudflare puts it, and Google refuses some of those places).
 [[durable_objects.bindings]]
 name = "LIMITER"
 class_name = "Limiter"
 
+[[durable_objects.bindings]]
+name = "CALLER"
+class_name = "GeminiCaller"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Limiter"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["GeminiCaller"]

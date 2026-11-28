@@ -18,9 +18,28 @@ const MAX_BODY = 4_000_000;
 // preview / pro / image / tts). Listed once per Worker instance. `found` is the model that last answered (shown in /health).
 let pool = null, found = null;
 export const _reset = () => { pool = null; found = null; };
+
+// Google refuses the free Gemini API from some places ("User location is not supported"), and a Worker runs wherever Cloudflare
+// puts it (Tokyo for a visitor in Chennai, on 28 Nov). So every call to Google goes out from GeminiCaller, a Durable Object
+// pinned to one region on creation (LOCATION_HINT, default eastern North America), where the API is offered.
+export class GeminiCaller {
+  constructor(ctx, env) { this.env = env; }
+  async fetch(request) {
+    const { url, init } = await request.json();
+    const r = await fetch(url, { ...init, headers: { ...(init.headers || {}), 'x-goog-api-key': this.env.GEMINI_API_KEY } });
+    return new Response(await r.text(), { status: r.status, headers: { 'content-type': r.headers.get('content-type') || 'application/json' } });
+  }
+}
+// fetch to Google: through GeminiCaller when bound (the key is added there), else directly (tests, local runs)
+const google = (env) => (url, init = {}) => {
+  if (!env.CALLER) return fetch(url, { ...init, headers: { ...(init.headers || {}), 'x-goog-api-key': env.GEMINI_API_KEY } });
+  const stub = env.CALLER.get(env.CALLER.idFromName('gemini-' + (env.LOCATION_HINT || 'enam')), { locationHint: env.LOCATION_HINT || 'enam' });
+  return stub.fetch('https://caller/', { method: 'POST', body: JSON.stringify({ url, init }) });
+};
+
 export async function flashModels(env) {
   if (pool) return pool;
-  const r = await fetch(`${API(env.GEMINI_BASE)}/v1beta/models?pageSize=1000`, { headers: { 'x-goog-api-key': env.GEMINI_API_KEY } });
+  const r = await google(env)(`${API(env.GEMINI_BASE)}/v1beta/models?pageSize=1000`);
   if (!r.ok) return [];
   const ver = (n, lite) => n.match(lite ? /^gemini-(\d+(?:\.\d+)?)-flash-lite$/ : /^gemini-(\d+(?:\.\d+)?)-flash$/);
   const names = ((await r.json()).models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => String(m.name || '').replace(/^models\//, ''));
@@ -83,7 +102,7 @@ export default {
     const tried = new Set(), queue = found ? [found, ...cfg.models] : [...cfg.models];
     for (let i = 0; i < queue.length; i++) {
       const m = queue[i]; if (tried.has(m) || tried.size >= 5) continue; tried.add(m);
-      const call = () => fetch(GEMINI(env.GEMINI_BASE, m), { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: JSON.stringify(payload) });
+      const call = () => google(env)(GEMINI(env.GEMINI_BASE, m), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
       let r = await call();
       if (r.status === 500 || r.status === 503) { await sleep(+env.RETRY_MS || 1200); r = await call(); }   // busy for a moment: once more
       if (r.status === 429) return reply({ error: 'The free Gemini quota is used up for now. Please try again later.' }, 429, origin);

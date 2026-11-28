@@ -3,7 +3,7 @@
 // node --test tests/browser/agent_worker.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { Limiter, scrub, _reset } from '../../agent_worker/src/index.js';
+import worker, { Limiter, GeminiCaller, scrub, _reset } from '../../agent_worker/src/index.js';
 
 const TOUR = 'https://jarvis2801-namma-tour.static.hf.space';
 function env(over = {}) {
@@ -88,6 +88,20 @@ test('a busy model (503) is tried once more, then another Flash answers; all bus
   try { const b = await chat(e); assert.equal(b.status, 503); assert.match((await b.json()).error, /busy/); } finally { globalThis.fetch = keep; _reset(); }
   const bad = await chat(env({ GEMINI_MODEL: 'x', PER_DAY: '100', PER_MINUTE: '100' }), { body: { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] } });
   assert.equal(bad.status, 200);
+});
+
+test('with CALLER bound, every call to Google goes out from the pinned region, and the key is only added there', async () => {
+  _reset(); calls.length = 0;
+  const seen = [], hints = [], e = env({ PER_DAY: '100', PER_MINUTE: '100', LOCATION_HINT: 'wnam' });
+  const caller = new GeminiCaller({}, e);
+  e.CALLER = { idFromName: (n) => n, get: (id, opts) => { hints.push([id, opts && opts.locationHint]);
+    return { fetch: async (u, init) => { seen.push(init.body); return caller.fetch(new Request(u, init)); } }; } };
+  const r = await chat(e);
+  assert.equal(r.status, 200); assert.equal(JSON.parse(await r.text()).candidates[0].content.parts[0].text, 'OK');
+  assert.ok(hints.length >= 1 && hints.every(([id, h]) => h === 'wnam' && id === 'gemini-wnam'));
+  assert.ok(seen.every((b) => !b.includes('gk-secret')));                                              // not handed to the stub
+  assert.ok(calls.filter((c) => /generateContent/.test(c.url)).every((c) => c.init.headers['x-goog-api-key'] === 'gk-secret-123'));
+  _reset();
 });
 
 test('provider errors are scrubbed of the key', () => {
