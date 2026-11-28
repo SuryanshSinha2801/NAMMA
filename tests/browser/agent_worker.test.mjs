@@ -3,7 +3,7 @@
 // node --test tests/browser/agent_worker.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { Limiter, scrub } from '../../agent_worker/src/index.js';
+import worker, { Limiter, scrub, _reset } from '../../agent_worker/src/index.js';
 
 const TOUR = 'https://jarvis2801-namma-tour.static.hf.space';
 function env(over = {}) {
@@ -12,9 +12,12 @@ function env(over = {}) {
     LIMITER: { idFromName: () => 'g', get: () => ({ fetch: (u, init) => obj.fetch(new Request(u, init)) }) }, ...over };
 }
 const calls = [];
+const LISTED = ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-3.9-flash-preview', 'gemini-4.0-pro', 'gemini-embedding-001'];
 globalThis.fetch = async (url, init) => {
   calls.push({ url: String(url), init });
-  if (String(url).includes('old-model')) return new Response('{"error":{"message":"model gone"}}', { status: 404 });
+  if (/\/v1beta\/models\?/.test(String(url))) return new Response(JSON.stringify({ models: LISTED.map((n) => ({ name: 'models/' + n,
+    supportedGenerationMethods: n.includes('embedding') ? ['embedContent'] : ['generateContent'] })) }), { status: 200 });
+  if (/old-model|gone-/.test(String(url))) return new Response('{"error":{"message":"model gone"}}', { status: 404 });
   return new Response(JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ text: 'OK' }] } }] }), { status: 200 });
 };
 const chat = (e, { origin = TOUR, ip = '1.1.1.1', body } = {}) => worker.fetch(new Request('https://relay/chat', { method: 'POST',
@@ -58,6 +61,18 @@ test('bad requests and quota errors are answered plainly', async () => {
   assert.equal((await chat(env({ GEMINI_API_KEY: '' }))).status, 503);
   const pre = await worker.fetch(new Request('https://relay/chat', { method: 'OPTIONS', headers: { origin: TOUR } }), e);
   assert.equal(pre.status, 204); assert.equal(pre.headers.get('access-control-allow-origin'), TOUR);
+});
+
+test('every configured model retired: the newest plain Flash the key can use is found and kept', async () => {
+  _reset(); calls.length = 0;
+  const e = env({ GEMINI_MODEL: 'gone-a,gone-b', PER_DAY: '100', PER_MINUTE: '100' });
+  const r = await chat(e);
+  assert.equal(r.status, 200); assert.equal(r.headers.get('x-namma-model'), 'gemini-3.8-flash');      // not lite / preview / pro
+  assert.ok(calls.some((c) => /\/v1beta\/models\?/.test(c.url)));
+  calls.length = 0; await chat(e);
+  assert.match(calls[0].url, /gemini-3\.8-flash:generateContent/);                                     // straight to it next time
+  const h = await (await worker.fetch(new Request('https://relay/health', { headers: { origin: TOUR } }), e)).json();
+  assert.equal(h.using, 'gemini-3.8-flash'); _reset();
 });
 
 test('provider errors are scrubbed of the key', () => {

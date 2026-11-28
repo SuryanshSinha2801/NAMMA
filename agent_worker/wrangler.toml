@@ -8,7 +8,7 @@ workers_dev = true
 [vars]
 PER_DAY = "200"        # Gemini calls per day for everyone together: keep it below your free-tier daily limit
 PER_MINUTE = "10"      # Gemini calls per minute for one visitor
-GEMINI_MODEL = "gemini-2.5-flash,gemini-2.0-flash"
+GEMINI_MODEL = "gemini-3.8-flash"   # tried first; if Google retires it, the relay finds the newest Flash itself
 
 [[durable_objects.bindings]]
 name = "LIMITER"

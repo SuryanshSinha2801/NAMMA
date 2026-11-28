@@ -9,8 +9,23 @@
 //   - only tour pages may call it (ALLOWED_ORIGINS; a browser cannot fake its Origin, a script can: the daily cap is the real stop).
 // Speech is done in the visitor's browser (Web Speech API), so there is no voice key at all.
 
-const GEMINI = (base, m) => `${base || 'https://generativelanguage.googleapis.com'}/v1beta/models/${m}:generateContent`;
+const API = (base) => base || 'https://generativelanguage.googleapis.com';
+const GEMINI = (base, m) => `${API(base)}/v1beta/models/${m}:generateContent`;
 const MAX_BODY = 4_000_000;
+
+// Google retires model names over time. When none of GEMINI_MODEL answers, ask the API which models this key can use and take the
+// newest plain "gemini-<version>-flash" (not lite / preview / image / tts): kept for this Worker instance's life.
+let found = null;
+export const _reset = () => { found = null; };
+export async function newestFlash(env) {
+  if (found) return found;
+  const r = await fetch(`${API(env.GEMINI_BASE)}/v1beta/models?pageSize=1000`, { headers: { 'x-goog-api-key': env.GEMINI_API_KEY } });
+  if (!r.ok) return null;
+  const ver = (n) => n.match(/^gemini-(\d+(?:\.\d+)?)-flash$/);
+  const names = ((await r.json()).models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map((m) => String(m.name || '').replace(/^models\//, '')).filter((n) => ver(n)).sort((a, b) => parseFloat(ver(b)[1]) - parseFloat(ver(a)[1]));
+  return (found = names[0] || null);
+}
 
 export class Limiter {                                   // one instance for the whole relay: idFromName('global')
   constructor(ctx) { this.ctx = ctx; this.recent = new Map(); }
@@ -29,7 +44,7 @@ export class Limiter {                                   // one instance for the
 }
 
 const settings = (env) => ({
-  models: String(env.GEMINI_MODEL || 'gemini-2.5-flash,gemini-2.0-flash').split(',').map((s) => s.trim()).filter(Boolean),
+  models: String(env.GEMINI_MODEL || 'gemini-3.8-flash').split(',').map((s) => s.trim()).filter(Boolean),
   perMinute: +env.PER_MINUTE || 10, perDay: +env.PER_DAY || 200,
   origins: new RegExp(`^(?:${env.ALLOWED_ORIGINS || 'https://[a-z0-9-]+\\.static\\.hf\\.space|http://(?:127\\.0\\.0\\.1|localhost)(?::\\d+)?'})$`),
 });
@@ -48,7 +63,7 @@ export default {
     const limiter = env.LIMITER.get(env.LIMITER.idFromName('global'));
     if (url.pathname === '/health') {
       const u = await (await limiter.fetch('https://limiter/', { method: 'POST', headers: { 'x-peek': '1' }, body: JSON.stringify(cfg) })).json();
-      return reply({ ok: true, gemini: !!env.GEMINI_API_KEY, models: cfg.models, used_today: u.used, per_day: cfg.perDay, per_minute: cfg.perMinute }, 200, okOrigin ? origin : null);
+      return reply({ ok: true, gemini: !!env.GEMINI_API_KEY, models: cfg.models, using: found, used_today: u.used, per_day: cfg.perDay, per_minute: cfg.perMinute }, 200, okOrigin ? origin : null);
     }
     if (url.pathname !== '/chat' || request.method !== 'POST') return reply({ error: 'not found' }, 404, okOrigin ? origin : null);
     if (!okOrigin) return reply({ error: 'this relay only answers NAMMA tour pages' }, 403);
@@ -63,9 +78,15 @@ export default {
     const payload = { generationConfig: { temperature: 0.4, maxOutputTokens: 800 } };
     for (const k of ['contents', 'tools', 'systemInstruction']) if (body[k] !== undefined) payload[k] = body[k];
     let last = '';
-    for (const m of cfg.models) {
+    const tried = new Set(), queue = found ? [found, ...cfg.models] : [...cfg.models];
+    for (let i = 0; i < queue.length; i++) {
+      const m = queue[i]; if (tried.has(m)) continue; tried.add(m);
       const r = await fetch(GEMINI(env.GEMINI_BASE, m), { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: JSON.stringify(payload) });
-      if (r.status === 404) { last = scrub(await r.text(), env.GEMINI_API_KEY); continue; }          // model retired: next one
+      if (r.status === 404) {                                                                    // model retired: next one, at the end the newest Flash
+        last = scrub(await r.text(), env.GEMINI_API_KEY);
+        if (i === queue.length - 1) { const n = await newestFlash(env); if (n && !tried.has(n)) queue.push(n); }
+        continue;
+      }
       if (r.status === 429) return reply({ error: 'The free Gemini quota is used up for now. Please try again later.' }, 429, origin);
       if (!r.ok) return reply({ error: `${r.status}: ${scrub(await r.text(), env.GEMINI_API_KEY)}` }, 502, origin);
       return new Response(await r.text(), { status: 200, headers: { 'content-type': 'application/json', 'x-namma-model': m, ...cors(origin) } });
