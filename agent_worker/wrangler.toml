@@ -9,7 +9,7 @@ workers_dev = true
 PER_DAY = "200"          # Gemini calls per day for everyone together: keep it below your free-tier daily limit
 PER_MINUTE = "10"        # Gemini calls per minute for one visitor
 LOCATION_HINT = "enam"   # where calls to Google go out from (GeminiCaller): eastern North America
-GEMINI_MODEL = "gemini-3.8-flash"   # tried first; if Google retires it, the relay finds the newest Flash itself
+GEMINI_MODEL = "gemini-3.5-flash-lite,gemini-flash-lite-latest,gemini-3.8-flash"   # in order; measured 28 Nov: Lite answers in <1 s, full Flash was overloaded (503) or slow (>40 s) on the free tier
 
 # LIMITER: the daily cap and per-visitor limit. CALLER: sends the calls to Google from one fixed region where the
 # Gemini API is offered (a Worker itself runs wherever Cloudflare puts it, and Google refuses some of those places).
