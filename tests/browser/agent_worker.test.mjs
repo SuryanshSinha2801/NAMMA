@@ -18,6 +18,7 @@ globalThis.fetch = async (url, init) => {
   if (/\/v1beta\/models\?/.test(String(url))) return new Response(JSON.stringify({ models: LISTED.map((n) => ({ name: 'models/' + n,
     supportedGenerationMethods: n.includes('embedding') ? ['embedContent'] : ['generateContent'] })) }), { status: 200 });
   if (/old-model|gone-/.test(String(url))) return new Response('{"error":{"message":"model gone"}}', { status: 404 });
+  if (/busy-/.test(String(url))) return new Response('{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}', { status: 503 });
   return new Response(JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ text: 'OK' }] } }] }), { status: 200 });
 };
 const chat = (e, { origin = TOUR, ip = '1.1.1.1', body } = {}) => worker.fetch(new Request('https://relay/chat', { method: 'POST',
@@ -73,6 +74,20 @@ test('every configured model retired: the newest plain Flash the key can use is 
   assert.match(calls[0].url, /gemini-3\.8-flash:generateContent/);                                     // straight to it next time
   const h = await (await worker.fetch(new Request('https://relay/health', { headers: { origin: TOUR } }), e)).json();
   assert.equal(h.using, 'gemini-3.8-flash'); _reset();
+});
+
+test('a busy model (503) is tried once more, then another Flash answers; all busy: a plain "try again"', async () => {
+  _reset(); calls.length = 0;
+  const e = env({ GEMINI_MODEL: 'busy-a', PER_DAY: '100', PER_MINUTE: '100', RETRY_MS: '1' });
+  const r = await chat(e);
+  assert.equal(r.status, 200); assert.equal(r.headers.get('x-namma-model'), 'gemini-3.8-flash');
+  assert.equal(calls.filter((c) => /busy-a:generate/.test(c.url)).length, 2);                         // retried once
+  _reset();
+  const keep = globalThis.fetch;
+  globalThis.fetch = async (url) => (/\/models\?/.test(String(url)) ? keep(url) : new Response('{"error":{"status":"UNAVAILABLE","message":"high demand"}}', { status: 503 }));
+  try { const b = await chat(e); assert.equal(b.status, 503); assert.match((await b.json()).error, /busy/); } finally { globalThis.fetch = keep; _reset(); }
+  const bad = await chat(env({ GEMINI_MODEL: 'x', PER_DAY: '100', PER_MINUTE: '100' }), { body: { contents: [{ role: 'user', parts: [{ text: 'hi' }] }] } });
+  assert.equal(bad.status, 200);
 });
 
 test('provider errors are scrubbed of the key', () => {

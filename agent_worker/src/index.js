@@ -13,19 +13,21 @@ const API = (base) => base || 'https://generativelanguage.googleapis.com';
 const GEMINI = (base, m) => `${API(base)}/v1beta/models/${m}:generateContent`;
 const MAX_BODY = 4_000_000;
 
-// Google retires model names over time. When none of GEMINI_MODEL answers, ask the API which models this key can use and take the
-// newest plain "gemini-<version>-flash" (not lite / preview / image / tts): kept for this Worker instance's life.
-let found = null;
-export const _reset = () => { found = null; };
-export async function newestFlash(env) {
-  if (found) return found;
+// Google retires model names over time, and a model can be briefly overloaded (503). When GEMINI_MODEL does not answer, ask the
+// API which models this key can use: the plain "gemini-<version>-flash" ones newest first, then the "-flash-lite" ones (no
+// preview / pro / image / tts). Listed once per Worker instance. `found` is the model that last answered (shown in /health).
+let pool = null, found = null;
+export const _reset = () => { pool = null; found = null; };
+export async function flashModels(env) {
+  if (pool) return pool;
   const r = await fetch(`${API(env.GEMINI_BASE)}/v1beta/models?pageSize=1000`, { headers: { 'x-goog-api-key': env.GEMINI_API_KEY } });
-  if (!r.ok) return null;
-  const ver = (n) => n.match(/^gemini-(\d+(?:\.\d+)?)-flash$/);
-  const names = ((await r.json()).models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
-    .map((m) => String(m.name || '').replace(/^models\//, '')).filter((n) => ver(n)).sort((a, b) => parseFloat(ver(b)[1]) - parseFloat(ver(a)[1]));
-  return (found = names[0] || null);
+  if (!r.ok) return [];
+  const ver = (n, lite) => n.match(lite ? /^gemini-(\d+(?:\.\d+)?)-flash-lite$/ : /^gemini-(\d+(?:\.\d+)?)-flash$/);
+  const names = ((await r.json()).models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => String(m.name || '').replace(/^models\//, ''));
+  const pick = (lite) => names.filter((n) => ver(n, lite)).sort((a, b) => parseFloat(ver(b, lite)[1]) - parseFloat(ver(a, lite)[1]));
+  return (pool = [...pick(false), ...pick(true)]);
 }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Limiter {                                   // one instance for the whole relay: idFromName('global')
   constructor(ctx) { this.ctx = ctx; this.recent = new Map(); }
@@ -80,17 +82,16 @@ export default {
     let last = '';
     const tried = new Set(), queue = found ? [found, ...cfg.models] : [...cfg.models];
     for (let i = 0; i < queue.length; i++) {
-      const m = queue[i]; if (tried.has(m)) continue; tried.add(m);
-      const r = await fetch(GEMINI(env.GEMINI_BASE, m), { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: JSON.stringify(payload) });
-      if (r.status === 404) {                                                                    // model retired: next one, at the end the newest Flash
-        last = scrub(await r.text(), env.GEMINI_API_KEY);
-        if (i === queue.length - 1) { const n = await newestFlash(env); if (n && !tried.has(n)) queue.push(n); }
-        continue;
-      }
+      const m = queue[i]; if (tried.has(m) || tried.size >= 5) continue; tried.add(m);
+      const call = () => fetch(GEMINI(env.GEMINI_BASE, m), { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: JSON.stringify(payload) });
+      let r = await call();
+      if (r.status === 500 || r.status === 503) { await sleep(+env.RETRY_MS || 1200); r = await call(); }   // busy for a moment: once more
       if (r.status === 429) return reply({ error: 'The free Gemini quota is used up for now. Please try again later.' }, 429, origin);
-      if (!r.ok) return reply({ error: `${r.status}: ${scrub(await r.text(), env.GEMINI_API_KEY)}` }, 502, origin);
-      return new Response(await r.text(), { status: 200, headers: { 'content-type': 'application/json', 'x-namma-model': m, ...cors(origin) } });
+      if (r.ok) { found = m; return new Response(await r.text(), { status: 200, headers: { 'content-type': 'application/json', 'x-namma-model': m, ...cors(origin) } }); }
+      last = `${r.status}: ${scrub(await r.text(), env.GEMINI_API_KEY)}`;
+      if (r.status !== 404 && r.status < 500) return reply({ error: last }, 502, origin);           // a real error in the request: say so
+      if (i === queue.length - 1) for (const n of await flashModels(env)) if (!tried.has(n) && !queue.includes(n)) queue.push(n);   // retired or busy: other Flash models
     }
-    return reply({ error: 'no Gemini model answered: ' + last }, 502, origin);
+    return reply({ error: /UNAVAILABLE|high demand|503/.test(last) ? 'Gemini is very busy right now. Please try again in a minute.' : 'No Gemini model answered: ' + last }, 503, origin);
   },
 };
