@@ -2,35 +2,48 @@
 //
 // Reuses the production POI engine (poi_core.js: SpatialIndex, makePoi, CATEGORIES — pure logic, no DOM) and adds a thin
 // Three.js overlay: pins projected over the canvas, a search box, and the 3D help cards (category 'help'): tap a help pin and a
-// menu card opens anchored over it, tracking the pin as you move. Admin (?admin=1) places and edits points; everything persists
-// to localStorage (the demo has no backend). Points are stored in viewer-world coordinates (three.js units).
+// menu card opens anchored over it, tracking the pin as you move. Admin (?admin=1) places and edits points and saves them to the
+// site: pois.json in the Hugging Face Space, which every visitor loads (as the production tour). Unsaved admin edits are a draft in
+// that browser. Points are stored in viewer-world coordinates (three.js units).
 import * as THREE from 'three';
-import { SpatialIndex, makePoi, CATEGORIES } from '../../colab/real_scenes/final/poi_core.js';
+import { SpatialIndex, makePoi, readPois, poisFile, CATEGORIES } from '../../colab/real_scenes/final/poi_core.js';
 import './places.css';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const el = (tag, attrs = {}, html) => { const n = document.createElement(tag); Object.assign(n, attrs); if (html != null) n.innerHTML = html; return n; };
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
+// a JSON file of the site, never cached; null when missing (a dev server answers a missing file with its index.html: not JSON)
+const getJson = async (u) => { try { const r = await fetch(u + '?v=' + Date.now(), { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch (e) { return null; } };
+const HUB = 'https://cdn.jsdelivr.net/npm/@huggingface/hub@2.11.2/+esm';   // the same client the tour's admin uses
+const hub = () => import(/* @vite-ignore */ HUB);
 
 // ctx = { camera, canvas, metersPerUnit, frame?, layers?, goTo(THREE.Vector3), seed? [{name,pos,category,card,note}] }
 export function initPlaces(ctx) {
   const { camera, frame, layers } = ctx;
   const mpu = ctx.metersPerUnit || 1;
-  const admin = new URLSearchParams(location.search).get('admin') === '1';
-  const KEY = 'namma-demo-pois:' + location.pathname;
+  const qs = new URLSearchParams(location.search);
+  // admin: ?admin=1. The Hugging Face sign-in comes back with code + state and may drop it; a mark left before leaving restores it.
+  let admin = qs.get('admin') === '1';
+  try { if (!admin && qs.has('code') && qs.has('state') && sessionStorage.getItem('nammaAdmin') === '1') admin = true; sessionStorage.removeItem('nammaAdmin'); } catch (e) {}
+  const folder = location.pathname.split('/').filter(Boolean).filter((x) => !/\.html?$/.test(x)).join('/');
+  const FILE = (folder ? folder + '/' : '') + 'pois.json', DRAFT = 'namma-demo-draft:' + location.pathname;
 
-  // ---- data ---------------------------------------------------------------
+  // ---- data: the live places (pois.json on the Space, the same for every visitor); an admin's unsaved edits are a draft ----
   const index = new SpatialIndex();
-  let pois = [];
-  const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ version: 1, pois })); } catch (e) {} };
+  let pois = [], dirty = false, base = null, removed = [];
   const reindex = () => { index.clear(); pois.forEach((p) => index.insert({ id: p.id, pos: p.pos, poi: p })); };
   const byId = (id) => pois.find((p) => p.id === id);
-  { let raw = null; try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
-    const src = raw && Array.isArray(raw.pois) ? raw.pois : (ctx.seed || []);
-    pois = src.map((p) => makePoi(p, null)); reindex(); }
+  const setList = (list) => { pois = readPois({ pois: list }).map((p) => makePoi(p, null)); reindex(); };
+  const persist = () => { if (!admin) return; dirty = true; store.set(DRAFT, JSON.stringify({ dirty: true, base, pois, removed })); markDirty(); };
+  let markDirty = () => {};
+  let draft = null;
+  if (admin) { try { const d = JSON.parse(store.get(DRAFT) || 'null'); if (d && d.dirty && Array.isArray(d.pois)) draft = d; } catch (e) {} }
+  if (draft) { setList(draft.pois); dirty = true; base = draft.base || null; removed = Array.isArray(draft.removed) ? draft.removed : []; }
+  else setList(ctx.seed || []);                                                  // shown until the live file arrives (or when there is none yet)
   function addPoi(p) { const poi = makePoi(p, null); const old = byId(poi.id);
     if (old) { index.remove(old.id); pois[pois.indexOf(old)] = poi; } else pois.push(poi);
-    index.insert({ id: poi.id, pos: poi.pos, poi }); persist(); return poi; }
-  function removePoi(id) { const p = byId(id); if (!p) return; index.remove(id); pois.splice(pois.indexOf(p), 1); persist(); if (cardId === id) closeCard(); }
+    index.insert({ id: poi.id, pos: poi.pos, poi }); removed = removed.filter((x) => x !== poi.id); persist(); return poi; }
+  function removePoi(id) { const p = byId(id); if (!p) return; index.remove(id); pois.splice(pois.indexOf(p), 1); if (!removed.includes(id)) removed.push(id); persist(); if (cardId === id) closeCard(); }
 
   // ---- DOM ---------------------------------------------------------------
   const pinsEl = el('div', { id: 'pl-pins' });
@@ -111,6 +124,13 @@ export function initPlaces(ctx) {
         <label>Note<textarea id="pl-note" maxlength="400" style="min-height:40px"></textarea></label>
         <label id="pl-cardl">Help card text<textarea id="pl-card-in" maxlength="1500" placeholder="What this point explains …"></textarea></label>
         <div class="row"><button class="pl-pill" id="pl-preview">Preview card</button><button class="pl-pill" id="pl-reaim">Re-aim here</button><button class="pl-pill warn" id="pl-del">Delete</button></div>
+      </div>
+      <div class="sec">
+        <div class="row"><button class="pl-pill on" id="pl-pub">Save to the live site</button><button class="pl-pill" id="pl-dl">Download</button></div>
+        <div class="row"><button class="pl-pill" id="pl-in">Sign in with Hugging Face</button></div>
+        <label id="pl-tokl">Or a write token (kept in this browser only)<input id="pl-tok" type="password" autocomplete="off" placeholder="hf_..."></label>
+        <label>Space<input id="pl-space" placeholder="owner/name"></label>
+        <p class="hint" id="pl-st"></p>
       </div>`;
     document.body.append(panel);
     ['pointerdown', 'pointerup', 'click', 'wheel', 'keydown', 'keyup'].forEach((t) => panel.addEventListener(t, (e) => e.stopPropagation()));
@@ -124,10 +144,50 @@ export function initPlaces(ctx) {
     panel.querySelector('#pl-preview').onclick = () => { const p = byId(sel); if (p) openCard(p); };
     panel.querySelector('#pl-reaim').onclick = () => { const p = byId(sel); if (p) { addPoi({ ...p, pos: pointAhead() }); drawPins(); } };
     panel.querySelector('#pl-del').onclick = () => { const p = byId(sel); if (p && confirm(`Delete "${p.name}"?`)) { removePoi(p.id); sel = null; form.style.display = 'none'; drawPins(); renderList(); } };
-    function renderList() { listEl.textContent = ''; dirtyEl.textContent = pois.length ? pois.length + ' saved' : '';
+    function renderList() { listEl.textContent = ''; markDirty();
       pois.forEach((p) => { const b = el('button', { className: p.id === sel ? 'on' : '' }, `<span>${esc(p.name)}</span><small>${esc(p.category)}</small>`); b.onclick = () => editSel(p.id); listEl.append(b); });
       if (!pois.length) listEl.append(el('div', { className: 'hint' }, 'No points yet.')); }
-    panel._renderList = renderList; renderList();
+    panel._renderList = renderList;
+
+    // ---- save to the live site: one commit of pois.json to the Space through the Hub API (signed in with Hugging Face, or a
+    // pasted write token kept in this browser only); Download always works. Visitors see a save after the Space refreshes.
+    const st = panel.querySelector('#pl-st'), say = (s) => { st.textContent = s; };
+    const spaceI = panel.querySelector('#pl-space'), hv = (window.huggingface && window.huggingface.variables) || {};
+    spaceI.value = store.get('nammaSpace') || hv.SPACE_ID || ''; spaceI.onchange = () => store.set('nammaSpace', spaceI.value.trim());
+    let token = null; try { const t = JSON.parse(store.get('nammaHf') || 'null'); if (t && t.t && (!t.exp || t.exp > Date.now() + 60000)) token = t.t; } catch (e) {}
+    markDirty = () => { dirtyEl.textContent = dirty ? 'unsaved' : (pois.length ? pois.length + ' live' : '');
+      panel.querySelector('#pl-in').textContent = token ? 'Signed in · sign out' : 'Sign in with Hugging Face';
+      panel.querySelector('#pl-tokl').style.display = token ? 'none' : ''; };
+    panel.querySelector('#pl-in').onclick = async () => {
+      if (token) { token = null; store.set('nammaHf', null); markDirty(); say('Signed out.'); return; }
+      try { say('Opening the Hugging Face sign-in ...'); const h = await hub(), url = await h.oauthLoginUrl({ scopes: hv.OAUTH_SCOPES || 'openid profile write-repos' });
+        try { sessionStorage.setItem('nammaAdmin', '1'); } catch (e) {} location.href = url; }
+      catch (e) { say('Sign-in is not available here (' + (e.message || e) + '). Paste a write token below, or use Download.'); } };
+    panel.querySelector('#pl-tok').onchange = (e) => { const v = e.target.value.trim(); e.target.value = ''; if (!v) return; token = v; store.set('nammaHf', JSON.stringify({ t: v })); markDirty(); say('Token kept in this browser only.'); };
+    const body = () => poisFile(pois, Date.now(), removed);
+    panel.querySelector('#pl-dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(body(), null, 1)], { type: 'application/json' }));
+      a.download = 'pois.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); say(`Downloaded. To put it live by hand: upload it as ${FILE} in the Space (Files tab).`); };
+    panel.querySelector('#pl-pub').onclick = async () => { if (!token) { say('Sign in first (or paste a write token), or use Download.'); return; }
+      const b = panel.querySelector('#pl-pub'); b.disabled = true;
+      try { const h = await hub(); let name = spaceI.value.trim();
+        if (!name) { const me = await h.whoAmI({ accessToken: token }), sub = location.hostname.split('.')[0], u = (me.name || '').toLowerCase();   // owner-name.static.hf.space
+          if (u && sub.toLowerCase().startsWith(u + '-')) name = me.name + '/' + sub.slice(u.length + 1); }
+        if (!/^[\w.-]+\/[\w.-]+$/.test(name)) throw new Error('fill in the Space as owner/name');
+        spaceI.value = name; store.set('nammaSpace', name);
+        const now = await getJson('./pois.json');
+        if (now && now.updated && base && now.updated !== base && !confirm('The live points changed since you opened this page. Replace them with yours?')) { say('Not saved.'); return; }
+        say('Saving ...'); const out = body();
+        await h.uploadFiles({ repo: { type: 'space', name }, accessToken: token, files: [{ path: FILE, content: new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }) }],
+          commitTitle: `Help points: ${pois.length}` });
+        dirty = false; base = out.updated; store.set(DRAFT, null); markDirty(); say(`Saved ${pois.length} points to ${name}. Visitors see them after the Space refreshes (about a minute).`); }
+      catch (e) { say('Not saved: ' + (e.message || e) + '. Your edits are kept in this browser; Download still works.'); }
+      finally { b.disabled = false; } };
+    // back from the Hugging Face sign-in (code + state in the address): keep the token in this browser only, tidy the address
+    if (qs.has('code') && qs.has('state')) (async () => { try { const h = await hub(), a = await h.oauthHandleRedirectIfPresent();
+        if (a && a.accessToken) { token = a.accessToken; store.set('nammaHf', JSON.stringify({ t: token, exp: a.accessTokenExpiresAt ? +new Date(a.accessTokenExpiresAt) : Date.now() + 8 * 3600e3 })); say('Signed in.'); } }
+      catch (e) { say('Sign-in did not finish: ' + (e.message || e)); }
+      finally { const u = new URL(location.href); u.searchParams.delete('code'); u.searchParams.delete('state'); u.searchParams.set('admin', '1'); history.replaceState(null, '', u.toString()); markDirty(); } })();
+    renderList(); if (dirty) say('Unsaved edits from last time were restored.');
     addEventListener('keydown', (e) => { if (/INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '')) return;
       if (e.code === 'KeyP') { e.preventDefault(); dropHere(); }
       else if (e.key === '[') { placeDist = Math.max(0.5, placeDist - 0.5); }
@@ -191,6 +251,12 @@ export function initPlaces(ctx) {
   howto.addEventListener('click', (e) => { if (e.target === howto) howto.style.display = 'none'; });
 
   drawPins();
+  // ---- the live points: pois.json from the site, the same for every visitor (an admin's unsaved draft stays on screen) ----
+  (async () => { const live = await getJson('./pois.json'); if (!live || !Array.isArray(live.pois)) return;
+    if (draft) { if (!base) base = live.updated || null; return; }
+    base = live.updated || null; removed = Array.isArray(live.removed) ? live.removed : [];
+    if (cardId != null && !live.pois.some((p) => p.id === cardId)) closeCard();
+    setList(live.pois); drawPins(); renderList(); })();
   // ---- per-frame: keep pins, the open card, and the minimap glued to the 3D view ----
   function update() { placePins(); if (cardId != null) positionCard(); if (plan) plan.update(); }
 

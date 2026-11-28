@@ -78,6 +78,8 @@
 #pl-list button:hover,#pl-list button.on{background:rgba(255,255,255,.08)}
 #pl-list small{color:var(--pl-dim)}
 #pl-admin .hint{font:12px/1.4 Arial,sans-serif;color:var(--pl-dim);margin:0}
+#pl-admin .sec{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--pl-line);padding-top:10px}
+#pl-admin .pl-pill:disabled{opacity:.5;cursor:wait}
 body.pl-aim #pl-aim-ring{display:block}
 #pl-aim-ring{display:none;position:fixed;left:50%;top:50%;z-index:14;width:34px;height:34px;margin:-17px 0 0 -17px;border:2px solid var(--pl-help);border-radius:50%;pointer-events:none;box-shadow:0 0 0 2px rgba(0,0,0,.4)}
 #pl-aim-ring::after{content:'';position:absolute;inset:14px;border-radius:50%;background:var(--pl-help)}

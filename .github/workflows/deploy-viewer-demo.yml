@@ -49,6 +49,25 @@ jobs:
           npm run build:demo
           # a static Space serves index.html at the Space root; the build emits demo.html (same relative asset refs)
           cp dist-demo/demo.html dist-demo/index.html
+          # Space settings: static, with "Sign in with Hugging Face" so the admin page (?admin=1) can save pois.json to it.
+          # pois.json itself is never uploaded here: an admin's saved help points survive every redeploy.
+          cat > dist-demo/README.md <<'EOF'
+          ---
+          title: NAMMA viewer demo
+          emoji: 🏠
+          colorFrom: red
+          colorTo: yellow
+          sdk: static
+          pinned: false
+          hf_oauth: true
+          hf_oauth_scopes:
+            - write-repos
+          ---
+
+          NAMMA walking demo: a reconstructed room with places, search and 3D help cards.
+          Open with `?admin=1` to add help points and save them for every visitor.
+          EOF
+          test ! -e dist-demo/pois.json
 
       - name: Set up Python
         uses: actions/setup-python@v5
