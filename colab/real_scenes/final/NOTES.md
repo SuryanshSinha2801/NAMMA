@@ -347,3 +347,23 @@ Measured on 28 Nov unless a date says otherwise; claims not yet checked are mark
   pose it renders within 34.0 dB of the full model, no needles under the cable tray. Live since 29 Nov: page loads in 11.4 s
   in the test browser (was ~30 s), places, help cards and the assistant work. The frame rate on the owner's laptop still has
   to be measured from a new recording.
+
+## Any device, any browser: model per device, automatic step-down, WebKit fix (29 Nov)
+Instrument: `scripts/site_look/fps_bench.py` (headless Chrome through Playwright, fixed window, walk mode at (0.1, 0.1), steady
+camera turn for 6-8 s, every real frame). `--mode gpu` = the laptop's Intel Iris Xe over WebGPU; `--mode soft` = SwiftShader
+(no GPU at all: the weakest case). Unlike the desktop app's browser pane it is not throttled.
+- **27 Nov switch room, fps on the Iris Xe** (fps / worst frame): 1920x1080: 100 % 29.5 / 509 ms, 50 % 67.3 / 103, 40 % 64.5 / 91,
+  25 % 85.5 / 85, 15 % 94.8 / 79. 1280x720: 103-133 fps for all. Old 16 Nov build (older viewer): 30.5 fps at 1280x720.
+- **Same-pose quality** against 100 % (panel / under the tray / room): 40 % 35.5 / 34.1 / 37.6 dB, 25 % 32.9 / 31.8 / 35.0 dB,
+  15 % 30.2 / 29.7 / 32.6 dB (labels visibly softer).
+- **No GPU** (software WebGL2): 3-8 fps at 1280x720 whatever the splat count; pixels decide there (phone size about twice the fps).
+- **Shipped**: each tour carries the 40 % model and a 25 % lite copy (`copy_tour.py --lite=25 --thin=40`, deploy-tour defaults).
+  The page head picks one before the viewer starts (`make_tour.MODEL_PICK`): phones/tablets and devices rated low get lite,
+  "High" in Settings means full, `?model=lite|full` forces. The Auto governor halves the resolution below 24 fps and, still under
+  20 fps, switches to lite once (reload, remembered for the session). Tested: laptop downloads only the 40 % file, phone only the
+  lite one; a no-GPU machine stepped down by itself (quality lowered at 12 s, lite at 17 s, then stable) and went from 3 to 14 fps.
+- **WebKit** (Playwright 18.2, Safari's engine) never loaded viewer 1.42: "navigator.getGamepads is not a function". The head now
+  stubs it (`GAMEPAD_SHIM`). Live: WebKit desktop and iPhone emulation load, no page errors, all features, 19-22 fps (Windows WebKit
+  over WebGL2, not representative of Safari on Apple hardware). Firefox could not be tested here: the Playwright Firefox build
+  will not start on this machine ("spawn UNKNOWN", probably the security software).
+- **Live checks** (jarvis2801/namma-tour, 29 Nov): Chrome laptop 1600x900 104.7 fps (40 %), Chrome iPhone emulation 84.3 fps (lite).

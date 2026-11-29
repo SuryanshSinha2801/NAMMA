@@ -751,6 +751,10 @@ This repo (`SuryanshSinha2801/NAMMA`, main) is the main repo now. It has everyth
   `deploy-agent.yml`. Tests: `node --test tests/browser/agent_worker.test.mjs` (7).
 - Hugging Face Docker Spaces need PRO now (402), so the relay is not on Hugging Face.
 
+**Performance (29 Nov)**: the tour carries a 40 % model and a 25 % lite one; phones and weak devices get lite, the Auto governor
+lowers resolution and then switches to lite on slow devices. Measure with `scripts/site_look/fps_bench.py` (NOTES.md, 29 Nov).
+deploy-tour.yml inputs `thin` (40) and `lite` (25) control the sizes.
+
 **Not done / next**
 1. Feature "fix a bad spot with a photo" (owner's task 4): needs the owner's photo of the bad spot and a training job
    (localise the photo against the run, retrain that area with the photo weighted up). Not started.
