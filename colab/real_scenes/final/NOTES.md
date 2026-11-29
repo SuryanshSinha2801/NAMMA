@@ -367,3 +367,14 @@ camera turn for 6-8 s, every real frame). `--mode gpu` = the laptop's Intel Iris
   over WebGL2, not representative of Safari on Apple hardware). Firefox could not be tested here: the Playwright Firefox build
   will not start on this machine ("spawn UNKNOWN", probably the security software).
 - **Live checks** (jarvis2801/namma-tour, 29 Nov): Chrome laptop 1600x900 104.7 fps (40 %), Chrome iPhone emulation 84.3 fps (lite).
+
+## 12 markers back to 6; the automatic object labels were wrong (29 Nov)
+- The 27 Nov build brought its automatic object layer: `settings.json` had 12 numbered markers (6 filmed spots + 6 AI objects).
+  Checked against their photos, 5 of 6 labels were wrong: two vertical cable trays as "metal panel" and "computer tower", a
+  "To PSMB" sticker read as "psmb", the control panels and a wall enclosure as "cabinet"; only "electrical panel" was right. Their
+  boxes are ~10 cm slices, so the markers floated in front of the walls (owner: "saying cabinets to bunch of space").
+- `copy_tour.py --no-objects` (deploy-tour default, input `objects`=false) removes the object markers, cards, search entries and
+  `objects/*.jpg` (also from the Space). Live: 6 markers, 6 spot photos, no object text, searching cabinet / computer / psmb /
+  metal finds nothing, the owner's place "Stabliser" stays (on the electrical panel).
+- Each spot marker opens the view its photo shows: jump to each spot, compare the 3D view with `thumbs/spotN.jpg` (normalised
+  correlation, 64 x 48 grey): own photo 0.78-0.91, best other photo at most 0.34, all 6 correct.
