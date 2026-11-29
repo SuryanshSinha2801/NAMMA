@@ -119,9 +119,13 @@ OVERLAY = """<style>
   #nm-admin .st{color:var(--nm-dark);line-height:1.35;-webkit-user-select:text;user-select:text} #nm-admin .sec{border-top:1px solid rgba(255,255,255,.08);padding-top:8px;display:flex;flex-direction:column;gap:6px}
   body.nm-place canvas{cursor:crosshair!important}
   @media (max-width:640px),(pointer:coarse){#nm-strip{display:none!important}#nm-plan{width:42vw;padding:6px}body.nm-walk #nm-jump{display:flex}
-    #nm-find{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 70px)}
-    /* phones: the route bar sits above the search box, left of the jump button; the floor plan fills the top left */
-    #nm-route{left:12px;right:76px;top:auto;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 118px);transform:none;max-width:none} #nm-route>span:nth-child(2){flex:1} #nm-route b{max-width:none}
+    /* phones: the walk joystick (bottom left) and jump button (bottom right) own the bottom, and the keyboard would cover a
+       box there: search sits top right under "Ask NAMMA", its results drop down (owner's iPhone, 29 Nov) */
+    #nm-find{top:calc(max(16px,env(safe-area-inset-top)) + 112px);bottom:auto;left:auto;right:16px;transform:none;width:calc(58vw - 40px)}
+    #nm-hits{position:absolute;top:100%;left:0;right:0;margin:6px 0 0;flex-direction:column;max-height:45vh}
+    /* phones: the route bar goes up too, under the floor plan and the search box: at the bottom it covered the joystick
+       (measured 29 Nov at 375 x 812: route bar y 630-678, joystick y 620-724) */
+    #nm-route{left:12px;right:12px;top:calc(max(16px,env(safe-area-inset-top)) + 160px);bottom:auto;transform:none;max-width:none} #nm-route>span:nth-child(2){flex:1} #nm-route b{max-width:none}
     #nm-admin{top:auto;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 170px);max-height:44vh}}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
