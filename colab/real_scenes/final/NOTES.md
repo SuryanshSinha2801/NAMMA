@@ -304,3 +304,18 @@ Measured on 28 Nov unless a date says otherwise; claims not yet checked are mark
   to create a dataset under the namespace anasrazy"). It never reaches Kaggle; it only uses Actions minutes and sends failure
   mails. It can only work here with its own inbox datasets (`PANORAMA_INBOX_DATASET`, `PANORAMA_OUTPUT_DATASET`) and a Kaggle
   token. Turned off on this repo on 28 Nov (owner's word); Anas's fork is unaffected.
+
+## The owner's iPhone: search on the joystick, needles on the ceiling and floor (29 Nov)
+- **Layout**: on phones the search box sat on the walk joystick, and so did the route bar (375 x 812: route bar y 630-678,
+  joystick y 620-724). Now on phones and touch screens: search top right under "Ask NAMMA" (results drop down; a box at the
+  bottom would also be under the keyboard), route bar under the floor plan and search. Live check at 375 x 812: no control
+  overlaps another; desktop unchanged.
+- **Needles and smears are the model, not a page setting.** Measured on the switch-room tour (20261116-2207), walk mode from
+  spot 6 looking up 50 deg, same camera position (-2.07, 1.43, -1.13): `?q=low` with performance mode, `?q=low` without it and
+  `?q=high` all look the same (sharp cable tray and fan). The shredded tray only showed from a position ~0.9 m away
+  (-1.40, 1.42, -1.70), under the tray, in both settings tried there. So the cause is where the camera stands: under the
+  trays and looking down at the floor, places the video hardly filmed (27 Nov: floor never filmed; ceiling needles with the
+  needle guard off). A first guess that performance mode caused it was wrong and was not shipped.
+- The 27 Nov build of the same room (20261127-1605, 77.9 MB, needle guard on) showed a smooth blur instead of needles in one
+  look at the ceiling; not yet compared at the same places (its spots and coordinates differ). Real fixes: film the floor and
+  ceiling (tilted loops, `CAPTURE_GUIDE.md`), or the photo fix (owner's task 4).
