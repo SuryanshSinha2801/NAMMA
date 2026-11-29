@@ -96,6 +96,26 @@ def make_lod(tour, st=os.environ.get('SPLAT_TRANSFORM', 'npx --yes @playcanvas/s
     return json.load(open(meta, encoding='utf-8')).get('counts')
 
 
+def drop_objects(tour):
+    """Remove the automatic object layer (objects3d.py): its numbered markers in settings.json, its cards and search entries in
+    overlay.json, and objects/*.jpg. Only the filmed spots stay as markers; the visitor's own places (pois.json) are untouched.
+    29 Nov, owner: "it is spotting 12 spots i want it back to six ... it is saying cabinets to bunch of space". The 27 Nov switch
+    room carried 6 such objects next to its 6 spots; checked against their photos, 5 of 6 labels were wrong (two vertical cable
+    trays called "metal panel" and "computer tower", a "To PSMB" sticker read as "psmb", the control panels called "cabinet", an
+    enclosure called "cabinet"), and their boxes are ~10 cm slices, so the markers float in front of the walls. The object layer
+    was stopped on 27 Oct (owner: "i never asked u for object detection")."""
+    ov = os.path.join(tour, 'overlay.json'); st = os.path.join(tour, 'settings.json')
+    o = json.load(open(ov, encoding='utf-8')); spots = [sp.get('title') for sp in o.get('spots', [])]
+    n_obj = len(o.get('objects') or []); o.pop('objects', None)
+    json.dump(o, open(ov, 'w', encoding='utf-8'), ensure_ascii=False)
+    s = json.load(open(st, encoding='utf-8')); before = len(s.get('annotations') or [])
+    keep = [a for a in (s.get('annotations') or []) if a.get('title') in spots]
+    assert len(keep) == len(spots), f'spot markers not found in settings.json ({len(keep)} of {len(spots)})'
+    s['annotations'] = keep; json.dump(s, open(st, 'w', encoding='utf-8'), ensure_ascii=False)
+    shutil.rmtree(os.path.join(tour, 'objects'), ignore_errors=True)
+    return dict(objects_removed=n_obj, markers=f'{before} -> {len(keep)}')
+
+
 def set_agent(tour, url):
     """agent.json: where the page's assistant finds its relay (agent_relay/). No url: no assistant on this tour."""
     import json
@@ -107,10 +127,11 @@ def set_agent(tour, url):
 
 if __name__ == '__main__':
     lod = '--lod' in sys.argv; opt = lambda k: next((a.split('=', 1)[1] for a in sys.argv if a.startswith(f'--{k}=')), '')
-    thin, lite = opt('thin'), opt('lite')
+    thin, lite = opt('thin'), opt('lite'); no_objects = '--no-objects' in sys.argv
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     space, folder, out = args[:3]
     print('copied:', fetch(space, folder, out), flush=True)
+    if no_objects: print('automatic objects:', drop_objects(out), flush=True)
     if lite: print(f'lite model {lite} %:', make_lite(out, lite), 'splats', flush=True)   # from the full model, so before thinning
     if thin: print(f'thinned to {thin} %:', make_thin(out, thin), 'splats', flush=True)
     if lod: print('streamed LOD levels:', make_lod(out), flush=True)      # before update_page: it picks the start options by format

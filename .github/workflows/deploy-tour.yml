@@ -29,6 +29,10 @@ on:
         description: "Also a lighter model for phones and weak devices: this % of the full model's splats (25 = 318k); empty = none"
         required: false
         default: "25"
+      objects:
+        description: "Keep the automatic object layer (AI-detected objects as markers); false = only the filmed spots and your own places"
+        required: false
+        default: "false"
       lod:
         description: "Streamed levels of detail (lod/) instead of one scene file"
         required: false
@@ -73,6 +77,7 @@ jobs:
           if [ -n "${{ github.event.inputs.lite }}" ]; then extra="$extra --lite=${{ github.event.inputs.lite }}"; fi
           if [ -n "${{ github.event.inputs.thin }}" ]; then extra="$extra --thin=${{ github.event.inputs.thin }}"; fi
           if [ "${{ github.event.inputs.lod }}" = "true" ]; then extra="$extra --lod"; fi
+          if [ "${{ github.event.inputs.objects }}" != "true" ]; then extra="$extra --no-objects"; fi
           python scripts/copy_tour.py "${{ github.event.inputs.source_space }}" "${{ github.event.inputs.folder }}" out/tour "${{ github.event.inputs.agent_url }}" $extra
           cat > out/tour/README.md <<'EOF'
           ---
@@ -109,7 +114,9 @@ jobs:
           if api.file_exists(space, "pois.json", repo_type="space"):
               if os.path.exists("out/tour/pois.json"): os.remove("out/tour/pois.json")
               print("kept the Space's own pois.json")
-          api.upload_folder(folder_path="out/tour", repo_id=space, repo_type="space", commit_message="Deploy NAMMA tour")
+          # object pictures left from an earlier deploy go when the object layer is off
+          gone = ["objects/*"] if not os.path.isdir("out/tour/objects") else None
+          api.upload_folder(folder_path="out/tour", repo_id=space, repo_type="space", commit_message="Deploy NAMMA tour", delete_patterns=gone)
           owner, name = space.split("/", 1); url = f"https://{owner}-{name}".lower() + ".static.hf.space/"
           print("PUBLIC LINK:", url)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
