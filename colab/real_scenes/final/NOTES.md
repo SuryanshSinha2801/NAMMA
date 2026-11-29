@@ -332,3 +332,18 @@ Measured on 28 Nov unless a date says otherwise; claims not yet checked are mark
   agree), a help card opens, the assistant answered "an Electrical Control Panel used to manage and distribute power" and
   pinned it (10.4 s), phone layout at 375 x 812 has no overlaps. The build also carries the AI-find index (`regions.json`,
   643 regions) and an object layer. `deploy-tour.yml` failed once: the 27 Nov folder has no `pois.json` to remove (fixed).
+
+## The tour lagged after the switch to the 27 Nov build: thinned to 40 % (29 Nov)
+- Owner's screen recording (Chrome on their laptop, 1920 x 1140 window, 39 s): about 11 new frames a second while moving
+  (8-15), stalls up to 6 s. Measured by counting changed frames in the recording.
+- Cause: the 27 Nov build draws 1,271,612 splats, the 16 Nov build (which did not lag) 518,523. Chrome on this laptop renders
+  on the Intel Iris Xe (WebGPU adapter "intel gen-12lp"), not the NVIDIA card, even when the page asks for high performance.
+- Tried, not used: streamed LOD (`copy_tour.py --lod`, 4 levels 1,271,612 / 381,484 / 127,161 / 38,148, 47 MB in 85 files).
+  For one small room the camera is always near, so it keeps level 0; a forced-render timing showed no gain. Halving the
+  resolution also changed nothing (25.8 vs 25.6 ms per frame): the cost is the number of splats, not pixels.
+- The forced-render timing (render + wait for the GPU queue, pane out of focus) is not a reliable instrument on this laptop:
+  the same build gave 72 / 27 / 25 ms in three runs, and the thinned model came out slower than the full one. Not used as proof.
+- Shipped: `copy_tour.py --thin=40` (splat-transform 3.10.3 adaptive decimation) -> 508,645 splats, 31 MB. At the same camera
+  pose it renders within 34.0 dB of the full model, no needles under the cable tray. Live since 29 Nov: page loads in 11.4 s
+  in the test browser (was ~30 s), places, help cards and the assistant work. The frame rate on the owner's laptop still has
+  to be measured from a new recording.
