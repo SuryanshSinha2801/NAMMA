@@ -983,6 +983,11 @@ MODEL_PICK = ('var T=q.get("model")||"";try{if(/^(lite|full)$/.test(T))sessionSt
               'if(T==="lite"){j.contentUrl=j.liteUrl;b.textContent=JSON.stringify(j);}}catch(e){}});')
 
 
+# Viewer 1.42 calls navigator.getGamepads() every frame; a browser without the Gamepad API (Playwright's WebKit build, some
+# in-app browsers) threw "navigator.getGamepads is not a function" and the tour never loaded (29 Nov). No gamepads then.
+GAMEPAD_SHIM = 'try{if(typeof navigator!=="undefined"&&typeof navigator.getGamepads!=="function")navigator.getGamepads=function(){return[];};}catch(e){}'
+
+
 def head(html, fmt, bud=4, levels=False):
     """The viewer start options, put first in <head>. Also used to update a published tour's page (tour_publish.py head).
     levels: the viewer has quality levels (1.42: localStorage 'quality' = performance / default / high); older ones (1.37-1.41)
@@ -1016,7 +1021,7 @@ def head(html, fmt, bud=4, levels=False):
             'if(ls.getItem("nammaQ")!=="5"){if(M)ls.setItem("gamingControls","true");ls.setItem("controlsPanelOpen","false");ls.setItem("nammaQ","5");}'
             '}catch(e){}window.nammaQuality={pick:P,level:L,device:D,mobile:M,levels:%s};q.delete("q");'
             'if(!q.has("hpr"))q.set("hpr",L==="low"?"0":"1");') % (('true', 'true') if levels else ('false', 'false'))
-    pre += MODEL_PICK
+    pre += MODEL_PICK + GAMEPAD_SHIM
     # The viewer draws the room while it streams in (pieces popping in behind the loading bar); hide the 3D view until the
     # viewer reports it loaded (all detail in, with fullload), at most 2 min; dark meanwhile. Owner, 31 Oct: a clear loading
     # state in the centre of the screen -> our spinner + the viewer's own percent, until loaded; a hint if it stalls.

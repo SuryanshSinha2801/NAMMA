@@ -122,3 +122,17 @@ def test_phones_and_weak_devices_get_the_lite_model_laptops_the_full_one(tmp_pat
 def test_the_lite_switch_is_in_the_auto_governor():
     t = make_tour.OVERLAY
     assert "sessionStorage.setItem('nammaModel', 'lite')" in t and 'window.nammaLite' in t and 'location.reload()' in t
+
+
+def test_a_browser_without_the_gamepad_api_gets_an_empty_one(tmp_path):
+    # 29 Nov: WebKit without navigator.getGamepads stopped viewer 1.42 from loading; the head gives it a stub (and leaves a real one)
+    js = tmp_path / 'g.js'; js.write_text(head_script(True))
+    run = ("globalThis.URLSearchParams = URLSearchParams; const mk = () => ({ getItem() { return null; }, setItem() {}, removeItem() {} });"
+           "globalThis.localStorage = mk(); globalThis.sessionStorage = mk(); globalThis.window = globalThis;"
+           "globalThis.location = { search: '', pathname: '/t/', hash: '' }; globalThis.history = { replaceState() {} };"
+           "Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'x', hardwareConcurrency: 8 }, configurable: true });"
+           "(0, eval)(require('fs').readFileSync(process.argv[2], 'utf8'));"
+           "console.log(JSON.stringify(navigator.getGamepads()));")
+    r = tmp_path / 'g_run.js'; r.write_text(run)
+    out = subprocess.run(['node', str(r), str(js)], capture_output=True, text=True)
+    assert out.returncode == 0 and out.stdout.strip() == '[]', out.stderr[-400:]
