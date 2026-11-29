@@ -27,3 +27,7 @@ viewer/node_modules/
 .vscode/
 tests/browser/node_modules/
 viewer/dist-demo/
+
+# local working folders, never in git: promo film work (1 GB of footage and renders) and local Claude skills
+.context/
+.claude/
