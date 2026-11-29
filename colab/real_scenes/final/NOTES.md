@@ -378,3 +378,27 @@ camera turn for 6-8 s, every real frame). `--mode gpu` = the laptop's Intel Iris
   metal finds nothing, the owner's place "Stabliser" stays (on the electrical panel).
 - Each spot marker opens the view its photo shows: jump to each spot, compare the 3D view with `thumbs/spotN.jpg` (normalised
   correlation, 64 x 48 grey): own photo 0.78-0.91, best other photo at most 0.34, all 6 correct.
+
+## Test report fixes (29 Nov)
+A tester's report of 11 bugs on jarvis2801/namma-tour. Reproduced with Playwright + Chrome; fixed in `make_tour.py`,
+`poi_overlay.js`, `agent_overlay.js`; checked again on the live link after deploy-tour.
+- **Stuck on "Loading the room"**: a browser with no 3D graphics at all (`--disable-gpu --disable-software-rasterizer`: no WebGL,
+  no WebGPU adapter). The viewer throws "Failed to create a graphics device" and stops; the spinner ran for 2 min. Chrome with GPU,
+  SwiftShader and default headless all load in 11-13 s. Now the head script sees it (no WebGL context and no adapter, or that
+  error) and says at once that this browser cannot show 3D and how to turn graphics acceleration on. The missing walk button,
+  Shift+H, dead mini-plan dots and "no collision view" in the report were all this same browser (no viewer).
+- Spinner over the floor plan / help cards: `#nm-load` z-index 40 (cards 30) -> 25, and hidden while a card is open.
+- Shift+H before the viewer is in opens our controls card (the viewer's own shortcuts card comes with the viewer).
+- Floor plan: Spot 1 and Spot 6 were filmed ~15 cm apart (dots on top of each other), Spot 2 and 4 labels touched ("Spot 2Spot 4").
+  `declutter()` spreads dots that overlap just enough to tap each, and puts each label on the first side (above, below, right,
+  left) that covers nothing; 2D plans and the 3D plan, spots and places together. Live: 0 overlaps on the mini and big plan.
+  The "you are here" marker waits for the camera (it sat half off the plan at the top left without one).
+- 2D/3D toggle back to 2D worked in every run (GPU and no-GPU); not reproduced.
+- Assistant panel drew empty boxes on the tester's system (reply and the close icon). It asked only for Arial and took icons
+  from emoji/symbol fonts. Now: system UI font, then Noto Sans + the Indian scripts from Google Fonts (loaded when the panel
+  opens), SVG icons.
+- Admin: Ask NAMMA sat on "Pin at centre"; it now moves left of the admin panel (hidden in admin mode under 700 px). The collision
+  checkbox clicked before the room is in now waits for it ("still loading") instead of "no collision view". The Collision editor
+  button is hidden where it cannot work: the editor is made for anasrazy's Space and private dataset, and this Space serves its
+  tour at the root (folder= empty, `editor/` 404, "Entry not found").
+- Place name: "Stabliser" -> "Stabiliser" on the Space with the new `rename-place.yml` workflow.
