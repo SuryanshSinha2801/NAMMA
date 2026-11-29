@@ -319,3 +319,11 @@ Measured on 28 Nov unless a date says otherwise; claims not yet checked are mark
 - The 27 Nov build of the same room (20261127-1605, 77.9 MB, needle guard on) showed a smooth blur instead of needles in one
   look at the ceiling; not yet compared at the same places (its spots and coordinates differ). Real fixes: film the floor and
   ceiling (tilted loops, `CAPTURE_GUIDE.md`), or the photo fix (owner's task 4).
+- **16 Nov vs 27 Nov build of the switch room, same camera poses** (29 Nov). Both builds are levelled into the same room
+  frame (floor plans 7.17 x 4.03 m and 6.99 x 3.95 m, origins within 0.2 m; an eye-level view at (0, -0.6) heading 0 shows the
+  same wall, tray and box in both), so poses compare directly. Walk mode, `?q=high`, four views: A (-1.41, -1.70) heading
+  249.6 looking up 50 deg (the owner's iPhone view), B same spot looking down 50 deg, C (0.1, 0.1) floor down 55 deg, D (0.1,
+  0.1) heading 90 ceiling up 60 deg. 16 Nov: tray shredded into needles (A), floor streaked with needles (B, C), ceiling
+  smeared (D). 27 Nov (20261127-1605, 77.9 MB, needle guard on): tray, fan and ceiling clean (A, D); the floor keeps one
+  smaller dark smear without most of the needles (B, C). Sheet: `.context/build_compare_16nov_vs_27nov.jpg` (not in git).
+  Cost: the 27 Nov scene file is 77.9 MB against 31.8 MB, so the first load on a phone takes longer.
