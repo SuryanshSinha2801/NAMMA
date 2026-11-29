@@ -7,7 +7,7 @@ AR page (make_tour.ar_page). The model, floor plan, spots, collision and AR map 
   python scripts/copy_tour.py <owner/space> <tour folder> <out dir>
   e.g. python scripts/copy_tour.py anasrazy/namma-tour-2 20261116-2207-1870a44c643c7a1c193e out/tour
 """
-import os, re, shutil, sys
+import json, os, re, shutil, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'colab', 'real_scenes', 'final'))
@@ -43,6 +43,46 @@ def update_page(tour):
     return dict(format=fmt, budget=int(b.group(1)) if b else 4, files=len(os.listdir(tour)))
 
 
+def make_thin(tour, pct, st=os.environ.get('SPLAT_TRANSFORM', 'npx --yes @playcanvas/splat-transform@3.10.3')):
+    """Keep pct % of the splats (splat-transform's adaptive decimation: it removes where it costs the least error), in place.
+    Owner, 29 Nov: the 27 Nov switch room (1,271,612 splats) ran at ~11 fps in Chrome on their laptop (Intel Iris Xe), the
+    16 Nov build (518,523) did not lag. 40 % = 508,645 splats, 30 MB; at the same camera pose it renders within 34.0 dB of the
+    full model, and the cable tray stays free of needles. Decimating needs a plain .ply out, so two steps."""
+    import subprocess, tempfile
+    src = os.path.join(tour, 'scene.compressed.ply'); assert os.path.exists(src), f'{tour}: no scene.compressed.ply'
+    tmp = os.path.join(tempfile.mkdtemp(prefix='thin'), 'thin.ply')
+    subprocess.run(f'{st} -w -g cpu "{src}" --decimate-adaptive {pct}% "{tmp}"', shell=True, check=True)
+    subprocess.run(f'{st} -w -g cpu "{tmp}" -H 3 "{src}"', shell=True, check=True)
+    shutil.rmtree(os.path.dirname(tmp), ignore_errors=True)
+    with open(src, 'rb') as f: head = f.read(4096).decode('latin-1')
+    n = int(re.search(r'element vertex (\d+)', head).group(1)); return n
+
+
+def make_lod(tour, st=os.environ.get('SPLAT_TRANSFORM', 'npx --yes @playcanvas/splat-transform@3.10.3'), levels='30,10,3'):
+    """Streamed level-of-detail (make_tour.build's 'lod' recipe) from the tour's single scene file: full model + uniformly
+    decimated copies (30 %, 10 %, 3 %) packed as lod/lod-meta.json, which viewer 1.42+ streams, drawing full detail only near
+    the camera. The page's contentUrl is pointed at it and scene.compressed.ply leaves the folder. Measured 29 Nov on the 27 Nov
+    switch room: 1,271,612 / 381,484 / 127,161 / 38,148 splats, 47 MB in 85 files (the single file was 77.9 MB)."""
+    import subprocess, tempfile
+    src = os.path.join(tour, 'scene.compressed.ply'); meta = os.path.join(tour, 'lod', 'lod-meta.json')
+    if not os.path.exists(meta):
+        assert os.path.exists(src), f'{tour}: no scene.compressed.ply to make levels from'
+        tmp = tempfile.mkdtemp(prefix='lod'); parts = [f'"{src}" -l 0']
+        for k, pct in enumerate(x for x in levels.split(',') if x):
+            out = os.path.join(tmp, f'lod{k + 1}.ply')
+            subprocess.run(f'{st} -w -g cpu "{src}" -d {pct}% "{out}"', shell=True, check=True); parts.append(f'"{out}" -l {k + 1}')
+        shutil.rmtree(os.path.join(tour, 'lod'), ignore_errors=True); os.makedirs(os.path.join(tour, 'lod'))
+        subprocess.run(f'{st} -w -g cpu ' + ' '.join(parts) + f' -H 3 -i 1 --lod-chunk-count 16 "{meta}"', shell=True, check=True)
+        shutil.rmtree(tmp, ignore_errors=True)
+    assert os.path.exists(meta) and len(os.listdir(os.path.dirname(meta))) > 1, 'streamed LOD not written'
+    p = os.path.join(tour, 'index.html'); h = open(p, encoding='utf-8').read()
+    h2 = re.sub(r'("contentUrl"\s*:\s*")[^"]*(")', r'\1./lod/lod-meta.json\2', h, count=1)
+    assert '"contentUrl": "./lod/lod-meta.json"' in h2 or '"contentUrl":"./lod/lod-meta.json"' in h2, 'contentUrl not found in the page'
+    open(p, 'w', encoding='utf-8', newline='').write(h2)
+    if os.path.exists(src): os.remove(src)
+    return json.load(open(meta, encoding='utf-8')).get('counts')
+
+
 def set_agent(tour, url):
     """agent.json: where the page's assistant finds its relay (agent_relay/). No url: no assistant on this tour."""
     import json
@@ -53,7 +93,11 @@ def set_agent(tour, url):
 
 
 if __name__ == '__main__':
-    space, folder, out = sys.argv[1:4]
+    lod = '--lod' in sys.argv; thin = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--thin=')), '')
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    space, folder, out = args[:3]
     print('copied:', fetch(space, folder, out), flush=True)
+    if thin: print(f'thinned to {thin} %:', make_thin(out, thin), 'splats', flush=True)
+    if lod: print('streamed LOD levels:', make_lod(out), flush=True)      # before update_page: it picks the start options by format
     print('page updated:', update_page(out), flush=True)
-    print('assistant relay:', set_agent(out, sys.argv[4] if len(sys.argv) > 4 else ''), flush=True)
+    print('assistant relay:', set_agent(out, args[3] if len(args) > 3 else ''), flush=True)

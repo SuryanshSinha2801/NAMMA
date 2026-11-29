@@ -20,7 +20,15 @@ on:
       folder:
         description: "Tour folder in that Space"
         required: true
-        default: "20261116-2207-1870a44c643c7a1c193e"
+        default: "20261127-1605-ec4a3a769690788628f7"
+      thin:
+        description: "Keep this % of the splats (adaptive decimation; 40 = what the switch room needs to run smoothly); empty = all"
+        required: false
+        default: "40"
+      lod:
+        description: "Streamed levels of detail (lod/) instead of one scene file"
+        required: false
+        default: "false"
       agent_url:
         description: "Assistant relay address (deploy-agent.yml); empty = no assistant"
         required: false
@@ -36,7 +44,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -44,12 +52,23 @@ jobs:
         with:
           python-version: "3.11"
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
       - name: Install
-        run: pip install --disable-pip-version-check -q huggingface_hub numpy
+        run: |
+          pip install --disable-pip-version-check -q huggingface_hub numpy
+          npm i -g --no-audit --no-fund @playcanvas/splat-transform@3.10.3
 
       - name: Copy the tour and update its page
+        env:
+          SPLAT_TRANSFORM: splat-transform
         run: |
-          python scripts/copy_tour.py "${{ github.event.inputs.source_space }}" "${{ github.event.inputs.folder }}" out/tour "${{ github.event.inputs.agent_url }}"
+          extra=""
+          if [ -n "${{ github.event.inputs.thin }}" ]; then extra="$extra --thin=${{ github.event.inputs.thin }}"; fi
+          if [ "${{ github.event.inputs.lod }}" = "true" ]; then extra="$extra --lod"; fi
+          python scripts/copy_tour.py "${{ github.event.inputs.source_space }}" "${{ github.event.inputs.folder }}" out/tour "${{ github.event.inputs.agent_url }}" $extra
           cat > out/tour/README.md <<'EOF'
           ---
           title: NAMMA tour
