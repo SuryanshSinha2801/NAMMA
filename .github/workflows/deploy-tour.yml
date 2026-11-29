@@ -25,6 +25,10 @@ on:
         description: "Keep this % of the splats (adaptive decimation; 40 = what the switch room needs to run smoothly); empty = all"
         required: false
         default: "40"
+      lite:
+        description: "Also a lighter model for phones and weak devices: this % of the full model's splats (25 = 318k); empty = none"
+        required: false
+        default: "25"
       lod:
         description: "Streamed levels of detail (lod/) instead of one scene file"
         required: false
@@ -66,6 +70,7 @@ jobs:
           SPLAT_TRANSFORM: splat-transform
         run: |
           extra=""
+          if [ -n "${{ github.event.inputs.lite }}" ]; then extra="$extra --lite=${{ github.event.inputs.lite }}"; fi
           if [ -n "${{ github.event.inputs.thin }}" ]; then extra="$extra --thin=${{ github.event.inputs.thin }}"; fi
           if [ "${{ github.event.inputs.lod }}" = "true" ]; then extra="$extra --lod"; fi
           python scripts/copy_tour.py "${{ github.event.inputs.source_space }}" "${{ github.event.inputs.folder }}" out/tour "${{ github.event.inputs.agent_url }}" $extra

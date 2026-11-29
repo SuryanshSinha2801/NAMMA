@@ -43,19 +43,32 @@ def update_page(tour):
     return dict(format=fmt, budget=int(b.group(1)) if b else 4, files=len(os.listdir(tour)))
 
 
-def make_thin(tour, pct, st=os.environ.get('SPLAT_TRANSFORM', 'npx --yes @playcanvas/splat-transform@3.10.3')):
+def make_thin(tour, pct, st=os.environ.get('SPLAT_TRANSFORM', 'npx --yes @playcanvas/splat-transform@3.10.3'), name='scene.compressed.ply'):
     """Keep pct % of the splats (splat-transform's adaptive decimation: it removes where it costs the least error), in place.
     Owner, 29 Nov: the 27 Nov switch room (1,271,612 splats) ran at ~11 fps in Chrome on their laptop (Intel Iris Xe), the
     16 Nov build (518,523) did not lag. 40 % = 508,645 splats, 30 MB; at the same camera pose it renders within 34.0 dB of the
     full model, and the cable tray stays free of needles. Decimating needs a plain .ply out, so two steps."""
     import subprocess, tempfile
     src = os.path.join(tour, 'scene.compressed.ply'); assert os.path.exists(src), f'{tour}: no scene.compressed.ply'
-    tmp = os.path.join(tempfile.mkdtemp(prefix='thin'), 'thin.ply')
+    dst = os.path.join(tour, name); tmp = os.path.join(tempfile.mkdtemp(prefix='thin'), 'thin.ply')
     subprocess.run(f'{st} -w -g cpu "{src}" --decimate-adaptive {pct}% "{tmp}"', shell=True, check=True)
-    subprocess.run(f'{st} -w -g cpu "{tmp}" -H 3 "{src}"', shell=True, check=True)
+    subprocess.run(f'{st} -w -g cpu "{tmp}" -H 3 "{dst}"', shell=True, check=True)
     shutil.rmtree(os.path.dirname(tmp), ignore_errors=True)
-    with open(src, 'rb') as f: head = f.read(4096).decode('latin-1')
+    with open(dst, 'rb') as f: head = f.read(4096).decode('latin-1')
     n = int(re.search(r'element vertex (\d+)', head).group(1)); return n
+
+
+def make_lite(tour, pct, st=os.environ.get('SPLAT_TRANSFORM', 'npx --yes @playcanvas/splat-transform@3.10.3')):
+    """A lighter copy of the model for phones and weak devices: scene-lite.compressed.ply with pct % of the splats of the FULL model
+    (so run it before make_thin), and its address as "liteUrl" in the page's bootstrap; make_tour.MODEL_PICK serves it to them.
+    Switch room, 29 Nov, same-pose PSNR against the full model: 25 % = 317,903 splats, 19 MB, 31.8-35.0 dB (40 %: 34.1-37.6 dB;
+    15 %: 29.7-32.6 dB and visibly softer labels). Fps on the owner's laptop GPU at 1920 x 1080: 85.5 against 64.5 for 40 %."""
+    n = make_thin(tour, pct, st, name='scene-lite.compressed.ply')
+    p = os.path.join(tour, 'index.html'); h = open(p, encoding='utf-8').read()
+    a = h.index('id="sse-bootstrap">') + len('id="sse-bootstrap">'); c = h.index('</script>', a); j = json.loads(h[a:c])
+    j['liteUrl'] = './scene-lite.compressed.ply'
+    open(p, 'w', encoding='utf-8', newline='').write(h[:a] + '\n' + json.dumps(j) + '\n        ' + h[c:])
+    return n
 
 
 def make_lod(tour, st=os.environ.get('SPLAT_TRANSFORM', 'npx --yes @playcanvas/splat-transform@3.10.3'), levels='30,10,3'):
@@ -93,10 +106,12 @@ def set_agent(tour, url):
 
 
 if __name__ == '__main__':
-    lod = '--lod' in sys.argv; thin = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--thin=')), '')
+    lod = '--lod' in sys.argv; opt = lambda k: next((a.split('=', 1)[1] for a in sys.argv if a.startswith(f'--{k}=')), '')
+    thin, lite = opt('thin'), opt('lite')
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     space, folder, out = args[:3]
     print('copied:', fetch(space, folder, out), flush=True)
+    if lite: print(f'lite model {lite} %:', make_lite(out, lite), 'splats', flush=True)   # from the full model, so before thinning
     if thin: print(f'thinned to {thin} %:', make_thin(out, thin), 'splats', flush=True)
     if lod: print('streamed LOD levels:', make_lod(out), flush=True)      # before update_page: it picks the start options by format
     print('page updated:', update_page(out), flush=True)

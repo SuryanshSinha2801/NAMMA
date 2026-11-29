@@ -282,7 +282,7 @@ OVERLAY = """<style>
   // in front. Two slow windows in a row (< 24 fps) on full resolution -> half resolution, live where the viewer allows it, and
   // for the rest of this browser session. A device started on Low that runs fast (> 50 fps for 10 s of moving) gets one try at
   // full resolution; if that is slow it goes back and stays.
-  if (NQ.pick === 'auto') { let n = 0, t0 = 0, last = 0, bad = 0, good = 0, lc = null, level = NQ.level, tried = false, since = 0;
+  if (NQ.pick === 'auto') { let n = 0, t0 = 0, last = 0, bad = 0, good = 0, lc = null, level = NQ.level, tried = false, since = 0, slow = 0;
     const half = (on) => { const v = window.viewer; try { if (NQ.levels) v.state.quality = on ? 'performance' : 'default'; else v.state.performanceMode = on; } catch (e) {} };
     const say = (t) => { const e = document.getElementById('nm-toast'); if (!e) return; e.textContent = t; e.classList.add('ok'); e.style.display = 'block'; setTimeout(() => { e.style.display = 'none'; }, 6000); };
     const to = (lv, msg) => { level = lv; bad = good = 0; half(lv === 'low'); try { sessionStorage.setItem('nammaAuto', lv); } catch (e) {} const q = document.getElementById('nm-qv'); if (q) q.textContent = 'Auto: ' + lv; if (msg) say(msg); };
@@ -293,8 +293,10 @@ OVERLAY = """<style>
       n++; last = t; if (t - t0 < 2000) return;
       const c = camState(), fps = n * 1000 / (t - t0), moved = !!(c && lc && (Math.hypot(c.x - lc.x, c.y - lc.y, c.z - lc.z) > 0.05 || Math.hypot(c.fx - lc.fx, c.fz - lc.fz) > 0.05));
       t0 = t; n = 0; lc = c; if (!moved) return;
-      if (fps < 24) { good = 0; if (level !== 'low' && ++bad >= 2) to('low', 'Picture quality lowered to keep it smooth. Change it in Settings (gear).'); }
-      else { bad = 0; if (fps > 50 && level === 'low' && !tried) { if (++good >= 5) { tried = true; to('balanced'); } } else good = 0; } };
+      if (fps < 24) { good = 0; if (level !== 'low') { if (++bad >= 2) to('low', 'Picture quality lowered to keep it smooth. Change it in Settings (gear).'); }
+        else if (fps < 20 && window.nammaLite && window.nammaModel === 'full' && ++slow >= 3) {   // half resolution was not enough: the lighter model
+          slow = 0; try { sessionStorage.setItem('nammaModel', 'lite'); } catch (e) {} say('Switching to a lighter version of the room to keep it smooth…'); setTimeout(() => location.reload(), 1500); } }
+      else { bad = 0; slow = 0; if (fps > 50 && level === 'low' && !tried) { if (++good >= 5) { tried = true; to('balanced'); } } else good = 0; } };
     requestAnimationFrame(tick); }
   // Jump height (owner, 31 Oct: "on phone it sometimes jumps little"): while moving, the capsule brushes walls and furniture, and the
   // viewer reads any downward push-out as a ceiling and cancels the jump. Same check, but a ceiling only when the push is mostly
@@ -968,6 +970,19 @@ def patch_js(js):
     return re.sub(r'WALK_MIN_HORIZONTAL_RANGE\s*=\s*5\b', 'WALK_MIN_HORIZONTAL_RANGE = 2', js)
 
 
+# Which model a device downloads (29 Nov, owner: "run on any type of browser or system spec ... smooth"). A tour can carry a lighter
+# copy of its model (scripts/copy_tour.py --lite, bootstrap key "liteUrl"; switch room: 25 % = 317,903 splats, within 31.8-35.0 dB
+# of the full model at the same poses). Phones, tablets and devices the page rates "low" get it, unless the visitor picked High;
+# ?model=lite|full forces one for the session. The bootstrap JSON is rewritten when the page has been parsed and before the viewer
+# (a module script) reads it. No liteUrl: nothing changes. The Auto governor below can still move a slow device to it.
+MODEL_PICK = ('var T=q.get("model")||"";try{if(/^(lite|full)$/.test(T))sessionStorage.setItem("nammaModel",T);else T=sessionStorage.getItem("nammaModel")||"";}catch(e){}'
+              'if(!/^(lite|full)$/.test(T))T=(P!=="high"&&(M||D==="low"))?"lite":"full";window.nammaModel=T;window.nammaLite=false;q.delete("model");'
+              'if(typeof document!=="undefined")document.addEventListener("readystatechange",function(){if(document.readyState!=="interactive")return;'
+              'var b=document.getElementById("sse-bootstrap");if(!b)return;try{var j=JSON.parse(b.textContent);'
+              'if(!j.liteUrl){window.nammaModel="full";return;}window.nammaLite=true;'
+              'if(T==="lite"){j.contentUrl=j.liteUrl;b.textContent=JSON.stringify(j);}}catch(e){}});')
+
+
 def head(html, fmt, bud=4, levels=False):
     """The viewer start options, put first in <head>. Also used to update a published tour's page (tour_publish.py head).
     levels: the viewer has quality levels (1.42: localStorage 'quality' = performance / default / high); older ones (1.37-1.41)
@@ -1001,6 +1016,7 @@ def head(html, fmt, bud=4, levels=False):
             'if(ls.getItem("nammaQ")!=="5"){if(M)ls.setItem("gamingControls","true");ls.setItem("controlsPanelOpen","false");ls.setItem("nammaQ","5");}'
             '}catch(e){}window.nammaQuality={pick:P,level:L,device:D,mobile:M,levels:%s};q.delete("q");'
             'if(!q.has("hpr"))q.set("hpr",L==="low"?"0":"1");') % (('true', 'true') if levels else ('false', 'false'))
+    pre += MODEL_PICK
     # The viewer draws the room while it streams in (pieces popping in behind the loading bar); hide the 3D view until the
     # viewer reports it loaded (all detail in, with fullload), at most 2 min; dark meanwhile. Owner, 31 Oct: a clear loading
     # state in the centre of the screen -> our spinner + the viewer's own percent, until loaded; a hint if it stalls.

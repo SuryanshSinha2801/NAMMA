@@ -93,3 +93,32 @@ def test_viewer_levels_is_read_from_the_viewer_script():
 def test_overlay_script_still_parses(tmp_path):
     h = make_tour.overlay(HTML); m = re.search(r'<script type="module">(.*?)</script>', h, re.S); assert m and 'Picture quality' in m.group(1) and 'nammaEye2' in m.group(1)
     f = tmp_path / 'o.mjs'; f.write_text(m.group(1)); r = subprocess.run(['node', '--check', str(f)], capture_output=True, text=True); assert r.returncode == 0, r.stderr[-800:]
+
+
+RUN_MODEL = RUN.replace("console.log(JSON.stringify({ q: window.nammaQuality, ls: localStorage._, url }));",
+                        "console.log(JSON.stringify({ model: window.nammaModel, session: sessionStorage._, url }));")
+
+
+def run_model(tmp_path, ua, mem, cores, stored='{}', query='', session='{}'):
+    import json
+    js = tmp_path / 'head.js'; js.write_text(head_script(True)); r = tmp_path / 'runm.js'; r.write_text(RUN_MODEL)
+    out = subprocess.run(['node', str(r), str(js), ua, str(mem), str(cores), stored, query, session], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr[-600:]
+    return json.loads(out.stdout)
+
+
+def test_phones_and_weak_devices_get_the_lite_model_laptops_the_full_one(tmp_path):
+    # 29 Nov: a tour with a lighter copy (bootstrap liteUrl) serves it to phones and weak devices; the page is the same for all
+    assert run_model(tmp_path, PHONE, 8, 8)['model'] == 'lite'
+    assert run_model(tmp_path, MAC, 16, 12)['model'] == 'full'
+    assert run_model(tmp_path, MAC, 4, 4)['model'] == 'full'           # laptops start on full; a slow one is moved by the Auto governor
+    assert run_model(tmp_path, PHONE, 8, 8, stored='{"nammaLevel": "high"}')['model'] == 'full'   # the visitor chose High
+    r = run_model(tmp_path, MAC, 16, 12, query='?model=lite')
+    assert r['model'] == 'lite' and r['session'].get('nammaModel') == 'lite' and 'model=' not in r['url']   # forced, kept, link tidy
+    assert run_model(tmp_path, MAC, 16, 12, session='{"nammaModel": "lite"}')['model'] == 'lite'     # the Auto governor's switch
+    r = run_model(tmp_path, PHONE, 8, 8, query='?model=bogus'); assert r['model'] == 'lite' and 'nammaModel' not in r['session']
+
+
+def test_the_lite_switch_is_in_the_auto_governor():
+    t = make_tour.OVERLAY
+    assert "sessionStorage.setItem('nammaModel', 'lite')" in t and 'window.nammaLite' in t and 'location.reload()' in t
