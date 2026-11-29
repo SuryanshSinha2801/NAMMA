@@ -83,7 +83,8 @@ jobs:
           api.create_repo(repo_id=space, repo_type="space", space_sdk="static", exist_ok=True)
           # places saved on the site win: the copied pois.json only seeds a Space that has none yet
           if api.file_exists(space, "pois.json", repo_type="space"):
-              os.remove("out/tour/pois.json"); print("kept the Space's own pois.json")
+              if os.path.exists("out/tour/pois.json"): os.remove("out/tour/pois.json")
+              print("kept the Space's own pois.json")
           api.upload_folder(folder_path="out/tour", repo_id=space, repo_type="space", commit_message="Deploy NAMMA tour")
           owner, name = space.split("/", 1); url = f"https://{owner}-{name}".lower() + ".static.hf.space/"
           print("PUBLIC LINK:", url)
