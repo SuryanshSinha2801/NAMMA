@@ -179,21 +179,49 @@ OVERLAY = """<style>
       el('line', { x1: a, y1: b, x2: c, y2: d, class: 'wall open', 'stroke-width': t, 'stroke-dasharray': `${3 * t} ${3 * t}` }, sv); });
     const r = Math.max(7, 0.16 * f.px) * (big ? 1 : 1.25);
     o.spots.forEach((s, i) => { const [x, y] = P(s.x, s.z); const c = el('circle', { cx: x, cy: y, r, class: 'spot' }, sv); c.onclick = (e) => { e.stopPropagation(); go(i); closeFp(); };
-      if (big) { const t = el('text', { x, y: y - r - 6, 'text-anchor': 'middle', class: 'lbl' }, sv); t.textContent = s.title; } });
-    const cone = el('path', { class: 'cone' }, sv), me = el('circle', { r: r * 0.85, class: 'me' }, sv);
+      el('title', {}, c).textContent = s.title;
+      if (big) { const t = el('text', { x, y: y - r - 6, 'text-anchor': 'middle', class: 'lbl' }, sv); t.textContent = s.title; t.__dot = c; } });
+    // where the visitor is: shown once the camera is known (before, it sat half off the plan at its top-left corner)
+    const cone = el('path', { class: 'cone', style: 'display:none' }, sv), me = el('circle', { r: r * 0.85, class: 'me', style: 'display:none' }, sv);
     return { sv, cone, me };
   }
-  const mini = plan2d(false); document.getElementById('nm-mini').appendChild(mini.sv);
+  // 29 Nov, tester: "Spot 2Spot 4" (two labels side by side), Spot 1 and Spot 6 on top of each other (filmed 15 cm apart).
+  // declutter: dots closer than their size are pushed apart just enough to tap each; each label then takes the first side
+  // (above, below, right, left) where it covers no other label or dot and stays inside the plan, else the least covered.
+  // items: {x, y, r, w, h}; moves x, y and adds lx, ly (label centre). For the 2D plans (plan units) and the 3D plan (pixels).
+  const declutter = (items, gap, W, Hh) => {
+    for (let it = 0; it < 40; it++) { let moved = false;
+      for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) { const a = items[i], b = items[j];
+        let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy); const m = a.r + b.r + gap;
+        if (d < m) { if (d < 1e-6) { dx = 1; dy = 0.3; d = Math.hypot(dx, dy); } const k = (m - d) / 2 / d; a.x -= dx * k; a.y -= dy * k; b.x += dx * k; b.y += dy * k; moved = true; } }
+      if (!moved) break; }
+    const taken = items.map((a) => [a.x - a.r, a.y - a.r, a.x + a.r, a.y + a.r]);
+    const cost = (q) => taken.reduce((n, b) => n + Math.max(0, Math.min(q[2], b[2]) - Math.max(q[0], b[0])) * Math.max(0, Math.min(q[3], b[3]) - Math.max(q[1], b[1])), 0)
+      + ((q[0] < 0 || q[1] < 0 || q[2] > W || q[3] > Hh) ? 1e9 : 0);
+    items.forEach((a) => { if (!a.w) return; const g = gap;
+      const at = [[a.x, a.y - a.r - g - a.h / 2], [a.x, a.y + a.r + g + a.h / 2], [a.x + a.r + g + a.w / 2, a.y], [a.x - a.r - g - a.w / 2, a.y]];
+      let best = null, bc = Infinity; for (const [x, y] of at) { const q = [x - a.w / 2, y - a.h / 2, x + a.w / 2, y + a.h / 2], c = cost(q); if (c < bc) { bc = c; best = [x, y, q]; } if (!c) break; }
+      a.lx = best[0]; a.ly = best[1]; taken.push(best[2]); });
+    return items; };
+  // a 2D plan's dots (spots and places) and their labels, laid out again from their true positions each time
+  const relabel = (sv) => { const dots = [...sv.querySelectorAll('circle.spot, circle.poi')], lbls = new Map();
+    sv.querySelectorAll('text.lbl').forEach((t) => { if (t.__dot) lbls.set(t.__dot, t); });
+    const items = dots.map((c) => { if (c.dataset.x == null) { c.dataset.x = c.getAttribute('cx'); c.dataset.y = c.getAttribute('cy'); }
+      const t = lbls.get(c), fs = 13, w = t ? (t.textContent.length * fs * 0.62 + 4) : 0;
+      return { c, t, x: +c.dataset.x, y: +c.dataset.y, r: +c.getAttribute('r') + 1, w, h: t ? fs + 3 : 0 }; });
+    declutter(items, Math.max(2, 0.03 * f.px), f.w, f.h).forEach((a) => { a.c.setAttribute('cx', a.x); a.c.setAttribute('cy', a.y);
+      if (a.t) { a.t.setAttribute('x', a.lx); a.t.setAttribute('y', a.ly); a.t.setAttribute('dominant-baseline', 'central'); } }); };
+  const mini = plan2d(false); document.getElementById('nm-mini').appendChild(mini.sv); relabel(mini.sv);
   const camState = () => { const app = window.app; if (!app) return null; const c = app.root.findComponents('camera')[0]; if (!c) return null;
     const p = c.entity.getPosition(), fw = c.entity.forward; return { x: p.x, y: p.y, z: p.z, fx: fw.x, fz: fw.z }; };
   const putMe = (m) => { const c = camState(); if (!c) return; const [x, y] = P(c.x, c.z), L = 0.9 * f.px, a = Math.atan2(c.fz, c.fx), s = 0.55;
-    m.me.setAttribute('cx', x); m.me.setAttribute('cy', y);
+    m.me.setAttribute('cx', x); m.me.setAttribute('cy', y); m.me.style.display = m.cone.style.display = '';
     m.cone.setAttribute('d', `M${x},${y} L${x + L * Math.cos(a - s)},${y + L * Math.sin(a - s)} A${L},${L} 0 0 1 ${x + L * Math.cos(a + s)},${y + L * Math.sin(a + s)} Z`); };
   // spots bar at the bottom (laptops; hidden on phones, where the floor plan is the way to jump)
   o.spots.forEach((s, i) => { const b = document.createElement('button'); b.title = s.title; b.innerHTML = `<img src="./${s.thumb}" alt=""><span>${s.title}</span>`; b.onclick = () => go(i); document.getElementById('nm-strip').appendChild(b); });
   // full floor plan: 2D / 3D (solid walls, drag to rotate), click a point to enter
   const fp = document.getElementById('nm-fp'), v2 = document.getElementById('nm-fp2d'), cv = document.getElementById('nm-fp3d'), cap = document.getElementById('nm-fpcap');
-  const big = plan2d(true); v2.appendChild(big.sv); let mode = '2d', yaw = -0.6, pitch = 0.95, img = new Image(); img.src = './floorplan.png';
+  const big = plan2d(true); v2.appendChild(big.sv); relabel(big.sv); let mode = '2d', yaw = -0.6, pitch = 0.95, img = new Image(); img.src = './floorplan.png';
   const openFp = () => { fp.style.display = 'flex'; setMode(mode); }; const closeFp = () => { fp.style.display = 'none'; };
   document.getElementById('nm-exp').onclick = (e) => { e.stopPropagation(); openFp(); }; document.getElementById('nm-mini').onclick = openFp; document.getElementById('nm-fpx').onclick = closeFp;
   fp.onclick = (e) => { if (e.target === fp) closeFp(); };
@@ -224,10 +252,13 @@ OVERLAY = """<style>
     g.save(); g.setLineDash([7, 7]); g.lineWidth = 2; g.strokeStyle = '#e1d9c8aa';               // sides never filmed: dashed on the floor
     openW.forEach(w => { const a = pr(w[0], 0, w[1]), b = pr(w[2], 0, w[3]); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); }); g.restore();
     faces.sort((a, b) => a.d - b.d).forEach(F => { g.beginPath(); F.q.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.fillStyle = F.col; g.fill(); g.strokeStyle = '#00000022'; g.stroke(); });
-    dots3d = o.spots.map((s, i) => { const p = pr(s.x, 1.0, s.z); g.beginPath(); g.arc(p[0], p[1], 9, 0, 7); g.fillStyle = '#e8a96b'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke();
-      g.font = 'bold 12px Arial, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = '#000b'; g.strokeText(s.title, p[0], p[1] - 14); g.fillStyle = '#fff'; g.fillText(s.title, p[0], p[1] - 14);
-      return [p[0], p[1], i]; });
-    if (extra3d) extra3d(g, pr);                                                             // places and the route (poi_overlay.js)
+    g.font = 'bold 12px Arial, sans-serif';
+    const items = o.spots.map((s, i) => { const p = pr(s.x, 1.0, s.z); return { x: p[0], y: p[1], r: 9, w: g.measureText(s.title).width + 4, h: 15, name: s.title, fill: '#e8a96b', ring: '#fff', lw: 2, i }; })
+      .concat(extra3d ? extra3d(g, pr) || [] : []);                                         // places (and the route, drawn there): poi_overlay.js
+    declutter(items, 3, r.width, r.height).forEach((a) => { g.beginPath(); g.arc(a.x, a.y, a.r, 0, 7); g.fillStyle = a.fill; g.fill(); g.lineWidth = a.lw; g.strokeStyle = a.ring; g.stroke(); });
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    items.forEach((a) => { g.lineWidth = 3; g.strokeStyle = '#000b'; g.strokeText(a.name, a.lx, a.ly); g.fillStyle = '#fff'; g.fillText(a.name, a.lx, a.ly); });
+    g.textBaseline = 'alphabetic'; dots3d = items.filter((a) => a.i != null).map((a) => [a.x, a.y, a.i]);
   }
   let drag = null;
   cv.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, yaw, pitch, 0]; cv.setPointerCapture(e.pointerId); });
@@ -338,7 +369,9 @@ OVERLAY = """<style>
       if (ok) { location.href = './ar.html'; return; }
       const t = document.getElementById('nm-toast'); t.textContent = 'AR needs an Android phone with Chrome, standing in this room. Open this same link there and tap AR.';
       t.classList.remove('ok'); t.style.display = 'block'; setTimeout(() => { t.style.display = 'none'; }, 7000); }; }
-  { const t0 = Date.now(), k = setInterval(() => { const v = window.viewer; if ((v && v.state && v.state.loaded) || Date.now() - t0 > 120000) { clearInterval(k); openHelp(); } }, 300); }
+  { const t0 = Date.now(), k = setInterval(() => { const v = window.viewer; if (window.nammaNoGfx && window.nammaNoGfx()) { clearInterval(k); return; }
+      if ((v && v.state && v.state.loaded) || Date.now() - t0 > 120000) { clearInterval(k); openHelp(); } }, 300); }
+  addEventListener('keydown', (e) => { const v = window.viewer; if (e.shiftKey && e.code === 'KeyH' && !(v && v.state && v.state.loaded) && !/INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '')) openHelp(); });
   // objects (objects3d.py): search by name / description, and click an object in the 3D view to see what it is
   const obs = o.objects || [], find = document.getElementById('nm-find'), q = document.getElementById('nm-q'), hits = document.getElementById('nm-hits'), card = document.getElementById('nm-card');
   const row = (x) => `${x.thumb ? `<img src="./${x.thumb}" alt="">` : ''}<span><b>${x.label}</b><br><small>${x.size}</small></span>`;
@@ -1026,15 +1059,30 @@ def head(html, fmt, bud=4, levels=False):
     # viewer reports it loaded (all detail in, with fullload), at most 2 min; dark meanwhile. Owner, 31 Oct: a clear loading
     # state in the centre of the screen -> our spinner + the viewer's own percent, until loaded; a hint if it stalls.
     cover = ('<style>body:not(.namma-ready){background:#111}body:not(.namma-show) canvas{visibility:hidden}'
-             '#nm-load{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;'
+             '#nm-load{position:fixed;inset:0;z-index:25;display:flex;flex-direction:column;align-items:center;justify-content:center;'
              'gap:14px;pointer-events:none;color:#e0dcdd;font:14px Arial,sans-serif;text-align:center;padding:0 24px}'
              'body.namma-ready #nm-load{display:none}body:not(.namma-ready) .sse-loadingWrap{display:none}'
+             'body:has(#nm-fp[style*="flex"]) #nm-load,body:has(#nm-help[style*="flex"]) #nm-load{visibility:hidden}'
              '#nm-load i{width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.12);border-top-color:#e8a96b;'
-             'animation:nmspin .9s linear infinite}#nm-load small{color:#aaa;font-size:12px}'
+             'animation:nmspin .9s linear infinite}#nm-load small{color:#aaa;font-size:12px;max-width:440px;line-height:1.5}'
+             'body.namma-fail #nm-load{display:flex}body.namma-fail #nm-load i{display:none}'
              '@keyframes nmspin{to{transform:rotate(360deg)}}</style>'
-             '<script>(function(){var t0=Date.now(),L=null,k=setInterval(function(){var v=window.viewer,d=document.body,s=(Date.now()-t0)/1000;'
-             'if(!d)return;if(!L){L=document.createElement("div");L.id="nm-load";L.setAttribute("role","status");'
-             'L.innerHTML="<i></i><b>Loading the room</b><small>Getting everything ready\u2026</small>";d.appendChild(L);}'
+             # 29 Nov, tester: "stuck on Loading the room" in a browser with no 3D graphics (no WebGL, no WebGPU adapter): the viewer
+             # throws "Failed to create a graphics device" and stops; the spinner ran for 2 min. Now: say so, at once, and how to fix it.
+             '<script>(function(){var t0=Date.now(),L=null,bad=false,k=0,R=/graphics device|webgl|webgpu/i,'
+             'mk=function(d){L=document.createElement("div");L.id="nm-load";L.setAttribute("role","status");d.appendChild(L);'
+             'L.innerHTML="<i></i><b>Loading the room</b><small>Getting everything ready…</small>";},'
+             'fail=function(){if(bad)return;bad=true;clearInterval(k);var go=function(){var d=document.body;if(!d)return setTimeout(go,100);if(!L)mk(d);'
+             'L.innerHTML="<i></i><b>This browser cannot show the 3D room</b><small>3D graphics (WebGL) are switched off or not available here. '
+             'Turn on hardware acceleration (Chrome or Edge: Settings, System, Use graphics acceleration), update the browser, '
+             'or open this link on another device.</small>";d.classList.add("namma-fail");};go();};'
+             'window.nammaNoGfx=function(){return bad;};'
+             'addEventListener("error",function(e){if(R.test(String(e&&(e.message||e.error))))fail();});'
+             'addEventListener("unhandledrejection",function(e){var r=e&&e.reason;if(R.test(String(r&&(r.message||r))))fail();});'
+             'try{var c=document.createElement("canvas");if(!(c.getContext("webgl2")||c.getContext("webgl"))){if(!navigator.gpu)fail();'
+             'else navigator.gpu.requestAdapter().then(function(a){if(!a)fail();},fail);}}catch(e){}'
+             'k=setInterval(function(){var v=window.viewer,d=document.body,s=(Date.now()-t0)/1000;'
+             'if(!d||bad)return;if(!L){mk(d);}'
              'var t=document.querySelector(".sse-loadingText"),p=t&&/(\\d+)\\s*%/.exec(t.textContent||""),m=L.querySelector("small");'
              'var st=v&&v.state,q=new URLSearchParams(location.search);'
              'if(st&&st.hasCollisionOverlay&&q.get("showcollision")!=="0"&&!st.collisionOverlayEnabled)st.collisionOverlayEnabled=true;'

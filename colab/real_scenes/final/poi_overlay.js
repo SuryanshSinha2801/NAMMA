@@ -77,10 +77,12 @@ function drawDots() { plans.forEach((pl, k) => { pl.g.textContent = ''; const r 
       const c = el('circle', { cx: x, cy: y, r, 'stroke-width': Math.max(2, r * 0.45), class: 'poi' + (p.source === 'ai' ? ' ai' : '') + (goal && goal.id === p.id ? ' goal' : '') }, pl.g);
       c.onclick = (e) => { e.stopPropagation(); closeFp(); if (admin && panel) panel.edit(p.id); else if (p.category === 'help') openCard(p); else routeTo(p.id); };
       const t = el('title', {}, c); t.textContent = p.name;
-      if (k) { const lb = el('text', { x, y: y - r - 5, 'text-anchor': 'middle', class: 'lbl' }, pl.g); lb.textContent = p.name; } }); }); }
+      if (k) { const lb = el('text', { x, y: y - r - 5, 'text-anchor': 'middle', class: 'lbl' }, pl.g); lb.textContent = p.name; lb.__dot = c; } });
+    relabel(pl.m.sv); }); }                                                                     // with the spots: no label over another
 extra3d = (g, pr) => { if (R && R.pts && R.pts.length > 1) { g.beginPath(); R.pts.forEach((p, i) => { const s = pr(p[0], 0.05, p[2]); i ? g.lineTo(s[0], s[1]) : g.moveTo(s[0], s[1]); }); g.lineWidth = 4; g.strokeStyle = '#e8a96b'; g.stroke(); }
-  pois.forEach((p) => { const s = pr(p.pos[0], 1.0, p.pos[2]); g.beginPath(); g.arc(s[0], s[1], 6, 0, 7); g.fillStyle = goal && goal.id === p.id ? '#e8a96b' : '#fff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = p.source === 'ai' ? '#7fc8ff' : '#e8a96b'; g.stroke();
-    g.font = 'bold 12px Arial, sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = '#000b'; g.strokeText(p.name, s[0], s[1] - 11); g.fillStyle = '#fff'; g.fillText(p.name, s[0], s[1] - 11); }); };
+  // the places, for draw3d to lay out with the spots and draw (no label over another)
+  return pois.map((p) => { const s = pr(p.pos[0], 1.0, p.pos[2]); return { x: s[0], y: s[1], r: 6, w: g.measureText(p.name).width + 4, h: 15, name: p.name,
+    fill: goal && goal.id === p.id ? '#e8a96b' : '#fff', ring: p.source === 'ai' ? '#7fc8ff' : '#e8a96b', lw: 2.5 }; }); };
 
 // ---- route: A* on the walkable grid from where the camera is, redone as the visitor moves; distance left; arrival ----
 // goal: {id, name, pos, approach?, view?: annotation index of an object}. R: {pts, fine, len} of the current route.
@@ -286,9 +288,19 @@ if (admin) {
   // collision: the view of what walk mode bumps into (off for visitors since 1 Nov; on for the admin, who edits against it) and the
   // editor for it (v3/collision_editor.html, published beside the tours as ../editor/)
   const colI = $('nm-acol'), setCol = (on) => { const vs = window.viewer && window.viewer.state; if (!vs || !vs.hasCollisionOverlay) return false; try { vs.collisionOverlayEnabled = on; } catch (e) { return false; } return true; };
-  colI.onchange = () => { if (!setCol(colI.checked)) { colI.checked = false; say('This tour has no collision view.'); } };
-  { const t0 = Date.now(), k = setInterval(() => { const vs = window.viewer && window.viewer.state; if (vs && vs.loaded && vs.hasCollisionOverlay) { clearInterval(k); colI.checked = setCol(true); } else if (Date.now() - t0 > 90000) clearInterval(k); }, 500); }
+  colI.onchange = () => { if (setCol(colI.checked)) return; const vs = window.viewer && window.viewer.state;
+    if (window.nammaNoGfx && window.nammaNoGfx()) { colI.checked = false; say('This browser cannot show the 3D room, so there is no collision view here.'); }
+    else if (!(vs && vs.loaded)) say('The room is still loading. The collision view turns ' + (colI.checked ? 'on' : 'off') + ' when it is in.');   // the loop below applies it
+    else { colI.checked = false; say('This tour has no collision view (no collision.glb).'); } };
+  { let wanted = true; colI.addEventListener('change', () => { wanted = colI.checked; });
+    let tl = 0; const t0 = Date.now(), k = setInterval(() => { const vs = window.viewer && window.viewer.state; if (!(vs && vs.loaded)) { if (Date.now() - t0 > 240000) clearInterval(k); return; }
+      tl = tl || Date.now();                                                                   // the collision view comes a moment after the room
+      if (vs.hasCollisionOverlay) { clearInterval(k); colI.checked = setCol(wanted) && wanted; } else if (Date.now() - tl > 20000) { clearInterval(k); colI.checked = false; } }, 500); }
   // the editor lives beside the tours on the Space and is told which tour this is (its folder, its run and copy: overlay.json src)
+  { const ed = $('nm-aedit'), row = ed.parentElement, note = row.nextElementSibling, fo0 = location.pathname.split('/').filter(Boolean).filter((x) => !/\.html?$/.test(x)).pop() || '';
+    const off = () => { row.style.display = 'none'; note.textContent = 'The collision editor is not set up for this tour. Collision is edited where the tour is built (make_tour.py), then republished.'; };
+    if (!/\.hf\.space$/.test(location.hostname)) {} else if (!fo0) off();
+    else fetch(new URL('../editor/index.html', location.href), { method: 'HEAD', cache: 'no-store' }).then((r) => { if (!r.ok) off(); }, off); }
   $('nm-aedit').onclick = () => { if (!/\.hf\.space$/.test(location.hostname)) { say('The collision editor works on the published tour only: it signs in with Hugging Face and loads the mesh from your private dataset. Open this tour from its link and use this button there.'); return; }
     const u = new URL('../editor/index.html', location.href), fo = location.pathname.split('/').filter(Boolean).filter((x) => !/\.html?$/.test(x)).pop() || '';
     u.searchParams.set('folder', fo); u.searchParams.set('run', (o.src && o.src.run) || fo.replace(/-[0-9a-f]{20}$/, '')); if (o.src && o.src.dst) u.searchParams.set('dst', o.src.dst);

@@ -22,28 +22,33 @@ if (AG && AG.url) {
     for (const x of n) for (const l of LANGS) if (l[2] && x.split('-')[0] === l[2].split('-')[0]) return l[2]; return 'en-IN'; };
   const nameOf = (tag) => (LANGS.find((l) => l[2] === tag) || [])[0] || 'auto';
   const st = document.createElement('style');
-  st.textContent = `#nm-askbtn{position:fixed;right:16px;top:72px;z-index:20;display:flex;align-items:center;gap:7px;height:42px;padding:0 15px;border-radius:14px;font:600 14px Arial,sans-serif;color:var(--nm-text);cursor:pointer}
+  st.textContent = `:root{--nm-afont:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Devanagari","Noto Sans Kannada","Noto Sans Tamil","Noto Sans Telugu","Noto Sans Malayalam","Noto Sans Bengali","Noto Sans Gujarati","Noto Sans Gurmukhi",Arial,sans-serif}
+  #nm-agent .ic svg,#nm-agent .mic svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+  /* admin mode: its panel is at the top right; the assistant moves left of it (on a phone, where the panel is most of the width, it waits) */
+  body:has(#nm-admin) #nm-askbtn,body:has(#nm-admin) #nm-agent{right:calc(min(88vw,300px) + 28px)}
+  @media (max-width:700px){body:has(#nm-admin) #nm-askbtn,body:has(#nm-admin) #nm-agent{display:none!important}}
+  #nm-askbtn{position:fixed;right:16px;top:72px;z-index:20;display:flex;align-items:center;gap:7px;height:42px;padding:0 15px;border-radius:14px;font:600 14px var(--nm-afont);color:var(--nm-text);cursor:pointer}
   #nm-askbtn:hover{color:var(--nm-light)} #nm-askbtn i{width:9px;height:9px;border-radius:50%;background:var(--nm-acc)}
   #nm-agent{position:fixed;right:16px;top:124px;z-index:21;display:none;flex-direction:column;width:min(360px,calc(100vw - 32px));max-height:min(62vh,560px);border-radius:16px;overflow:hidden}
   #nm-agent .hd{display:flex;align-items:center;gap:8px;padding:10px 10px 10px 14px;border-bottom:1px solid var(--nm-line)}
-  #nm-agent .hd b{flex:1;font:700 14px Arial,sans-serif;color:var(--nm-light)}
-  #nm-agent select{max-width:120px;height:30px;border-radius:8px;border:1px solid var(--nm-line);background:rgba(0,0,0,.3);color:var(--nm-text);font:12px Arial,sans-serif}
-  #nm-agent .ic{width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:var(--nm-dark);cursor:pointer;font:16px Arial,sans-serif}
+  #nm-agent .hd b{flex:1;font:700 14px var(--nm-afont);color:var(--nm-light)}
+  #nm-agent select{max-width:120px;height:30px;border-radius:8px;border:1px solid var(--nm-line);background:rgba(0,0,0,.3);color:var(--nm-text);font:12px var(--nm-afont)}
+  #nm-agent .ic{width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:var(--nm-dark);cursor:pointer;font:16px var(--nm-afont)}
   #nm-agent .ic:hover,#nm-agent .ic.on{color:var(--nm-light);background:rgba(255,255,255,.1)}
   #nm-agent .log{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:120px}
-  #nm-agent .m{max-width:88%;padding:8px 11px;border-radius:12px;font:13px/1.45 Arial,sans-serif;white-space:pre-wrap;-webkit-user-select:text;user-select:text}
+  #nm-agent .m{max-width:88%;padding:8px 11px;border-radius:12px;font:13px/1.45 var(--nm-afont);white-space:pre-wrap;-webkit-user-select:text;user-select:text}
   #nm-agent .m.me{align-self:flex-end;background:rgba(232,169,107,.22);color:var(--nm-light)} #nm-agent .m.bot{align-self:flex-start;background:rgba(255,255,255,.07);color:var(--nm-text)}
   #nm-agent .m.err{color:#ffb4a8} #nm-agent .m.act{align-self:flex-start;background:none;padding:0 4px;color:var(--nm-dark);font-size:12px}
   #nm-agent .in{display:flex;gap:6px;padding:10px;border-top:1px solid var(--nm-line)}
-  #nm-agent input{flex:1;min-width:0;height:38px;padding:0 12px;border-radius:10px;border:1px solid var(--nm-line);background:rgba(0,0,0,.3);color:var(--nm-text);font:14px Arial,sans-serif;outline:none}
-  #nm-agent .mic{width:38px;height:38px;border-radius:10px;border:1px solid var(--nm-line);background:rgba(255,255,255,.05);color:var(--nm-text);cursor:pointer;font:16px Arial,sans-serif}
+  #nm-agent input{flex:1;min-width:0;height:38px;padding:0 12px;border-radius:10px;border:1px solid var(--nm-line);background:rgba(0,0,0,.3);color:var(--nm-text);font:14px var(--nm-afont);outline:none}
+  #nm-agent .mic{width:38px;height:38px;border-radius:10px;border:1px solid var(--nm-line);background:rgba(255,255,255,.05);color:var(--nm-text);cursor:pointer;font:16px var(--nm-afont)}
   #nm-agent .mic.on{background:#c0392b;color:#fff;animation:nmrec 1s ease-in-out infinite} @keyframes nmrec{50%{opacity:.6}}`;
   document.head.appendChild(st);
   const btn = document.createElement('button'); btn.id = 'nm-askbtn'; btn.className = 'nm-panel'; btn.innerHTML = '<i></i>Ask NAMMA'; btn.title = 'Ask about anything here, by typing or talking';
   const box = document.createElement('div'); box.id = 'nm-agent'; box.className = 'nm-panel';
   box.innerHTML = `<div class="hd"><b>Ask NAMMA</b><select title="Language (answers, and what the mic listens for)">${LANGS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
-    <button class="ic" data-k="spk" title="Speak the answers">🔈</button><button class="ic" data-k="x" title="Close">✕</button></div>
-    <div class="log"></div><div class="in"><input placeholder="Ask about anything you see …" enterkeyhint="send"><button class="mic" title="Talk (tap again to stop)">🎤</button></div>`;
+    <button class="ic" data-k="spk" title="Speak the answers" aria-label="Speak the answers"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 010 7"/></svg></button><button class="ic" data-k="x" title="Close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="log"></div><div class="in"><input placeholder="Ask about anything you see …" enterkeyhint="send"><button class="mic" title="Talk (tap again to stop)" aria-label="Talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button></div>`;
   const ui = document.querySelector('.nm-ui') || document.body; ui.append(btn, box);
   ['pointerdown', 'pointerup', 'click', 'wheel', 'keydown', 'keyup', 'keypress'].forEach((t) => { box.addEventListener(t, (e) => e.stopPropagation()); btn.addEventListener(t, (e) => e.stopPropagation()); });
   const log = box.querySelector('.log'), inp = box.querySelector('input'), mic = box.querySelector('.mic'), langI = box.querySelector('select'), spk = box.querySelector('[data-k=spk]');
@@ -51,7 +56,11 @@ if (AG && AG.url) {
   spk.classList.toggle('on', speakOn);
   spk.onclick = () => { speakOn = !speakOn; spk.classList.toggle('on', speakOn); try { localStorage.setItem('nammaSpeak', speakOn ? '1' : '0'); } catch (e) {} if (!speakOn) hush(); };
   langI.onchange = () => { try { localStorage.setItem('nammaLang', langI.value); } catch (e) {} };
-  const open = (on) => { box.style.display = on ? 'flex' : 'none'; if (on) { if (!log.children.length) say('bot', 'Hi! Ask me about anything in this place — what something is, where to find it, or take me somewhere. You can type or tap 🎤 and talk in your language.'); setTimeout(() => inp.focus(), 50); } };
+  let fonts = false; const loadFonts = () => { if (fonts) return; fonts = true; const l = document.createElement('link'); l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?' + ['Noto+Sans:wght@400;700', 'Noto+Sans+Devanagari', 'Noto+Sans+Kannada', 'Noto+Sans+Tamil', 'Noto+Sans+Telugu',
+      'Noto+Sans+Malayalam', 'Noto+Sans+Bengali', 'Noto+Sans+Gujarati', 'Noto+Sans+Gurmukhi'].map((f) => 'family=' + f).join('&') + '&display=swap'; document.head.appendChild(l); };
+  btn.addEventListener('pointerenter', loadFonts, { once: true });
+  const open = (on) => { box.style.display = on ? 'flex' : 'none'; if (on) { loadFonts(); if (!log.children.length) say('bot', 'Hi! Ask me about anything in this place — what something is, where to find it, or take me somewhere. You can type, or tap the mic and talk in your language.'); setTimeout(() => inp.focus(), 50); } };
   btn.onclick = () => open(box.style.display !== 'flex'); box.querySelector('[data-k=x]').onclick = () => open(false);
   function say(who, text) { const d = document.createElement('div'); d.className = 'm ' + who; d.textContent = text; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; }
 
@@ -130,7 +139,7 @@ PLACES:\n${places}\nSPOTS:\n${spots}\nVISITOR: ${near ? `nearest place is ${near
   const slim = (h) => { let last = -1; h.forEach((c, i) => { if (c !== thumbsTurn && c.role === 'user' && c.parts.some((p) => p.inlineData)) last = i; });
     return h.map((c, i) => (c === thumbsTurn || i === last || !c.parts.some((p) => p.inlineData)) ? c : { role: c.role, parts: c.parts.map((p) => (p.inlineData ? { text: '[an earlier view]' } : p)) }); };
   async function ask(text, langName, viaVoice, audio) {
-    text = String(text || '').trim(); if ((!text && !audio) || busy) return; busy = true; open(true); say('me', text || '🎤 voice message'); const wait = say('bot', '…'); const mark = hist.length;
+    text = String(text || '').trim(); if ((!text && !audio) || busy) return; busy = true; open(true); say('me', text || '(voice message)'); const wait = say('bot', '…'); const mark = hist.length;
     const lang = langI.value !== 'auto' ? langI.value : (langName || 'auto');
     try {
       if (!hist.length) { const th = await thumbs(); if (th.length) { thumbsTurn = { role: 'user', parts: [{ text: 'Photos of the filmed SPOTS, in order from 1:' }, ...th] }; hist.push(thumbsTurn, { role: 'model', parts: [{ text: 'Thanks, I have the spot photos.' }] }); } }

@@ -1,0 +1,56 @@
+name: Rename a place on a tour
+
+# Renames a saved place (pois.json) on a published tour Space, without opening admin mode or signing in there. Manual only.
+# Needs the HF_TOKEN repo secret (a Hugging Face write token). 29 Nov: "Stabliser" -> "Stabiliser" on jarvis2801/namma-tour.
+on:
+  workflow_dispatch:
+    inputs:
+      space:
+        description: "Tour Space (owner/name)"
+        default: "jarvis2801/namma-tour"
+      file:
+        description: "Places file in the Space (the tour folder's pois.json)"
+        default: "pois.json"
+      old_name:
+        description: "Current name (exact)"
+        required: true
+      new_name:
+        description: "New name"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Rename
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          SPACE: ${{ github.event.inputs.space }}
+          FILE: ${{ github.event.inputs.file }}
+          OLD: ${{ github.event.inputs.old_name }}
+          NEW: ${{ github.event.inputs.new_name }}
+        run: |
+          pip install --disable-pip-version-check -q huggingface_hub
+          python - <<'PY'
+          import json, os, datetime
+          from huggingface_hub import HfApi, hf_hub_download
+          token = os.environ.get("HF_TOKEN")
+          if not token: raise SystemExit("Missing HF_TOKEN repository secret.")
+          space, path, old, new = os.environ["SPACE"].strip(), os.environ["FILE"].strip(), os.environ["OLD"], os.environ["NEW"].strip()
+          if not new: raise SystemExit("new_name is empty")
+          d = json.load(open(hf_hub_download(space, path, repo_type="space", token=token), encoding="utf-8"))
+          hit = [p for p in d.get("pois", []) if p.get("name") == old]
+          if not hit: raise SystemExit(f"No place named {old!r} in {space}/{path}: " + ", ".join(repr(p.get("name")) for p in d.get("pois", [])))
+          for p in hit: p["name"] = new
+          d["updated"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+          open("pois.json", "w", encoding="utf-8").write(json.dumps(d, ensure_ascii=False, indent=1))
+          HfApi(token=token).upload_file(path_or_fileobj="pois.json", path_in_repo=path, repo_id=space, repo_type="space",
+                                         commit_message=f"Places: rename {old} to {new}")
+          print(f"renamed {len(hit)} place(s): {old!r} -> {new!r} in {space}/{path}")
+          PY
