@@ -719,7 +719,9 @@ This repo (`SuryanshSinha2801/NAMMA`, main) is the main repo now. It has everyth
 `claude/fast-train` (merged 28 Nov), plus the work below. Measured results: `colab/real_scenes/final/NOTES.md` (28 Nov).
 
 **Links (Hugging Face account `jarvis2801`)**
-- Tour (the switch room, same as Anas's link, with the newest page code): https://jarvis2801-namma-tour.static.hf.space/
+- Tour (the switch room, the 27 Nov build `20261127-1605-ec4a3a769690788628f7` since 29 Nov: cleaner ceiling and floor than the
+  16 Nov one, see NOTES.md 29 Nov; newest page code): https://jarvis2801-namma-tour.static.hf.space/ To change build: run
+  `deploy-tour.yml` with another `folder` (16 Nov was `20261116-2207-1870a44c643c7a1c193e`).
   (`?admin=1` to add places and help points, saved for every visitor)
 - Walking demo in the Three.js viewer (`viewer/`): https://jarvis2801-namma-viewer-demo.static.hf.space/
 - Assistant relay (Cloudflare Worker): https://namma-agent.suryanshsinha28.workers.dev (`/health` shows today's use)

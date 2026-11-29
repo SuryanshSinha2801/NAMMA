@@ -327,3 +327,8 @@ Measured on 28 Nov unless a date says otherwise; claims not yet checked are mark
   smeared (D). 27 Nov (20261127-1605, 77.9 MB, needle guard on): tray, fan and ceiling clean (A, D); the floor keeps one
   smaller dark smear without most of the needles (B, C). Sheet: `.context/build_compare_16nov_vs_27nov.jpg` (not in git).
   Cost: the 27 Nov scene file is 77.9 MB against 31.8 MB, so the first load on a phone takes longer.
+- **Switched** `jarvis2801/namma-tour` to the 27 Nov build (folder 20261127-1605-ec4a3a769690788628f7, viewer 1.42, owner's word,
+  29 Nov). Live checks: loads (31 s here for 77.9 MB), the kept place "Stabliser" sits on the electrical panel (the frames
+  agree), a help card opens, the assistant answered "an Electrical Control Panel used to manage and distribute power" and
+  pinned it (10.4 s), phone layout at 375 x 812 has no overlaps. The build also carries the AI-find index (`regions.json`,
+  643 regions) and an object layer. `deploy-tour.yml` failed once: the 27 Nov folder has no `pois.json` to remove (fixed).
