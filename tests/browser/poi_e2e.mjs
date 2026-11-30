@@ -215,6 +215,47 @@ test('route band: edges either side of the path, arrow heads pointing the way, p
   assert.ok(hid.indexOf(true) >= 21 && hid.indexOf(true) <= 22);                                 // it goes out of sight where it passes x = 1
   assert.equal(core.hiddenParts(fine, [3, -4], walls, null)[fine.length - 1], false);            // standing at the end: the band under the feet is seen
   assert.equal(core.hiddenParts(fine, cam, [], null).some(Boolean), false);                       // no walls known, no grid: nothing is called hidden
-  assert.equal(core.walkTime(12), '10 s'); assert.equal(core.walkTime(3), '5 s'); assert.equal(core.walkTime(150), '2 min');
+  assert.equal(core.walkTime(12), '10 s'); assert.equal(core.walkTime(3), '3 s'); assert.equal(core.walkTime(150), '2 min');
 });
 
+// ---- Round 2: spatial search, obstacle-aware routes ----
+test('spatial search: the typed question is read the way a person means it', () => {
+  const P = (t) => C.parseSpatial(t);
+  assert.equal(P('main door'), null); assert.equal(P('cabinet'), null);                                     // plain words: a normal search
+  assert.deepEqual(P('near me'), { kind: 'within', r: 3, anchor: 'me', what: '' });
+  assert.deepEqual(P('what is near me?'), { kind: 'within', r: 3, anchor: 'me', what: '' });
+  assert.deepEqual(P('nearest exit'), { kind: 'nearest', r: null, anchor: 'me', what: 'exit' });
+  assert.deepEqual(P('closest panel to the main door'), { kind: 'nearest', r: null, anchor: 'main door', what: 'panel' });
+  assert.deepEqual(P('within 2 m'), { kind: 'within', r: 2, anchor: 'me', what: '' });
+  assert.deepEqual(P('safety within 1.5 m of spot 3'), { kind: 'within', r: 1.5, anchor: 'spot 3', what: 'safety' });
+  assert.deepEqual(P('in 50 cm'), { kind: 'within', r: 0.5, anchor: 'me', what: '' });
+  assert.deepEqual(P('panels near the main door'), { kind: 'within', r: 3, anchor: 'main door', what: 'panels' });
+  assert.deepEqual(P('exits nearby'), { kind: 'within', r: 3, anchor: 'me', what: 'exits' });
+});
+
+test('spatial search: words fit by name and kind, plurals and short forms, no false friends', () => {
+  assert.ok(C.matchWords('exit', 'Main door exit')); assert.ok(C.matchWords('exits', 'Main door exit'));
+  assert.ok(C.matchWords('panels', 'Incomer From RM-1 appliance')); assert.ok(C.matchWords('elec', 'electrical panel'));
+  assert.ok(!C.matchWords('exit', 'Feeder To PDB-1 appliance outgoing'));                                // "out" is not "outgoing"
+  assert.ok(!C.matchWords('panel', 'Light switch other')); assert.ok(C.matchWords('', 'anything'));
+});
+
+test('spatial index: nearest with nothing that fits stops at once (it used to grow to 600 m and freeze the page)', () => {
+  const ix = new C.SpatialIndex(); for (let i = 0; i < 200; i++) ix.insert({ id: 'p' + i, pos: [rnd() * 8 - 4, rnd() * 2, rnd() * 5 - 3] });
+  const t = performance.now(); assert.equal(ix.nearest([0, 1, 0], Infinity, () => false), null); assert.ok(performance.now() - t < 200, 'took ' + (performance.now() - t) + ' ms');
+  const far = ix.nearest([500, 0, 500]); assert.ok(far && far.d > 600);                                       // far away but there: still found
+});
+
+test('obstacles: a blocked disc on the route makes the route go round it, a blocked doorway makes it unreachable', () => {
+  const nav = flat(), a = [0.4, 2.0], b = [2.6, 2.0];                            // across room A, a straight line
+  const r0 = C.route(nav, a, b); assert.ok(r0.ok);
+  const g = Uint8Array.from(nav.grid), n = C.blockDisc(nav, g, 1.5, 2.0, 0.4); assert.ok(n > 30, 'cells blocked: ' + n);
+  const nav2 = C.makeNav({ x0: 0, z0: 0, cell: 0.1, w: nav.w, h: nav.h }, g, null), r1 = C.route(nav2, a, b);
+  assert.ok(r1.ok); assert.ok(r1.length > r0.length, `round it: ${r1.length.toFixed(2)} > ${r0.length.toFixed(2)}`);
+  const seg = (p, q, c) => { const dx = q[0] - p[0], dz = q[2] - p[2], t = Math.max(0, Math.min(1, ((c[0] - p[0]) * dx + (c[1] - p[2]) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(p[0] + t * dx - c[0], p[2] + t * dz - c[1]); };
+  const dmin = Math.min(...r1.points.slice(1).map((q, i) => seg(r1.points[i], q, [1.5, 2.0]))); assert.ok(dmin >= 0.4, 'keeps out of the disc: ' + dmin.toFixed(2));
+  assert.equal(nav.grid.reduce((s, v) => s + v, 0), flat().grid.reduce((s, v) => s + v, 0));             // the published grid is never changed
+  const g2 = Uint8Array.from(nav.grid); C.blockDisc(nav, g2, 3.0, 2.0, 0.5);                               // the doorway (x 3 m, z 1.6 .. 2.4)
+  const nav3 = C.makeNav({ x0: 0, z0: 0, cell: 0.1, w: nav.w, h: nav.h }, g2, null); assert.ok(C.route(nav, a, [5.5, 2.5]).ok); assert.equal(C.route(nav3, a, [5.5, 2.5]).reason, 'unreachable');   // room B
+});

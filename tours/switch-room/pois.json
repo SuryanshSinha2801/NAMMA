@@ -1,0 +1,303 @@
+{
+ "version": 1,
+ "frame": "room-metres",
+ "updated": "2026-11-30T09:32:52.289Z",
+ "pois": [
+  {
+   "id": "pmwn79fsfvpyc",
+   "name": "Stabiliser",
+   "category": "appliance",
+   "note": "NA",
+   "pos": [
+    0.66,
+    0.775,
+    0.731
+   ],
+   "approach": [
+    0.623,
+    0.436
+   ],
+   "cell": 939524103,
+   "source": "admin",
+   "confidence": 1,
+   "thumb": null,
+   "created": "2026-11-19T06:59:24.591Z"
+  },
+  {
+   "id": "r2-main-door",
+   "name": "Main door",
+   "category": "exit",
+   "note": "Double door: the way in and out of the room",
+   "pos": [
+    -3.357,
+    1.143,
+    -0.285
+   ],
+   "approach": [
+    -3.07,
+    -0.398
+   ],
+   "cell": 364305205,
+   "source": "admin",
+   "confidence": 1,
+   "card": "",
+   "thumb": null,
+   "created": "2026-11-30T09:32:52.281Z"
+  },
+  {
+   "id": "r2-light-switch",
+   "name": "Light switch",
+   "category": "other",
+   "note": "Wall switch beside the main door",
+   "pos": [
+    -3.385,
+    1.319,
+    -1.35
+   ],
+   "approach": [
+    -3.07,
+    -1.298
+   ],
+   "cell": 364305173,
+   "source": "admin",
+   "confidence": 1,
+   "card": "",
+   "thumb": null,
+   "created": "2026-11-30T09:32:52.282Z"
+  },
+  {
+   "id": "r2-incomer-from-rm-1",
+   "name": "Incomer From RM-1",
+   "category": "appliance",
+   "note": "Panel incomer switch labelled From RM-1",
+   "pos": [
+    0.124,
+    1.257,
+    0.719
+   ],
+   "approach": [
+    0.13,
+    0.502
+   ],
+   "cell": 939524116,
+   "source": "admin",
+   "confidence": 1,
+   "card": "",
+   "thumb": null,
+   "created": "2026-11-30T09:32:52.282Z"
+  },
+  {
+   "id": "r2-incomer-from-rm-2",
+   "name": "Incomer From RM-2",
+   "category": "appliance",
+   "note": "Panel incomer switch labelled From RM-2",
+   "pos": [
+    -1.156,
+    0.945,
+    0.782
+   ],
+   "approach": [
+    -1.17,
+    0.502
+   ],
+   "cell": 824480327,
+   "source": "admin",
+   "confidence": 1,
+   "card": "",
+   "thumb": null,
+   "created": "2026-11-30T09:32:52.283Z"
+  },
+  {
+   "id": "r2-feeder-to-pdb-1",
+   "name": "Feeder To PDB-1",
+   "category": "appliance",
+   "note": "Outgoing feeder switch labelled To PDB-1",
+   "pos": [
+    0.746,
+    0.955,
+    0.722
+   ],
+   "approach": [
+    0.73,
+    0.402
+   ],
+   "cell": 939524103,
+   "source": "admin",
+   "confidence": 1,
+   "card": "",
+   "thumb": null,
+   "created": "2026-11-30T09:32:52.283Z"
+  },
+  {
+   "id": "r2-to-psmb-box",
+   "name": "To PSMB box",
+   "category": "appliance",
+   "note": "Box labelled To PSMB, below the vertical cable tray",
+   "pos": [
+    1.511,
+    0.676,
+    -2.063
+   ],
+   "approach": [
+    1.23,
+    -1.798
+   ],
+   "cell": 479348783,
+   "source": "admin",
+   "confidence": 1,
+   "card": "",
+   "thumb": null,
+   "created": "2026-11-30T09:32:52.284Z"
+  },
+  {
+   "id": "r2-vertical-cable-tray",
+   "name": "Vertical cable tray",
+   "category": "other",
+   "note": "Perforated tray carrying cables up to the ceiling",
+   "pos": [
+    1.433,
+    1.505,
+    -2.08
+   ],
+   "approach": [
+    1.23,
+    -1.798
+   ],
+   "cell": 479348798,
+   "source": "admin",
+   "confidence": 1,
+   "card": "",
+   "thumb": null,
+   "created": "2026-11-30T09:32:52.284Z"
+  },
+  {
+   "id": "r2-window",
+   "name": "Window",
+   "category": "other",
+   "note": "Barred window on the far wall",
+   "pos": [
+    2.157,
+    1.36,
+    -0.523
+   ],
+   "approach": [
+    1.83,
+    -0.498
+   ],
+   "cell": 479349104,
+   "source": "admin",
+   "confidence": 1,
+   "card": "",
+   "thumb": null,
+   "created": "2026-11-30T09:32:52.285Z"
+  },
+  {
+   "id": "r2-rubber-mat",
+   "name": "Rubber mat",
+   "category": "safety",
+   "note": "Insulating rubber mat in front of the panels: stand on it when working at them",
+   "pos": [
+    0.615,
+    0.014,
+    0.309
+   ],
+   "approach": [
+    0.63,
+    0.302
+   ],
+   "cell": 939524097,
+   "source": "admin",
+   "confidence": 1,
+   "card": "",
+   "thumb": null,
+   "created": "2026-11-30T09:32:52.285Z"
+  },
+  {
+   "id": "r2-raised-plinth",
+   "name": "Raised plinth",
+   "category": "safety",
+   "note": "Concrete plinth on the floor: mind your step",
+   "pos": [
+    -2.711,
+    0.309,
+    0.977
+   ],
+   "approach": [
+    -2.27,
+    0.502
+   ],
+   "cell": 824480268,
+   "source": "admin",
+   "confidence": 1,
+   "card": "",
+   "thumb": null,
+   "created": "2026-11-30T09:32:52.286Z"
+  },
+  {
+   "id": "r2-vertical-cable-riser",
+   "name": "Vertical cable riser",
+   "category": "other",
+   "note": "Black duct with the green earth strip, floor to ceiling",
+   "pos": [
+    2.149,
+    1.241,
+    0.815
+   ],
+   "approach": [
+    1.83,
+    -0.098
+   ],
+   "cell": 939524180,
+   "source": "admin",
+   "confidence": 1,
+   "card": "",
+   "thumb": null,
+   "created": "2026-11-30T09:32:52.287Z"
+  },
+  {
+   "id": "r2-panel-safety",
+   "name": "Panel safety",
+   "category": "help",
+   "note": "Before you touch a panel",
+   "pos": [
+    0.311,
+    1.481,
+    0.715
+   ],
+   "approach": [
+    0.23,
+    0.502
+   ],
+   "cell": 939524116,
+   "source": "admin",
+   "confidence": 1,
+   "card": "Only trained, authorised people may operate these panels.\n\n- Stand on the rubber mat in front of the panel.\n- Read the label on a switch (From RM-1, To PDB-1 ...) before you operate it.\n- Never open a panel door while it is live.\n- Keep the floor in front of the panels clear.\n- In an emergency, leave by the main door and call the electrician in charge.",
+   "thumb": null,
+   "created": "2026-11-30T09:32:52.287Z"
+  },
+  {
+   "id": "r2-using-this-tour",
+   "name": "Using this tour",
+   "category": "help",
+   "note": "Search, routes and walking",
+   "pos": [
+    -3.371,
+    1.464,
+    -0.714
+   ],
+   "approach": [
+    -3.07,
+    -0.698
+   ],
+   "cell": 364305201,
+   "source": "admin",
+   "confidence": 1,
+   "card": "Search (bottom of the screen): type a place, for example \"panel\" or \"door\", or ask a spatial question: \"near me\", \"nearest exit\", \"within 2 m of the main door\", \"panels near Spot 3\".\n\nChoose a result: a walking route appears on the floor and on the floor plan, with its length and time. \"Take me there\" glides you along it.\n\nFloor plan (top left, expand): click any point to route there; \"Walkable area\" shows where routes can go; \"Add obstacle\" blocks a spot and the route goes round it.",
+   "thumb": null,
+   "created": "2026-11-30T09:32:52.288Z"
+  }
+ ],
+ "removed": [
+  "pmwkz8xie3vhi"
+ ]
+}

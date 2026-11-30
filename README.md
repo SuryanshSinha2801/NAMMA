@@ -4,6 +4,14 @@
 
 > NAMMA reconstructs what the camera observed. Generated content is not part of the default reconstruction path, and unobserved space must not be presented as real.
 
+## Techfest Round 2: POIs and navigation
+
+**Live web app:** https://jarvis2801-namma-tour.static.hf.space/ (a real switch room, reconstructed from a phone video).
+Click a pin for a walking route, or type `nearest exit`, `near me` or `within 2 m of the main door` in the search box. Open the
+floor plan to see the walkable area and drop obstacles that the route goes round. Everything is in
+[docs/ROUND2_POI_NAVIGATION.md](docs/ROUND2_POI_NAVIGATION.md): how to try it, how the spatial index, spatial search and A*
+work, the files, and the tests (`node --test tests/browser/poi_e2e.mjs`).
+
 ## Start here
 
 For the production v3 pipeline, follow [test/README.md](test/README.md). For filming guidance, read [docs/CAPTURE_GUIDE.md](docs/CAPTURE_GUIDE.md). The operational hand-off, findings, quality thresholds, and known limitations live in [docs/HANDOFF_V3.md](docs/HANDOFF_V3.md).

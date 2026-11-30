@@ -73,6 +73,14 @@ OVERLAY = """<style>
   #nm-q{width:100%;padding:9px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:var(--nm-panel);backdrop-filter:blur(20px);color:#fff;font:inherit;outline:none}
   #nm-hits{display:flex;flex-direction:column-reverse;gap:4px;margin-bottom:6px;max-height:50vh;overflow-y:auto}
   #nm-hits button,#nm-card{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.1);border-radius:8px;color:var(--nm-text);font:inherit;padding:4px;cursor:pointer;text-align:left}
+  #nm-hits button.info{cursor:default;background:rgba(232,169,107,.16);border-color:rgba(232,169,107,.5);padding:6px 10px} #nm-hits button.info small{color:var(--nm-text)}
+  #nm-hits small em{color:var(--nm-acc);font-style:normal;font-weight:600}
+  .nm-svg .qring{fill:rgba(232,169,107,.12);stroke:var(--nm-acc);stroke-dasharray:6 5} .nm-svg .poi.qhit{stroke:#fff!important;fill:var(--nm-acc)!important}
+  .nm-svg .obst{fill:rgba(230,70,60,.55);stroke:#ff8a80;stroke-width:2} .nm-svg .walkmap{image-rendering:pixelated;pointer-events:none}
+  #nm-path .qr{fill:rgba(232,169,107,.10);stroke:#e8a96b;stroke-width:2.5;stroke-dasharray:10 7} #nm-path .ob{fill:rgba(230,70,60,.35);stroke:#ff6f61;stroke-width:2.5}
+  body:has(#nm-fp[style*="flex"]) #nm-toast{top:auto;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 16px)}   /* over the plan: at the bottom, not on it */
+  #nm-fptools{position:absolute;left:120px;top:12px;z-index:2;display:flex;gap:4px;flex-wrap:wrap} #nm-fptools .nm-pill{height:30px;padding:0 12px}
+  #nm-fptools .nm-pill.on{background:var(--nm-acc);color:#111} #nm-fp.nm-obmode .v2d{cursor:crosshair}
   #nm-hits img,#nm-card img{width:44px;height:44px;object-fit:cover;border-radius:5px;flex:none}
   #nm-card{position:fixed;z-index:11;display:none;max-width:260px;padding:6px 8px}
   #nm-card b{display:block} #nm-card small{color:var(--nm-dark)}
@@ -136,7 +144,7 @@ OVERLAY = """<style>
   <symbol id="nmCloseIcon" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></symbol>
   <symbol id="nmJumpIcon" viewBox="0 0 24 24"><path d="M12 3l6.5 6.5h-4.25V15h-4.5V9.5H5.5L12 3zM5 18h14v2.5H5z"/></symbol>
 </svg>
-<svg id="nm-path" aria-hidden="true"><path class="rh"/><path class="ch"/><path class="rv"/><path class="cv"/></svg><div id="nm-behind">behind this wall</div>
+<svg id="nm-path" aria-hidden="true"><path class="rh"/><path class="ch"/><path class="rv"/><path class="cv"/><path class="qr"/><path class="ob"/></svg><div id="nm-behind">behind this wall</div>
 <div class="nm-ui">
 <div id="nm-pins"></div>
 <div id="nm-route" class="nm-panel"><span class="arr" id="nm-rarr"><svg viewBox="0 0 24 24"><path d="M12 3l7 9h-4.5v9h-5v-9H5z"/></svg></span><span><b id="nm-rname"></b><small id="nm-rdist"></small></span>
@@ -378,12 +386,13 @@ OVERLAY = """<style>
   // places (poi_overlay.js, below) join the list through `extra` and are listed first; `pick` is what choosing a hit does (an
   // object: fly to its best filmed view, as before; with places on: start a route to it); `extra3d` draws them on the 3D plan
   // `more` adds rows that are not word matches (poi_overlay.js: 'Find "..." with AI')
-  let extra = () => [], pick = (x) => go(x.i), extra3d = null, more = () => [];
-  const match = (s) => { const w = s.toLowerCase().split(' ').filter(Boolean); return extra().concat(obs).filter(x => w.every(t => x.words.includes(t) || x.words.split(' ').some(v => v.startsWith(t.slice(0, Math.max(3, t.length - 1)))))); };
+  // `spatial` (poi_overlay.js): a spatial question ("near me", "nearest exit", "within 2 m of the main door") -> its own rows
+  let extra = () => [], pick = (x) => go(x.i), extra3d = null, more = () => [], spatial = () => null;
+  const match = (s) => { const sp = spatial(s); if (sp) return sp; const w = s.toLowerCase().split(' ').filter(Boolean); return extra().concat(obs).filter(x => w.every(t => x.words.includes(t) || x.words.split(' ').some(v => v.startsWith(t.slice(0, Math.max(3, t.length - 1)))))); };
   const show = () => { hits.innerHTML = ''; (q.value.trim() ? match(q.value).slice(0, 7).concat(more(q.value.trim())) : extra().concat(obs)).slice(0, 8).forEach(x => {
-    const b = document.createElement('button'); b.innerHTML = row(x); b.onclick = () => { pick(x); hits.innerHTML = ''; q.blur(); }; hits.appendChild(b); }); };
+    const b = document.createElement('button'); b.innerHTML = row(x); if (x.info) { b.className = 'info'; b.tabIndex = -1; } else b.onclick = () => { pick(x); hits.innerHTML = ''; q.blur(); }; hits.appendChild(b); }); };
   q.oninput = show; q.onfocus = show; q.onblur = () => setTimeout(() => { if (document.activeElement !== q) hits.innerHTML = ''; }, 200);
-  ['keydown', 'keyup', 'keypress'].forEach(t => q.addEventListener(t, e => { e.stopPropagation(); if (t === 'keydown' && e.key === 'Enter') { const m = match(q.value).concat(more(q.value.trim())); if (m.length) { pick(m[0]); hits.innerHTML = ''; q.blur(); } } }));
+  ['keydown', 'keyup', 'keypress'].forEach(t => q.addEventListener(t, e => { e.stopPropagation(); if (t === 'keydown' && e.key === 'Enter') { const m = match(q.value).concat(more(q.value.trim())); const m1 = m.find((x) => !x.info); if (m1) { pick(m1); hits.innerHTML = ''; q.blur(); } } }));
   if (obs.length) {
     find.style.display = 'block';
     let down = null;

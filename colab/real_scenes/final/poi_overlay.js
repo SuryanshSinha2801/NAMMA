@@ -13,7 +13,8 @@ const getJson = async (u) => { try { const r = await fetch(u + '?v=' + Date.now(
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---- data: the walkable grid, the places, one spatial index over places and object boxes ----
-let nav = null; { const j = await getJson('./nav.json'); if (j && j.grid && typeof DecompressionStream !== 'undefined') { try { nav = await decodeNav(j); } catch (e) { console.warn('nav.json unreadable: no routes', e); } } }
+// nav0 = the grid as published; nav = the one routes use (nav0 with any test obstacles blocked out, see 'test obstacles')
+let nav = null, nav0 = null, navJ = null; { const j = await getJson('./nav.json'); if (j && j.grid && typeof DecompressionStream !== 'undefined') { try { nav = nav0 = await decodeNav(j); navJ = j; } catch (e) { console.warn('nav.json unreadable: no routes', e); } } }
 const live = await getJson('./pois.json'), DRAFT = 'nammaPois:' + location.pathname;
 const index = new SpatialIndex(); let pois = [], dirty = false, base = (live && live.updated) || null, removed = (live && Array.isArray(live.removed) ? live.removed.filter((x) => typeof x === 'string') : []);
 obs.forEach((x) => { if (x.lo && x.hi) index.insert({ id: 'o:' + x.id, lo: x.lo, hi: x.hi, obj: x }); });
@@ -22,6 +23,7 @@ obs.forEach((x) => { if (x.lo && x.hi) index.insert({ id: 'o:' + x.id, lo: x.lo,
   pois = list; pois.forEach((p) => index.insert({ id: p.id, pos: p.pos, poi: p })); }
 const keep = () => { if (admin) store.set(DRAFT, dirty ? JSON.stringify({ dirty: true, base, pois, removed }) : null); };
 const byId = (id) => pois.find((p) => p.id === id);
+let ring = null, qhits = new Set(), obstacles = [], gl = null;                              // spatial search circle, its hits; test obstacles; the glide
 const ends = (t) => t.approach || [t.pos[0], t.pos[2]];                                      // where a route to it stops
 const feet = (ix, iz) => (nav ? floorAt(nav, ix, iz) : 0);
 const listeners = []; const changed = () => { drawDots(); drawPins(); listeners.forEach((f) => { try { f(pois); } catch (e) {} }); if (panel) panel.list(); };
@@ -74,12 +76,14 @@ const plans = [mini, big].map((m) => ({ m, g: el('g', {}, null), line: el('polyl
 plans.forEach((pl) => { pl.m.sv.insertBefore(pl.line, pl.m.cone); pl.m.sv.insertBefore(pl.g, pl.m.cone); });
 function drawDots() { plans.forEach((pl, k) => { pl.g.textContent = ''; const r = Math.max(5, 0.11 * f.px) * (k ? 1 : 1.25);
     pois.forEach((p) => { const [x, y] = P(p.pos[0], p.pos[2]);
-      const c = el('circle', { cx: x, cy: y, r, 'stroke-width': Math.max(2, r * 0.45), class: 'poi' + (p.source === 'ai' ? ' ai' : '') + (goal && goal.id === p.id ? ' goal' : '') }, pl.g);
+      const c = el('circle', { cx: x, cy: y, r, 'stroke-width': Math.max(2, r * 0.45), class: 'poi' + (p.source === 'ai' ? ' ai' : '') + (goal && goal.id === p.id ? ' goal' : '') + (qhits.has(p.id) ? ' qhit' : '') }, pl.g);
       c.onclick = (e) => { e.stopPropagation(); closeFp(); if (admin && panel) panel.edit(p.id); else if (p.category === 'help') openCard(p); else routeTo(p.id); };
       const t = el('title', {}, c); t.textContent = p.name;
       if (k) { const lb = el('text', { x, y: y - r - 5, 'text-anchor': 'middle', class: 'lbl' }, pl.g); lb.textContent = p.name; lb.__dot = c; } });
     relabel(pl.m.sv); }); }                                                                     // with the spots: no label over another
 extra3d = (g, pr) => { if (R && R.pts && R.pts.length > 1) { g.beginPath(); R.pts.forEach((p, i) => { const s = pr(p[0], 0.05, p[2]); i ? g.lineTo(s[0], s[1]) : g.moveTo(s[0], s[1]); }); g.lineWidth = 4; g.strokeStyle = '#e8a96b'; g.stroke(); }
+  obstacles.forEach((b) => { g.beginPath(); for (let k = 0; k <= 28; k++) { const a = k / 28 * Math.PI * 2, q = pr(b.x + b.r * Math.cos(a), 0.02, b.z + b.r * Math.sin(a)); k ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }
+    g.closePath(); g.fillStyle = 'rgba(230,70,60,.55)'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#ff8a80'; g.stroke(); });          // test obstacles
   // the places, for draw3d to lay out with the spots and draw (no label over another)
   return pois.map((p) => { const s = pr(p.pos[0], 1.0, p.pos[2]); return { x: s[0], y: s[1], r: 6, w: g.measureText(p.name).width + 4, h: 15, name: p.name,
     fill: goal && goal.id === p.id ? '#e8a96b' : '#fff', ring: p.source === 'ai' ? '#7fc8ff' : '#e8a96b', lw: 2.5 }; }); };
@@ -90,7 +94,7 @@ const bar = $('nm-route'), rname = $('nm-rname'), rdist = $('nm-rdist'), rarr = 
 let R = null, arrived = null, lastPlan = 0, lastAt = null;
 const ARRIVE = 1.0, BAND = 0.55;                                                           // metres: arrival distance, the band's width
 //                                                                         // metres from the end point
-function stopRoute(silent) { stopAuto(); goal = null; R = null; bar.style.display = 'none'; [ribH, chH, ribV, chV].forEach((x) => x.setAttribute('d', '')); behind.style.display = 'none'; plans.forEach((pl) => pl.line.setAttribute('points', '')); drawDots(); if (!silent && fp.style.display === 'flex' && mode === '3d') draw3d(); }
+function stopRoute(silent) { stopAuto(); if (!silent) stopGlide(); goal = null; R = null; bar.style.display = 'none'; [ribH, chH, ribV, chV].forEach((x) => x.setAttribute('d', '')); behind.style.display = 'none'; plans.forEach((pl) => pl.line.setAttribute('points', '')); drawDots(); if (!silent && fp.style.display === 'flex' && mode === '3d') draw3d(); }
 function startRoute(t) { arrived = null; goal = t; R = null; lastPlan = 0; lastAt = null; rname.textContent = t.name; rdist.textContent = ''; rview.style.display = t.view != null ? '' : 'none';
   bar.style.display = 'flex'; drawDots(); if (!tick(true)) return false;
   const v = window.viewer, st = v && v.state;
@@ -103,7 +107,7 @@ function fineOf(pts) { const out = []; for (let i = 1; i < pts.length; i++) { co
 function tick(force) { if (!goal) return false; const c = camState(); if (!c) return true; const e = ends(goal), now = Date.now();
   const moved = !lastAt || Math.hypot(c.x - lastAt[0], c.z - lastAt[1]) > 0.25;
   if (nav && (force || (moved && now - lastPlan > 400))) { lastPlan = now; lastAt = [c.x, c.z]; const r = route(nav, [c.x, c.z], e);
-    if (r.ok) { const fine = fineOf(r.points); R = { pts: r.points, fine, len: r.length + r.from, rb: ribbon(fine, BAND), hid: null }; rgo.style.display = canAuto() ? '' : 'none'; plans.forEach((pl) => pl.line.setAttribute('points', r.points.map((p) => P(p[0], p[2]).map((v) => v.toFixed(1)).join(',')).join(' '))); }
+    if (r.ok) { const fine = fineOf(r.points); R = { pts: r.points, fine, len: r.length + r.from, rb: ribbon(fine, BAND), hid: null }; rgo.style.display = canAuto() || canGlide() ? '' : 'none'; plans.forEach((pl) => pl.line.setAttribute('points', r.points.map((p) => P(p[0], p[2]).map((v) => v.toFixed(1)).join(',')).join(' '))); }
     else if (!R) { const nm = goal.name; stopRoute();
       toast(r.reason === 'unreachable' ? `No walkable way to ${nm} from here.` : r.reason === 'target-off-floor' ? `${nm} is not next to any floor that was filmed: no route.` : 'No walkable floor in this tour: no route.', false, 6000); return false; } }
   else if (!nav) R = { pts: null, fine: null, len: Math.hypot(c.x - e[0], c.z - e[1]) };          // no grid: straight-line distance only
@@ -136,9 +140,9 @@ function autoStep() { const v = window.viewer, w = window.nammaWalk, c = camStat
   const push = Math.abs(turn) < 40; v.setMoveInput(0, push ? 0.45 : 0);                                         // turn first, then walk
   if (!autoFrom || Math.hypot(c.x - autoFrom[0], c.z - autoFrom[1]) > 0.3) { autoFrom = [c.x, c.z]; autoPush = 0; }
   else if (push && (autoPush += Math.min(dt, 0.1)) > 3) stopAuto('Something is in the way here. Walk around it, the line will follow.'); }   // 3 s of pushing, no headway
-rgo.onclick = (e) => { e.stopPropagation(); auto ? stopAuto() : startAuto(); };
-addEventListener('keydown', (e) => { if (auto && /^(Key[WASD]|Arrow|Space|Escape)/.test(e.code || '')) stopAuto(); }, true);
-addEventListener('pointerdown', (e) => { if (auto && e.target && e.target.tagName === 'CANVAS') stopAuto(); }, true);
+rgo.onclick = (e) => { e.stopPropagation(); if (auto || gl) { stopAuto(); stopGlide(); } else if (!startGlide()) startAuto(); };   // the glide; the push-walk where it cannot run
+addEventListener('keydown', (e) => { if ((auto || gl) && !/INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '') && /^(Key[WASD]|Arrow|Space|Escape)/.test(e.code || '')) { stopAuto(); stopGlide(); } }, true);
+addEventListener('pointerdown', (e) => { if ((auto || gl) && e.target && e.target === view()) { stopAuto(); stopGlide(); } }, true);
 $('nm-rx').onclick = (e) => { e.stopPropagation(); stopRoute(); }; rview.onclick = (e) => { e.stopPropagation(); if (goal && goal.view != null) go(goal.view); };
 // the 3D view, every frame: the route as a band on the floor with arrow heads sliding the way to go, drawn in perspective (each
 // edge point through the camera's own projection); the pins. What the visitor cannot see from where they stand (a wall in
@@ -159,7 +163,7 @@ function drawBand() { const { L, R: Rr, s: dist } = R.rb, n = R.fine.length, hid
     const d = 'M' + q.map(xy).join('L') + 'Z'; if (hid[c.i]) ch += d; else cv += d; }
   chV.setAttribute('d', cv); chH.setAttribute('d', ch);
   if (tag) { behind.style.display = 'block'; behind.style.transform = `translate(${tag[0].toFixed(0)}px,${tag[1].toFixed(0)}px) translate(-50%,-160%)`; } else behind.style.display = 'none'; }
-function frame() { try { placePins(); if (cardId != null) positionCard(); if (auto) autoStep(); if (R && R.fine && R.rb) drawBand(); } catch (e) {} requestAnimationFrame(frame); }
+function frame() { try { placePins(); if (cardId != null) positionCard(); if (auto) autoStep(); if (gl) glideStep(); if (R && R.fine && R.rb) drawBand(); drawFloorMarks(); } catch (e) {} requestAnimationFrame(frame); }
 requestAnimationFrame(frame);
 
 function routeTo(id) { const p = byId(id); if (!p) return false; return startRoute(p); }
@@ -171,9 +175,10 @@ const hitOf = new Map(), catName = (p) => p.category.charAt(0).toUpperCase() + p
 // the tour's filmed spots can be searched and walked to as well, so the search box has something in it on a tour where the
 // admin has not placed anything yet (the first published places tour: no search box at all, 16 Nov)
 const spotHits = (o.spots || []).map((sp, i) => ({ spot: i, label: esc(sp.title), size: 'Filmed spot', words: (sp.title + ' spot view').toLowerCase(), thumb: sp.thumb }));
-extra = () => pois.map((p) => { let h = hitOf.get(p); const size = catName(p) + (p.note ? ' · ' + esc(p.note).slice(0, 60) : '') + (p.source === 'ai' ? ' · found by AI' : '');
+extra = () => pois.map((p) => [p, distOf(p)]).sort((a, b) => (a[1] ?? 1e9) - (b[1] ?? 1e9)).map(([p, d]) => { let h = hitOf.get(p);
+  const size = catName(p) + (d != null ? ` · <em>${d.toFixed(1)} m</em>` : '') + (p.note ? ' · ' + esc(p.note).slice(0, 60) : '') + (p.source === 'ai' ? ' · found by AI' : '');
   if (!h || h.label !== esc(p.name) || h.size !== size) { h = { poi: p, label: esc(p.name), size, words: poiWords(p), thumb: p.thumb }; hitOf.set(p, h); } return h; }).concat(spotHits);
-pick = (x) => { if (x.ai) aiFind(x.ai); else if (x.poi) { if (x.poi.category === 'help') openCard(x.poi); else routeTo(x.poi.id); } else if (x.spot != null) go(x.spot); else go(x.i); };   // a help point: its card; a place: route; a spot or a thing: show it (27 Nov: it used to start a route, so the view asked for never came up)
+pick = (x) => { if (x.ai) aiFind(x.ai); else if (x.poi) { if (x.poi.category === 'help') openCard(x.poi); else pickPlace(x.poi); } else if (x.spot != null) go(x.spot); else go(x.i); };   // a help point: its card; a place: route; a spot or a thing: show it (27 Nov: it used to start a route, so the view asked for never came up)
 const searchOn = () => { find.style.display = 'block'; q.placeholder = aiMeta ? 'Search, or ask for anything ...' : obs.length ? 'Search places and things ...' : 'Search places and spots ...'; };
 
 // ---- AI find: type anything; the tour's own frames are searched for it (regions.json / regions.f16 from ai_find.py), and it
@@ -197,12 +202,123 @@ async function aiFind(text) { text = String(text || '').trim(); if (!text || !ai
       confidence: r.found.frames.length >= 3 ? 0.8 : 0.6, note: 'found by AI in ' + r.found.frames.length + ' filmed views' });
     toast('Found: ' + p.name, true); routeTo(p.id); return r;
   } catch (e) { console.warn('AI find', e); toast('AI find could not run here: ' + (e && e.message ? e.message : e)); return null; } finally { aiBusy = false; } }
-if (aiMeta && aiMeta.count) more = (s) => (s.length >= 3 ? [{ ai: s, label: 'Find “' + esc(s) + '” with AI', size: 'looks through the filmed frames', words: '' }] : []);
+if (aiMeta && aiMeta.count) more = (s) => (s.length >= 3 && !parseSpatial(s) ? [{ ai: s, label: 'Find “' + esc(s) + '” with AI', size: 'looks through the filmed frames', words: '' }] : []);
 // places the find agent marked on Kaggle (pois_ai.json): part of the tour unless the admin removed or re-placed them
 { const a = await getJson('./pois_ai.json'); ((a && a.pois) || []).forEach((p) => { if (p && p.id && Array.isArray(p.pos) && !byIdEarly(p.id) && !removed.includes(p.id))
     { const poi = makePoi({ id: p.id, name: p.name, pos: p.pos, source: 'ai', category: 'other', thumb: p.thumb, confidence: p.confidence === 'high' ? 0.9 : p.confidence === 'medium' ? 0.7 : 0.4,
         note: p.review ? 'found by AI in one view: check it' : 'found by AI' }, nav); pois.push(poi); index.insert({ id: poi.id, pos: poi.pos, poi }); } }); }
 function byIdEarly(id) { return pois.find((p) => p.id === id); }
+
+// ---- spatial search (poi_core.parseSpatial): "near me", "nearest exit", "within 2 m of the main door", "panels near Spot 3" ----
+// The spatial index says which places are in range: `within` reads only the hash-grid cells the circle touches, `nearest` grows
+// rings of cells outwards until something fits. Each candidate is then routed with A* on the walkable grid and the list is
+// ranked by WALKING distance, not straight-line distance (a place behind the panel line is further than it looks). The search
+// circle is drawn on both floor plans and on the floor of the 3D view; the places found are lit on the plans.
+const walkFrom = (A, p) => { if (!nav) return null; const r = route(nav, A, ends(p)); return r.ok ? r.length + r.from : null; };
+let dCache = { at: null, m: new Map() };                                                   // walking distance from the camera, per place
+function distOf(p) { const c = camState(); if (!c || !nav) return null;
+  if (!dCache.at || Math.hypot(c.x - dCache.at[0], c.z - dCache.at[1]) > 0.3 || dCache.nav !== nav) dCache = { at: [c.x, c.z], nav, m: new Map() };
+  if (!dCache.m.has(p.id)) dCache.m.set(p.id, walkFrom([c.x, c.z], p)); return dCache.m.get(p.id); }
+const norm = (t) => String(t || '').toLowerCase().replace(/^the /, '').trim();
+function placeNamed(name) { const n = norm(name), all = pois.map((p) => ({ name: p.name, pos: p.pos, poi: p })).concat((o.spots || []).map((sp) => ({ name: sp.title, pos: [sp.x, 1.0, sp.z] })));
+  return all.find((x) => norm(x.name) === n) || all.find((x) => norm(x.name).includes(n)) || all.find((x) => matchWords(n, x.name)) || null; }
+function runSpatial(text) { const s = parseSpatial(text); if (!s) return null; let A, from = 'you', self = null;
+  if (s.anchor === 'me') { const c = camState(); if (!c) return { s, rows: [], error: 'The view is not ready yet.' }; A = [c.x, c.z]; }
+  else { const a = placeNamed(s.anchor); if (!a) return { s, rows: [], error: `No place called “${s.anchor}” in this tour.` }; A = [a.pos[0], a.pos[2]]; from = a.name; self = a.poi || null; }
+  // a place fits by its name and kind only: a note that mentions a door does not make it a door
+  const at = [A[0], 1.0, A[1]], fits = (it) => !!it.poi && it.poi !== self && matchWords(s.what, it.poi.name + ' ' + it.poi.category), flat = (p) => Math.hypot(p.pos[0] - A[0], p.pos[2] - A[1]);
+  let hits = [];
+  if (s.kind === 'within') hits = index.within(at, s.r + 2.5, fits).map((h) => h.item.poi).filter((p) => flat(p) <= s.r);     // a circle on the floor (+ room for height)
+  else { const first = index.nearest(at, Infinity, fits); if (first) hits = index.within(at, first.d + 3, fits).map((h) => h.item.poi); }  // nearest, + what may be nearer on foot
+  const rows = hits.map((p) => ({ p, flat: flat(p), walk: walkFrom(A, p) })).sort((a, b) => (a.walk ?? a.flat + 100) - (b.walk ?? b.flat + 100)).slice(0, s.kind === 'nearest' ? 3 : 6);
+  return { s, A, from, r: s.kind === 'within' ? s.r : rows.length ? Math.max(0.5, rows[0].flat + 0.3) : 1, rows }; }
+spatial = (text) => { const res = runSpatial(text); if (!res) { if (ring) setRing(null); return null; }
+  if (res.error) { setRing(null); return [{ info: 1, label: 'Spatial search', size: esc(res.error), words: '' }]; }
+  const { s, rows, from } = res, what = s.what ? '“' + esc(s.what) + '”' : 'places', R0 = s.r < 1 ? Math.round(s.r * 100) + ' cm' : s.r + ' m';
+  const head = s.kind === 'within' ? `${rows.length || 'No'} ${what} within ${R0} of ${esc(from)}` : rows.length ? `Nearest ${what} to ${esc(from)}` : `No ${what} in this tour`,
+    sub = rows.length ? 'ranked by walking distance (A* on the floor grid)' : 'try another word, a bigger distance, or Find with AI';
+  setRing({ x: res.A[0], z: res.A[1], r: res.r }, rows.map((x) => x.p.id));
+  return [{ info: 1, label: head, size: sub, words: '' }].concat(rows.map((x) => ({ poi: x.p, label: esc(x.p.name), thumb: x.p.thumb, words: '',
+    size: catName(x.p) + ' · ' + (x.walk != null ? `<em>${x.walk.toFixed(1)} m walk</em> · ${walkTime(x.walk)}` : `<em>${x.flat.toFixed(1)} m</em> straight line`) }))); };
+const ringEls = [mini, big].map((m) => { const c = el('circle', { class: 'qring', 'stroke-width': Math.max(2, 0.025 * f.px), style: 'display:none' }, null); m.sv.insertBefore(c, m.sv.querySelector('circle')); return c; });
+function setRing(r, ids) { ring = r; qhits = new Set(ids || []);
+  ringEls.forEach((c) => { if (!r) { c.style.display = 'none'; return; } const [x, y] = P(r.x, r.z); c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', r.r * f.px); c.style.display = ''; }); drawDots(); }
+q.addEventListener('input', () => { if (!q.value.trim() && ring) setRing(null); });
+// the search circle and the test obstacles on the floor of the 3D view (through the camera's own projection, as the route band)
+function discPath(x, z, r, n) { const y = (navJ && navJ.floor_base || 0) + 0.02; let d = '', pen = false;
+  for (let k = 0; k <= n; k++) { const a = k / n * Math.PI * 2, t = project(x + r * Math.cos(a), y, z + r * Math.sin(a)); if (!t || t[2] > 40) { pen = false; continue; }
+    d += (pen ? 'L' : 'M') + t[0].toFixed(1) + ' ' + t[1].toFixed(1); pen = true; } return d; }
+function drawFloorMarks() { const qr = pathEl.querySelector('.qr'), ob = pathEl.querySelector('.ob');
+  if (qr) qr.setAttribute('d', ring ? discPath(ring.x, ring.z, ring.r, 72) : ''); if (ob) ob.setAttribute('d', obstacles.map((b) => discPath(b.x, b.z, b.r, 32)).join('')); }
+
+// ---- choosing a place: the route, then the camera turns to it (walk mode) and the distance is said ----
+function faceTo(pos) { const v = window.viewer, w = window.nammaWalk, c = camState(); if (!v || !w || !w._targetAngles || !c || v.state.cameraMode !== 'walk') return;
+  const yaw = Math.atan2(-(pos[0] - c.x), -(pos[2] - c.z)) * 180 / Math.PI, cur = w._targetAngles.y; w._targetAngles.y = cur + (((yaw - cur) % 360 + 540) % 360 - 180); }
+function pickPlace(p) { if (!routeTo(p.id)) return; const st = window.viewer && window.viewer.state;
+  if (st && st.cameraMode !== 'walk') { try { st.cameraMode = 'walk'; } catch (e) {} }
+  [700, 4600].forEach((ms) => setTimeout(() => { if (goal && goal.id === p.id && !gl && !auto) faceTo(p.pos); }, ms));       // (entering walk mode from outside the room first goes to a spot)
+  if (R && R.len != null) toast(`${p.name}: ${R.len.toFixed(1)} m, about ${walkTime(R.len)} on foot. Follow the line, or press Take me there.`, true, 5000);
+  if (ring) setTimeout(() => { if (document.activeElement !== q) setRing(null); }, 8000); }
+
+// ---- "Take me there": the camera glides along the route (eased, 1.25 m/s, looking 1 m ahead, turning to the place at the end).
+// It moves the walk controller itself, so the viewer's floor and collision still hold it; any key, drag or Stop ends it.
+function canGlide() { const w = window.nammaWalk; return !!(nav && w && w._position && w._targetAngles); }
+function startGlide() { const v = window.viewer, c = camState(); if (!goal || !R || !R.fine || !c || !canGlide()) return false;
+  try { if (v.state.cameraMode !== 'walk') v.state.cameraMode = 'walk'; } catch (e) {}
+  const pts = [[c.x, 0, c.z]].concat(R.fine), s2 = [0]; for (let i = 1; i < pts.length; i++) s2.push(s2[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]));
+  const to = (goal.pos || [ends(goal)[0], 1, ends(goal)[1]]).slice(), e0 = ends(goal); let len = s2[s2.length - 1];
+  // stop where a person stands to look at it: back along the route until 1.2 m from the thing, staying within the arrival distance
+  for (let k = pts.length - 1; k > 0; k--) { const p = pts[k]; if (Math.hypot(p[0] - to[0], p[2] - to[2]) >= 1.2 || Math.hypot(p[0] - e0[0], p[2] - e0[1]) >= ARRIVE - 0.15) { len = s2[k]; break; } }
+  const now = performance.now(); gl = { pts, s: s2, len, t0: now + 400, last: now, to };
+  rgo.classList.add('on'); rgo.textContent = 'Stop'; return true; }
+function stopGlide() { if (!gl) return; gl = null; rgo.classList.remove('on'); rgo.textContent = 'Take me there'; }
+function glideStep() { const v = window.viewer, w = window.nammaWalk, now = performance.now(), dt = Math.min(0.1, (now - gl.last) / 1000); gl.last = now;
+  if (!w || !v || v.state.cameraMode !== 'walk' || now < gl.t0) { if (now - gl.t0 > 2500) stopGlide(); return; }
+  const T = Math.max(1.5, gl.len / 1.25), u = Math.min(1, (now - gl.t0) / 1000 / T), e = u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2, d = e * gl.len, q1 = along(gl.pts, gl.s, d);
+  if (!q1) { stopGlide(); return; }
+  w._position.x = q1.p[0]; w._position.z = q1.p[2]; if (w._velocity) { w._velocity.x = 0; w._velocity.z = 0; }
+  const ahead = gl.len - d > 1.0 ? along(gl.pts, gl.s, d + 1.0).p : gl.to, yaw = Math.atan2(-(ahead[0] - q1.p[0]), -(ahead[2] - q1.p[2])) * 180 / Math.PI;
+  const cur = w._targetAngles.y, dy = ((yaw - cur) % 360 + 540) % 360 - 180; w._targetAngles.y = cur + dy * Math.min(1, dt * 5);
+  const cy = camState(), near = gl.len - d < 1.5, pitch = near && cy ? Math.max(-35, Math.min(25, Math.atan2(gl.to[1] - cy.y, Math.hypot(gl.to[0] - q1.p[0], gl.to[2] - q1.p[2])) * 180 / Math.PI)) : -6;
+  w._targetAngles.x += (pitch - w._targetAngles.x) * Math.min(1, dt * 3);                    // level while walking, then up / down at the thing
+  if (u >= 1 && (Math.abs(dy) < 3 || now - gl.t0 > T * 1000 + 2000)) stopGlide(); }
+
+// ---- test obstacles: drop one on the floor plan and every route goes round it at once (the grid copy gets a 40 cm disc
+// blocked, its clearance field is redone, the route is planned again). The walkable area can be shown on the plan: the floor
+// the routes may use (from the collision mesh, body radius 25 cm), brighter where it is further from anything (A* prefers it).
+const OB_R = 0.4; let obMode = false, walkOn = false, walkImg = null;
+const obG = [mini, big].map((m) => { const g = el('g', {}, null); m.sv.insertBefore(g, m.sv.querySelector('circle')); return g; });
+function drawObst() { obG.forEach((g) => { g.textContent = ''; obstacles.forEach((b) => { const [x, y] = P(b.x, b.z); el('circle', { cx: x, cy: y, r: b.r * f.px, class: 'obst' }, g); }); }); }
+function drawWalk() { if (walkImg) { walkImg.remove(); walkImg = null; } if (!walkOn || !nav) return;
+  const c = document.createElement('canvas'); c.width = nav.w; c.height = nav.h; const g = c.getContext('2d'), im = g.createImageData(nav.w, nav.h);
+  for (let i = 0; i < nav.w * nav.h; i++) { if (nav.grid[i]) { const t = Math.min(1, nav.clear[i] / 6); im.data.set([70 + 60 * t, 190 + 40 * t, 120 + 30 * t, 80 + 90 * t], i * 4); }
+    else if (nav0.grid[i]) im.data.set([235, 70, 60, 200], i * 4); }
+  g.putImageData(im, 0, 0); const [x, y] = P(nav.x0, nav.z0);
+  walkImg = el('image', { href: c.toDataURL(), x, y, width: nav.w * nav.cell * f.px, height: nav.h * nav.cell * f.px, class: 'walkmap', preserveAspectRatio: 'none' }, null);
+  big.sv.insertBefore(walkImg, big.sv.children[1] || null); }
+function rebuildNav() { if (!nav0) return;
+  if (!obstacles.length) nav = nav0;
+  else { const g = Uint8Array.from(nav0.grid); obstacles.forEach((b) => blockDisc(nav0, g, b.x, b.z, b.r)); const n = makeNav(navJ, g, null); n.floor = nav0.floor; nav = n; }
+  drawObst(); drawWalk(); dCache = { at: null, m: new Map() };
+  if (goal) { lastAt = null; R = null; tick(true); }
+  if (fp.style.display === 'flex' && mode === '3d') draw3d(); }
+function addObstacle(x, z, r = OB_R) { obstacles.push({ x, z, r }); rebuildNav(); const b = $('nm-fptools'); if (b) b.children[2].style.display = ''; return obstacles.length; }
+function clearObstacles() { obstacles = []; rebuildNav(); const b = $('nm-fptools'); if (b) b.children[2].style.display = 'none'; }
+if (nav) { const tools = document.createElement('div'); tools.id = 'nm-fptools';
+  tools.innerHTML = '<button class="nm-pill" title="The floor routes can use (from the collision mesh, body radius 25 cm); brighter = further from obstacles">Walkable area</button>'
+    + '<button class="nm-pill" title="Click the floor plan to put a test obstacle there; routes go round it">Add obstacle</button><button class="nm-pill" style="display:none">Clear obstacles</button>';
+  fp.querySelector('.box').appendChild(tools); const [bw, bo, bc] = tools.children;
+  const capNow = () => { if (mode === '2d') cap.textContent = obMode ? 'Click the floor to drop a test obstacle (80 cm): the route goes round it' : 'Click a spot, a place or any point of the floor to get a route there'; };
+  bw.onclick = (e) => { e.stopPropagation(); walkOn = !walkOn; bw.classList.toggle('on', walkOn); if (mode !== '2d') setMode('2d'); drawWalk(); capNow(); };
+  bo.onclick = (e) => { e.stopPropagation(); obMode = !obMode; bo.classList.toggle('on', obMode); fp.classList.toggle('nm-obmode', obMode); if (mode !== '2d') setMode('2d'); capNow(); };
+  bc.onclick = (e) => { e.stopPropagation(); clearObstacles(); toast('Obstacles cleared: routes use the whole floor again.', true, 2500); };
+  fp.querySelectorAll('.tog button').forEach((b) => b.addEventListener('click', () => setTimeout(capNow, 0)));
+  $('nm-exp').addEventListener('click', () => setTimeout(capNow, 0)); capNow();
+  v2.addEventListener('click', (e) => { const sv = big.sv, m = sv.getScreenCTM(); if (!m) return; const pt = sv.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    const u = pt.matrixTransform(m.inverse()), x = f.x0 + u.x / f.px, z = f.z0 + u.y / f.px;
+    if (obMode) { const n = addObstacle(x, z); toast(`Obstacle ${n} placed${goal ? ': the route goes round it' : ''}.`, true, 2500); return; }
+    routeToPoint('Point on the plan', [x, 0, z]); }); }
+
 if (pois.length || admin || aiMeta || nav || spotHits.length) searchOn();
 
 // ---- hooks (AI find, tests, the console) ----
@@ -341,4 +457,5 @@ if (admin) {
     catch (e) { say('Sign-in did not finish: ' + (e.message || e)); } }
   panel.list(); mark(); if (!st.textContent) say(dirty ? 'Unsaved edits from last time were restored.' : nav ? '' : 'This tour has no walkable grid (nav.json): places work, routes do not.');
 }
+Object.assign(api, { search: runSpatial, addObstacle, clearObstacles, obstacles: () => obstacles.slice(), glide: startGlide, gliding: () => !!gl, walkMap: (on) => { walkOn = on !== false; drawWalk(); } });
 drawPins(); drawDots();

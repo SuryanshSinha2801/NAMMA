@@ -11,31 +11,35 @@ export const cellKey = (p, cell = POI_CELL) => morton3(Math.floor(p[0] / cell), 
 
 // Items are points ({id, pos}) or boxes ({id, lo, hi}: the object layer). A box is listed in every cell it touches.
 export class SpatialIndex {
-  constructor(cell = POI_CELL) { this.cell = cell; this.cells = new Map(); this.items = new Map(); }
+  constructor(cell = POI_CELL) { this.cell = cell; this.cells = new Map(); this.items = new Map(); this.lo = null; this.hi = null; }   // lo/hi: box around all items (grows only)
   _span(it) { const c = this.cell, lo = it.lo || it.pos, hi = it.hi || it.pos; return [0, 1, 2].map(k => [Math.floor(lo[k] / c), Math.floor(hi[k] / c)]); }
   _each(it, fn) { const [X, Y, Z] = this._span(it); for (let x = X[0]; x <= X[1]; x++) for (let y = Y[0]; y <= Y[1]; y++) for (let z = Z[0]; z <= Z[1]; z++) fn(morton3(x, y, z)); }
-  insert(it) { this.remove(it.id); this.items.set(it.id, it);
+  insert(it) { this.remove(it.id); this.items.set(it.id, it); const a = it.lo || it.pos, b = it.hi || it.pos;
+    if (!this.lo) { this.lo = a.slice(); this.hi = b.slice(); } else for (let k = 0; k < 3; k++) { this.lo[k] = Math.min(this.lo[k], a[k]); this.hi[k] = Math.max(this.hi[k], b[k]); }
     this._each(it, (k) => { const a = this.cells.get(k); if (a) a.push(it); else this.cells.set(k, [it]); }); return it; }
   remove(id) { const it = this.items.get(id); if (!it) return false; this.items.delete(id);
     this._each(it, (k) => { const a = this.cells.get(k); if (!a) return; const i = a.indexOf(it); if (i >= 0) a.splice(i, 1); if (!a.length) this.cells.delete(k); }); return true; }
-  clear() { this.cells.clear(); this.items.clear(); }
+  clear() { this.cells.clear(); this.items.clear(); this.lo = this.hi = null; }
   get size() { return this.items.size; }
   // distance from a point to an item: to the point, or to the box surface (0 inside)
   static dist(it, p) { if (it.pos) return Math.hypot(it.pos[0] - p[0], it.pos[1] - p[1], it.pos[2] - p[2]);
     let s = 0; for (let k = 0; k < 3; k++) { const d = Math.max(it.lo[k] - p[k], 0, p[k] - it.hi[k]); s += d * d; } return Math.sqrt(s); }
   // every item within r metres of p, nearest first: only the cells the sphere touches are read
-  within(p, r, filter) { const c = this.cell, seen = new Set(), out = [];
-    const a = [0, 1, 2].map(k => Math.floor((p[k] - r) / c)), b = [0, 1, 2].map(k => Math.floor((p[k] + r) / c));
+  within(p, r, filter) { const c = this.cell, seen = new Set(), out = []; if (!this.lo) return out;
+    // the sphere's cells, cut to the box that holds items: a big radius never walks empty space
+    const a = [0, 1, 2].map(k => Math.max(Math.floor((p[k] - r) / c), Math.floor(this.lo[k] / c))), b = [0, 1, 2].map(k => Math.min(Math.floor((p[k] + r) / c), Math.floor(this.hi[k] / c)));
     for (let x = a[0]; x <= b[0]; x++) for (let y = a[1]; y <= b[1]; y++) for (let z = a[2]; z <= b[2]; z++) {
       const l = this.cells.get(morton3(x, y, z)); if (!l) continue;
       for (const it of l) { if (seen.has(it.id)) continue; seen.add(it.id); if (filter && !filter(it)) continue;
         const d = SpatialIndex.dist(it, p); if (d <= r) out.push({ item: it, d }); } }
     return out.sort((u, v) => u.d - v.d); }
-  // the nearest item: rings of cells outwards, stopping once no closer cell is left
+  // the nearest item: rings of cells outwards, stopping once no closer cell is left, or once the circle holds every item there
+  // is (29 Nov: a search with nothing that fits, "nearest kitchen", grew the circle to 600 m and froze the page reading empty cells)
   nearest(p, maxDist = Infinity, filter) { if (!this.items.size) return null;
-    const c = this.cell; let r = c;
-    for (;;) { const h = this.within(p, Math.min(r, maxDist), filter); if (h.length) return h[0];
-      if (r >= maxDist || r > 600) return null; r *= 2; } }
+    let far = 0; for (let k = 0; k < 3; k++) far += Math.max(Math.abs(p[k] - this.lo[k]), Math.abs(p[k] - this.hi[k])) ** 2;
+    const lim = Math.min(maxDist, Math.sqrt(far) + this.cell), c = this.cell; let r = c;
+    for (;;) { const h = this.within(p, Math.min(r, lim), filter); if (h.length) return h[0];
+      if (r >= lim) return null; r *= 2; } }
   // first item a ray hits: the ray walks the cells in order (3D DDA); a point counts as a ball of `ball` metres
   rayPick(o, d, maxT = 30, ball = 0.25, filter) { const L = Math.hypot(d[0], d[1], d[2]) || 1, u = [d[0] / L, d[1] / L, d[2] / L], c = this.cell;
     const hitT = (it) => { if (it.pos) { const m = [o[0] - it.pos[0], o[1] - it.pos[1], o[2] - it.pos[2]], b = m[0] * u[0] + m[1] * u[1] + m[2] * u[2],
@@ -138,6 +142,44 @@ export function route(nav, a, b, maxSnap = 3) { const s = snap(nav, a[0], a[1]),
   const pts = smooth(nav, cells).map(([ix, iz]) => { const [x, z] = centre(nav, ix, iz); return [x, floorAt(nav, ix, iz), z]; });
   return { ok: true, points: pts, length: pathLength(pts), from: s.d, to: g.d, cells: cells.length }; }
 
+// ---- test obstacles: a disc of floor made non-walkable (a copy of the grid; the file's grid is never changed) ----------------
+// grid: Uint8Array of nav (1 = walkable); x, z, r in metres. Returns how many walkable cells were blocked.
+export function blockDisc(nav, grid, x, z, r) { const [cx, cz] = cellOf(nav, x, z), R = Math.ceil(r / nav.cell); let n = 0;
+  for (let iz = cz - R; iz <= cz + R; iz++) for (let ix = cx - R; ix <= cx + R; ix++) { if (ix < 0 || iz < 0 || ix >= nav.w || iz >= nav.h) continue;
+    const [px, pz] = centre(nav, ix, iz); if (Math.hypot(px - x, pz - z) > r) continue; const i = iz * nav.w + ix; if (grid[i]) { grid[i] = 0; n++; } }
+  return n; }
+
+// ---- spatial search: what a typed query asks for ---------------------------------------------------------------------------------
+// "near me", "around me", "nearby", "what is near me"           -> within 3 m of the visitor
+// "nearest exit", "closest panel to the main door"              -> the nearest matching places (by walking distance, ranked later)
+// "within 2 m", "safety within 1.5 m of spot 3", "in 50 cm"     -> within that radius
+// "panels near the main door", "things around Spot 5"           -> within 3 m of that place or spot
+// Returns null for a plain search (no spatial words), else { kind: 'nearest' | 'within', r: metres | null, anchor: 'me' | name, what }.
+const STOP = new Set(['the', 'a', 'an', 'any', 'is', 'are', 'what', 'whats', "what's", 'where', 'show', 'me', 'find', 'list', 'all', 'thing', 'things',
+  'stuff', 'everything', 'place', 'places', 'something', 'there', 'here', 'to', 'my', 'please', 'which', 'one', 'ones', 'i', 'can', 'see', 'get']);
+export function parseSpatial(text) {
+  let t = ' ' + String(text || '').toLowerCase().replace(/[?!,;]/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  let kind = null, r = null, anchor = null;
+  const num = t.match(/ (?:within|in|under|inside|less than) (\d+(?:\.\d+)?) ?(cm|centimet(?:re|er)s?|m|met(?:re|er)s?) /);
+  if (num) { r = +num[1] * (/^c/.test(num[2]) ? 0.01 : 1); kind = 'within'; t = t.replace(num[0], ' '); }
+  if (/ (?:nearest|closest) /.test(t)) { kind = 'nearest'; t = t.replace(/ (?:nearest|closest) /g, ' '); }
+  const me = / (?:near|around|close to|next to|beside|by|from|of|to) (?:me|here|my position|my location|where i am) /;
+  if (me.test(t)) { anchor = 'me'; kind = kind || 'within'; t = t.replace(me, ' '); }
+  else if (/ (?:nearby|around|close by) $/.test(t)) { anchor = 'me'; kind = kind || 'within'; t = t.replace(/ (?:nearby|around|close by) $/, ' '); }
+  else { const m = t.match(/ (?:near|around|close to|next to|beside|by|from|of|to) (?:the )?(.+?) $/);
+    if (m && (kind || / (?:near|around|close to|next to|beside) /.test(m[0]))) { anchor = m[1].trim(); kind = kind || 'within'; t = t.replace(m[0], ' '); } }
+  if (!kind) return null;
+  const what = t.split(' ').filter((w) => w && !STOP.has(w)).join(' ');
+  return { kind, r: kind === 'within' ? (r || 3) : r, anchor: anchor || 'me', what }; }
+// do the words of a query fit a place's words? Every query word must start a word of the place (plurals and short forms
+// allowed: "panels" finds "panel", "elec" finds "electrical"); no words: everything fits.
+const SYN = { exit: 'exit door', exits: 'exit door', door: 'door exit', panel: 'panel incomer feeder', panels: 'panel incomer feeder',
+  switch: 'switch incomer feeder', danger: 'safety', hazard: 'safety', help: 'help', window: 'window', cable: 'cable tray riser', cables: 'cable tray riser' };
+export function matchWords(what, words) { const q = String(what || '').toLowerCase().split(' ').filter(Boolean); if (!q.length) return true;
+  const ws = String(words || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const hit = (t) => { const s = t.length > 3 && t.endsWith('s') ? t.slice(0, -1) : t; return ws.some((v) => v.startsWith(s) || (s.length > 4 && s.startsWith(v) && v.length > 3)); };
+  return q.every((t) => hit(t) || (SYN[t] || '').split(' ').some((x) => x && hit(x))); }
+
 // ---- places ------------------------------------------------------------------------------------------------------------------
 export const CATEGORIES = ['place', 'room', 'exit', 'washroom', 'kitchen', 'furniture', 'appliance', 'safety', 'help', 'other'];
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -223,5 +265,5 @@ export function behindWall(a, b, walls) { const dx = b[0] - a[0], dz = b[1] - a[
 export function hiddenParts(fine, cam, walls, nav, near = 0.8) { return fine.map((p) => { if (Math.hypot(p[0] - cam[0], p[2] - cam[1]) < near) return false;
     if (walls && walls.length) return behindWall(cam, [p[0], p[2]], walls); return nav ? !sight(nav, cellOf(nav, cam[0], cam[1]), cellOf(nav, p[0], p[2])) : false; }); }   // cells, not metres (27 Nov: every far point counted as hidden)
 // Walking time for a distance, in words ("20 s", "2 min"): 1.2 m/s, the usual indoor pace.
-export const walkTime = (m) => { const t = m / 1.2; return t < 55 ? Math.max(5, Math.round(t / 5) * 5) + ' s' : Math.round(t / 60) + ' min'; };
+export const walkTime = (m) => { const t = m / 1.2; return t < 10 ? Math.max(1, Math.round(t)) + ' s' : t < 55 ? Math.round(t / 5) * 5 + ' s' : Math.round(t / 60) + ' min'; };
 
