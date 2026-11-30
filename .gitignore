@@ -31,3 +31,14 @@ viewer/dist-demo/
 # local working folders, never in git: promo film work (1 GB of footage and renders) and local Claude skills
 .context/
 .claude/
+
+# keys and credentials: never commit (security check, 30 Nov)
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+kaggle.json
+credentials*.json
+*.secret
+.dev.vars
