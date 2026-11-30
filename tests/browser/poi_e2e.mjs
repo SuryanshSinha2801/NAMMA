@@ -259,3 +259,11 @@ test('obstacles: a blocked disc on the route makes the route go round it, a bloc
   const g2 = Uint8Array.from(nav.grid); C.blockDisc(nav, g2, 3.0, 2.0, 0.5);                               // the doorway (x 3 m, z 1.6 .. 2.4)
   const nav3 = C.makeNav({ x0: 0, z0: 0, cell: 0.1, w: nav.w, h: nav.h }, g2, null); assert.ok(C.route(nav, a, [5.5, 2.5]).ok); assert.equal(C.route(nav3, a, [5.5, 2.5]).reason, 'unreachable');   // room B
 });
+
+test('search: a request in front of the words is not searched for ("take me to the window" finds the Window)', () => {
+  assert.equal(C.cleanQuery('take me to the window'), 'window'); assert.equal(C.cleanQuery('where is the light switch?'), 'light switch');
+  assert.equal(C.cleanQuery('go to main door'), 'main door'); assert.equal(C.cleanQuery('switch'), 'switch');
+  assert.deepEqual(C.parseSpatial('please take me to the nearest exit'), { kind: 'nearest', r: null, anchor: 'me', what: 'exit' });
+  assert.deepEqual(C.parseSpatial('safety within 1.5 m of spot 3.'), { kind: 'within', r: 1.5, anchor: 'spot 3', what: 'safety' });
+  assert.equal(C.parseSpatial('take me to the window'), null);
+});

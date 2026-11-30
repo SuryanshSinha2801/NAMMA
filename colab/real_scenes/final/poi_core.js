@@ -157,8 +157,14 @@ export function blockDisc(nav, grid, x, z, r) { const [cx, cz] = cellOf(nav, x, 
 // Returns null for a plain search (no spatial words), else { kind: 'nearest' | 'within', r: metres | null, anchor: 'me' | name, what }.
 const STOP = new Set(['the', 'a', 'an', 'any', 'is', 'are', 'what', 'whats', "what's", 'where', 'show', 'me', 'find', 'list', 'all', 'thing', 'things',
   'stuff', 'everything', 'place', 'places', 'something', 'there', 'here', 'to', 'my', 'please', 'which', 'one', 'ones', 'i', 'can', 'see', 'get']);
+// a request in front of the words ("take me to the window", "where is the light switch") is not part of what is searched for
+// (30 Nov: "take me to the window" matched no place by its words, so Enter asked the assistant, which pinned a new "Window")
+const INTENT = /^(?:(?:please|can you|could you|i want to|i'd like to|i need to|let me|lets|let's) )*(?:take me to|bring me to|lead me to|guide me to|walk me to|get me to|go to|navigate to|route to|directions to|how do i get to|how to get to|how do i reach|show me|where is|where's|wheres|where are|find me|find|locate|search for|search|reach)(?: |$)/;
+export const stripIntent = (text) => String(text || '').toLowerCase().replace(/[?!,;]/g, ' ').replace(/\.(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim().replace(INTENT, '').trim();
+// the words to search for: no request, no filler ("the", "me", "please")
+export const cleanQuery = (text) => { const t = stripIntent(text); return t.split(' ').filter((w) => w && !STOP.has(w)).join(' ') || t; };
 export function parseSpatial(text) {
-  let t = ' ' + String(text || '').toLowerCase().replace(/[?!,;]/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  let t = ' ' + stripIntent(text) + ' ';
   let kind = null, r = null, anchor = null;
   const num = t.match(/ (?:within|in|under|inside|less than) (\d+(?:\.\d+)?) ?(cm|centimet(?:re|er)s?|m|met(?:re|er)s?) /);
   if (num) { r = +num[1] * (/^c/.test(num[2]) ? 0.01 : 1); kind = 'within'; t = t.replace(num[0], ' '); }

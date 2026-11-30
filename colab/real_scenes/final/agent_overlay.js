@@ -112,6 +112,9 @@ if (AG && AG.url) {
         go(i); act('Showing spot ' + (i + 1)); return { ok: true, spot: i + 1, title: o.spots[i].title }; }
       if (name === 'open_help') { const p = findPlace(a.name, true); if (!p) return { ok: false, error: 'no help point called ' + a.name }; openCard(p); act('Opened: ' + p.name); return { ok: true, name: p.name }; }
       if (name === 'mark_point') { const cv = view(); if (!cv) return { ok: false, error: 'view not ready' };
+        // a thing that is already a place is never pinned again: walk there (30 Nov: "take me to the window" got a second,
+        // wrong "Window" pin from the current view while the real window was behind the visitor)
+        { const known = findPlace(String(a.label || '')); if (known && known.category !== 'help') { routeTo(known.id); act('Route to ' + known.name); return { ok: true, routed_to_existing_place: known.name }; } }
         const x = Math.max(0, Math.min(1000, +a.x)) / 1000 * cv.clientWidth, y = Math.max(0, Math.min(1000, +a.y)) / 1000 * cv.clientHeight, pos = surfaceAt(x, y);
         if (!pos) return { ok: false, error: 'could not place it' };
         const label = String(a.label || 'This').slice(0, 60), p = addPoi({ id: 'ask-' + slug(label), name: label, pos, source: 'ai', category: 'other', confidence: 0.7, note: 'marked by the assistant' });
@@ -130,7 +133,7 @@ if (AG && AG.url) {
 Each visitor message comes with a picture of exactly what they see right now (CURRENT VIEW). The first message also has the photos of the filmed SPOTS, in order.
 Answer about anything you can see or know from the pictures, not only the listed places: what things are, where they are, how to use them, safety. If you cannot see something, say so; never invent things that are not there.
 Keep answers short (1-3 sentences), warm and spoken-style: they may be read aloud. ${rule}
-Act with tools when it helps: go_to_place to walk them somewhere, show_spot to show a filmed spot, open_help for a help point, mark_point to pin a thing you see in the CURRENT VIEW (one pin per thing). Say briefly what you did.
+Act with tools when it helps: go_to_place to walk them somewhere, show_spot to show a filmed spot, open_help for a help point, mark_point to pin a thing you see in the CURRENT VIEW (one pin per thing). When the visitor wants to go to or find something that is in PLACES, always use go_to_place, even if it is not in view; never mark_point a thing that is already a place. Say briefly what you did.
 PLACES:\n${places}\nSPOTS:\n${spots}\nVISITOR: ${near ? `nearest place is ${near.item.poi ? near.item.poi.name : 'a marked thing'}, about ${near.d.toFixed(1)} m away` : 'position unknown'}.`;
   }
 

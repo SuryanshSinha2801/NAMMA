@@ -232,6 +232,7 @@ function runSpatial(text) { const s = parseSpatial(text); if (!s) return null; l
   else { const first = index.nearest(at, Infinity, fits); if (first) hits = index.within(at, first.d + 3, fits).map((h) => h.item.poi); }  // nearest, + what may be nearer on foot
   const rows = hits.map((p) => ({ p, flat: flat(p), walk: walkFrom(A, p) })).sort((a, b) => (a.walk ?? a.flat + 100) - (b.walk ?? b.flat + 100)).slice(0, s.kind === 'nearest' ? 3 : 6);
   return { s, A, from, r: s.kind === 'within' ? s.r : rows.length ? Math.max(0.5, rows[0].flat + 0.3) : 1, rows }; }
+clean = cleanQuery;
 spatial = (text) => { const res = runSpatial(text); if (!res) { if (ring) setRing(null); return null; }
   if (res.error) { setRing(null); return [{ info: 1, label: 'Spatial search', size: esc(res.error), words: '' }]; }
   const { s, rows, from } = res, what = s.what ? '“' + esc(s.what) + '”' : 'places', R0 = s.r < 1 ? Math.round(s.r * 100) + ' cm' : s.r + ' m';

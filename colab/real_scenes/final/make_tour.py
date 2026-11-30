@@ -389,8 +389,8 @@ OVERLAY = """<style>
   // object: fly to its best filmed view, as before; with places on: start a route to it); `extra3d` draws them on the 3D plan
   // `more` adds rows that are not word matches (poi_overlay.js: 'Find "..." with AI')
   // `spatial` (poi_overlay.js): a spatial question ("near me", "nearest exit", "within 2 m of the main door") -> its own rows
-  let extra = () => [], pick = (x) => go(x.i), extra3d = null, more = () => [], spatial = () => null;
-  const match = (s) => { const sp = spatial(s); if (sp) return sp; const w = s.toLowerCase().split(' ').filter(Boolean); return extra().concat(obs).filter(x => w.every(t => x.words.includes(t) || x.words.split(' ').some(v => v.startsWith(t.slice(0, Math.max(3, t.length - 1)))))); };
+  let extra = () => [], pick = (x) => go(x.i), extra3d = null, more = () => [], spatial = () => null, clean = (t) => t;   // clean (poi_core.cleanQuery): "take me to the window" -> "window"
+  const match = (s) => { const sp = spatial(s); if (sp) return sp; const w = clean(s).toLowerCase().split(' ').filter(Boolean); return extra().concat(obs).filter(x => w.every(t => x.words.includes(t) || x.words.split(' ').some(v => v.startsWith(t.slice(0, Math.max(3, t.length - 1)))))); };
   const show = () => { hits.innerHTML = ''; (q.value.trim() ? match(q.value).slice(0, 7).concat(more(q.value.trim())) : extra().concat(obs)).slice(0, 8).forEach(x => {
     const b = document.createElement('button'); b.innerHTML = row(x); if (x.info) { b.className = 'info'; b.tabIndex = -1; } else b.onclick = () => { pick(x); hits.innerHTML = ''; q.blur(); }; hits.appendChild(b); }); };
   q.oninput = show; q.onfocus = show; q.onblur = () => setTimeout(() => { if (document.activeElement !== q) hits.innerHTML = ''; }, 200);
