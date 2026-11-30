@@ -80,6 +80,7 @@ OVERLAY = """<style>
   #nm-path .qr{fill:rgba(232,169,107,.10);stroke:#e8a96b;stroke-width:2.5;stroke-dasharray:10 7} #nm-path .ob{fill:rgba(230,70,60,.35);stroke:#ff6f61;stroke-width:2.5}
   body:has(#nm-fp[style*="flex"]) #nm-toast{top:auto;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 16px)}   /* over the plan: at the bottom, not on it */
   #nm-fptools{position:absolute;left:120px;top:12px;z-index:2;display:flex;gap:4px;flex-wrap:wrap} #nm-fptools .nm-pill{height:30px;padding:0 12px}
+  @media (max-width:700px){#nm-fptools{left:12px;right:12px;top:48px} #nm-fp .v2d,#nm-fp canvas{top:88px;height:calc(100% - 124px)}}   /* phones: a row of their own, under 2D / 3D and the close button */
   #nm-fptools .nm-pill.on{background:var(--nm-acc);color:#111} #nm-fp.nm-obmode .v2d{cursor:crosshair}
   #nm-hits img,#nm-card img{width:44px;height:44px;object-fit:cover;border-radius:5px;flex:none}
   #nm-card{position:fixed;z-index:11;display:none;max-width:260px;padding:6px 8px}
