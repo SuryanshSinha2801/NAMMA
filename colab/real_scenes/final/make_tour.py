@@ -208,7 +208,8 @@ OVERLAY = """<style>
     const cost = (q) => taken.reduce((n, b) => n + Math.max(0, Math.min(q[2], b[2]) - Math.max(q[0], b[0])) * Math.max(0, Math.min(q[3], b[3]) - Math.max(q[1], b[1])), 0)
       + ((q[0] < 0 || q[1] < 0 || q[2] > W || q[3] > Hh) ? 1e9 : 0);
     items.forEach((a) => { if (!a.w) return; const g = gap;
-      const at = [[a.x, a.y - a.r - g - a.h / 2], [a.x, a.y + a.r + g + a.h / 2], [a.x + a.r + g + a.w / 2, a.y], [a.x - a.r - g - a.w / 2, a.y]];
+      const up = a.y - a.r - g - a.h / 2, dn = a.y + a.r + g + a.h / 2, rt = a.x + a.r + g + a.w / 2, lf = a.x - a.r - g - a.w / 2, H2 = a.h + g;   // sides, corners, then a row further out
+      const at = [[a.x, up], [a.x, dn], [rt, a.y], [lf, a.y], [rt - a.r, up], [lf + a.r, up], [rt - a.r, dn], [lf + a.r, dn], [a.x, up - H2], [a.x, dn + H2], [rt - a.r, up - H2], [lf + a.r, up - H2], [rt - a.r, dn + H2], [lf + a.r, dn + H2]];
       let best = null, bc = Infinity; for (const [x, y] of at) { const q = [x - a.w / 2, y - a.h / 2, x + a.w / 2, y + a.h / 2], c = cost(q); if (c < bc) { bc = c; best = [x, y, q]; } if (!c) break; }
       a.lx = best[0]; a.ly = best[1]; taken.push(best[2]); });
     return items; };
