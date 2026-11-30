@@ -445,3 +445,10 @@ Branch `round2/poi-navigation`; write-up `docs/ROUND2_POI_NAVIGATION.md`. Live o
     - Ask NAMMA in English routing to the exit; 56 fps while turning; every tour file present
     - admin mode; phone layout and search; the no-3D message; WebKit
   - An empty `pois_ai.json` is published, so the live page has no failed request and no console error.
+  - **Take me there in drone mode** (owner: the button vanished with obstacles down). The viewer's fly controller is exposed as
+    `window.nammaFly` (patch_js), and in drone mode or with obstacles down the glide drives it. Each frame it also resets the fly
+    controller's collision mover, which otherwise pulls the camera back. It eases to eye height, and from orbit it switches to
+    drone first. Live: in drone, with an obstacle (r 0.5 m) down, the mode stayed `fly` with the drone button lit the whole glide.
+    It arrived at the Main door, 0.73 m from the obstacle's centre, and the obstacle stayed. From orbit it switched to drone and
+    arrived; in drone with no obstacles it arrived; walk mode with no obstacles is unchanged. Switching to walk yourself removes
+    the obstacles.
