@@ -390,7 +390,11 @@ OVERLAY = """<style>
   // `more` adds rows that are not word matches (poi_overlay.js: 'Find "..." with AI')
   // `spatial` (poi_overlay.js): a spatial question ("near me", "nearest exit", "within 2 m of the main door") -> its own rows
   let extra = () => [], pick = (x) => go(x.i), extra3d = null, more = () => [], spatial = () => null, clean = (t) => t;   // clean (poi_core.cleanQuery): "take me to the window" -> "window"
-  const match = (s) => { const sp = spatial(s); if (sp) return sp; const w = clean(s).toLowerCase().split(' ').filter(Boolean); return extra().concat(obs).filter(x => w.every(t => x.words.includes(t) || x.words.split(' ').some(v => v.startsWith(t.slice(0, Math.max(3, t.length - 1)))))); };
+  // a match in the NAME comes first (30 Nov: "main door" put the light switch, "beside the main door" in its note and nearer, on top),
+  // then matches in the kind or note; each group keeps its order (places nearest first)
+  const match = (s) => { const sp = spatial(s); if (sp) return sp; const w = clean(s).toLowerCase().split(' ').filter(Boolean), fit = (t, words) => words.includes(t) || words.split(' ').some(v => v.startsWith(t.slice(0, Math.max(3, t.length - 1))));
+    const all = extra().concat(obs).filter(x => w.every(t => fit(t, x.words))), named = (x) => w.every(t => fit(t, String(x.label || '').toLowerCase()));
+    return all.filter(named).concat(all.filter(x => !named(x))); };
   const show = () => { hits.innerHTML = ''; (q.value.trim() ? match(q.value).slice(0, 7).concat(more(q.value.trim())) : extra().concat(obs)).slice(0, 8).forEach(x => {
     const b = document.createElement('button'); b.innerHTML = row(x); if (x.info) { b.className = 'info'; b.tabIndex = -1; } else b.onclick = () => { pick(x); hits.innerHTML = ''; q.blur(); }; hits.appendChild(b); }); };
   q.oninput = show; q.onfocus = show; q.onblur = () => setTimeout(() => { if (document.activeElement !== q) hits.innerHTML = ''; }, 200);
