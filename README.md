@@ -1,150 +1,171 @@
+<div align="center">
+
 # NAMMA
 
-**NAMMA** is a reproducible pipeline for transforming a well-captured indoor video into a photorealistic Gaussian-splat scene, reviewed geometry, and a web-ready tour. The production path runs on free Kaggle GPUs and is orchestrated by GitHub Actions; the repository also contains a separate laptop-first FastAPI prototype.
+**Turn one smartphone video of a room into a walkable, searchable 3D web app, with indoor navigation that routes around real obstacles.**
 
-> NAMMA reconstructs what the camera observed. Generated content is not part of the default reconstruction path, and unobserved space must not be presented as real.
+[![Live demo](https://img.shields.io/badge/Live%20demo-open%20the%20room-c46f2a?style=for-the-badge)](https://jarvis2801-namma-tour.static.hf.space/)
+[![Round 2](https://img.shields.io/badge/Techfest%202026--27-Namma%20Space%20%C2%B7%20Round%202-1f1d1b?style=for-the-badge)](docs/ROUND2_POI_NAVIGATION.md)
+[![Tests](https://img.shields.io/badge/navigation%20tests-16%20passing-2e7d32?style=for-the-badge)](tests/browser/poi_e2e.mjs)
 
-## Techfest Round 2: POIs and navigation
+![A real electrical switch room, reconstructed in 3D from one phone video](docs/img/round2/hero.jpg)
 
-**Live web app:** https://jarvis2801-namma-tour.static.hf.space/ (a real switch room, reconstructed from a phone video).
-Click a pin for a walking route, or type `nearest exit`, `near me` or `within 2 m of the main door` in the search box. Open the
-floor plan to see the walkable area and drop obstacles that the route goes round. Everything is in
-[docs/ROUND2_POI_NAVIGATION.md](docs/ROUND2_POI_NAVIGATION.md): how to try it, how the spatial index, spatial search and A*
-work, the files, and the tests (`node --test tests/browser/poi_e2e.mjs`).
+**[Open the live app](https://jarvis2801-namma-tour.static.hf.space/)** · [How it works](#how-it-works) · [Quick start](#quick-start) · [Repository map](#repository-map) · [Round 2 write-up](docs/ROUND2_POI_NAVIGATION.md)
 
-## Start here
+</div>
 
-For the production v3 pipeline, follow [test/README.md](test/README.md). For filming guidance, read [docs/CAPTURE_GUIDE.md](docs/CAPTURE_GUIDE.md). The operational hand-off, findings, quality thresholds, and known limitations live in [docs/HANDOFF_V3.md](docs/HANDOFF_V3.md).
+---
 
-## Production pipeline
+## What it does
 
-```text
-Indoor video or frame set
-        |
-        v
-GitHub Actions ── stages private input through the Kaggle API
-        |
-        v
-Kaggle GPU kernel ── frames → hloc/COLMAP cameras → 3DGS + 2DGS → QA
-        |
-        v
-Private Hugging Face dataset ── models, metrics, QA sheet, mesh, tour assets
+Open a link and you are standing inside a real room, filmed on a phone and rebuilt as a photorealistic 3D model. No install, no sign-in, any modern browser, laptop or phone.
+
+- **Walk it like a game.** First-person <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> and mouse on the scanned floor, with collision; drone and orbit cameras; jump to any filmed spot.
+- **Points of interest in 3D.** Places pinned on the real surfaces: doors, panel switches, safety items. Help pins open menu cards anchored in the scene.
+- **Search that understands space.** `switch`, `take me to the window`, `nearest exit`, `near me`, `within 2 m of the main door`. Results are ranked by **walking** distance, not straight-line distance.
+- **Routes that avoid obstacles.** A* on a walkable grid built from the scan. The route is drawn as a band with moving arrows on the floor, re-planned as you move. **Take me there** glides you along it.
+- **Watch it re-plan.** Show the walkable area, drop a test obstacle on the floor plan, and the route bends round it instantly.
+- **Ask NAMMA.** An AI assistant that sees your view, answers in your language (typed or spoken) and can walk you to a place. Search hands it any question the tour itself cannot answer.
+- **Tag new places.** Admin mode (`?admin=1`): tap a spot in 3D, name it, save it for every visitor.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/img/round2/poi-route.jpg" alt="Route to a point of interest"><br><sub><b>Click a point of interest:</b> a walking route with distance and time</sub></td>
+<td width="50%"><img src="docs/img/round2/spatial-search.jpg" alt="Spatial search"><br><sub><b>Spatial search:</b> "within 2 m of the main door", ranked by walking distance</sub></td>
+</tr>
+<tr>
+<td><img src="docs/img/round2/obstacle-plan.jpg" alt="Obstacle on the floor plan"><br><sub><b>Obstacle-aware:</b> drop an obstacle and the route bends round it</sub></td>
+<td><img src="docs/img/round2/drone-route.jpg" alt="Route in drone view"><br><sub><b>Drone view:</b> the same route on the real floor, around the obstacle</sub></td>
+</tr>
+<tr>
+<td><img src="docs/img/round2/ask-namma.jpg" alt="Ask NAMMA"><br><sub><b>Ask NAMMA:</b> the assistant describes what it sees</sub></td>
+<td><img src="docs/img/round2/admin.jpg" alt="Admin mode"><br><sub><b>Admin mode:</b> tap to place, name it, save for everyone</sub></td>
+</tr>
+</table>
+
+## How it works
+
+```mermaid
+flowchart LR
+  V["📱 Phone video"] --> F["Sharp frames"]
+  F --> C["Camera poses<br/>hloc + COLMAP"]
+  C --> S["3D Gaussian splat<br/>(how it looks)"]
+  C --> M["2DGS surface mesh<br/>(what is solid)"]
+  M --> G["Walkable grid<br/>10 cm cells · 25 cm body radius"]
+  S --> W["🌐 Web app"]
+  G --> W
+  P["Points of interest<br/>Morton-keyed spatial index"] --> W
+  W --> R["Search · A* routes · Take me there · Ask NAMMA"]
 ```
 
-The GitHub runner invokes `colab/real_scenes/v3/gh_run.py`, which prepares the input, creates or reuses a private Kaggle dataset, runs the GPU kernel, collects results, and uploads the output set to Hugging Face. The GPU job uses sharp-frame selection, hloc with SuperPoint and LightGlue for camera recovery, COLMAP mapping, gsplat training, and measured visual QA.
-
-## Key capabilities
-
-- **Camera-first reconstruction** — validates registration before training; poor camera poses produce poor splats.
-- **Photorealistic appearance** — trains Gaussian splats with exposure-aware optimization and held-out image evaluation.
-- **Geometry candidate** — trains a 2DGS variant and produces mesh/collision-oriented artifacts when that stage completes.
-- **Evidence-based QA** — outputs held-out render comparisons, PSNR, SSIM, LPIPS, splat-shape checks, off-path views, and walkthrough media.
-- **Private cloud workflow** — source videos, Kaggle staging, and Hugging Face outputs remain private when configured with repository secrets.
-- **Local experimentation** — retains the FastAPI, SQLite, COLMAP, viewer, live-capture, and navigation prototype for laptop-based development.
-
-## Repository guide
-
-| Path | Purpose |
+| Stage | What happens |
 | --- | --- |
-| [colab/real_scenes/v3](colab/real_scenes/v3) | Production GitHub-to-Kaggle orchestration and GPU reconstruction entry points |
-| [.github/workflows](.github/workflows) | Production, sample, diagnostic, tour, and support workflows |
-| [test](test) | Isolated sample configuration and end-to-end reproduction guide |
-| [docs](docs) | Capture guidance, hand-offs, research, quality notes, and project plans |
-| [app](app) | Local FastAPI prototype and project/job services |
-| [viewer](viewer) | Vite, Three.js, and Gaussian-splat browser viewer |
-| [pipeline_cpu](pipeline_cpu) | CPU-oriented utilities and pipeline experiments |
-| [research](research) and [notebooks](notebooks) | Research references and exploratory work |
+| **Capture** | One uncut phone video, filmed per the [capture guide](docs/CAPTURE_GUIDE.md): slow, overlapping passes, every room and doorway. |
+| **Reconstruct** | A GitHub Actions job runs the pipeline on a free Kaggle GPU: sharp frames, camera poses (SuperPoint + LightGlue + COLMAP), a photorealistic 3D Gaussian splat, a 2DGS surface mesh, and a QA report with held-out PSNR / SSIM / LPIPS. |
+| **Walkable grid** | Every 10 cm floor cell with nothing between 0.15 m and 1.7 m within a 25 cm body radius is walkable, so walls, panels and furniture become obstacles automatically. |
+| **Spatial index** | Places live in a 3D hash grid of 0.5 m cells keyed by 30-bit Morton codes: "within", "nearest" and "what did I click" read only nearby cells. |
+| **Pathfinding** | A*, 8 directions, never cutting corners, with extra cost near obstacles so routes keep to open floor, then straightened along clear lines of sight. About 1 ms a route, so every search result gets its own route. |
+| **Web app** | A static page (PlayCanvas / SuperSplat viewer) on a Hugging Face Space, with the floor plan, search, routes and assistant layered on top. |
 
-## Run the production sample
+## Quick start
 
-The sample follows the same cloud path as a production run but uses an isolated configuration at [test/RUN.sample.json](test/RUN.sample.json). It stages the included lobby video as a private Kaggle dataset, uses a Kaggle GPU, and uploads results to the configured private Hugging Face dataset.
+**Try it:** open **https://jarvis2801-namma-tour.static.hf.space/** and type `nearest exit` in the search box.
 
-Before running it, configure these repository secrets in GitHub Actions:
-
-| Secret | Purpose |
-| --- | --- |
-| `KAGGLE_API_TOKEN` or `KAGGLE_TOKEN` | Kaggle API authentication for private dataset and kernel operations |
-| `HF_TOKEN` or `HUGGINGFACE_WRITE_TOKEN` | Hugging Face write access for output publication |
-
-Workflow triggers can be branch-pinned in each repository. Before starting a run, inspect the `on.push.branches` setting in the relevant workflow, then use that branch for push-triggered runs or select **Run workflow** in GitHub Actions. Do not assume that pushing `main` automatically starts a reconstruction.
+**Run the navigation tests** (Node 18+, no browser, under a second):
 
 ```bash
-git clone <this-repository-url>
+git clone https://github.com/SuryanshSinha2801/NAMMA.git
 cd NAMMA
-
-# Review and intentionally bump the sample run counter before committing.
-# See test/README.md for the complete, credential-safe workflow.
+node --test tests/browser/poi_e2e.mjs
 ```
 
-Never commit credentials, access tokens, or private video content. The sample documentation explains how to configure secrets interactively and monitor a run without exposing secret values.
+**Build a tour locally** from a published one, with the current page code:
 
-## Capture quality matters
-
-For reliable room reconstruction, record a single uncut video with a clean lens, stable exposure/focus, slow walking motion, overlapping passes, and coverage of each room and doorway. Avoid rapid pans, blank/reflective surfaces, moving people, and dramatic lighting changes. See the full [capture guide](docs/CAPTURE_GUIDE.md) before recording.
-
-## Outputs and quality gates
-
-A run can publish a timestamped result directory containing:
-
-```text
-source.json          resolved input information
-sfm_report.json      registered-frame, camera, and sparse-point report
-full/model.ply       full Gaussian-splat model
-full/model.splat     viewer-oriented model, when produced
-full/metrics.json    held-out quality metrics
-full/qa_sheet.jpg    visual QA comparison sheet
-mesh/mesh.glb        geometry artifact, when 2DGS geometry completes
-tour/                optional web-tour assets
+```bash
+pip install huggingface_hub
+python scripts/copy_tour.py anasrazy/namma-tour-2 20261127-1605-ec4a3a769690788628f7 out/tour --no-objects
+python -m http.server 8000 --directory out/tour      # open http://localhost:8000
 ```
 
-Treat the QA sheet and metrics as release evidence, not decoration. NAMMA’s v3 hand-off defines the current pass criteria, including exposure-fair held-out quality, splat-shape checks, and human inspection of off-path views. A completed job is not automatically a validated scene.
+**Publish to your own Space:** run the **Deploy a NAMMA tour** workflow ([`deploy-tour.yml`](.github/workflows/deploy-tour.yml)) from the Actions tab. It needs an `HF_TOKEN` repository secret.
 
-## Explore a v3 tour
+<details>
+<summary><b>Reconstruct your own space</b> (cloud pipeline on a free Kaggle GPU)</summary>
 
-Open the live [NAMMA v3 tour](https://anasrazy-namma-tour.static.hf.space/20261026-0327-61a95d994e7c78c23d8b/index.html?budget=4&showcollision=0&hpr=1) to explore a published reconstruction. The viewer begins in guided spot mode and shows a floor plan, a row of photo spots, and controls for switching navigation modes.
+<br>
 
-![NAMMA v3 viewer: floor plan, spot navigation, and tour controls](docs/img/namma-v3-tour-viewer.png)
+The sample follows the production path with an isolated configuration at [`test/RUN.sample.json`](test/RUN.sample.json): it stages the included video as a private Kaggle dataset, trains on a Kaggle GPU and uploads results to a private Hugging Face dataset. The full, credential-safe walkthrough is in [`test/README.md`](test/README.md).
 
-### Viewer controls
+| Repository secret | Purpose |
+| --- | --- |
+| `KAGGLE_API_TOKEN` or `KAGGLE_TOKEN` | Kaggle dataset and kernel operations |
+| `HF_TOKEN` or `HUGGINGFACE_WRITE_TOKEN` | Publishing results to Hugging Face |
 
-1. Select a **Spot** from the thumbnail strip or choose a marker on the **floor plan** to jump to a captured viewpoint.
-2. Use the arrows in the top spot bar to move through viewpoints in sequence.
-3. Select the **person** control in the bottom-right toolbar to enter walk mode.
-4. In walk mode, use **W / A / S / D** to move, the **mouse** to look, **Space** to jump, and **Shift / Ctrl** to adjust movement speed. Use **Q / E** (or the gear control) to adjust eye height.
-5. Click a visible point in the scene to walk toward it. Open **Controls (?)** from the floor-plan panel at any time to see the in-view help.
+A run publishes a timestamped folder: `source.json`, `sfm_report.json`, `full/model.ply`, `full/metrics.json`, `full/qa_sheet.jpg`, `mesh/mesh.glb` and the web-tour assets. Treat the QA sheet and metrics as release evidence: a finished job is not automatically a validated scene. Never commit credentials, tokens or private video.
 
-The tour is a visual exploration tool. Only treat collision or navigation behaviour as valid when the published scene explicitly includes reviewed navigation data.
+</details>
 
-## Local FastAPI prototype
+<details>
+<summary><b>Local FastAPI prototype</b> (laptop-first, separate from the cloud pipeline)</summary>
 
-The local service is intentionally separate from the cloud v3 route. It supports video upload, frame extraction, COLMAP reconstruction, quality-gated Gaussian training, live phone capture, collision candidates, reviewed navigation preparation, and the included viewer.
+<br>
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 Copy-Item .env.example .env
-
-Set-Location viewer
-npm install
-npm run build
-Set-Location ..
-
+Set-Location viewer; npm install; npm run build; Set-Location ..
 .\run.ps1
 ```
 
-Open `http://127.0.0.1:8000/docs` for the API and `http://127.0.0.1:8000/viewer/` for the local viewer. This prototype is not the production Kaggle-backed v3 pipeline.
+API at `http://127.0.0.1:8000/docs`, viewer at `http://127.0.0.1:8000/viewer/`. Tests: `python -m pytest -q`.
 
-## Validation
+</details>
 
-Run the local regression suite after changing the prototype:
+## Repository map
 
-```powershell
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m pip check
-.\.venv\Scripts\python.exe scripts\verify_environment.py
-```
+| Path | What it contains |
+| --- | --- |
+| [`colab/real_scenes/v3/`](colab/real_scenes/v3) | **Reconstruction pipeline**, run from GitHub Actions on Kaggle GPUs: frames, poses, splat and mesh training, QA, upload |
+| [`colab/real_scenes/final/`](colab/real_scenes/final) | **Tour builder and every in-browser feature**: page, floor plan, walkable grid, points of interest, search, routes, assistant, AR guide. [`NOTES.md`](colab/real_scenes/final/NOTES.md) logs measured results |
+| [`tours/switch-room/`](tours/switch-room) | Points of interest of the live room (`pois.json`) |
+| [`scripts/`](scripts) | Tools; [`copy_tour.py`](scripts/copy_tour.py) builds and publishes a tour |
+| [`agent_worker/`](agent_worker) | Secure relay for Ask NAMMA (Cloudflare Worker): keeps the AI key server-side, enforces daily limits |
+| [`.github/workflows/`](.github/workflows) | One-click jobs: [`deploy-tour.yml`](.github/workflows/deploy-tour.yml), [`deploy-agent.yml`](.github/workflows/deploy-agent.yml), [`namma-v3.yml`](.github/workflows/namma-v3.yml) and more |
+| [`tests/`](tests), [`test/`](test) | Automated tests (navigation, tour page, pipeline) and the sample run with data |
+| [`docs/`](docs) | Capture guide, Round 2 write-up, pipeline hand-off and research notes |
+| [`viewer/`](viewer), [`app/`](app), [`site/`](site) | Standalone Three.js viewer, local FastAPI prototype, project website |
+| [`research/`](research), [`experiments/`](experiments), [`pipeline_cpu/`](pipeline_cpu) | Earlier experiments, kept for reference |
+
+**Navigation core**, in `colab/real_scenes/final/`:
+
+| File | Role |
+| --- | --- |
+| [`poi_core.js`](colab/real_scenes/final/poi_core.js) | The engine with no UI: spatial index, walkable grid, A*, smoothing, spatial-query parser, obstacles. Runs in the page and in the tests |
+| [`poi_overlay.js`](colab/real_scenes/final/poi_overlay.js) | What you see: pins, search, route band, Take me there, floor-plan tools, admin mode |
+| [`navgrid.py`](colab/real_scenes/final/navgrid.py) | Builds the walkable grid (`nav.json`) from the scanned collision mesh |
+| [`make_tour.py`](colab/real_scenes/final/make_tour.py) | Assembles the tour page: viewer settings, floor plan, search, help cards |
+| [`agent_overlay.js`](colab/real_scenes/final/agent_overlay.js) | The Ask NAMMA panel: chat, voice and actions |
+
+## Documentation
+
+- [Round 2: points of interest and navigation](docs/ROUND2_POI_NAVIGATION.md): how to try it, how it works, tests
+- [Capture guide](docs/CAPTURE_GUIDE.md): how to film a space so it reconstructs well
+- [Pipeline hand-off](docs/HANDOFF_V3.md): the v3 pipeline, how runs are started and collected, results
+- [Sample run](test/README.md): reproduce a reconstruction end to end
+
+## Team
+
+| | |
+| --- | --- |
+| **Suryansh Sinha** | [@SuryanshSinha2801](https://github.com/SuryanshSinha2801) · main repository |
+| **Anas Razy** | [@RazyAnas](https://github.com/RazyAnas) · [RazyAnas/NAMMA](https://github.com/RazyAnas/NAMMA), kept in sync with main |
+
+## Built with
+
+[PlayCanvas](https://github.com/playcanvas/engine) and [SuperSplat viewer](https://github.com/playcanvas/supersplat-viewer) · [splat-transform](https://github.com/playcanvas/splat-transform) · [gsplat](https://github.com/nerfstudio-project/gsplat) · [2D Gaussian Splatting](https://github.com/hbb1/2d-gaussian-splatting) · [COLMAP](https://github.com/colmap/colmap) · [hloc](https://github.com/cvg/Hierarchical-Localization) with SuperPoint and LightGlue · [Transformers.js](https://github.com/huggingface/transformers.js) and CLIP · Google Gemini API · Cloudflare Workers · Hugging Face Spaces · Kaggle · GitHub Actions
 
 ## License and use
 
-This repository currently has no license file. Do not assume redistribution rights for bundled sample media, third-party models, or generated outputs. Check the applicable source-data and model licences before publishing results.
+This repository has no license file yet. Do not assume redistribution rights for bundled sample media, third-party models or generated outputs, and check the applicable licences before publishing results.
