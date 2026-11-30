@@ -136,4 +136,6 @@ if __name__ == '__main__':
     if thin: print(f'thinned to {thin} %:', make_thin(out, thin), 'splats', flush=True)
     if lod: print('streamed LOD levels:', make_lod(out), flush=True)      # before update_page: it picks the start options by format
     print('page updated:', update_page(out), flush=True)
+    if not os.path.exists(os.path.join(out, 'pois_ai.json')):            # optional; its 404 showed as an error in the browser console
+        json.dump({'version': 1, 'pois': []}, open(os.path.join(out, 'pois_ai.json'), 'w', encoding='utf-8'))
     print('assistant relay:', set_agent(out, args[3] if len(args) > 3 else ''), flush=True)
