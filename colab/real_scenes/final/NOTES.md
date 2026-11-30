@@ -402,3 +402,25 @@ A tester's report of 11 bugs on jarvis2801/namma-tour. Reproduced with Playwrigh
   button is hidden where it cannot work: the editor is made for anasrazy's Space and private dataset, and this Space serves its
   tour at the root (folder= empty, `editor/` 404, "Entry not found").
 - Place name: "Stabliser" -> "Stabiliser" on the Space with the new `rename-place.yml` workflow.
+
+## Round 2: POIs, spatial search, obstacle-aware routes (30 Nov)
+Branch `round2/poi-navigation`; write-up `docs/ROUND2_POI_NAVIGATION.md`. Live on jarvis2801/namma-tour.
+- **14 POIs** (`tours/switch-room/pois.json`). Placed by casting a ray from views of the room onto the collision (walk camera at
+  (-2.4|-0.6|1.2, -0.6), 8 headings each), then rendered back as pins next to their objects. Three were re-aimed (light switch
+  25 cm low, rubber mat on bare floor, window hit the wall), and two "windows" were one window. Names are the labels on the
+  equipment (From RM-1/RM-2, To PDB-1, To PSMB). The owner's Stabiliser is kept. All 14 have an approach cell.
+- **Spatial search** (`parseSpatial`, `matchWords`): near me / nearest X / within N m [of Y] / X near Y. Candidates come from the
+  spatial index; each one is routed with A* and ranked by walking distance. Spatial queries match a place's name and kind only:
+  matching notes made the light switch (note "beside the main door") the "nearest exit". Synonym "out" matched "outgoing".
+- **Bug found while testing**: `SpatialIndex.nearest` with nothing matching ("nearest kitchen") doubled its radius to 600 m, and
+  `within` walked every empty cell of that cube, freezing the page. `within` is now clipped to the box around the items, and
+  `nearest` stops once its circle holds every item. A test covers it.
+- **Obstacles**: `blockDisc` on a copy of the grid, `makeNav` redoes the clearance field, re-plan. Live: a 1 m obstacle on the
+  route to the main door lengthened it from 4.14 m to 4.41 m, and the route kept 0.58 m from the obstacle's centre. Blocking a
+  doorway reports "unreachable" (test).
+- **Glide** (Take me there): moves the walk controller along the route (eased, 1.25 m/s), stops 1.2 m from the thing, and
+  pitches to look at it. Live: PSMB box reached in 3 s, arrival message shown.
+- Tests: `node --test tests/browser/poi_e2e.mjs` 15/15; `tests/v3/test_navgrid.py`, `test_tour_view.py` 23/23. Last round's
+  11 bug fixes re-checked live, no regression.
+- Demo video recorded frame-exact. CDP screencast gave 6-18 fps, so the page runs on a virtual clock instead
+  (rec/vclock.js: performance.now, Date.now, rAF and timers driven by the recorder) and each 1080p frame is a screenshot, 30 fps.
