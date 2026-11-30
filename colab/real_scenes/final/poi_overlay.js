@@ -23,7 +23,8 @@ obs.forEach((x) => { if (x.lo && x.hi) index.insert({ id: 'o:' + x.id, lo: x.lo,
   pois = list; pois.forEach((p) => index.insert({ id: p.id, pos: p.pos, poi: p })); }
 const keep = () => { if (admin) store.set(DRAFT, dirty ? JSON.stringify({ dirty: true, base, pois, removed }) : null); };
 const byId = (id) => pois.find((p) => p.id === id);
-let ring = null, qhits = new Set(), obstacles = [], gl = null;                              // spatial search circle, its hits; test obstacles; the glide
+let ring = null, qhits = new Set(), obstacles = [], gl = null;
+let ownWalk = 0;                                                                              // when the page itself last switched to walk mode                              // spatial search circle, its hits; test obstacles; the glide
 const ends = (t) => t.approach || [t.pos[0], t.pos[2]];                                      // where a route to it stops
 const feet = (ix, iz) => (nav ? floorAt(nav, ix, iz) : 0);
 const listeners = []; const changed = () => { drawDots(); drawPins(); listeners.forEach((f) => { try { f(pois); } catch (e) {} }); if (panel) panel.list(); };
@@ -98,7 +99,7 @@ function stopRoute(silent) { stopAuto(); if (!silent) stopGlide(); goal = null; 
 function startRoute(t) { arrived = null; goal = t; R = null; lastPlan = 0; lastAt = null; rname.textContent = t.name; rdist.textContent = ''; rview.style.display = t.view != null ? '' : 'none';
   bar.style.display = 'flex'; drawDots(); if (!tick(true)) return false;
   const v = window.viewer, st = v && v.state;
-  if (st && st.cameraMode === 'anim') { try { st.cameraMode = 'walk'; } catch (e) {} }
+  if (st && st.cameraMode === 'anim') { try { ownWalk = Date.now(); st.cameraMode = 'walk'; } catch (e) {} }
   if (R && R.pts && st && st.cameraMode !== 'walk') toast('Follow the line. Walk mode: the person button.', false, 3500);
   return true; }
 function fineOf(pts) { const out = []; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.25));
@@ -129,7 +130,7 @@ setInterval(() => { try { if (goal) tick(false); } catch (e) { console.warn(e); 
 let auto = false, autoT = 0, autoPush = 0, autoFrom = null, autoOn = 0;
 const canAuto = () => { const v = window.viewer, w = window.nammaWalk; return !!(nav && v && typeof v.setMoveInput === 'function' && w && w._targetAngles && typeof w._targetAngles.y === 'number'); };
 function stopAuto(why) { if (!auto) return; auto = false; rgo.classList.remove('on'); rgo.textContent = 'Take me there'; try { window.viewer.setMoveInput(0, 0); } catch (e) {} if (why) toast(why, false, 4000); }
-function startAuto() { if (!goal || !canAuto()) return; const st = window.viewer.state; if (st.cameraMode !== 'walk') { try { st.cameraMode = 'walk'; } catch (e) {} }
+function startAuto() { if (!goal || !canAuto()) return; const st = window.viewer.state; if (st.cameraMode !== 'walk') { try { ownWalk = Date.now(); st.cameraMode = 'walk'; } catch (e) {} }
   auto = true; autoOn = autoT = performance.now(); autoPush = 0; autoFrom = null; rgo.classList.add('on'); rgo.textContent = 'Stop'; }
 function autoStep() { const v = window.viewer, w = window.nammaWalk, c = camState(), now = performance.now(), dt = Math.min(0.25, (now - autoT) / 1000); autoT = now;
   if (!goal || !R || !R.pts || !c || !canAuto()) { stopAuto(); return; }
@@ -256,7 +257,7 @@ function drawFloorMarks() { const qr = pathEl.querySelector('.qr'), ob = pathEl.
 function faceTo(pos) { const v = window.viewer, w = window.nammaWalk, c = camState(); if (!v || !w || !w._targetAngles || !c || v.state.cameraMode !== 'walk') return;
   const yaw = Math.atan2(-(pos[0] - c.x), -(pos[2] - c.z)) * 180 / Math.PI, cur = w._targetAngles.y; w._targetAngles.y = cur + (((yaw - cur) % 360 + 540) % 360 - 180); }
 function pickPlace(p) { if (!routeTo(p.id)) return; const st = window.viewer && window.viewer.state;
-  if (st && st.cameraMode !== 'walk') { try { st.cameraMode = 'walk'; } catch (e) {} }
+  if (st && st.cameraMode !== 'walk') { try { ownWalk = Date.now(); st.cameraMode = 'walk'; } catch (e) {} }
   [700, 4600].forEach((ms) => setTimeout(() => { if (goal && goal.id === p.id && !gl && !auto) faceTo(p.pos); }, ms));       // (entering walk mode from outside the room first goes to a spot)
   if (R && R.len != null) toast(`${p.name}: ${R.len.toFixed(1)} m, about ${walkTime(R.len)} on foot. Follow the line, or press Take me there.`, true, 5000);
   if (ring) setTimeout(() => { if (document.activeElement !== q) setRing(null); }, 8000); }
@@ -265,7 +266,7 @@ function pickPlace(p) { if (!routeTo(p.id)) return; const st = window.viewer && 
 // It moves the walk controller itself, so the viewer's floor and collision still hold it; any key, drag or Stop ends it.
 function canGlide() { const w = window.nammaWalk; return !!(nav && w && w._position && w._targetAngles); }
 function startGlide() { const v = window.viewer, c = camState(); if (!goal || !R || !R.fine || !c || !canGlide()) return false;
-  try { if (v.state.cameraMode !== 'walk') v.state.cameraMode = 'walk'; } catch (e) {}
+  try { if (v.state.cameraMode !== 'walk') { ownWalk = Date.now(); v.state.cameraMode = 'walk'; } } catch (e) {}
   const pts = [[c.x, 0, c.z]].concat(R.fine), s2 = [0]; for (let i = 1; i < pts.length; i++) s2.push(s2[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]));
   const to = (goal.pos || [ends(goal)[0], 1, ends(goal)[1]]).slice(), e0 = ends(goal); let len = s2[s2.length - 1];
   // stop where a person stands to look at it: back along the route until 1.2 m from the thing, staying within the arrival distance
@@ -304,6 +305,13 @@ function rebuildNav() { if (!nav0) return;
   if (goal) { lastAt = null; R = null; tick(true); }
   if (fp.style.display === 'flex' && mode === '3d') draw3d(); }
 function addObstacle(x, z, r = OB_R) { obstacles.push({ x, z, r }); rebuildNav(); const b = $('nm-fptools'); if (b) b.children[2].style.display = ''; return obstacles.length; }
+// entering walk mode yourself (person button, or its key) clears the test obstacles: they are for showing the planner on the plan,
+// not for walking (owner, 30 Nov: "when we enter walk remove all the obstacle"). Take me there and choosing a place also switch to
+// walk mode; those keep them, so the glide still goes round them.
+{ const hookOb = () => { const v = window.viewer; if (!v || !v.events) return setTimeout(hookOb, 300);
+    v.events.on('cameraMode:changed', (m) => { if (m !== 'walk' || !obstacles.length || gl || auto || Date.now() - ownWalk < 3000) return;
+      clearObstacles(); toast('Walk mode: test obstacles removed.', true, 2500); }); };
+  hookOb(); }
 function clearObstacles() { obstacles = []; rebuildNav(); const b = $('nm-fptools'); if (b) b.children[2].style.display = 'none'; }
 if (nav) { const tools = document.createElement('div'); tools.id = 'nm-fptools';
   tools.innerHTML = '<button class="nm-pill" title="The floor routes can use (from the collision mesh, body radius 25 cm); brighter = further from obstacles">Walkable area</button>'
