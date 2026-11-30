@@ -1019,6 +1019,9 @@ def patch_js(js):
     if 'window.nammaWalk' not in js:
         js, k = re.subn(r'walk\s*:\s*new\s+([\w$]+)\(\)', r'walk: (window.nammaWalk = new \1())', js, count=1)
         if not k: print('patch_js: walk controller not found in this viewer build: eye height stays hidden', flush=True)
+    if 'window.nammaFly' not in js:                                   # the drone (fly) camera too: Take me there glides it (30 Nov)
+        js, k = re.subn(r'fly\s*:\s*new\s+([\w$]+)\(\)', r'fly: (window.nammaFly = new \1())', js, count=1)
+        if not k: print('patch_js: fly controller not found in this viewer build: Take me there walks instead', flush=True)
     return re.sub(r'WALK_MIN_HORIZONTAL_RANGE\s*=\s*5\b', 'WALK_MIN_HORIZONTAL_RANGE = 2', js)
 
 

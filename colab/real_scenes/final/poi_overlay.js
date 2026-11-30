@@ -108,7 +108,7 @@ function fineOf(pts) { const out = []; for (let i = 1; i < pts.length; i++) { co
 function tick(force) { if (!goal) return false; const c = camState(); if (!c) return true; const e = ends(goal), now = Date.now();
   const moved = !lastAt || Math.hypot(c.x - lastAt[0], c.z - lastAt[1]) > 0.25;
   if (nav && (force || (moved && now - lastPlan > 400))) { lastPlan = now; lastAt = [c.x, c.z]; const r = route(nav, [c.x, c.z], e);
-    if (r.ok) { const fine = fineOf(r.points); R = { pts: r.points, fine, len: r.length + r.from, rb: ribbon(fine, BAND), hid: null }; rgo.style.display = (canAuto() || canGlide()) && !obstacles.length ? '' : 'none'; plans.forEach((pl) => pl.line.setAttribute('points', r.points.map((p) => P(p[0], p[2]).map((v) => v.toFixed(1)).join(',')).join(' '))); }
+    if (r.ok) { const fine = fineOf(r.points); R = { pts: r.points, fine, len: r.length + r.from, rb: ribbon(fine, BAND), hid: null }; rgo.style.display = canAuto() || canGlide() ? '' : 'none'; plans.forEach((pl) => pl.line.setAttribute('points', r.points.map((p) => P(p[0], p[2]).map((v) => v.toFixed(1)).join(',')).join(' '))); }
     else if (!R) { const nm = goal.name; stopRoute();
       toast(r.reason === 'unreachable' ? `No walkable way to ${nm} from here.` : r.reason === 'target-off-floor' ? `${nm} is not next to any floor that was filmed: no route.` : 'No walkable floor in this tour: no route.', false, 6000); return false; } }
   else if (!nav) R = { pts: null, fine: null, len: Math.hypot(c.x - e[0], c.z - e[1]) };          // no grid: straight-line distance only
@@ -254,7 +254,7 @@ function drawFloorMarks() { const qr = pathEl.querySelector('.qr'), ob = pathEl.
   if (qr) qr.setAttribute('d', ring ? discPath(ring.x, ring.z, ring.r, 72) : ''); if (ob) ob.setAttribute('d', obstacles.map((b) => discPath(b.x, b.z, b.r, 32)).join('')); }
 
 // ---- choosing a place: the route, then the camera turns to it (walk mode) and the distance is said ----
-function faceTo(pos) { const v = window.viewer, w = window.nammaWalk, c = camState(); if (!v || !w || !w._targetAngles || !c || v.state.cameraMode !== 'walk') return;
+function faceTo(pos) { const v = window.viewer, m = v && v.state.cameraMode, w = m === 'fly' ? droneCtl() : window.nammaWalk, c = camState(); if (!v || !w || !w._targetAngles || !c || (m !== 'walk' && m !== 'fly')) return;
   const yaw = Math.atan2(-(pos[0] - c.x), -(pos[2] - c.z)) * 180 / Math.PI, cur = w._targetAngles.y; w._targetAngles.y = cur + (((yaw - cur) % 360 + 540) % 360 - 180); }
 function pickPlace(p) { if (!routeTo(p.id)) return; const st = window.viewer && window.viewer.state;
   if (st && st.cameraMode !== 'walk' && !obstacles.length) { try { ownWalk = Date.now(); st.cameraMode = 'walk'; } catch (e) {} }
@@ -264,21 +264,31 @@ function pickPlace(p) { if (!routeTo(p.id)) return; const st = window.viewer && 
 
 // ---- "Take me there": the camera glides along the route (eased, 1.25 m/s, looking 1 m ahead, turning to the place at the end).
 // It moves the walk controller itself, so the viewer's floor and collision still hold it; any key, drag or Stop ends it.
-function canGlide() { const w = window.nammaWalk; return !!(nav && w && w._position && w._targetAngles); }
-function startGlide() { const v = window.viewer, c = camState(); if (!goal || !R || !R.fine || !c || !canGlide() || obstacles.length) return false;
-  try { if (v.state.cameraMode !== 'walk') { ownWalk = Date.now(); v.state.cameraMode = 'walk'; } } catch (e) {}
+// In drone mode, or with test obstacles down, the glide drives the drone (fly) camera and never leaves drone mode (owner, 30 Nov:
+// "take me there should work in drone mode too ... just ui show the drone mode during whole take me there motion"). From orbit
+// with obstacles down it switches to drone first; with no obstacles, outside drone mode, it walks as before.
+const droneCtl = () => { const f = window.nammaFly; return f && f._position && f._targetAngles ? f : null; };
+function canGlide() { const w = window.nammaWalk; return !!(nav && ((w && w._position && w._targetAngles) || droneCtl())); }
+function startGlide() { const v = window.viewer, c = camState(); if (!goal || !R || !R.fine || !c || !canGlide()) return false;
+  const drone = !!droneCtl() && (obstacles.length > 0 || v.state.cameraMode === 'fly'), w = window.nammaWalk;
+  if (!drone && !(w && w._position && w._targetAngles)) return false;
+  try { if (drone) { if (v.state.cameraMode !== 'fly') v.state.cameraMode = 'fly'; } else if (v.state.cameraMode !== 'walk') { ownWalk = Date.now(); v.state.cameraMode = 'walk'; } } catch (e) {}
   const pts = [[c.x, 0, c.z]].concat(R.fine), s2 = [0]; for (let i = 1; i < pts.length; i++) s2.push(s2[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]));
   const to = (goal.pos || [ends(goal)[0], 1, ends(goal)[1]]).slice(), e0 = ends(goal); let len = s2[s2.length - 1];
   // stop where a person stands to look at it: back along the route until 1.2 m from the thing, staying within the arrival distance
   for (let k = pts.length - 1; k > 0; k--) { const p = pts[k]; if (Math.hypot(p[0] - to[0], p[2] - to[2]) >= 1.2 || Math.hypot(p[0] - e0[0], p[2] - e0[1]) >= ARRIVE - 0.15) { len = s2[k]; break; } }
-  const now = performance.now(); gl = { pts, s: s2, len, t0: now + 400, last: now, to };
+  let eye = 1.35; try { eye = parseFloat(localStorage.getItem('nammaEye2')) || 1.35; } catch (e) {}
+  const now = performance.now(); gl = { pts, s: s2, len, t0: now + 400, last: now, to, drone, y0: c.y, eyeY: ((navJ && navJ.floor_base) || 0) + eye };
   rgo.classList.add('on'); rgo.textContent = 'Stop'; return true; }
 function stopGlide() { if (!gl) return; gl = null; rgo.classList.remove('on'); rgo.textContent = 'Take me there'; }
-function glideStep() { const v = window.viewer, w = window.nammaWalk, now = performance.now(), dt = Math.min(0.1, (now - gl.last) / 1000); gl.last = now;
-  if (!w || !v || v.state.cameraMode !== 'walk' || now < gl.t0) { if (now - gl.t0 > 2500) stopGlide(); return; }
+function glideStep() { const v = window.viewer, w = gl.drone ? droneCtl() : window.nammaWalk, now = performance.now(), dt = Math.min(0.1, (now - gl.last) / 1000); gl.last = now;
+  if (!w || !v || v.state.cameraMode !== (gl.drone ? 'fly' : 'walk') || now < gl.t0) { if (now - gl.t0 > 2500) stopGlide(); return; }
   const T = Math.max(1.5, gl.len / 1.25), u = Math.min(1, (now - gl.t0) / 1000 / T), e = u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2, d = e * gl.len, q1 = along(gl.pts, gl.s, d);
   if (!q1) { stopGlide(); return; }
-  w._position.x = q1.p[0]; w._position.z = q1.p[2]; if (w._velocity) { w._velocity.x = 0; w._velocity.z = 0; }
+  if (gl.drone) {                                                                           // the drone: eases to eye height, and its collision
+    const y = gl.y0 + (gl.eyeY - gl.y0) * Math.min(1, e * 3);                               // mover is told where it is (else it pulls it back)
+    w._position.set(q1.p[0], y, q1.p[2]); if (w._mover && typeof w._mover.reset === 'function') w._mover.reset(w._position); }
+  else { w._position.x = q1.p[0]; w._position.z = q1.p[2]; if (w._velocity) { w._velocity.x = 0; w._velocity.z = 0; } }
   const ahead = gl.len - d > 1.0 ? along(gl.pts, gl.s, d + 1.0).p : gl.to, yaw = Math.atan2(-(ahead[0] - q1.p[0]), -(ahead[2] - q1.p[2])) * 180 / Math.PI;
   const cur = w._targetAngles.y, dy = ((yaw - cur) % 360 + 540) % 360 - 180; w._targetAngles.y = cur + dy * Math.min(1, dt * 5);
   const cy = camState(), near = gl.len - d < 1.5, pitch = near && cy ? Math.max(-35, Math.min(25, Math.atan2(gl.to[1] - cy.y, Math.hypot(gl.to[0] - q1.p[0], gl.to[2] - q1.p[2])) * 180 / Math.PI)) : -6;
