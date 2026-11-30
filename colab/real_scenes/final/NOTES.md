@@ -424,3 +424,13 @@ Branch `round2/poi-navigation`; write-up `docs/ROUND2_POI_NAVIGATION.md`. Live o
   11 bug fixes re-checked live, no regression.
 - Demo video recorded frame-exact. CDP screencast gave 6-18 fps, so the page runs on a virtual clock instead
   (rec/vclock.js: performance.now, Date.now, rAF and timers driven by the recorder) and each 1080p frame is a screenshot, 30 fps.
+- Later on 30 Nov, from the owner's own testing:
+  - The pencil under the floor plan (admin mode) is hidden for visitors; admin is `?admin=1` only.
+  - "take me to the window" matched no place, so Enter asked the assistant, which pinned a second, wrong "Window" from the
+    current view. Now requests are stripped (`cleanQuery`), the assistant routes to an existing place instead of pinning a copy,
+    and nothing matching in the tour hands the question to Ask NAMMA by itself.
+  - An English question got a Hindi answer: the prompt now says the language of the latest message.
+  - "main door" listed the light switch first (its note says "beside the main door"): name matches now come first.
+  - Checked live: the same questions route to Window / Main door, 14 places stay.
+- Demo video: `.context/round2/NAMMA_Round2_demo.mp4` (3:44, 1080p30, original music). Frame-exact capture on a virtual
+  clock, every scene checked on contact sheets. Repository PDF: `.context/round2/NAMMA_Round2_Repository.pdf`.
