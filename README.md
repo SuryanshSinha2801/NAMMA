@@ -155,12 +155,14 @@ API at `http://127.0.0.1:8000/docs`, viewer at `http://127.0.0.1:8000/viewer/`. 
 - [Pipeline hand-off](docs/HANDOFF_V3.md): the v3 pipeline, how runs are started and collected, results
 - [Sample run](test/README.md): reproduce a reconstruction end to end
 
-## Team
+## Team Tron
 
-| | |
+| Member | GitHub |
 | --- | --- |
-| **Suryansh Sinha** | [@SuryanshSinha2801](https://github.com/SuryanshSinha2801) · main repository |
 | **Anas Razy** | [@RazyAnas](https://github.com/RazyAnas) · [RazyAnas/NAMMA](https://github.com/RazyAnas/NAMMA), kept in sync with main |
+| **Farazuddin Khan** | |
+| **Raj Kamal Bhakat** | |
+| **Suryansh Sinha** | [@SuryanshSinha2801](https://github.com/SuryanshSinha2801) · main repository |
 
 ## Built with
 
