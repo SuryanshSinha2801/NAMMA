@@ -220,11 +220,11 @@ function distOf(p) { const c = camState(); if (!c || !nav) return null;
   if (!dCache.at || Math.hypot(c.x - dCache.at[0], c.z - dCache.at[1]) > 0.3 || dCache.nav !== nav) dCache = { at: [c.x, c.z], nav, m: new Map() };
   if (!dCache.m.has(p.id)) dCache.m.set(p.id, walkFrom([c.x, c.z], p)); return dCache.m.get(p.id); }
 const norm = (t) => String(t || '').toLowerCase().replace(/^the /, '').trim();
-function placeNamed(name) { const n = norm(name), all = pois.map((p) => ({ name: p.name, pos: p.pos, poi: p })).concat((o.spots || []).map((sp) => ({ name: sp.title, pos: [sp.x, 1.0, sp.z] })));
+function placeNamed(name) { const n = norm(name); if (n.length < 3) return null; const all = pois.map((p) => ({ name: p.name, pos: p.pos, poi: p })).concat((o.spots || []).map((sp) => ({ name: sp.title, pos: [sp.x, 1.0, sp.z] })));
   return all.find((x) => norm(x.name) === n) || all.find((x) => norm(x.name).includes(n)) || all.find((x) => matchWords(n, x.name)) || null; }
 function runSpatial(text) { const s = parseSpatial(text); if (!s) return null; let A, from = 'you', self = null;
   if (s.anchor === 'me') { const c = camState(); if (!c) return { s, rows: [], error: 'The view is not ready yet.' }; A = [c.x, c.z]; }
-  else { const a = placeNamed(s.anchor); if (!a) return { s, rows: [], error: `No place called “${s.anchor}” in this tour.` }; A = [a.pos[0], a.pos[2]]; from = a.name; self = a.poi || null; }
+  else { const a = placeNamed(s.anchor); if (!a) return norm(s.anchor).length < 3 ? null : { s, rows: [], error: `No place called “${s.anchor}” in this tour.` }; A = [a.pos[0], a.pos[2]]; from = a.name; self = a.poi || null; }
   // a place fits by its name and kind only: a note that mentions a door does not make it a door
   const at = [A[0], 1.0, A[1]], fits = (it) => !!it.poi && it.poi !== self && matchWords(s.what, it.poi.name + ' ' + it.poi.category), flat = (p) => Math.hypot(p.pos[0] - A[0], p.pos[2] - A[1]);
   let hits = [];
@@ -336,7 +336,9 @@ const api = window.nammaPoi = { version: 1, admin, onArrive: [],
 
 // ---- admin (?admin=1): drop / edit / move / delete, save to the live tour ----
 let panel = null;
-{ const b = $('nm-adminbtn'); if (b) { b.style.color = admin ? 'var(--nm-acc)' : ''; b.title = admin ? 'Leave admin mode' : 'Admin: places and collision';
+// the pencil shows only in admin mode (to leave it); visitors never see an editor button (30 Nov, owner: it opened admin mode
+// "in plain sight"). Admin mode is entered with the tour's link + ?admin=1.
+{ const b = $('nm-adminbtn'); if (b) { b.style.display = admin ? '' : 'none'; b.style.color = admin ? 'var(--nm-acc)' : ''; b.title = admin ? 'Leave admin mode' : 'Admin: places and collision';
     b.onclick = (e) => { e.stopPropagation(); const u = new URL(location.href); if (admin) u.searchParams.delete('admin'); else u.searchParams.set('admin', '1'); location.href = u.toString(); }; } }
 if (admin) {
   const HUB = 'https://cdn.jsdelivr.net/npm/@huggingface/hub@2.11.2/+esm';                    // as v3/collision_editor.html
