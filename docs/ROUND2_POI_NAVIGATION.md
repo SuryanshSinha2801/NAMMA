@@ -14,12 +14,14 @@ any modern browser, desktop or phone, with no install. Everything below works on
 | Click a **pin** in the 3D view (e.g. *Main door*) | A walking route appears as a band with moving arrows on the floor, and as a line on the floor plan, with its length and walking time |
 | Type **`nearest exit`** in the search box (bottom) | A spatial search: the nearest exit by *walking* distance, the search circle drawn on the floor and on the plan |
 | Type **`within 2 m of the main door`**, **`near me`**, **`panels near spot 5`**, **`closest safety`** | Places within that distance of you, of a place or of a filmed spot, ranked by walking distance |
+| Type a request: **`take me to the window`**, **`where is the light switch`** | The request words are dropped and the place is found; Enter routes there |
+| Type a question nothing in the tour answers: **`what is this room used for`** | Enter passes it to the assistant (Ask NAMMA, Gemini, which sees the current view), which answers and can act: walk you to a place, open a help card |
 | Press **Enter** or click a result, then **Take me there** | The camera turns to the place and glides along the route, stopping where a person would stand to look at it |
 | Open the floor plan (top left, expand) and switch on **Walkable area** | The floor the route planner may use, brighter where it is further from obstacles |
 | **Add obstacle**, then click the plan on the route | The route goes round the obstacle at once, in the 3D view and on the plan. **Clear obstacles** restores it |
 | Click **any point** of the floor plan | A route to that exact point |
 | Click the yellow **?** pins (*Panel safety*, *Using this tour*) | A help card anchored to that place in 3D |
-| Open with **`?admin=1`** | Admin mode: tap to place a POI on the surface you tap, name it, choose its kind, write a help card, save it for every visitor |
+| Open with **`?admin=1`** (there is no editor button for visitors) | Admin mode: tap to place a POI on the surface you tap, name it, choose its kind, write a help card, save it for every visitor |
 
 ## What is in the room: 14 tagged POIs
 
@@ -75,6 +77,10 @@ flowchart LR
 
 ### Spatial search ([`parseSpatial`, `matchWords`](../colab/real_scenes/final/poi_core.js); UI in [`poi_overlay.js`](../colab/real_scenes/final/poi_overlay.js))
 - Plain words ("switch", "psmb") search names, kinds and notes. Places are listed nearest-first with their walking distance.
+  Requests in front are dropped (`take me to`, `go to`, `where is`, `show me` ...: `cleanQuery`).
+- **The tour's own answer comes first; nothing matching goes to the assistant.** When no place, spot or spatial result fits,
+  Enter sends the question to Ask NAMMA (Gemini with a picture of the view; the key stays on a Cloudflare relay). The
+  assistant uses the same tools (route to a place, open a help card) and never pins a second copy of an existing place.
 - Spatial questions are parsed into `{kind: nearest | within, r, anchor: me | a place | a spot, what}`:
   - `near me`, `nearby`
   - `nearest exit`, `closest panel to the main door`
@@ -125,7 +131,7 @@ flowchart LR
 ## Tests
 
 ```bash
-node --test tests/browser/poi_e2e.mjs        # 15 tests, under 1 s, no browser needed
+node --test tests/browser/poi_e2e.mjs        # 16 tests, under 1 s, no browser needed
 python -m pytest tests/v3/test_navgrid.py     # the Python grid builder, and that the browser code reads what it writes
 ```
 
@@ -138,6 +144,7 @@ What they check:
 - `nav.json` decodes.
 - Spatial questions are parsed the way a person means them, and words do not match false friends ("out" is not "outgoing").
 - `nearest` with nothing matching returns at once.
+- Requests are stripped from a query ("take me to the window" is "window").
 - An obstacle on the route makes it go round and keep out of the disc.
 - A blocked doorway makes the far room unreachable.
 
@@ -148,7 +155,7 @@ What they check:
 | Spatial indexing and POI tagging | Morton-keyed 3D hash grid (`within`, `nearest`, `rayPick`), 14 POIs placed by ray-cast and checked against their views, 10 kinds, 3D help cards, admin tagging that saves for every visitor |
 | Pathfinding accuracy | A* on a 10 cm grid built from the scanned geometry with a 25 cm body radius, clearance-weighted, no corner cutting, line-of-sight smoothing that keeps clearance, live re-planning, test obstacles that the route visibly goes round |
 | Search UI and transition | Plain and spatial search, results ranked by walking distance, search circle in 3D and on the plan, route band with moving arrows, camera turn and glide, help cards anchored in 3D |
-| Code cleanliness and repository setup | One DOM-free core shared by page and tests, 15 Node tests plus Python tests, one manual workflow to publish, this document, POI data versioned in the repo, no secrets in the repo |
+| Code cleanliness and repository setup | One DOM-free core shared by page and tests, 16 Node tests plus Python tests, one manual workflow to publish, this document, POI data versioned in the repo, no secrets in the repo |
 
 ## Limits
 - One room is published. The grid and the router handle several rooms and floors (the grid stores floor height per cell); the
