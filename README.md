@@ -160,7 +160,7 @@ API at `http://127.0.0.1:8000/docs`, viewer at `http://127.0.0.1:8000/viewer/`. 
 | | |
 | --- | --- |
 | **Suryansh Sinha** | [@SuryanshSinha2801](https://github.com/SuryanshSinha2801) · main repository |
-| **Anas Razy** | [@RazyAnas](https://github.com/RazyAnas) · [RazyAnas/NAMMA](https://github.com/RazyAnas/NAMMA), kept in sync with main |
+| **Anas Razy** | [@RazyAnas](https://github.com/RazyAnas) · [RazyAnas/NAMMA](https://github.com/RazyAnas/NAMMA) |
 
 ## Built with
 
