@@ -434,3 +434,14 @@ Branch `round2/poi-navigation`; write-up `docs/ROUND2_POI_NAVIGATION.md`. Live o
   - Checked live: the same questions route to Window / Main door, 14 places stay.
 - Demo video: `.context/round2/NAMMA_Round2_demo.mp4` (3:44, 1080p30, original music). Frame-exact capture on a virtual
   clock, every scene checked on contact sheets. Repository PDF: `.context/round2/NAMMA_Round2_Repository.pdf`.
+- 30 Nov, evening:
+  - **Obstacles in drone mode.** Dropping a test obstacle switches to the viewer's fly (drone) camera. The page no longer switches
+    to walk mode by itself while obstacles are down, and Take me there is hidden then. The visitor switching to walk mode removes
+    the obstacles.
+  - **Extensive live check**, all 58 checks passed (three first failures were the test's own setup and were re-checked):
+    - loading, help card, no pencil, 6 markers, 14 places
+    - a route to every place, 2 help cards, 15 search cases, the 6 spot photos, Take me there arriving
+    - walkable area, obstacle reroute 3.54 -> 3.87 m, drone switch and walk clearing them, 2D/3D plan, plan click routing
+    - Ask NAMMA in English routing to the exit; 56 fps while turning; every tour file present
+    - admin mode; phone layout and search; the no-3D message; WebKit
+  - An empty `pois_ai.json` is published, so the live page has no failed request and no console error.
