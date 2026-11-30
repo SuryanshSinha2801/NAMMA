@@ -128,7 +128,7 @@ if (AG && AG.url) {
     const c = camState(), near = c && window.nammaPoi ? window.nammaPoi.nearest([c.x, c.y, c.z], 30) : null;
     const places = pois.map((p) => `- ${p.name} (${p.category})${p.note ? ': ' + p.note : ''}${p.card ? ' | help card: ' + p.card.replace(/\s+/g, ' ').slice(0, 240) : ''}`).join('\n') || '- none yet';
     const spots = (o.spots || []).map((s, i) => `${i + 1}. ${s.title}`).join('\n') || 'none';
-    const rule = lang && lang !== 'auto' ? `Always reply in ${lang}, in its own script.` : 'Reply in the same language the visitor used (Hindi in Devanagari, Kannada in Kannada script, and so on; Hinglish if they write Hinglish).';
+    const rule = lang && lang !== 'auto' ? `Always reply in ${lang}, in its own script.` : 'Reply in the language of the visitor\'s LATEST message, whatever the place or earlier messages: English if they wrote English, Hindi in Devanagari, Kannada in Kannada script, and so on; Hinglish if they write Hinglish.';   // 30 Nov: an English question got a Hindi answer
     return `You are NAMMA, a friendly guide inside a photoreal 3D tour of a real place that was filmed with a phone. The visitor walks around it in their browser.
 Each visitor message comes with a picture of exactly what they see right now (CURRENT VIEW). The first message also has the photos of the filmed SPOTS, in order.
 Answer about anything you can see or know from the pictures, not only the listed places: what things are, where they are, how to use them, safety. If you cannot see something, say so; never invent things that are not there.
