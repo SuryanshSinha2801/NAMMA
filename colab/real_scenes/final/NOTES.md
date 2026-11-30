@@ -452,3 +452,9 @@ Branch `round2/poi-navigation`; write-up `docs/ROUND2_POI_NAVIGATION.md`. Live o
     It arrived at the Main door, 0.73 m from the obstacle's centre, and the obstacle stayed. From orbit it switched to drone and
     arrived; in drone with no obstacles it arrived; walk mode with no obstacles is unchanged. Switching to walk yourself removes
     the obstacles.
+- **Demo video voice-over** (owner's choice: Microsoft Edge neural voice, Indian English male, en-IN-PrabhatNeural via edge-tts).
+  - Caption times are exact: the recorder script is replayed without a browser, counting frames, and the NAMMA wait (128
+    frames) is calibrated so every scene mark matches the recording (6,716 frames, all 8 marks equal).
+  - 21 lines, each fitted to its caption slot: 17 at natural speed, the rest +3 to +10 %.
+  - The music ducks under the voice (sidechain): voice 15-25 dB over the music per line (median 19.6), peak 0.94. The video
+    stream is copied unchanged. The music-only version is kept beside the recording frames.
