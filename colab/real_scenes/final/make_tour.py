@@ -394,7 +394,11 @@ OVERLAY = """<style>
   const show = () => { hits.innerHTML = ''; (q.value.trim() ? match(q.value).slice(0, 7).concat(more(q.value.trim())) : extra().concat(obs)).slice(0, 8).forEach(x => {
     const b = document.createElement('button'); b.innerHTML = row(x); if (x.info) { b.className = 'info'; b.tabIndex = -1; } else b.onclick = () => { pick(x); hits.innerHTML = ''; q.blur(); }; hits.appendChild(b); }); };
   q.oninput = show; q.onfocus = show; q.onblur = () => setTimeout(() => { if (document.activeElement !== q) hits.innerHTML = ''; }, 200);
-  ['keydown', 'keyup', 'keypress'].forEach(t => q.addEventListener(t, e => { e.stopPropagation(); if (t === 'keydown' && e.key === 'Enter') { const m = match(q.value).concat(more(q.value.trim())); const m1 = m.find((x) => !x.info); if (m1) { pick(m1); hits.innerHTML = ''; q.blur(); } } }));
+  ['keydown', 'keyup', 'keypress'].forEach(t => q.addEventListener(t, e => { e.stopPropagation(); if (t === 'keydown' && e.key === 'Enter') { const s0 = q.value.trim(); if (!s0) return;
+    // the tour's own answer first (a place, a spatial result, a spot); nothing inside matches: the assistant (Ask NAMMA, Gemini)
+    // takes the question by itself, else AI find (owner, 30 Nov: "if there is no answer internally it will reroute automatically")
+    const own = match(q.value).filter((x) => !x.info), mo = more(s0), m1 = own[0] || mo.find((x) => x.ask) || mo.find((x) => !x.info);
+    if (m1) { pick(m1); hits.innerHTML = ''; q.blur(); } } }));
   if (obs.length) {
     find.style.display = 'block';
     let down = null;

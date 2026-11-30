@@ -206,7 +206,10 @@ PLACES:\n${places}\nSPOTS:\n${spots}\nVISITOR: ${near ? `nearest place is ${near
 
   // ---- the search box is chat-able too: an "Ask NAMMA" row under the matches ----
   const prevMore = more, prevPick = pick;
-  more = (s) => prevMore(s).concat(s.length >= 2 ? [{ ask: s, label: 'Ask NAMMA: “' + esc(s) + '”', size: 'answers about anything in this place', words: '' }] : []);
+  // the assistant comes right after the tour's own results (and before AI find); when nothing in the tour matches, a hint
+  // says Enter asks it (make_tour: Enter goes to the assistant by itself then)
+  more = (s) => { const none = !match(s).some((x) => !x.info), row = { ask: s, label: 'Ask NAMMA: “' + esc(s) + '”', size: none ? 'nothing in the tour matches: press Enter and NAMMA (AI) answers' : 'answers about anything in this place', words: '' };
+    return (s.length >= 2 ? [row] : []).concat(prevMore(s)); };
   pick = (x) => (x && x.ask ? ask(x.ask) : prevPick(x));
   if (typeof searchOn === 'function') searchOn();
   // searchOn (poi_overlay.js) writes its own hint again whenever a place is added: keep this one
