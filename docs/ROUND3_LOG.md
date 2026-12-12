@@ -1213,3 +1213,22 @@ GitHub run 48790468996, Kaggle `namma-venue`: 112 min of Kaggle work after a 10-
   again as <kernel>-r2, then -r3 (at most 3 pushes; "requeue_min" in the run settings, 0 = off). The follow-up GitHub
   jobs get the final name through the workflow outputs (kernel -> COLLECT_KERNEL in fast.yml and big.yml).
 - Day 1: with this, a stuck queue costs 15 min, not hours. Pushing to both accounts at once stays the rule.
+
+### 13 Dec, 03:20 IST (21:50 UTC): run 11 PASSES: one spot fixed, the rest of the room untouched
+- Run 11 (BIGRUN n=6, anasrazy/namma-patch4; run 7's model and the clip fetched from the first account): Kaggle 13.6 min
+  (frames 1.5, placing 1.6, retrain 10.5), 22.7 min with the tour. Clip: 22 s around the spot (56 frames, all placed;
+  45 to train, 11 held out) plus the 105 old frames that see the region.
+- Region: 2.5 % of the room (36,545 splats before, 44,847 after), down from run 10's 94 %.
+- All three pass marks met:
+  1. Spot healed, on clip frames never trained on: 33.24 dB before -> 21.97 with the hole -> 38.17 after (whole frames,
+     exposure-fair: 31.24 -> 28.07 -> 32.42).
+  2. Old walk's views of the spot (12 frames): 30.29 before -> 25.69 with the hole -> 30.59 after (run 10: 25.86).
+  3. Far views against the old model: 46.4, 43.9, 46.4 dB (unchanged; run 10: 23–24).
+- Light match fitted (30.0 -> 39.9 dB on the surroundings; gains 0.98 / 0.975 / 0.961).
+- Pictures checked (compare.jpg via kaggle-get.yml): the dark smear by the pipe is gone; panel lights and wall colour
+  match the old model (run 10's after-picture was washed out).
+- Tour (new copy, 20261212-2108-…) opened in the browser: loads in about 80 s on a laptop (90.5 MB, not streamed), labels
+  in place, the repaired pipe and box look clean from two spots.
+- Limits, as measured: the "hole" was cut in on purpose and the clip comes from the same walk (same light, same day);
+  a real re-film at another time of day is not yet tested.
+- Study guide Part 7 updated (USP 1 now "measured", run 11 picture, the 4K question with its numbers); PDF rebuilt.
