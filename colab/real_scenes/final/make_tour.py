@@ -653,12 +653,12 @@ def walls_cells(Q, a, lo, hi, h, path=None, res=0.05):
         for i in np.argsort(-prof):
             if prof[i] < 0.8: break
             if all(abs(i - o) * res >= 0.3 for o in out): out.append(int(i))
-        idx = np.flatnonzero(inside.any(1 - axis)); ext = [idx.min(), idx.max() + 1]
+        idx = np.flatnonzero(inside.any(1 - axis)); ext = [int(idx.min()), int(idx.max()) + 1]
         for e in ext:
             if all(abs(e - o) * res >= 0.3 for o in out): out.append(int(e))
         out = sorted(set(o for o in out if ext[0] - r(1.0) <= o <= ext[1] + r(1.0))) or ext   # a wall can be a cupboard's depth behind the seen floor
-        if out[0] > ext[0]: out = [ext[0]] + out[out[0] - ext[0] < r(0.3):]                 # never a sliver next to the extent
-        if out[-1] < ext[1]: out = out[:len(out) - (ext[1] - out[-1] < r(0.3))] + [ext[1]]
+        if out[0] > ext[0]: out = [ext[0]] + out[int(out[0] - ext[0] < r(0.3)):]                 # never a sliver next to the extent
+        if out[-1] < ext[1]: out = out[:len(out) - int(ext[1] - out[-1] < r(0.3))] + [ext[1]]
         out = np.array(sorted(set(out))); return out, prof[np.clip(out, 0, len(prof) - 1)]   # the lines and how much wall each has
     (U, su), (V, sv) = lines(0), lines(1)
     cell = np.zeros((len(U) - 1, len(V) - 1), bool)
