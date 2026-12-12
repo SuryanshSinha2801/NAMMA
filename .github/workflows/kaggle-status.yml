@@ -1,5 +1,5 @@
 # Read-only: the status of the Kaggle jobs on both accounts (a running GitHub job cannot show it until it ends).
-# Pushes nothing to Kaggle. Manual start, or a push of this file.
+# Pushes nothing to Kaggle. Manual start, or a push of this file (last: run 11 on the second account, 13 Dec).
 name: kaggle-status
 on:
   workflow_dispatch:
