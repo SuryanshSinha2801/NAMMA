@@ -7,8 +7,8 @@ on:
     paths: [.github/workflows/kaggle-get.yml]
   workflow_dispatch:
     inputs:
-      account: {description: "first or second", default: first}
-      kernel: {description: "Kaggle job name", default: namma-patch2}
+      account: {description: "first or second", default: second}
+      kernel: {description: "Kaggle job name", default: namma-patch4}
       pattern: {description: "regex of files to fetch", default: 'patch/(compare\.jpg|patch_report\.json)$'}
 jobs:
   get:
@@ -17,8 +17,8 @@ jobs:
     steps:
       - run: pip install -q kaggle==2.2.5
       - env:
-          KAGGLE_API_TOKEN: ${{ (inputs.account || 'first') == 'first' && secrets.KAGGLE_TOKEN || secrets.KAGGLE_TOKEN_BACKUP }}
-          KERNEL: ${{ inputs.kernel || 'namma-patch2' }}
+          KAGGLE_API_TOKEN: ${{ (inputs.account || 'second') == 'first' && secrets.KAGGLE_TOKEN || secrets.KAGGLE_TOKEN_BACKUP }}
+          KERNEL: ${{ inputs.kernel || 'namma-patch4' }}
           PAT: ${{ inputs.pattern || 'compare.jpg|patch_report.json' }}
         run: |
           u=$(python -c "from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values['username'])")
