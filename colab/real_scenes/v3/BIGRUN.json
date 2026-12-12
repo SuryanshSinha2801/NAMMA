@@ -1,24 +1,21 @@
 {
- "n": 4,
+ "n": 5,
  "backend": "kaggle",
- "source": "dl3dv-video:389a460ca1995e0658e85fe8e6b520b4e88b370cd6710dfe728b1564bba31aee",
+ "source": "patch:namma-speed",
+ "clip": "kaggle:suryanshsinha28/namma-in-20261116-132659-2f21",
+ "from_user": "suryanshsinha28",
+ "kernel": "namma-patch3",
+ "only_if_idle": true,
  "env": {
   "NAMMA_REF": "round3/finale",
-  "FAST": "1",
-  "FAST_DEPS": "1",
-  "NFRAMES": "auto",
-  "FAST_FRAMES": "420",
-  "LONG": "1440",
-  "OBJECTS": "0",
-  "FULL_RES": "1",
-  "VARIANTS": "[[\"full\", 28000, 3000000, \"fbg+dense+prior+crop1024_0.5\"], [\"base\", 28000, 1500000, \"fbg+dense+prior\"]]"
+  "PATCH_SIM": "hole",
+  "PATCH_STEPS": "4000",
+  "PATCH_OLD": "1",
+  "PATCH_CLIP_PAD": "0.01",
+  "PATCH_REGION": "hole",
+  "PATCH_REGION_GROW": "2.0"
  },
- "runner_env": {
-  "TOUR_FORMAT": "lod"
- },
- "scene": "the 37 m2 test room of runs 4 and 6 (DL3DV-Benchmark #44, its original 4K phone video; non-commercial data, testing only)",
+ "scene": "the switch room: run 7's model, frames and cameras (namma-speed output); the 'clip' is the stretch of its own video around the middle of the walk",
  "how": "set n to a new number and push to round3/finale: .github/workflows/big.yml -> gh_run.py -> Kaggle (backend kaggle: second account, KAGGLE_TOKEN_BACKUP) or Modal (backend modal: MODAL_TOKEN_ID / MODAL_TOKEN_SECRET) -> v3/run.py",
- "note": "4K run 1 (11 Dec), free Kaggle T4s on the second account: the DL3DV 4K phone video (non-commercial data, testing only). Same frames and cameras for both models. full = whole frames at 1,440 px for the first half, then random 1,024 px crops of the full-size frames (fast_patch NM_CROP, run.py FULL_RES), 3 M splats; base = today's quality recipe at 1,440 px, 1.5 M splats. Scored at 1,440 px (heldout_*) and at the video's full size (fullsize_*, v3_qa.full_size, qa_detail_full.jpg). The tour is built from full. | 12 Dec: second try (n=2): the first sat \"queued\" on Kaggle for 17 h; a 1-minute GPU check on the same account then ran at once (kaggle-check.yml). | 12 Dec, restart: the earlier push sat queued for hours; inputs are now fetched by the job itself (nothing attached), which on both accounts starts at once. (n=4: the links are now passed in the script, not the environment)",
- "kernel": "namma-4k",
- "only_if_idle": true
+ "note": "run 11 (12 Dec): the spot fix again, changed after run 10 (which healed the hole but retrained 94 % of the room and made the old walk's views of the spot 3.9 dB worse). Now: a short clip (the 8 % of the video around the spot, about 22 s, PATCH_CLIP_PAD 0.01), the region limited to the bad spot itself grown x2 as if marked in the tour (PATCH_REGION hole), and old frames that see the spot kept in training (PATCH_OLD 1). Pass: old views of the spot >= before, far views unchanged (close to the hole-only reference), the spot healed on held-out clip frames. Tour as a new copy; no earlier tour is touched. | 13 Dec: moved to the second account: on the first it sat queued for 2 h with nothing attached while the second was idle. The earlier run and the clip stay on the first account (from_user); the job fetches them with that account's links (KAGGLE_FROM_TOKEN)."
 }

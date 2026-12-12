@@ -18,6 +18,8 @@ V = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, V)
 cfg = json.load(open(os.environ.get('RUN_JSON') or f'{V}/RUN.json'))                     # RUN_JSON: the inbox runner's settings
 import kaggle_io                                                                              # the Kaggle account is the token's own
 KU = kaggle_io.account(cfg); KID = f"{KU}/{cfg.get('kernel', 'namma-v3')}"                      # inbox jobs: their own kernel
+FROM = cfg.get('from_user') or KU      # patch runs: the account the earlier run and the clip live on; its token is KAGGLE_FROM_TOKEN
+TOKENS = {FROM: os.environ['KAGGLE_FROM_TOKEN']} if FROM != KU and os.environ.get('KAGGLE_FROM_TOKEN') else {}
 if os.environ.get('COLLECT'): cfg['collect'] = True                                       # the workflow's follow-up jobs
 OUT = os.path.abspath('out'); T0 = time.time(); RUN = time.strftime('%Y%m%d-%H%M')
 BACKEND = cfg.get('backend', 'kaggle')                 # 'modal' (11 Dec): the same job on a rented card (v3/big_gpu.py, v3/modal_app.py)
@@ -154,12 +156,13 @@ else:
         info['sample_input'] = rel
     elif src.startswith('reuse:'):                                                            # an earlier run's frames + camera model
         datasets, env['REUSE'] = [], '1'; info['reuse'] = src[6:]                                # (its Kaggle output; own account)
-    elif src.startswith('patch:'):                                                            # fix one spot (final/patch_job.py, 12 Dec): the
+    elif src.startswith('patch:'):
+        assert FROM == KU or TOKENS.get(FROM), f'from_user {FROM}: KAGGLE_FROM_TOKEN is not set'    # fix one spot (final/patch_job.py, 12 Dec)
         clip = cfg.get('clip', '')                                                            # earlier run's output + the re-filmed clip
         assert clip.startswith('kaggle:'), 'patch: name the re-filmed clip as "clip": "kaggle:<dataset>" (a video on this Kaggle account)'
-        ds_ = clip[7:] if '/' in clip[7:] else f'{KU}/{clip[7:]}'
-        rc, st = kg('datasets', 'status', ds_, check=False)
-        if rc or 'ready' not in st.lower(): sys.exit(f'clip dataset {ds_} is not ready on this Kaggle account: nothing started')
+        ds_ = clip[7:] if '/' in clip[7:] else f'{FROM}/{clip[7:]}'
+        with kaggle_io.as_user(TOKENS.get(ds_.split('/')[0])): rc, st = kg('datasets', 'status', ds_, check=False)
+        if rc or 'ready' not in st.lower(): sys.exit(f'clip dataset {ds_} is not ready: nothing started')
         datasets = [ds_]; env.update(PATCH='1', SOURCE=f'kaggle:{ds_.split("/")[-1]}'); env.setdefault('FAST', '1'); info['patch_base'] = src[6:]
         sp_ = cfg.get('spot')                                                                 # the spot marked in the tour: [x, y, z, r] (room
         if isinstance(sp_, dict):                                                             # metres), or {space, folder, n}: fix n of that
@@ -206,11 +209,11 @@ else:
         meta = json.load(open(f'{V}/kernel-metadata.json')); meta.update(id=KID, title=KID.split('/')[1], dataset_sources=datasets)
         meta['kernel_sources'] = [k for k in meta.get('kernel_sources', []) if k.startswith(KU + '/')]   # another account's build cache: not usable
         if src.startswith(('reuse:', 'patch:')):
-            assert f'{KU}/{src[6:]}' != KID, 'reuse/patch: the job must not overwrite the run it starts from (use another kernel name)'
-            meta['kernel_sources'].append(f'{KU}/{src[6:]}')
+            assert f'{FROM}/{src[6:]}' != KID, 'reuse/patch: the job must not overwrite the run it starts from (use another kernel name)'
+            meta['kernel_sources'].append(f'{FROM}/{src[6:]}')
         fetch = None
         if not cfg.get('attach'):                 # 12 Dec: attached inputs keep a GPU job queued for hours; the job fetches them
-            fetch = kaggle_io.links(meta.get('dataset_sources') or [], meta.get('kernel_sources') or [], say)   # itself instead
+            fetch = kaggle_io.links(meta.get('dataset_sources') or [], meta.get('kernel_sources') or [], say, TOKENS)   # itself instead
             meta['dataset_sources'], meta['kernel_sources'] = [], []
         json.dump(meta, open('kern/kernel-metadata.json', 'w'))
         code = open(f'{V}/run.py').read(); first = 'import glob, json, os, shutil, subprocess, sys, time\n'; assert first in code
