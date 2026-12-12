@@ -16,6 +16,8 @@ jobs:
       matrix:
         include:
           - account: first
+            stuck: namma-speed
+          - account: second
             stuck: namma-patch3
     steps:
       - run: pip install -q kaggle==2.2.5
@@ -52,11 +54,9 @@ jobs:
                   if s != st: print(f'  [{(time.time() - t0) / 60:4.1f} min]', s[-70:]); st = s
                   if any(w in s for w in ('complete', 'error', 'cancel', 'running')): break
               return 'started' if any(w in st for w in ('complete', 'running')) else st[-60:]
-          # step 7 (13 Dec): run 11 sat queued 2 h on the first account; it moves to the second (big.yml), so the queued copy is removed.
-          # step 6 (12 Dec): remove the broken run-10 push (links in the environment) still queued; the fix is in (gh_run.py: the job fetches its own inputs). The stuck versions are removed so the
-          # runs can be pushed again; only a job that is still QUEUED (never ran, no output) is removed.
-          st = kg('kernels', 'status', f'{u}/{stuck}')
-          if 'queued' in st.lower(): print('remove the stuck job:', kg('kernels', 'delete', f'{u}/{stuck}', '-y')[-60:])
-          else: print('not removed, it is not queued:', st[-60:])
-          print('stuck job now:', kg('kernels', 'status', f'{u}/{stuck}')[-90:])
+          # step 8 (13 Dec, 21:05 UTC): run 11 has sat queued 1 h 20 min on the second account too. Does a bare 1-minute GPU job
+          # start now on each account? Nothing is removed; run 11 is not touched.
+          print('bare GPU job:', trial('namma-qtest-a', False, False))
+          print('GPU + internet:', trial('namma-qtest-b', True, False))
+          print('run 11 / stuck job now:', kg('kernels', 'status', f'{u}/{stuck}')[-90:])
           PY
