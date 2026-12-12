@@ -2,6 +2,9 @@
 # Never tour links or tokens: only the files matched by the pattern.
 name: kaggle-get
 on:
+  push:
+    branches: [round3/finale]
+    paths: [.github/workflows/kaggle-get.yml]
   workflow_dispatch:
     inputs:
       account: {description: "first or second", default: first}
@@ -14,9 +17,9 @@ jobs:
     steps:
       - run: pip install -q kaggle==2.2.5
       - env:
-          KAGGLE_API_TOKEN: ${{ inputs.account == 'first' && secrets.KAGGLE_TOKEN || secrets.KAGGLE_TOKEN_BACKUP }}
-          KERNEL: ${{ inputs.kernel }}
-          PAT: ${{ inputs.pattern }}
+          KAGGLE_API_TOKEN: ${{ (inputs.account || 'first') == 'first' && secrets.KAGGLE_TOKEN || secrets.KAGGLE_TOKEN_BACKUP }}
+          KERNEL: ${{ inputs.kernel || 'namma-patch2' }}
+          PAT: ${{ inputs.pattern || 'patch/(compare\\.jpg|patch_report\\.json)$' }}
         run: |
           u=$(python -c "from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values['username'])")
           mkdir -p got && kaggle kernels output "$u/$KERNEL" -p got --file-pattern "$PAT" -o | tail -3
