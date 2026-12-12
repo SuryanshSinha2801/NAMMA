@@ -1203,3 +1203,13 @@ GitHub run 48790468996, Kaggle `namma-venue`: 112 min of Kaggle work after a 10-
   the second. The queued copy on the first account was deleted (never ran, no output); the GitHub waiter cancelled.
 - Run 11 restarted as BIGRUN n=5 (anasrazy/namma-patch3), same settings.
 - Day 1 rule, sharper: push the venue run to both accounts at once; whichever starts first is kept.
+
+### 13 Dec, 02:45 IST (21:15 UTC): a queued push is now replaced automatically; run 11 running
+- Measured at 21:05 UTC: run 11's push (anasrazy/namma-patch3) had sat "queued" 1 h 20 min, yet fresh 1-minute GPU jobs
+  (with and without internet) started within 0.3 min on both accounts (kaggle-diag.yml step 8). So a single push can get
+  stuck while the pool is free. The stuck push was deleted (queued only, no output) and run 11 pushed again as
+  namma-patch4 (BIGRUN n=6): RUNNING within 3 minutes.
+- gh_run.py now does this itself: a Kaggle job still "queued" (never running) 15 min after its push is deleted and pushed
+  again as <kernel>-r2, then -r3 (at most 3 pushes; "requeue_min" in the run settings, 0 = off). The follow-up GitHub
+  jobs get the final name through the workflow outputs (kernel -> COLLECT_KERNEL in fast.yml and big.yml).
+- Day 1: with this, a stuck queue costs 15 min, not hours. Pushing to both accounts at once stays the rule.

@@ -222,12 +222,22 @@ else:
         open('kern/run.py', 'w').write(code); say('job settings', env, 'inputs', datasets)
         say(kg('kernels', 'push', '-p', 'kern')[1][-400:]); t_push = time.time(); stage('training')
 
-seen, last = False, ''
+if cfg.get('collect') and os.environ.get('COLLECT_KERNEL'):   # the job may have been pushed again as <kernel>-r2 / -r3 (below)
+    KID = os.environ['COLLECT_KERNEL']; say('collect:', KID.split('/')[1])
+seen, last, ran, tries = False, '', False, 1
 if BACKEND != 'modal': s = ''                          # Kaggle: the status is polled below; Modal: big_gpu.run has already waited
-while BACKEND != 'modal' and time.time() - T0 < 345 * 60:
-    time.sleep(60); rc, s = kg('kernels', 'status', KID, check=False); s = s.lower()
+REQUEUE = float(cfg.get('requeue_min', 15))            # 13 Dec: run 11's push sat "queued" 2 h on one account and 1 h 20 min on the
+while BACKEND != 'modal' and time.time() - T0 < 345 * 60:   # other while fresh 1-minute GPU jobs started at once on both; a new push
+    time.sleep(60); rc, s = kg('kernels', 'status', KID, check=False); s = s.lower()          # of the same job then ran within minutes
     if rc: say('status check failed:', s[-150:]); continue
     if s != last: say('status:', s[-100:]); last = s
+    if 'running' in s: ran = True
+    if ('queued' in s and not ran and not cfg.get('collect') and t_push and tries < 3 and REQUEUE > 0
+            and time.time() - t_push > REQUEUE * 60):  # still queued: remove that push (never ran, no output) and push it again
+        say(f'queued for {(time.time() - t_push) / 60:.0f} min: removing that push and pushing the job again'); kg('kernels', 'delete', KID, '-y', check=False)
+        tries += 1; KID = f"{KU}/{cfg.get('kernel', 'namma-v3')}-r{tries}"; m_ = json.load(open('kern/kernel-metadata.json'))
+        m_.update(id=KID, title=KID.split('/')[1]); json.dump(m_, open('kern/kernel-metadata.json', 'w'))
+        say(kg('kernels', 'push', '-p', 'kern')[1][-200:]); t_push = time.time(); last = ''; continue
     if 'running' in s or 'queued' in s: seen = True
     if 'error' in s or 'cancel' in s: break
     if 'complete' in s and (seen or time.time() - t_push > 900): break                    # (the previous version also reads 'complete')
@@ -235,10 +245,10 @@ ok = 'complete' in s
 LATE = 240                                              # minutes; only in workflows with a follow-up job (they set COLLECT). Run 4 (10 Dec) came back after 308 min (115 of them in Kaggle's
 if ok and BACKEND != 'modal' and os.environ.get('COLLECT') == '' and os.environ.get('GITHUB_OUTPUT') and time.time() - T0 > LATE * 60:   # queue) and its tour build was cut
     say(f'finished on Kaggle after {(time.time() - T0) / 60:.0f} min: results and tour are left to the next job, which has a full 6 hours')
-    open(os.environ['GITHUB_OUTPUT'], 'a').write('still_running=true\n'); sys.exit(0)
+    open(os.environ['GITHUB_OUTPUT'], 'a').write(f'still_running=true\nkernel={KID}\n'); sys.exit(0)
 if 'running' in s or 'queued' in s:                     # longer than one GitHub job (6 h): the workflow's next job collects it
     say('still running on Kaggle after', round((time.time() - T0) / 60), 'min: the next job collects it'); stage('training', note='still training')
-    if os.environ.get('GITHUB_OUTPUT'): open(os.environ['GITHUB_OUTPUT'], 'a').write('still_running=true\n')
+    if os.environ.get('GITHUB_OUTPUT'): open(os.environ['GITHUB_OUTPUT'], 'a').write(f'still_running=true\nkernel={KID}\n')
     sys.exit(0)
 
 os.makedirs(OUT, exist_ok=True)

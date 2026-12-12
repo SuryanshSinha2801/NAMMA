@@ -29,6 +29,7 @@ jobs:
       COLLECT: ""
     outputs:
       still_running: ${{ steps.go.outputs.still_running }}
+      kernel: ${{ steps.go.outputs.kernel }}
     steps: &steps
       - name: Room on the runner's disk (a 4K video is staged here before it goes to the card)
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup && df -h / | tail -1
@@ -72,8 +73,10 @@ jobs:
     timeout-minutes: 358
     env:
       COLLECT: "1"
+      COLLECT_KERNEL: ${{ needs.run.outputs.kernel }}
     outputs:
       still_running: ${{ steps.go.outputs.still_running }}
+      kernel: ${{ steps.go.outputs.kernel }}
     steps: *steps
   collect2:
     needs: collect1
@@ -82,4 +85,5 @@ jobs:
     timeout-minutes: 358
     env:
       COLLECT: "1"
+      COLLECT_KERNEL: ${{ needs.collect1.outputs.kernel }}
     steps: *steps

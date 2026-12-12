@@ -25,6 +25,7 @@ jobs:
       COLLECT: ""
     outputs:
       still_running: ${{ steps.go.outputs.still_running }}
+      kernel: ${{ steps.go.outputs.kernel }}
     steps: &steps
       - uses: actions/checkout@v4
         with:
@@ -67,8 +68,10 @@ jobs:
     timeout-minutes: 358
     env:
       COLLECT: "1"
+      COLLECT_KERNEL: ${{ needs.run.outputs.kernel }}
     outputs:
       still_running: ${{ steps.go.outputs.still_running }}
+      kernel: ${{ steps.go.outputs.kernel }}
     steps: *steps
   collect2:
     needs: collect1
@@ -77,4 +80,5 @@ jobs:
     timeout-minutes: 358
     env:
       COLLECT: "1"
+      COLLECT_KERNEL: ${{ needs.collect1.outputs.kernel }}
     steps: *steps
