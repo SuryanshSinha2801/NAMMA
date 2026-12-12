@@ -1180,3 +1180,26 @@ GitHub run 48790468996, Kaggle `namma-venue`: 112 min of Kaggle work after a 10-
   views unchanged (>= 40 dB), the spot healed.
 - Pitch: until run 11 passes, lead with USP 2 (a guide, not a map); one-spot repair is "built, first test heals the
   hole, being tuned".
+
+### 13 Dec, 01:15 IST (12 Dec 19:40 UTC): 4K test result: full-size training is worse; dropped
+- Run (BIGRUN n=4, anasrazy/namma-4k, inputs fetched by the job): Kaggle ran it in 190 min. Same 420 frames and cameras
+  for both models of the DL3DV 4K phone video (37 m² room, non-commercial test data).
+- base (today's recipe, 1,440 px, 1.5 M splats, 79 min training): held-out 25.71 dB (29.43 exposure-fair), SSIM 0.905,
+  LPIPS 0.238; at the video's full size 24.98 dB, fine detail 24.57 dB.
+- full (1,440 px for half, then random 1,024 px crops of the full-size frames, 3 M splats, 124 min training): held-out
+  22.38 dB (24.74 fair), SSIM 0.867, LPIPS 0.326; at full size 21.58 dB, fine detail 22.53 dB. Worse on every number,
+  including the fine-detail score it was meant to raise, and 57 % slower. Its own quality check failed it.
+- Decision: no 4K / crop training on Day 1. Sharper text has to come from elsewhere (frames picked sharper, more frames
+  near text, the detail layer).
+- Its tour did not build: make_tour.py floor plan crashed on a numpy bool used as a list index (TypeError, line 660).
+  Fixed (plain ints for the room extent); old line fails, new line works in a local check. That bug would have stopped
+  any venue whose floor-plan extent hit that branch.
+
+### 13 Dec, 01:15 IST: run 11 moved to the second Kaggle account
+- Run 11 (FASTRUN n=11) sat "queued" on the first account for 2 h 10 min with nothing attached, while the second account
+  was idle: the fetch fix cut the queue, but does not remove it on every push.
+- gh_run.py: a patch run can name the account its earlier run and clip live on ("from_user"); download links for those
+  are made with that account's token (KAGGLE_FROM_TOKEN in big.yml = the first account's secret), the job itself runs on
+  the second. The queued copy on the first account was deleted (never ran, no output); the GitHub waiter cancelled.
+- Run 11 restarted as BIGRUN n=5 (anasrazy/namma-patch3), same settings.
+- Day 1 rule, sharper: push the venue run to both accounts at once; whichever starts first is kept.
