@@ -1,16 +1,19 @@
 {
- "n": 10,
+ "n": 11,
  "source": "patch:namma-speed",
  "clip": "kaggle:namma-in-20261116-132659-2f21",
- "kernel": "namma-patch2",
+ "kernel": "namma-patch3",
  "only_if_idle": true,
  "env": {
   "NAMMA_REF": "round3/finale",
   "PATCH_SIM": "hole",
   "PATCH_STEPS": "4000",
-  "PATCH_OLD": "0"
+  "PATCH_OLD": "1",
+  "PATCH_CLIP_PAD": "0.01",
+  "PATCH_REGION": "hole",
+  "PATCH_REGION_GROW": "2.0"
  },
  "scene": "the switch room: run 7's model, frames and cameras (namma-speed output); the 'clip' is the stretch of its own video around the middle of the walk",
  "how": "change n and push to round3/finale: .github/workflows/fast.yml -> gh_run.py (RUN_JSON) -> v3/run.py",
- "note": "run 10 (12 Dec): first test of 'fix one spot from a re-filmed clip' (final/patch_job.py, patch_register.py, patch_train.py; method after CL-Splats, ICCV 2025). A hole is cut where the middle of the old walk looks; the clip's frames are placed among the OLD cameras (none moves), only the region they cover is retrained from the clip alone, everything else is the old model untouched. Report: held-out clip frames and the old held-out views of the spot, before / with the hole / after, and far views unchanged. Its tour is a new copy; no earlier tour is touched. | 12 Dec, restart: the earlier push sat queued for hours; inputs are now fetched by the job itself (nothing attached), which on both accounts starts at once. (second restart: the links are now passed in the script, not the environment) (third start under a new job name, namma-patch2)"
+ "note": "run 11 (12 Dec): the spot fix again, changed after run 10 (which healed the hole but retrained 94 % of the room and made the old walk's views of the spot 3.9 dB worse). Now: a short clip (the 8 % of the video around the spot, about 22 s, PATCH_CLIP_PAD 0.01), the region limited to the bad spot itself grown x2 as if marked in the tour (PATCH_REGION hole), and old frames that see the spot kept in training (PATCH_OLD 1). Pass: old views of the spot >= before, far views unchanged (close to the hole-only reference), the spot healed on held-out clip frames. Tour as a new copy; no earlier tour is touched."
 }

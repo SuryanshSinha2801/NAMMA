@@ -82,6 +82,10 @@ if os.environ.get('PATCH_SPOT'):                                                
         'the marked spot is empty in both the old model and the clip: check that the clip films that spot'
     region = spot; sxyz, srgb = sxyz[inside(sxyz, (spot[0] - 0.1 * h_, spot[1] + 0.1 * h_))], srgb[inside(sxyz, (spot[0] - 0.1 * h_, spot[1] + 0.1 * h_))]
     assert len(sxyz) >= 10 or os.environ.get('PATCH_SIM'), f'only {len(sxyz)} new 3D points inside the marked spot: film closer to it, slowly, with more sideways movement'
+if os.environ.get('PATCH_REGION') == 'hole' and hole is not None and spot is None:    # test (run 11): the region is the bad spot
+    hc, hh = (hole[0] + hole[1]) / 2, (hole[1] - hole[0]) / 2 * float(os.environ.get('PATCH_REGION_GROW', 2.0))   # itself, as if marked
+    region = (hc - hh, hc + hh); kk = inside(sxyz, (hc - 1.1 * hh, hc + 1.1 * hh)); sxyz, srgb = sxyz[kk], srgb[kk]  # in the tour, not all
+    say(f'region = the bad spot grown x{os.environ.get("PATCH_REGION_GROW", 2.0)} (not everything the clip sees); clip points inside: {int(kk.sum())}')
 mb = damaged['means'].cpu().numpy(); act = inside(mb, region)
 frozen = take(damaged, torch.from_numpy(~act).to(dev)); active0 = take(damaged, torch.from_numpy(act).to(dev))
 say(f'region {np.round(region[1] - region[0], 2).tolist()} (scene units): {int(act.sum())} old splats retrained ({act.mean() * 100:.1f} %), {int((~act).sum())} frozen')
@@ -244,6 +248,7 @@ with torch.no_grad():
         old_ev.append([round(psnr(fair(render(s, p.camtoworlds[i])[0].clamp(0, 1), gt), gt), 2) for s in (s0, damaged, patched)])
     far = sorted(range(len(p.image_names)), key=lambda i: -np.linalg.norm(p.camtoworlds[i][:3, 3] - ctr))[:3]
     same = [round(psnr(render(s0, p.camtoworlds[i])[0].clamp(0, 1), render(patched, p.camtoworlds[i])[0].clamp(0, 1)), 1) for i in far]
+    same_hole = [round(psnr(render(s0, p.camtoworlds[i])[0].clamp(0, 1), render(damaged, p.camtoworlds[i])[0].clamp(0, 1)), 1) for i in far] if hole is not None else None   # how much the hole alone changes them
 if rows:
     pick = rows[:: max(1, len(rows) // 3)][:3]; sheet = torch.cat(pick, 0).cpu().numpy()
     sc = 1600 / sheet.shape[1]; Image.fromarray((sheet * 255).astype(np.uint8)).resize((1600, int(sheet.shape[0] * sc))).save(f'{OUT}/compare.jpg', quality=90)
@@ -257,5 +262,5 @@ rep = dict(new_frames=rr['new_frames'], placed=len(new_names), held_out=len(held
            old_views_of_spot=dict(frames=len(old_ev), before_fair=round(float(np.mean([x[0] for x in old_ev])), 2) if old_ev else None,
                                   damaged_fair=round(float(np.mean([x[1] for x in old_ev])), 2) if old_ev and hole is not None else None,
                                   after_fair=round(float(np.mean([x[2] for x in old_ev])), 2) if old_ev else None),
-           light_match=light, spot=None if spot is None else dict(room=os.environ['PATCH_SPOT'], scene_box=[np.round(spot[0], 4).tolist(), np.round(spot[1], 4).tolist()]), used_old_frames=len(old_ok), far_views_unchanged_psnr=same, hole_test=hole is not None, per_frame=ev)
+           light_match=light, spot=None if spot is None else dict(room=os.environ['PATCH_SPOT'], scene_box=[np.round(spot[0], 4).tolist(), np.round(spot[1], 4).tolist()]), used_old_frames=len(old_ok), far_views_unchanged_psnr=same, far_views_with_hole_psnr=same_hole, hole_test=hole is not None, per_frame=ev)
 json.dump(rep, open(f'{OUT}/patch_report.json', 'w'), indent=1); say('PATCH', json.dumps({k: v for k, v in rep.items() if k != 'per_frame'}))

@@ -35,7 +35,8 @@ def run(g):
     clip = src
     if SIM == 'hole':
         a, b = int(N * 0.47), int(N * 0.53); hole = f'{a},{b}'                  # the "bad spot": where the middle of the old walk looks
-        t0, t1 = dur * 0.36, dur * 0.64                                         # the "re-filmed clip": that stretch of the original video
+        pad = float(os.environ.get('PATCH_CLIP_PAD', 0.11))                     # the "re-filmed clip": that stretch of the original video
+        t0, t1 = dur * (0.47 - pad), dur * (0.53 + pad)                         # (run 11: pad 0.01 = a short clip around the spot only)
         clip = f'{W}/clip.mp4'; sh(f'ffmpeg -v error -y -ss {t0:.2f} -to {t1:.2f} -i "{src}" -an -c:v libx264 -crf 12 -preset veryfast {clip}', check=True)
         say(f'hole test: hole where old frames {a}-{b} of {N} look; clip = the original video from {t0:.0f} s to {t1:.0f} s')
         dur = t1 - t0
@@ -88,7 +89,7 @@ def run(g):
     summ = dict(kind='patch', base=os.path.basename(R0), sim=SIM or None, clip_frames=k, placed=rr['localised'], seeds=rr['seeds'],
                 minutes=dict(frames=round((time.time() - T0) / 60 - reg_min - train_min, 1), place=round(reg_min, 1), retrain=round(train_min, 1),
                              total=round((time.time() - T0) / 60, 1)),
-                heldout=rep['heldout'], old_views_of_spot=rep['old_views_of_spot'], light_match=rep.get('light_match'), region_share=rep['region_share'], far_views_unchanged_psnr=rep['far_views_unchanged_psnr'])
+                heldout=rep['heldout'], old_views_of_spot=rep['old_views_of_spot'], light_match=rep.get('light_match'), region_share=rep['region_share'], far_views_unchanged_psnr=rep['far_views_unchanged_psnr'], far_views_with_hole_psnr=rep.get('far_views_with_hole_psnr'), train_views_old=rep.get('train_views_old'))
     json.dump(summ, open(f'{O}/patch/patch_summary.json', 'w'), indent=1); json.dump(dict(source=os.environ.get('SOURCE'), patch=summ), open(f'{O}/v3_summary.json', 'w'), indent=1)
     for x in ('patch/patch_summary.json', 'patch/patch_report.json', 'patch/register_report.json', 'patch/compare.jpg'):
         if os.path.exists(f'{O}/{x}'): g['push'](f'{O}/{x}', x)
