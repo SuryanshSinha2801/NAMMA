@@ -15,8 +15,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - account: first
-            stuck: namma-speed
           - account: second
             stuck: namma-patch3
     steps:
@@ -54,9 +52,9 @@ jobs:
                   if s != st: print(f'  [{(time.time() - t0) / 60:4.1f} min]', s[-70:]); st = s
                   if any(w in s for w in ('complete', 'error', 'cancel', 'running')): break
               return 'started' if any(w in st for w in ('complete', 'running')) else st[-60:]
-          # step 8 (13 Dec, 21:05 UTC): run 11 has sat queued 1 h 20 min on the second account too. Does a bare 1-minute GPU job
-          # start now on each account? Nothing is removed; run 11 is not touched.
-          print('bare GPU job:', trial('namma-qtest-a', False, False))
-          print('GPU + internet:', trial('namma-qtest-b', True, False))
-          print('run 11 / stuck job now:', kg('kernels', 'status', f'{u}/{stuck}')[-90:])
+          # step 9 (13 Dec, 21:10 UTC): bare GPU jobs start at once on both accounts while run 11's push sits queued, so the
+          # stuck push itself is the problem. Remove it (QUEUED only: never ran, no output); run 11 is pushed again as namma-patch4.
+          st = kg('kernels', 'status', f'{u}/{stuck}')
+          if 'queued' in st.lower(): print('remove the stuck job:', kg('kernels', 'delete', f'{u}/{stuck}', '-y')[-60:])
+          else: print('not removed, it is not queued:', st[-60:])
           PY
