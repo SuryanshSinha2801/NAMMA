@@ -1346,3 +1346,25 @@ and judge 3 found blur reads as hiding defects on a real capture.
   textured mesh too), built from the mesh we already make for collision; (2) sharp 360° views at a few standing spots from
   phone panoramas taken during capture (an SOP step), shown when the visitor stands on that marker; (3) the outside seen
   through windows as a far cube map, so it never has floaters.
+
+## 13 Dec, 12:10 IST: overview as a coloured mesh, streamed copy measured, painted fix on a GPU
+
+**Overview button (built, tested locally, publishing as copy `tour_r3ov`)**
+- Source: the room mesh every run already makes (`mesh_tsdf.py`: depth rendered from the splats, TSDF fusion, colours from the real photos). Run 7's: 0.97 M faces, 26.95 dB on held-out frames.
+- `make_tour.overview()`: cut to the room box, ceiling removed (top 0.4 m), simplified to 184 k faces, recoloured from the full mesh, floor holes (dark mats, shiny floor) filled with a 4 cm grid coloured from nearby floor. 4.4 MB `overview.glb` + `overview.json`.
+- One-sided faces: walls between the camera and the room vanish, like a dollhouse. The camera goes to the side the filmed surfaces face (area-weighted wall normals), 50° down.
+- Page: cube button in the floor-plan bar (only shown when `overview.json` exists), "Back inside" restores the walk view; Escape too. `patch_js` exposes `window.nammaOrbit` (works on minified builds).
+- Checked on run 7's local copy: clean room from above, no haze, places in position, Back inside restores splats and the previous camera mode. 23/23 browser tests pass.
+- Built automatically from now on: new tours (`make_tour.build`) and every page update (`tour_publish.py` head).
+
+**Can the mesh make the walk view better? (measured on run 7, laptop)**
+- No as a replacement: the mesh scores 26.95 dB against the splats' 30.09 dB, and drawn together with the splats in walk mode it covers the real floor with flat grey patches where the mesh has holes. Kept only for the overview.
+- Possible later: mesh depth for a focus effect, and as the outside-the-window backdrop. Not built.
+
+**Streamed copy `tour_r3lod` (run 7, 4 levels: 1.5 M / 450 k / 150 k / 45 k splats)**
+- Live check passed: 6 spots match 0.92–0.97, zoom 1.0, direction 0°.
+- First picture at phone size, 9 Mbps / 150 ms (headless Chrome, laptop GPU, not a real phone): 6.5 s and 8.5 s. The single-file copy of the same model showed nothing within 60 s (78 MB).
+
+**Painted fix:** staged as job 20261213-064500-9a7e (the 03:22 test clip, Electrical panel 4, 7 painted dabs, 20 cm brush), running in `fix.yml`.
+
+**Still open today:** two-video test (big.yml 49071781637, running); cinematic focus (not built); real phone check of the streamed copy.
