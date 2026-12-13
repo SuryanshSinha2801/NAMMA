@@ -1314,3 +1314,20 @@ GitHub run 48790468996, Kaggle `namma-venue`: 112 min of Kaggle work after a 10-
 5. **Game-like chunk loading**: the scene streams in pieces near the viewer first, farther pieces later, no full-scene wait.
 6. **Phone fps back up**: phone optimisations we had earlier were lost; find what was removed and restore it, then more.
 - Rule for 3-6 (owner): modern methods only (papers, open code, open weights), independent AI judges asked at every decision.
+
+### 13 Dec, 11:30 IST: Nukxon-style items, judged and measured
+**Judges (three, independent).** All three agreed: (1) streamed chunks back as the tour format, no fixed 4 M splat budget, so
+phones get the viewer's own smaller budget again (this is both "chunk loading" and "phone fps"); (2) the room cut and height
+slice done per splat in the viewer engine (`setWorkBufferModifier` + `setParameter`, rebuilt only when the slider moves);
+(3) no `--filter-cluster` (it deletes the outside seen through the windows); (4) depth of field at most a hidden desktop option.
+Judge 1 noted the floater filter was already measured useless here (trial 7b: 0.06 % removed, nothing visible changed).
+**Built:** new copy `tour_r3lod` of run 7's switch room in the streamed format (`PUBLISH.json` "format": "lod", GitHub run
+49074249369). Earlier tours untouched.
+**Dollhouse, measured and dropped (local copy only, nothing published).** The per-splat cut works live (outside the room
+footprint and above a height hidden, WebGPU, `nammaOrbit` exposed for the camera). But viewed from above, a model filmed
+from a walk is a grey haze and streaks: large faint splats in the room's air that are never seen from the filmed path, and
+floor and wall tops never filmed from above. Hiding faint (alpha < 0.3–0.5) and large (> 0.15–0.3 m) splats only in the
+overview helped a little; a lower cutaway angle was no better. Nukxon's own dollhouse has the same smears at the windows
+(screenshots s12, s13). Decision: no splat dollhouse; the clean overview stays the 3D floor plan (solid walls).
+**Depth of field:** not built. The viewer's post-effect chain is not reachable from the page without another bundle patch,
+and judge 3 found blur reads as hiding defects on a real capture.
