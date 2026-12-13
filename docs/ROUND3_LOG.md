@@ -1375,3 +1375,9 @@ and judge 3 found blur reads as hiding defects on a real capture.
 - **Model: failed.** 14.76 dB, SSIM 0.50; the tour (folder 20261213-0529-81b5…) opens to streaks from the start view. Gemini found 0 places.
 - Likely causes (not tested one by one): 68 frames for a 16 m concourse (3.4 per second, against 6 per second in the switch room); only 7.6 k sparse points; long open depth, shiny floor and moving people. The clips are 4K 60 fps HLG HDR; a frame extracted on the laptop looks normal, so HDR is not the main cause.
 - For a real multi-video test: 60–90 s per video, slow walk, overlap at the shared doorway, SDR 30 fps.
+
+## 13 Dec, 12:45 IST: overview live
+- Copy `tour_r3ov` (folder 20261211-1840-54bf…, streamed, from `tour_r3lod`): overview button shown, overview opens at phone size (375 px), "Back inside" restores the splats and the earlier camera mode. Live check passed.
+- First publish skipped the overview: the publish runner has no matplotlib. The floor fill now uses a numpy inside-outline test (checked on an L-shaped outline).
+- Small: the "Loading full detail %" pill and spot numbers stay on top of the overview while the splats stream in.
+- Painted fix (fix.yml 49077010589): still running at 12:43 IST.
