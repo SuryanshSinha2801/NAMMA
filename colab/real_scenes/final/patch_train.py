@@ -53,6 +53,15 @@ m0 = s0['means'].cpu().numpy()
 def box_of(pts, lo=3, hi=97, grow=0.1):
     a, b = np.percentile(pts, lo, 0), np.percentile(pts, hi, 0); pad = (b - a) * grow + 0.02 * SC; return a - pad, b + pad
 inside = lambda x, bx: np.all((x >= bx[0]) & (x <= bx[1]), 1)
+paint = None; hp = 0.0
+def near(x, P, h):                                                                   # within h of any painted dab (chunks: 1.5 M splats x 600 dabs)
+    out = np.zeros(len(x), bool); bx = inside(x, (P.min(0) - h, P.max(0) + h)); idx = np.flatnonzero(bx)
+    if not len(idx): return out
+    Pt = torch.tensor(P, device=dev, dtype=torch.float32)
+    for i in range(0, len(idx), 65536):
+        j = idx[i:i + 65536]; d = torch.cdist(torch.tensor(x[j], device=dev, dtype=torch.float32), Pt).min(1).values
+        out[j] = (d < h).cpu().numpy()
+    return out
 
 # --- test only: cut a hole where old frames a..b look (the "bad spot"), chosen from the OLD walk, not from the clip
 hole = None; damaged = s0
@@ -81,12 +90,18 @@ if os.environ.get('PATCH_SPOT'):                                                
     assert inside(sxyz, spot).sum() >= 10 or inside(mb := damaged['means'].cpu().numpy(), spot).sum() >= 10, \
         'the marked spot is empty in both the old model and the clip: check that the clip films that spot'
     region = spot; sxyz, srgb = sxyz[inside(sxyz, (spot[0] - 0.1 * h_, spot[1] + 0.1 * h_))], srgb[inside(sxyz, (spot[0] - 0.1 * h_, spot[1] + 0.1 * h_))]
+    if os.environ.get('PATCH_PAINT'):                                                 # painted dabs (13 Dec, owner: "why circle, why not a brush"):
+        b_, *q_ = os.environ['PATCH_PAINT'].split(';')                                # only splats within one brush of a dab are rebuilt, not the
+        paint = (np.array([list(map(float, x.split(','))) for x in q_]) / sv - tv) @ Rv; hp = float(b_) / sv   # whole ball; same map as the spot
+        region = (paint.min(0) - hp, paint.max(0) + hp)                               # (box: training views, pruning bounds, reports)
+        kk = near(sxyz, paint, 1.1 * hp); sxyz, srgb = sxyz[kk], srgb[kk]
+        say(f'painted area: {len(paint)} dabs, brush {float(b_)} m -> {hp:.3f} scene units; clip points on it: {int(kk.sum())}')
     assert len(sxyz) >= 10 or os.environ.get('PATCH_SIM'), f'only {len(sxyz)} new 3D points inside the marked spot: film closer to it, slowly, with more sideways movement'
 if os.environ.get('PATCH_REGION') == 'hole' and hole is not None and spot is None:    # test (run 11): the region is the bad spot
     hc, hh = (hole[0] + hole[1]) / 2, (hole[1] - hole[0]) / 2 * float(os.environ.get('PATCH_REGION_GROW', 2.0))   # itself, as if marked
     region = (hc - hh, hc + hh); kk = inside(sxyz, (hc - 1.1 * hh, hc + 1.1 * hh)); sxyz, srgb = sxyz[kk], srgb[kk]  # in the tour, not all
     say(f'region = the bad spot grown x{os.environ.get("PATCH_REGION_GROW", 2.0)} (not everything the clip sees); clip points inside: {int(kk.sum())}')
-mb = damaged['means'].cpu().numpy(); act = inside(mb, region)
+mb = damaged['means'].cpu().numpy(); act = near(mb, paint, hp) if paint is not None else inside(mb, region)
 frozen = take(damaged, torch.from_numpy(~act).to(dev)); active0 = take(damaged, torch.from_numpy(act).to(dev))
 say(f'region {np.round(region[1] - region[0], 2).tolist()} (scene units): {int(act.sum())} old splats retrained ({act.mean() * 100:.1f} %), {int((~act).sum())} frozen')
 if hole is not None: say('hole box inside the region:', bool(np.all(hole[0] >= region[0]) and np.all(hole[1] <= region[1])))
@@ -211,7 +226,8 @@ for it in range(STEPS):
                 c_ = dict(sp); c_['means'] = sp['means'] + (R @ (torch.randn_like(std) * std)[..., None])[..., 0]
                 c_['scales'] = sp['scales'] - math.log(1.6); kids.append(c_)
             keepm = ~split
-            op = torch.sigmoid(cur['opacities']); outside = ~torch.from_numpy(inside(cur['means'].cpu().numpy(), (region[0] - 0.25 * (region[1] - region[0]), region[1] + 0.25 * (region[1] - region[0])))).to(dev)
+            op = torch.sigmoid(cur['opacities']); cm_ = cur['means'].cpu().numpy()
+            outside = ~torch.from_numpy(near(cm_, paint, 1.5 * hp) if paint is not None else inside(cm_, (region[0] - 0.25 * (region[1] - region[0]), region[1] + 0.25 * (region[1] - region[0])))).to(dev)
             keepm &= (op > 0.005) & ~outside
             nxt = cat(cat(take(cur, keepm), take(cur, clone & keepm)), cat(kids[0], kids[1]))
             say(f'step {it}: loss {loss.item():.4f}, {int(clone.sum())} cloned, {int(split.sum())} split, {int((~keepm & ~split).sum())} pruned -> {nxt["means"].shape[0]} active')
@@ -262,5 +278,6 @@ rep = dict(new_frames=rr['new_frames'], placed=len(new_names), held_out=len(held
            old_views_of_spot=dict(frames=len(old_ev), before_fair=round(float(np.mean([x[0] for x in old_ev])), 2) if old_ev else None,
                                   damaged_fair=round(float(np.mean([x[1] for x in old_ev])), 2) if old_ev and hole is not None else None,
                                   after_fair=round(float(np.mean([x[2] for x in old_ev])), 2) if old_ev else None),
-           light_match=light, spot=None if spot is None else dict(room=os.environ['PATCH_SPOT'], scene_box=[np.round(spot[0], 4).tolist(), np.round(spot[1], 4).tolist()]), used_old_frames=len(old_ok), far_views_unchanged_psnr=same, far_views_with_hole_psnr=same_hole, hole_test=hole is not None, per_frame=ev)
+           light_match=light, spot=None if spot is None else dict(room=os.environ['PATCH_SPOT'], scene_box=[np.round(spot[0], 4).tolist(), np.round(spot[1], 4).tolist()],
+                                                                    painted_dabs=None if paint is None else len(paint)), used_old_frames=len(old_ok), far_views_unchanged_psnr=same, far_views_with_hole_psnr=same_hole, hole_test=hole is not None, per_frame=ev)
 json.dump(rep, open(f'{OUT}/patch_report.json', 'w'), indent=1); say('PATCH', json.dumps({k: v for k, v in rep.items() if k != 'per_frame'}))

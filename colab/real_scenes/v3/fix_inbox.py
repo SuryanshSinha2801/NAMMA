@@ -38,7 +38,9 @@ def settings(meta, repo, job, say=print):
     owner, slug = k.split('/')
     sp = meta.get('spot')
     if not (isinstance(sp, list) and len(sp) == 4 and all(isinstance(v, (int, float)) for v in sp)): raise ValueError('the job has no marked spot')
-    return dict(n=1, backend='kaggle', source=f'patch:{slug}', from_user=owner, clip=f'hf:{repo}:{job}/video.mp4', spot=sp,
+    pt = meta.get('paint') or {}; pts = [q for q in (pt.get('pts') or []) if isinstance(q, list) and len(q) == 3 and all(isinstance(v, (int, float)) for v in q)][:600]
+    paint = dict(b=float(pt.get('b', 0.2)), pts=pts) if pts else None                      # painted dabs (13 Dec): only these are rebuilt
+    return dict(n=1, backend='kaggle', source=f'patch:{slug}', from_user=owner, clip=f'hf:{repo}:{job}/video.mp4', spot=sp, paint=paint,
                 kernel=f'namma-fix-{job}', places='keep', env=dict(NAMMA_REF='round3/finale', PATCH_STEPS='4000', PATCH_OLD='1'),
                 scene=f"fix job {job}: spot {meta.get('n', 1)} of tour {meta['folder']}", fix_of=dict(space=meta['space'], folder=meta['folder']))
 

@@ -265,14 +265,35 @@ export function makeFix(pos, from, r = 0.6, now = Date.now()) {
   return { id: 'f' + now.toString(36) + Math.random().toString(36).slice(2, 5), pos: pos.map(r3), r: FIX_SIZES.includes(+r) ? +r : 0.6,
     from: okV3(from) ? from.map(r3) : null, note: '', created: new Date(now).toISOString() }; }
 export const readFixes = (j) => (j && Array.isArray(j.fixes) ? j.fixes : []).filter((f) => f && typeof f.id === 'string' && okV3(f.pos)).slice(0, 20)
-  .map((f) => ({ id: f.id.slice(0, 24), pos: f.pos.map(Number), r: FIX_SIZES.includes(+f.r) ? +f.r : 0.6, from: okV3(f.from) ? f.from.map(Number) : null,
-    note: String(f.note || '').slice(0, 200), created: typeof f.created === 'string' ? f.created.slice(0, 30) : null }));
+  .map((f) => { const pts = Array.isArray(f.pts) ? f.pts.filter(okV3).slice(0, PAINT_MAX).map((q) => q.map(Number)) : null;
+    const o = { id: f.id.slice(0, 24), pos: f.pos.map(Number), r: FIX_SIZES.includes(+f.r) ? +f.r : 0.6, from: okV3(f.from) ? f.from.map(Number) : null,
+      note: String(f.note || '').slice(0, 200), created: typeof f.created === 'string' ? f.created.slice(0, 30) : null };
+    return pts && pts.length ? paintShape(Object.assign(o, { pts, b: BRUSH_SIZES.includes(+f.b) ? +f.b : 0.2 })) : o; });
+// ---- painted areas (13 Dec, owner: "why circle, why not a brush to paint on that surface"). The admin paints the bad surface
+// in the 3D view; each dab is a point on the surface (the collision mesh, as the measure tool), kept `b` metres apart at most
+// half a brush. The fix retrains only splats within `b` of a dab (final/patch_train.py, PATCH_PAINT), not a whole ball. pos and r
+// (the centre and the radius that holds the whole painted area) stay, for the filming card and older readers.
+export const BRUSH_SIZES = [0.1, 0.2, 0.4];
+export const PAINT_MAX = 600;
+const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+export function paintShape(f) { const n = f.pts.length; if (!n) return f; const c = [0, 1, 2].map((k) => f.pts.reduce((s, q) => s + q[k], 0) / n);
+  f.pos = c.map(r3); f.r = r3(Math.max(...f.pts.map((q) => d3(q, c))) + f.b); return f; }
+export function makePaint(from, b = 0.2, now = Date.now()) {
+  return { id: 'f' + now.toString(36) + Math.random().toString(36).slice(2, 5), pos: [0, 0, 0], r: 0, b: BRUSH_SIZES.includes(+b) ? +b : 0.2, pts: [],
+    from: okV3(from) ? from.map(r3) : null, note: '', created: new Date(now).toISOString() }; }
+// one dab at p with brush b: added when no dab of this area is within half a brush (an even trail, not a pile); false when
+// full or too close. Brush size is per dab's area: a later dab with a bigger brush widens the area (b = the largest used).
+export function paintAdd(f, p, b = f.b) { if (!okV3(p) || f.pts.length >= PAINT_MAX) return false;
+  const bb = BRUSH_SIZES.includes(+b) ? +b : f.b; if (f.pts.some((q) => d3(q, p) < bb * 0.5)) return false;
+  f.pts.push(p.map(r3)); f.b = Math.max(f.b, bb); paintShape(f); return true; }
+export function paintErase(f, p, b = f.b) { if (!okV3(p)) return 0; const n = f.pts.length; f.pts = f.pts.filter((q) => d3(q, p) > b); if (f.pts.length !== n) paintShape(f); return n - f.pts.length; }
+export const isPaint = (f) => !!(f && Array.isArray(f.pts) && f.pts.length);
 export const nextFixSize = (r) => FIX_SIZES[(FIX_SIZES.indexOf(+r) + 1) % FIX_SIZES.length];
 // the filming card for one spot, in steps (the same rules as docs/CAPTURE_GUIDE.md, "re-film only that spot")
 export const fixSizeName = (r) => (r <= 0.3 ? 'small' : r <= 0.6 ? 'medium' : 'large');
 export function fixGuide(f, k = 1) {
   const back = f.from ? Math.max(1.5, Math.min(4, Math.hypot(f.pos[0] - f.from[0], f.pos[2] - f.from[2]) * k + 1)) : 2.5;
-  return [`Only the circle (about ${(2 * f.r * k).toFixed(1)} m across) is rebuilt; everything else stays.`,
+  return [isPaint(f) ? `Only the painted area (about ${(2 * f.r * k).toFixed(1)} m across) is rebuilt; everything else stays.` : `Only the circle (about ${(2 * f.r * k).toFixed(1)} m across) is rebuilt; everything else stays.`,
     '1. Same phone, same grip, same video setting as the first walk.',
     '2. Same lights if you can. Colour is matched for you; sun patches and shadows are not.',
     `3. Start about ${back.toFixed(1)} m back, where the first walk passed.`,

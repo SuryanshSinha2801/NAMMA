@@ -138,7 +138,7 @@ OVERLAY = """<style>
   #nm-admin .list button{display:flex;justify-content:space-between;gap:8px;text-align:left;padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:var(--nm-text);font:12px Arial,sans-serif;cursor:pointer}
   #nm-admin .list button.on{border-color:var(--nm-acc);color:#fff} #nm-admin .list small{color:var(--nm-dark)}
   #nm-admin .st{color:var(--nm-dark);line-height:1.35;-webkit-user-select:text;user-select:text} #nm-admin .sec{border-top:1px solid rgba(255,255,255,.08);padding-top:8px;display:flex;flex-direction:column;gap:6px}
-  body.nm-place canvas{cursor:crosshair!important}
+  body.nm-place canvas{cursor:crosshair!important} body.nm-paint canvas{cursor:none!important;touch-action:none}
   @media (max-width:640px),(pointer:coarse){#nm-strip{display:none!important}#nm-plan{width:42vw;padding:6px}body.nm-walk #nm-jump{display:flex}
     /* phones: the walk joystick (bottom left) and jump button (bottom right) own the bottom, and the keyboard would cover a
        box there: search sits top right under "Ask NAMMA", its results drop down (owner's iPhone, 29 Nov) */

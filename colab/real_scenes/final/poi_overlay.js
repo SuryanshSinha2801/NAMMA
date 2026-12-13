@@ -459,8 +459,11 @@ if (admin) {
       <label id="nm-acardl" style="display:none">Help card text (shown when a visitor taps this help point)<textarea id="nm-acard" maxlength="1500" placeholder="What this point explains ..."></textarea></label>
       <div class="r"><button class="nm-pill" id="nm-amove">Move</button><button class="nm-pill" id="nm-atest">Route</button><button class="nm-pill" id="nm-adel">Delete</button></div></div>
     <div class="sec"><b style="color:var(--nm-light)">Spots to re-film</b>
-      <div class="st">Smudged, blurred or changed since filming? Mark it, film a short clip there, send it: only that area is rebuilt.</div>
-      <div class="r"><button class="nm-pill" id="nm-afix">Mark a bad spot</button></div>
+      <div class="st">Smudged, blurred or changed since filming? Paint over it, film a short clip there, send it: only what you painted is rebuilt.</div>
+      <div class="r"><button class="nm-pill" id="nm-afix">Paint a bad area</button></div>
+      <div id="nm-apaint" style="display:none;flex-direction:column;gap:6px"><div class="st" id="nm-apst">Drag over the bad surface. Right-drag or the keys to look around.</div>
+        <div class="r" role="group" aria-label="Brush size"><button class="nm-pill" data-b="0.1">Small brush</button><button class="nm-pill" data-b="0.2">Medium</button><button class="nm-pill" data-b="0.4">Large</button></div>
+        <div class="r"><button class="nm-pill" id="nm-aerase" aria-pressed="false">Erase</button><button class="nm-pill" id="nm-apdone">Done painting</button></div></div>
       <div class="list" id="nm-afixl"></div>
       <label id="nm-aghl" style="display:none">GitHub token, to start fixes (kept in this browser only)<input id="nm-agh" type="password" autocomplete="off" placeholder="github_pat_..."></label></div>
     <div class="sec"><b style="color:var(--nm-light)">Collision</b>
@@ -511,8 +514,9 @@ if (admin) {
     const ev = window.viewer && window.viewer.events; if (ev) [0, 60, 400].forEach((ms) => setTimeout(() => { try { ev.fire('navigateCancel'); } catch (x) {} }, ms)); };
   const fixList = () => { const L = $('nm-afixl'); L.textContent = '';
     fixes.forEach((f, i) => { const row = document.createElement('div'); row.className = 'r';
-      const b = document.createElement('button'); b.className = 'nm-pill'; b.title = 'Tap to change the size';
-      b.textContent = `Spot ${i + 1} · ${fixSizeName(f.r)}`; b.onclick = () => { f.r = nextFixSize(f.r); dirty = true; keep(); mark(); fixList(); };
+      const b = document.createElement('button'); b.className = 'nm-pill';
+      if (Array.isArray(f.pts)) { b.title = 'Tap to paint more or erase'; b.textContent = f.pts.length ? `Area ${i + 1} · ${(2 * f.r * scale.k).toFixed(1)} m` : `Area ${i + 1} · not painted yet`; b.onclick = () => setPaint(f); }
+      else { b.title = 'Tap to change the size'; b.textContent = `Spot ${i + 1} · ${fixSizeName(f.r)}`; b.onclick = () => { f.r = nextFixSize(f.r); dirty = true; keep(); mark(); fixList(); }; }
       const g = document.createElement('button'); g.className = 'nm-pill'; g.textContent = 'How to film'; g.onclick = () => fixCard(f);
       const x = document.createElement('button'); x.className = 'nm-pill'; x.textContent = 'Done'; x.title = 'Remove this spot (fixed, or not needed)';
       x.onclick = () => { fixes = fixes.filter((y) => y !== f); if (cardId === f.id) closeCard(); dirty = true; keep(); mark(); fixList(); };
@@ -520,9 +524,42 @@ if (admin) {
       sc.textContent = ready ? 'Start fix' : j && j.started ? 'Send another clip' : 'Send clip';
       sc.title = 'Send a short video of this spot: only this area is rebuilt, as a new copy of the tour';
       sc.onclick = () => (ready ? startFix(f) : pickClip(f));
+      x.onclick = ((rm) => () => { if (painting && painting.f === f) setPaint(null); rm(); })(x.onclick);
       row.append(b, g, sc, x); L.appendChild(row);
       const stl = document.createElement('div'); stl.className = 'st'; stl.id = 'nm-afst-' + f.id; L.appendChild(stl); showFix(f.id); });
-    if (!fixes.length) L.innerHTML = '<div class="st">No spots marked.</div>'; };
+    if (!fixes.length) L.innerHTML = '<div class="st">Nothing painted yet.</div>'; };
+  // paint a bad area (13 Dec, owner: "why circle, why not a brush to paint on that surface"): drag on the 3D view; each dab is the
+  // surface under the pointer (the collision mesh, as the measure tool), kept half a brush apart (poi_core: paintAdd, paintErase).
+  // The left button / one finger paints; right-drag and the keys still move the view. Only the painted surface is rebuilt.
+  let painting = null, brush = 0.2, erase = false, stroke = false, lastDab = 0, cur = null;
+  const paintBar = $('nm-apaint'), eraseBtn = $('nm-aerase');
+  const brushUi = () => { paintBar.querySelectorAll('[data-b]').forEach((x) => x.classList.toggle('on', +x.dataset.b === brush)); eraseBtn.classList.toggle('on', erase); eraseBtn.setAttribute('aria-pressed', String(erase)); };
+  paintBar.querySelectorAll('[data-b]').forEach((x) => { x.onclick = () => { brush = +x.dataset.b; brushUi(); }; });
+  eraseBtn.onclick = () => { erase = !erase; brushUi(); };
+  const setPaint = (f) => { const was = painting && painting.f; if (was && !was.pts.length) fixes = fixes.filter((y) => y !== was);   // an area left empty is dropped
+    if (fixing) setFixing(false); if (placing) setPlacing(false);
+    painting = f ? { f } : null; erase = false; stroke = false; brushUi();
+    if (f) { const vs = window.viewer && window.viewer.state; try { if (vs && vs.cameraMode === 'anim') { vs.animationPaused = true; vs.cameraMode = 'fly'; } } catch (x) {} }   // the flythrough would move the surface under the brush paintBar.style.display = f ? 'flex' : 'none';
+    fixBtn.classList.toggle('on', !!f); fixBtn.textContent = f ? 'Painting…' : 'Paint a bad area'; document.body.classList.toggle('nm-paint', !!f);
+    if (cur) cur.style.display = 'none'; keep(); mark(); fixList();
+    if (f) say(f.pts.length ? 'Paint more, or Erase. Done painting when finished.' : 'Drag over the bad surface in the 3D view.');
+    else if (was && was.pts.length) say('Area kept in this browser (Save to the live tour keeps it for good). Film it (How to film), then Send clip.'); };
+  fixBtn.onclick = () => { if (painting) { setPaint(null); return; } const c = camC(), e = c && c.entity.getPosition(); const f = makePaint(e ? [e.x, e.y, e.z] : null, brush); fixes.push(f); setPaint(f); };
+  $('nm-apdone').onclick = () => setPaint(null);
+  const pickAt = (sx, sy) => { const r = rayAt(sx, sy); if (!r) return null; const p = surfaceAt(sx, sy); if (p) return p; const h = hitOfRay(r); return h.how === 'ahead' ? null : h.pos; };
+  const showCur = (sx, sy, p) => { if (!cur) { cur = document.createElement('div'); cur.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:5;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.6)'; document.querySelector('.nm-ui').appendChild(cur); }
+    const a = p && project(p[0], p[1], p[2]), b = a && project(p[0], p[1] + brush, p[2]); if (!a || !b) { cur.style.display = 'none'; return; }
+    const rad = Math.max(4, Math.min(innerWidth / 2, Math.hypot(a[0] - b[0], a[1] - b[1]))), cv = view(), o = cv ? cv.getBoundingClientRect() : { left: 0, top: 0 };
+    cur.style.display = 'block'; cur.style.borderColor = erase ? '#ff5a5a' : '#fff'; cur.style.width = cur.style.height = Math.round(2 * rad) + 'px';
+    cur.style.transform = `translate(${Math.round(o.left + a[0] - rad)}px,${Math.round(o.top + a[1] - rad)}px)`; };
+  const dab = (e) => { const cv = e.target.getBoundingClientRect(), sx = e.clientX - cv.left, sy = e.clientY - cv.top, p = pickAt(sx, sy); showCur(sx, sy, p); if (!p || !stroke) return;
+    const f = painting.f, ch = erase ? paintErase(f, p, brush) > 0 : paintAdd(f, p, brush); if (ch) dirty = true; };
+  const onCanvas = (e) => painting && e.target && e.target.tagName === 'CANVAS';
+  window.addEventListener('pointerdown', (e) => { if (!onCanvas(e) || e.button !== 0 || !e.isPrimary) return; e.stopPropagation(); e.preventDefault(); stroke = true; try { e.target.setPointerCapture(e.pointerId); } catch (x) {} dab(e); }, true);
+  window.addEventListener('pointermove', (e) => { if (!onCanvas(e)) return; if (stroke) { e.stopPropagation(); e.preventDefault(); } const t = performance.now(); if (t - lastDab < 25) return; lastDab = t; dab(e); }, true);
+  window.addEventListener('pointerup', (e) => { if (!stroke) return; stroke = false; e.stopPropagation(); keep(); mark(); fixList();
+    const ev = window.viewer && window.viewer.events; if (ev) [0, 60, 400].forEach((ms) => setTimeout(() => { try { ev.fire('navigateCancel'); } catch (x) {} }, ms)); }, true);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && painting) setPaint(null); });
   // send a clip of a marked spot (13 Dec): the video, the spot and status 'uploaded' go to the private HF dataset <you>/namma-fixes
   // in one commit; a file with the job id only (no links, no tokens) is committed to the repository, which starts
   // .github/workflows/fix.yml (v3/fix_inbox.py): only the spot is retrained and published as a NEW copy of this tour. Its
@@ -540,7 +577,7 @@ if (admin) {
       : !j.started ? 'Clip uploaded, the fix has not started: ' + (j.err || 'press Start fix') : STAGES[j.stage] || 'Sent.'; };
   const newJob = (d = new Date()) => { const p = (n, w = 2) => String(n).padStart(w, '0');
     return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}-${p(crypto.getRandomValues(new Uint16Array(1))[0].toString(16), 4)}`; };
-  const pickClip = (f) => { if (!token) { say('Sign in with Hugging Face first (below), then send the clip.'); $('nm-ain').scrollIntoView({ block: 'center' }); return; }
+  const pickClip = (f) => { if (f.pts && !f.pts.length) { say('Paint the bad area first.'); return; } if (!token) { say('Sign in with Hugging Face first (below), then send the clip.'); $('nm-ain').scrollIntoView({ block: 'center' }); return; }
     if (!gh) { ghL.style.display = ''; ghI.focus(); say('Paste a GitHub token once (fine-grained, this repository, Contents: read and write). It starts the fix.'); return; }
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'video/*,.mp4,.mov'; inp.onchange = () => { const v = inp.files && inp.files[0]; if (v) sendClip(f, v); }; inp.click(); };
   const sendClip = async (f, video) => {
@@ -551,7 +588,8 @@ if (admin) {
       if (!space && sub.toLowerCase().startsWith(u + '-')) space = me + '/' + sub.slice(u.length + 1);
       if (!/^[\w.-]+\/[\w.-]+$/.test(space)) throw new Error('fill in the Space as owner/name below');
       const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z'), n = fixes.indexOf(f) + 1;
-      const meta = { kind: 'fix', space, folder, spot: [...f.pos, f.r], n, title: `Spot ${n} of ${folder}`, created: now, sender: 'tour', clip: { name: video.name, size: video.size, type: video.type } };
+      if (isPaint(f) && painting && painting.f === f) setPaint(null);
+      const meta = { kind: 'fix', space, folder, spot: [...f.pos, f.r], paint: isPaint(f) ? { b: f.b, pts: f.pts } : undefined, n, title: `Spot ${n} of ${folder}`, created: now, sender: 'tour', clip: { name: video.name, size: video.size, type: video.type } };
       const js = (o) => new Blob([JSON.stringify(o, null, 1)], { type: 'application/json' });
       const files = [{ path: job + '/video.mp4', content: video }, { path: job + '/meta.json', content: js(meta) }, { path: job + '/status.json', content: js({ stage: 'uploaded', updated: now, history: [[now, 'uploaded']] }) }];
       const args = { repo, accessToken: token, files, commitTitle: `${job}: clip of spot ${n} (${folder})` };
@@ -579,15 +617,23 @@ if (admin) {
       polling = setTimeout(tick, 30000); };
     polling = setTimeout(tick, 1000); };
   setTimeout(() => { if (!gh) ghL.style.display = Object.keys(fixJobs).length ? '' : 'none'; pollFixes(); }, 0);
-  fixBtn.onclick = () => setFixing(!fixing); setTimeout(fixList, 0);
+  setTimeout(fixList, 0);                                                                 // (the button paints: see setPaint)
   { const layer = document.createElement('div'); layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:4'; document.querySelector('.nm-ui').appendChild(layer); const rings = new Map();
-    drawFixes = () => { const ids = new Set(fixes.map((f) => f.id));
+    const pc = document.createElement('canvas'); pc.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:.45'; layer.appendChild(pc); const g2 = pc.getContext('2d');
+    const drawPaint = () => { const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
+      if (pc.width !== W || pc.height !== H) { pc.width = W; pc.height = H; } g2.clearRect(0, 0, W, H); const cv = view(), o = cv ? cv.getBoundingClientRect() : { left: 0, top: 0 };
+      g2.fillStyle = '#ff8a3d'; fixes.forEach((f) => { if (!isPaint(f)) return; g2.beginPath();
+        f.pts.forEach((q) => { const a = project(q[0], q[1], q[2]), b = a && project(q[0], q[1] + f.b, q[2]); if (!a || !b || a[2] > 40) return;
+          const rad = Math.max(2, Math.hypot(a[0] - b[0], a[1] - b[1])) * dpr, x = (o.left + a[0]) * dpr, y = (o.top + a[1]) * dpr; g2.moveTo(x + rad, y); g2.arc(x, y, rad, 0, 6.2832); });
+        g2.fill(); }); };
+    drawFixes = () => { drawPaint(); const ids = new Set(fixes.map((f) => f.id));
       for (const [id, el] of rings) if (!ids.has(id)) { el.remove(); rings.delete(id); }
       fixes.forEach((f, i) => { let el = rings.get(f.id); if (!el) { el = document.createElement('div'); el.className = 'nm-fixring'; el.style.cssText = 'position:absolute;left:0;top:0;border:2px dashed #ff8a3d;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.35);color:#fff;font:600 12px/1 system-ui;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px #000'; layer.appendChild(el); rings.set(f.id, el); }
         const a = project(f.pos[0], f.pos[1], f.pos[2]), b = a && project(f.pos[0], f.pos[1] + f.r, f.pos[2]);
         if (!a || !b || a[2] > 40) { el.style.display = 'none'; return; }
         const rad = Math.max(14, Math.min(innerWidth, Math.hypot(a[0] - b[0], a[1] - b[1]))); el.style.display = 'flex'; el.textContent = String(i + 1);
-        el.style.width = el.style.height = Math.round(2 * rad) + 'px'; el.style.transform = `translate(${Math.round(a[0] - rad)}px,${Math.round(a[1] - rad)}px)`; }); }; }
+        el.style.width = el.style.height = Math.round(2 * rad) + 'px'; el.style.transform = `translate(${Math.round(a[0] - rad)}px,${Math.round(a[1] - rad)}px)`;
+        el.style.border = isPaint(f) ? 'none' : '2px dashed #ff8a3d'; el.style.boxShadow = isPaint(f) ? 'none' : '0 0 0 2px rgba(0,0,0,.35)'; }); }; }
   const setPlacing = (on, mv) => { placing = on; moving = on ? mv || null : null; document.body.classList.toggle('nm-place', on); $('nm-atap').classList.toggle('on', on && !mv); $('nm-amove').classList.toggle('on', on && !!mv);
     if (on) say(mv ? 'Tap where it should be.' : 'Tap the spot in the 3D view.'); };
   const dropAt = (sx, sy) => { const r = rayAt(sx, sy); if (!r) { say('The 3D view is not ready yet.'); return; }

@@ -340,6 +340,21 @@ test('spots to re-film: kept in pois.json, read back safely, the filming card', 
   const g = C.fixGuide(f); assert.match(g, /1\.2 m across/); assert.match(g, /2\.8 m back/); assert.match(g, /Same lights/); assert.equal(g.split('\n').length, 6);
   assert.match(C.fixGuide(C.makeFix([0, 0, 0], null, 0.3)), /0\.6 m across.*\n[^]*2\.5 m back/);
 });
+test('painted areas: an even trail of dabs, erase, saved and read back, the filming card', () => {
+  const f = C.makePaint([0, 1.3, 3], 0.2, 1700000000000); assert.deepEqual(f.pts, []); assert.equal(f.b, 0.2); assert.equal(C.isPaint(f), false);
+  assert.equal(C.paintAdd(f, [0, 1, 0]), true); assert.equal(C.paintAdd(f, [0.05, 1, 0]), false, 'closer than half a brush: no new dab');
+  for (let k = 1; k <= 6; k++) C.paintAdd(f, [k * 0.15, 1, 0]);
+  assert.equal(f.pts.length, 7); assert.deepEqual(f.pos, [0.45, 1, 0]); assert.equal(f.r, 0.65, 'radius = farthest dab + brush');
+  assert.equal(C.paintAdd(f, [1, NaN, 0]), false); assert.equal(C.isPaint(f), true);
+  assert.equal(C.paintErase(f, [0.9, 1, 0], 0.2), 2); assert.equal(f.pts.length, 5); assert.deepEqual(f.pos, [0.3, 1, 0]);
+  C.paintAdd(f, [0.4, 1.6, 0], 0.4); assert.equal(f.b, 0.4, 'a bigger brush widens the area');
+  const back = C.readFixes(JSON.parse(JSON.stringify(C.poisFile([], 1, [], { fixes: [f] }))))[0];
+  assert.deepEqual(back.pts, f.pts); assert.equal(back.b, 0.4); assert.deepEqual(back.pos, f.pos); assert.equal(back.r, f.r);
+  assert.equal(C.readFixes({ fixes: [{ id: 'p', pos: [0, 0, 0], pts: [[0, 0, 0], [1, 2], 'x', [1, 0, 0]], b: 9 }] })[0].pts.length, 2, 'bad dabs dropped');
+  assert.equal(C.readFixes({ fixes: [{ id: 'p', pos: [0, 0, 0], pts: [[0, 0, 0]], b: 9 }] })[0].b, 0.2, 'unknown brush: medium');
+  const many = C.makePaint(null); for (let i = 0; i < 700; i++) C.paintAdd(many, [i, 0, 0]); assert.equal(many.pts.length, C.PAINT_MAX);
+  assert.match(C.fixGuide(f), /painted area/); assert.doesNotMatch(C.fixGuide(C.makeFix([0, 0, 0], null)), /painted/);
+});
 
 
 test('next instruction in words: turns with landmarks, facing the wrong way, the destination side', () => {
