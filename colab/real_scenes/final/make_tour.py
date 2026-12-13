@@ -1150,8 +1150,10 @@ def overview(run, tour, faces=int(os.environ.get('TOUR_OVERVIEW_FACES', 160000))
         xs, zs = np.arange(lo[0], hi[0], cell), np.arange(lo[2], hi[2], cell); X, Z = np.meshgrid(xs, zs, indexing='ij')
         ctr = np.c_[X.ravel() + cell / 2, Z.ravel() + cell / 2]; ol = wj.get('outline')
         if ol and len(ol) > 2:
-            from matplotlib.path import Path
-            ctr = ctr[Path(np.array(ol)).contains_points(ctr)]
+            P = np.asarray(ol, float); x, y = ctr[:, 0][:, None], ctr[:, 1][:, None]        # even-odd rule (no matplotlib on the publish runner)
+            x1, y1, x2, y2 = P[:, 0], P[:, 1], np.roll(P[:, 0], -1), np.roll(P[:, 1], -1)
+            hit = ((y1 > y) != (y2 > y)) & (x < (x2 - x1) * (y - y1) / np.where(y2 == y1, 1e-12, y2 - y1) + x1)
+            ctr = ctr[hit.sum(1) % 2 == 1]
         ft = cKDTree(full_v[fl][:, [0, 2]]); _, kk = ft.query(ctr, k=8); fc = np.median(full_c[fl][kk], 1)
         n = len(ctr); q = np.array([[0, 0], [cell, 0], [cell, cell], [0, cell]]) - cell / 2
         v = (ctr[:, None, :] + q[None]).reshape(-1, 2); v = np.c_[v[:, 0], np.full(len(v), 0.005), v[:, 1]]
