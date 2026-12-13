@@ -1,14 +1,14 @@
 {
- "n": 7,
+ "n": 8,
  "backend": "kaggle",
  "source": "hf:anasrazy/namma-inbox:twovid-20261213/IMG_5012.MOV,twovid-20261213/IMG_5013.MOV",
- "kernel": "namma-twovid",
+ "kernel": "namma-twovid2",
  "only_if_idle": true,
  "env": {
   "NAMMA_REF": "round3/finale",
   "FAST": "1",
   "FAST_DEPS": "1",
-  "NFRAMES": "auto",
+  "NFRAMES": "150",
   "LONG": "1440",
   "OBJECTS": "1",
   "FAST_STEPS": "15000",
@@ -17,5 +17,5 @@
  },
  "scene": "two videos from the owner's phone (13 Dec): station concourse, IMG_5012 (14 s, walk to the Emergency Medical Centre and pharmacy) then IMG_5013 (6 s, Apollo Pharmacy and arches); same exit point, 4K 60 fps",
  "how": "set n to a new number and push to round3/finale: .github/workflows/big.yml -> gh_run.py -> Kaggle (backend kaggle: second account, KAGGLE_TOKEN_BACKUP) or Modal (backend modal: MODAL_TOKEN_ID / MODAL_TOKEN_SECRET) -> v3/run.py",
- "note": "two-video test (13 Dec, owner: 'one video one model, another video another model, placed one after another'). Step 1 of the plan: one camera solve of both videos joined (frames.join_videos). Pass: the solve gives one piece (sfm_report models = 1) holding frames from both videos; the tour walks from one video's area into the other's. If it splits: step 2 (place piece 2 into piece 1 from the shared exit frames). Recipe: the fast preset. | earlier: run 11 (12 Dec): the spot fix again, changed after run 10 (which healed the hole but retrained 94 % of the room and made the old walk's views of the spot 3.9 dB worse). Now: a short clip (the 8 % of the video around the spot, about 22 s, PATCH_CLIP_PAD 0.01), the region limited to the bad spot itsel"
+ "note": "two-video test, rerun (13 Dec): the first run joined both videos into one camera solve (68/68 frames, one piece) but the model failed (14.76 dB): only 68 frames for a 16 m concourse (fast preset: 3.3 frames per second of walking) and the dense start found no frame agreeing with its 7.6 k points, so training started sparse. Now 150 frames (7.4 per second, the switch room's 6). Pass: one piece, held-out score well above 14.76 dB, the tour walks from the first video's area into the second's. | two-video test (13 Dec, owner: 'one video one model, another video another model, placed one after another'). Step 1 of the plan: one camera solve of both videos joined (frames.join_videos). Pass: the solve gives one piece (sfm_report models = 1) holding frames from both videos; the tour walks from one video's area into the other's. If it splits: step 2 (place piece 2 into piece 1 from the shared exit frames). Recipe: the fast preset. | earlier: run 11 (12 Dec): the spot fix again, changed after run 10 (which healed the hole but retrained 94 % of the room and made the old walk's views of the s"
 }
