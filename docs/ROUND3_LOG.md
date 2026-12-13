@@ -1389,3 +1389,8 @@ and judge 3 found blur reads as hiding defects on a real capture.
 - Measured on the laptop: 49 fps off, 40 fps on. Not measured on a phone.
 - Checked: local copy (door at 4.2 m sharp, near floor soft; extreme setting blurs everything, so depth works), Settings row at 375 px, overview on/off; live copy loads with focus on at 2.7 m and the overview button present. 23/23 browser tests pass.
 - Painted fix (fix.yml 49077010589): still running at 13:45 IST.
+
+## 13 Dec, 14:40 IST: painted fix moved to the first account; two-video rerun with 150 frames
+- Painted fix: the third push (namma-fix-20261213-064500-9a7e-r3) sat QUEUED on the second account for 1.5 h. Cancelled its GitHub run and deleted the push (new `kaggle-delete.yml`). `fix.yml` can now be started by hand with `account=first`; then the base run (run 7, on the second account) is read with the second account's token (first try failed with 403 on the base's output). Restaged as job 20261213-090500-9a80 (same clip and 7 painted dabs), running as fix.yml 49088843819.
+- Two-video test, cause of the failure (from its Kaggle log): frames chosen by the fast preset's rule, 3.3 per second of walking -> 68 frames for 20 s (correct by the rule; 60 fps is not the cause, I said wrongly earlier that it might be). And the dense start failed: "no frame agreed with its SfM points", so training started from the 7.6 k sparse points.
+- Rerun (big.yml 49088613345, kernel namma-twovid2, second account): same videos, 150 frames. Pass: one piece, score well above 14.76 dB, tour walks from one video's area into the other's.
