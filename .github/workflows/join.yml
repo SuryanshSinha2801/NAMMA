@@ -26,11 +26,20 @@ jobs:
           eval "$(python -c "import json;c=json.load(open('colab/real_scenes/v3/JOIN.json'));print(f'A={c[\"a\"]} B={c[\"b\"]} JOIN_INITS={c.get(\"inits\",\"robust,features\")}')")"
           export JOIN_INITS
           python - <<PY
-          from huggingface_hub import hf_hub_download
-          for k, run in (('a', '$A'), ('b', '$B')):
-              p = hf_hub_download('anasrazy/namma-v3-out', f'{run}/full/model.ply', repo_type='dataset', local_dir='pieces')
-              print(k, run, 'downloaded')
+          from huggingface_hub import hf_hub_download, HfApi
+          top = [x.path for x in HfApi().list_repo_tree('anasrazy/namma-v3-out', repo_type='dataset') if '/' not in x.path]
+          got = {}
+          for k, run in (('a', '$A'), ('b', '$B')):       # a full name, or a prefix that names exactly one run with a model
+              cand = [run] if run in top else sorted(t for t in top if t.startswith(run))
+              hits = []
+              for c in cand:
+                  try: hf_hub_download('anasrazy/namma-v3-out', f'{c}/full/model.ply', repo_type='dataset', local_dir='pieces'); hits.append(c)
+                  except Exception: pass
+              assert len(hits) == 1, f'{k}: {run} names {len(hits)} runs with a model: {hits}'
+              got[k] = hits[0]; print(k, hits[0], 'downloaded')
+          open('pieces/names.sh', 'w').write(f"A={got['a']} B={got['b']}\n")
           PY
+          . pieces/names.sh
           python colab/real_scenes/final/join_pieces.py pieces/$A/full/model.ply pieces/$B/full/model.ply joined
           python - <<PY
           from huggingface_hub import HfApi
