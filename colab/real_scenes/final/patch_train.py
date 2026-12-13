@@ -33,7 +33,7 @@ cat = lambda a, b: {k: torch.cat([a[k], b[k]], 0) for k in a}
 take = lambda s, m: {k: v[m] for k, v in s.items()}
 
 # --- cameras: old ones as gsplat trained them, new ones forced into the same world
-p = Parser(DATA, factor=1, normalize=True, test_every=8); T = p.transform; cid = p.camera_ids[0]
+import norm_fix; p = norm_fix.fix(Parser(DATA, factor=1, normalize=True, test_every=8), DATA); T = p.transform; cid = p.camera_ids[0]   # a room chain's world (norm.json)
 Kmat = p.Ks_dict[cid].copy(); W, H = p.imsize_dict[cid]; SC = float(p.scene_scale) * 1.1
 reg = json.load(open(f'{REG}/patch_cams.json')); rr = json.load(open(f'{REG}/register_report.json'))
 new_names = sorted(reg['frames']); c2w_new = transform_cameras(T, np.stack([np.linalg.inv(np.array(reg['frames'][n]['cam_from_world'])) for n in new_names]))
@@ -54,13 +54,11 @@ def box_of(pts, lo=3, hi=97, grow=0.1):
     a, b = np.percentile(pts, lo, 0), np.percentile(pts, hi, 0); pad = (b - a) * grow + 0.02 * SC; return a - pad, b + pad
 inside = lambda x, bx: np.all((x >= bx[0]) & (x <= bx[1]), 1)
 paint = None; hp = 0.0
-def near(x, P, h):                                                                   # within h of any painted dab (chunks: 1.5 M splats x 600 dabs)
-    out = np.zeros(len(x), bool); bx = inside(x, (P.min(0) - h, P.max(0) + h)); idx = np.flatnonzero(bx)
+def near(x, P, h):                                                                   # within h of any painted dab: a KD-tree (13 Dec:
+    from scipy.spatial import cKDTree                                                 # a whole room is thousands of dabs; the GPU distance
+    out = np.zeros(len(x), bool); bx = inside(x, (P.min(0) - h, P.max(0) + h)); idx = np.flatnonzero(bx)   # matrix was 65k x dabs a chunk)
     if not len(idx): return out
-    Pt = torch.tensor(P, device=dev, dtype=torch.float32)
-    for i in range(0, len(idx), 65536):
-        j = idx[i:i + 65536]; d = torch.cdist(torch.tensor(x[j], device=dev, dtype=torch.float32), Pt).min(1).values
-        out[j] = (d < h).cpu().numpy()
+    d, _ = cKDTree(np.asarray(P, np.float64)).query(np.asarray(x[idx], np.float64), k=1, distance_upper_bound=h); out[idx] = d < h
     return out
 
 # --- test only: cut a hole where old frames a..b look (the "bad spot"), chosen from the OLD walk, not from the clip
@@ -78,6 +76,18 @@ assert len(sxyz) >= 30, f'only {len(sxyz)} new 3D points: the clip has too littl
 keep = inside(sxyz, box_of(sxyz, 2, 98, 0.0)); sxyz, srgb = sxyz[keep], srgb[keep]
 region = box_of(np.concatenate([sxyz, c2w_new[:, :3, 3]]), 3, 97, 0.1)
 spot = None
+ROOM = os.environ.get('PATCH_KIND') == 'room'                                         # add a room (13 Dec, docs/ROOMS_PLAN.md)
+if ROOM:   # the region = the new room itself: the 3D points only its frames see (room_register.py seeds), thinned to dabs one brush apart
+    lv = f'{DATA}/full/level.json'
+    if os.path.exists(lv):
+        Mv = np.array(json.load(open(lv))['matrix']); Rv, tv = Mv[:3, :3], Mv[:3, 3]
+        sv = float(1.35 / max(np.median(p.camtoworlds[:, :3, 3] @ Rv[1] + tv[1]), 1e-6))    # metres per scene unit (make_tour.build)
+        hp = float(os.environ.get('ROOM_BRUSH_M', 0.3)) / sv
+    else: hp = 0.01 * SC
+    key = np.floor(sxyz / hp).astype(np.int64); _, inv_, cnt_ = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+    inv_ = inv_.reshape(-1); paint = np.stack([np.bincount(inv_, sxyz[:, i]) / cnt_ for i in range(3)], 1)
+    region = (paint.min(0) - hp, paint.max(0) + hp)
+    say(f'new room: {len(sxyz)} new points -> {len(paint)} dabs, brush {hp:.4f} scene units; old splats near them may change (the doorway)')
 if os.environ.get('PATCH_SPOT'):                                                      # the spot the admin marked in the tour (pois.json
     x, y, z, rr_ = map(float, os.environ['PATCH_SPOT'].split(','))                    # `fixes`, room metres) -> this model's world: the
     lv = f'{DATA}/full/level.json'; assert os.path.exists(lv), 'PATCH_SPOT needs the old run\'s full/level.json'   # tour's own map, inverted
@@ -108,10 +118,11 @@ if hole is not None: say('hole box inside the region:', bool(np.all(hole[0] >= r
 
 # seeds -> new splats (3DGS init: scale = mean distance to the 3 nearest seeds)
 if len(sxyz) < 4: sxyz, srgb = sxyz[:0], srgb[:0]                                   # no new points there: the old splats alone are retrained
-xs = torch.tensor(sxyz, device=dev); nn_ = torch.empty(len(xs), device=dev)
-for i in range(0, len(xs), 4096):                                                  # 3 nearest seeds, in chunks (100k seeds x 100k = 40 GB at once)
-    d = torch.cdist(xs[i:i + 4096], xs); d[torch.arange(d.shape[0]), torch.arange(i, i + d.shape[0])] = 1e9
-    nn_[i:i + 4096] = d.topk(3, largest=False).values.mean(1)
+xs = torch.tensor(sxyz, device=dev)
+if len(sxyz) >= 4:                                                                 # 3 nearest seeds (KD-tree: a room has 100k+ seeds)
+    from scipy.spatial import cKDTree
+    dd, _ = cKDTree(sxyz.astype(np.float64)).query(sxyz.astype(np.float64), k=4); nn_ = torch.tensor(dd[:, 1:].mean(1), device=dev, dtype=torch.float32)
+else: nn_ = torch.zeros(len(xs), device=dev)
 nn_ = nn_.clamp(1e-4, 0.05 * SC)
 C0 = 0.28209479177387814
 seed = dict(means=xs, sh0=((torch.tensor(srgb, device=dev).float() / 255 - 0.5) / C0)[:, None, :], shN=torch.zeros(len(xs), active0['shN'].shape[1], 3, device=dev),
@@ -132,6 +143,11 @@ old_test = [i for i in by_dist if i % 8 == 0][:12]                              
 # PATCH_OLD=0 (default): the region learns from the clip only, like CL-Splats (the old frames there are the bad ones, or show
 # what has changed); 1: also old frames that look at it (closest first, at most 3x the clip's, never the held-out ones)
 old_ok = [i for i in by_dist if i % 8][:3 * len(trn_new)] if os.environ.get('PATCH_OLD', '0') == '1' else []
+if ROOM:                                                                              # old frames that share 3D points with the new ones
+    ix = {n: i for i, n in enumerate(p.image_names)}                                  # (the doorway: VastGaussian-style visibility), not
+    shared = [ix[n] for n, _ in sorted(rr.get('old_shared', {}).items(), key=lambda kv: -kv[1]) if n in ix]   # 'sees the centre'
+    old_test = [i for i in shared if i % 8 == 0][:12]
+    old_ok = [i for i in shared if i % 8][:max(1, int(0.5 * len(trn_new)))]
 views = [('new', i, c2w_new[i], load(f'{NEW}/{new_names[i]}')) for i in trn_new] + [('old', i, p.camtoworlds[i], load(p.image_paths[i])) for i in old_ok]
 say(f'training views: {len(trn_new)} new + {len(old_ok)} old that see the region')
 
@@ -160,6 +176,7 @@ if os.environ.get('PATCH_LIGHT', '1') == '1':
     X, Y, shares = [], [], []
     for i in range(len(new_names)):
         gt = load(f'{NEW}/{new_names[i]}').to(dev).float() / 255; x_, y_, sh_ = surround(c2w_new[i], gt); shares.append(sh_)
+        if ROOM and sh_ < 0.3: continue                                              # a new room: only doorway frames show the old light
         if len(x_): pick = torch.randperm(len(x_), device=dev)[:20000]; X.append(x_[pick]); Y.append(y_[pick])
     X = torch.cat(X) if X else torch.zeros(0, 3, device=dev); Y = torch.cat(Y) if Y else torch.zeros(0, 3, device=dev)
     light.update(surround_share=round(float(np.median(shares)), 3), pixels=int(len(X)))
@@ -194,7 +211,7 @@ def make_opt(act):
     return ps, torch.optim.Adam([dict(params=[ps[k]], lr=LR[k], name=k) for k in ps] + [dict(params=[aff], lr=1e-3, name='aff')], eps=1e-15)
 P, opt = make_opt(active); NF = frozen['means'].shape[0]
 acc = torch.zeros(P['means'].shape[0], device=dev); cnt = torch.zeros_like(acc)
-grow_until = int(STEPS * 0.6); new_cap = int(os.environ.get('PATCH_MAX_NEW', 600_000))
+grow_until = int(STEPS * 0.6); GROW_EVERY = int(os.environ.get('PATCH_GROW_EVERY', 100)); new_cap = int(os.environ.get('PATCH_MAX_NEW', 600_000))
 for it in range(STEPS):
     k = np.random.randint(len(trn_new)) if np.random.rand() < 0.5 else np.random.randint(len(views))
     kind_, _, c2w, gt = views[k]; gt = gt.to(dev).float() / 255
@@ -210,7 +227,7 @@ for it in range(STEPS):
         vis = info['radii'][0, NF:] > 0
         if vis.dim() > 1: vis = vis.all(-1)
         acc[vis] += g2[vis].norm(dim=-1); cnt[vis] += 1
-    if 300 <= it < grow_until and it % 100 == 0 and it:                            # grow + prune, inside the region only
+    if 300 <= it < grow_until and it % GROW_EVERY == 0 and it:                            # grow + prune, inside the region only
         with torch.no_grad():
             cur = {k_: v.detach() for k_, v in P.items()}; n = cur['means'].shape[0]
             g = acc / cnt.clamp(min=1); big = torch.exp(cur['scales']).max(1).values > 0.01 * SC
@@ -249,7 +266,7 @@ rows, ev = [], []
 with torch.no_grad():
     hole_s = take(s0, torch.from_numpy(inside(m0, hole)).to(dev)) if hole is not None else None
     for i in held:
-        raw = load(f'{NEW}/{new_names[i]}').to(dev).float() / 255; gt = match(raw); c2w = c2w_new[i]
+        raw = load(f'{NEW}/{new_names[i]}').to(dev).float() / 255; gt = raw if ROOM else match(raw); c2w = c2w_new[i]
         r = {nm: render(s, c2w)[0].clamp(0, 1) for nm, s in (('before', s0), ('damaged', damaged), ('after', patched))}
         m = (render(hole_s, c2w)[1] > 0.5) if hole_s is not None and len(hole_s['means']) else None
         e = dict(frame=new_names[i])
@@ -279,5 +296,5 @@ rep = dict(new_frames=rr['new_frames'], placed=len(new_names), held_out=len(held
                                   damaged_fair=round(float(np.mean([x[1] for x in old_ev])), 2) if old_ev and hole is not None else None,
                                   after_fair=round(float(np.mean([x[2] for x in old_ev])), 2) if old_ev else None),
            light_match=light, spot=None if spot is None else dict(room=os.environ['PATCH_SPOT'], scene_box=[np.round(spot[0], 4).tolist(), np.round(spot[1], 4).tolist()],
-                                                                    painted_dabs=None if paint is None else len(paint)), used_old_frames=len(old_ok), far_views_unchanged_psnr=same, far_views_with_hole_psnr=same_hole, hole_test=hole is not None, per_frame=ev)
+                                                                    painted_dabs=None if paint is None else len(paint)), used_old_frames=len(old_ok), far_views_unchanged_psnr=same, far_views_with_hole_psnr=same_hole, hole_test=hole is not None, room=dict(dabs=len(paint), brush=round(float(hp), 5), old_shared=len(rr.get('old_shared', {})), old_near_overlap_test=len(old_test)) if ROOM else None, per_frame=ev)
 json.dump(rep, open(f'{OUT}/patch_report.json', 'w'), indent=1); say('PATCH', json.dumps({k: v for k, v in rep.items() if k != 'per_frame'}))

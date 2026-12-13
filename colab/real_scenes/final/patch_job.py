@@ -40,21 +40,24 @@ def run(g):
         clip = f'{W}/clip.mp4'; sh(f'ffmpeg -v error -y -ss {t0:.2f} -to {t1:.2f} -i "{src}" -an -c:v libx264 -crf 12 -preset veryfast {clip}', check=True)
         say(f'hole test: hole where old frames {a}-{b} of {N} look; clip = the original video from {t0:.0f} s to {t1:.0f} s')
         dur = t1 - t0
-    n = int(min(90, max(30, dur * 2.5))); k = frames.from_video_fast(clip, f'{new}_raw', n, long_side, 0)
+    ROOM = os.environ.get('PATCH_KIND') == 'room'                               # add a room (13 Dec, docs/ROOMS_PLAN.md)
+    rid = os.environ.get('ROOM_ID') or f'r{len({os.path.basename(x)[:3] for x in old if x[0] == "r" and x[3:4] == "_"}) + 2}'
+    n = int(min(int(os.environ.get('ROOM_FRAMES', 400)), max(60, dur * 3.33))) if ROOM else int(min(90, max(30, dur * 2.5)))   # a room: run 4's density
+    k = frames.from_video_fast(clip, f'{new}_raw', n, long_side, 0)
     os.makedirs(new, exist_ok=True)
     for i, f in enumerate(sorted(glob.glob(f'{new}_raw/*.jpg'))):
         im = cv2.imread(f)
         if im.shape[:2] != (h0, w0):
             if abs(im.shape[1] / im.shape[0] - w0 / h0) > 0.01: raise SystemExit(f'clip frames are {im.shape[1]}x{im.shape[0]}, the old ones {w0}x{h0}: film with the same phone, held the same way')
             im = cv2.resize(im, (w0, h0), interpolation=cv2.INTER_AREA)
-        cv2.imwrite(f'{new}/p_{i:05d}.jpg', im, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        cv2.imwrite(f'{new}/{rid}_{i:05d}.jpg' if ROOM else f'{new}/p_{i:05d}.jpg', im, [cv2.IMWRITE_JPEG_QUALITY, 95])
     say(f'{k} clip frames -> {new} ({time.time() - T0:.0f} s)')
 
     # 2 place them among the old cameras
     if g.get('SFM_ENV') is not None: say('camera-solve environment: exit', g['SFM_ENV'].wait())
     else: sh(g['SFM_SETUP'])
     reg = f'{W}/patch_reg'; t = time.time()
-    rc = sh(f'cd {W} && PYTHONUNBUFFERED=1 {E} {F}/patch_register.py {R0}/sparse/0 {R0}/images {new} "{work0}" {reg} 2>&1 '
+    rc = sh(f'cd {W} && PYTHONUNBUFFERED=1 {E} {F}/{"room_register" if ROOM else "patch_register"}.py {R0}/sparse/0 {R0}/images {new} "{work0}" {reg} 2>&1 '
             f'| grep --line-buffered -v -E "it/s|s/it"')
     os.makedirs(f'{O}/patch', exist_ok=True)
     for x in ('register_report.json',):
@@ -69,7 +72,7 @@ def run(g):
         sh(f'mkdir -p ~/.cache && tar xzf {tgz[0]} -C ~/.cache')
         sh('find $(python -c "import importlib.util, os; print(os.path.dirname(importlib.util.find_spec(\'gsplat\').origin))") -exec touch -d "2000-01-01" {} +')
     sh(f'python {F}/gsplat_warm.py', check=True)
-    env = f'PATCH_HOLE={hole} ' if hole else ''
+    env = (f'PATCH_HOLE={hole} ' if hole else '') + ('PATCH_KIND=room PATCH_OLD=1 PATCH_LIGHT=0 ' if ROOM else '')
     rc = sh(f'cd {EX} && {env}PYTHONUNBUFFERED=1 PYTHONPATH={EX}:{F}:$PYTHONPATH python {F}/patch_train.py {R0} {R0}/full/model.ply {reg} {new} {O}/patch')
     assert rc == 0 and os.path.exists(f'{O}/patch/model.ply'), 'the local retraining failed (see the log above)'
     train_min = (time.time() - t) / 60
@@ -83,11 +86,29 @@ def run(g):
     json.dump(dict(patch=True, splats=rp['splats_after'], heldout_psnr=rp['heldout']['after'], heldout_psnr_exposure_fair=rp['heldout']['after_fair']),
               open(f'{O}/full/metrics.json', 'w'), indent=1)
     if os.path.exists(f'{O}/patch/damaged.ply'): os.makedirs(f'{O}/damaged', exist_ok=True); shutil.move(f'{O}/patch/damaged.ply', f'{O}/damaged/model.ply')
-    shutil.copytree(f'{R0}/sparse', f'{O}/sparse', dirs_exist_ok=True); shutil.copytree(f'{R0}/images', f'{O}/images', dirs_exist_ok=True)
-    if work0: shutil.copytree(work0, f'{O}/sfm_work', dirs_exist_ok=True)              # a later fix of this fixed tour places its clip faster
+    if ROOM:                                                                           # the building now: old + new cameras and frames,
+        shutil.copytree(f'{reg}/merged/sparse', f'{O}/sparse', dirs_exist_ok=True)       # the extended camera-solve work (the next room is
+        shutil.copytree(f'{R0}/images', f'{O}/images', dirs_exist_ok=True)               # placed against all of it), room 1's world
+        for f in glob.glob(f'{new}/*.jpg'): shutil.copy(f, f'{O}/images/')
+        shutil.copytree(f'{reg}/sfm_work', f'{O}/sfm_work', dirs_exist_ok=True)
+        import norm_fix, numpy as _np
+        Tn = norm_fix.norm_of(R0)
+        if Tn is None:                                                                 # a base from before 13 Dec: its world from its own cameras
+            sys_path = __import__('sys').path; sys_path.insert(0, EX); from datasets.colmap import Parser as _P
+            Tn = _P(R0, factor=1, normalize=True, test_every=8).transform
+        norm_fix.save(O, Tn)
+        rooms = json.load(open(f'{R0}/rooms.json')) if os.path.exists(f'{R0}/rooms.json') else [dict(id='r1', frames=len(old))]
+        rooms.append(dict(id=rid, frames=len(glob.glob(f'{new}/*.jpg')), placed=json.load(open(f'{reg}/register_report.json'))['localised']))
+        json.dump(rooms, open(f'{O}/rooms.json', 'w'), indent=1)
+        try:                                                                           # walls and floor of the whole building for walking
+            sh(f'cd {EX} && MESH_CAMS=250 PYTHONPATH={EX}:{F}:$PYTHONPATH timeout -k 30 1800 python {F}/mesh_tsdf.py {EX} {O} {O}/full/model.ply {O}/mesh {O}/full/level.json 3dgs 384', check=True)
+        except Exception as e: say('mesh of the building failed, the tour walks on the old room mesh:', str(e)[:160])
+    else:
+        shutil.copytree(f'{R0}/sparse', f'{O}/sparse', dirs_exist_ok=True); shutil.copytree(f'{R0}/images', f'{O}/images', dirs_exist_ok=True)
+    if work0 and not ROOM: shutil.copytree(work0, f'{O}/sfm_work', dirs_exist_ok=True)   # a later fix of this fixed tour places its clip faster
     for x in glob.glob(f'{R0}/objects.json') + glob.glob(f'{R0}/regions.*'): shutil.copy(x, O)
     rep = json.load(open(f'{O}/patch/patch_report.json')); rr = json.load(open(f'{O}/patch/register_report.json'))
-    summ = dict(kind='patch', base=os.path.basename(R0), sim=SIM or None, clip_frames=k, placed=rr['localised'], seeds=rr['seeds'],
+    summ = dict(kind='room' if ROOM else 'patch', room=rid if ROOM else None, base=os.path.basename(R0), sim=SIM or None, clip_frames=k, placed=rr['localised'], seeds=rr['seeds'],
                 minutes=dict(frames=round((time.time() - T0) / 60 - reg_min - train_min, 1), place=round(reg_min, 1), retrain=round(train_min, 1),
                              total=round((time.time() - T0) / 60, 1)),
                 heldout=rep['heldout'], old_views_of_spot=rep['old_views_of_spot'], light_match=rep.get('light_match'), region_share=rep['region_share'], far_views_unchanged_psnr=rep['far_views_unchanged_psnr'], far_views_with_hole_psnr=rep.get('far_views_with_hole_psnr'), train_views_old=rep.get('train_views_old'))

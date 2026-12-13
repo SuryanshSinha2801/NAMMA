@@ -84,9 +84,12 @@ def main(examples, data, result, out, level=None, kind='2dgs', nvox=512):
     from v3_qa import camera_up, dollhouse, look_at
     from PIL import Image
     dev = 'cuda' if torch.cuda.is_available() else 'cpu'; os.makedirs(out, exist_ok=True)
-    p = Parser(data, factor=1, normalize=True, test_every=8); C = p.camtoworlds; up = camera_up(C)
-    pat = f'{result}/ckpts/ckpt_*.pt'; ck = sorted(glob.glob(pat), key=lambda f: int(os.path.basename(f).split('_')[1].split('.')[0]))[-1]
-    s = torch.load(ck, map_location=dev)['splats']; colors = torch.cat([s['sh0'], s['shN']], 1); shd = int(round(np.sqrt(colors.shape[1]))) - 1
+    import norm_fix; p = norm_fix.fix(Parser(data, factor=1, normalize=True, test_every=8), data); C = p.camtoworlds; up = camera_up(C)   # room chains: norm.json
+    pat = f'{result}/ckpts/ckpt_*.pt'; cks = sorted(glob.glob(pat), key=lambda f: int(os.path.basename(f).split('_')[1].split('.')[0]))
+    if cks: s = torch.load(cks[-1], map_location=dev)['splats']
+    else:                                                                                  # a fixed spot / added room keeps only model.ply
+        from patch_ply import read_ply; s = read_ply(result if result.endswith('.ply') else f'{result}/model.ply', dev); kind = '3dgs'
+    colors = torch.cat([s['sh0'], s['shN']], 1); shd = int(round(np.sqrt(colors.shape[1]))) - 1
     def depth(c2w, K, W, H):
         vm = torch.tensor(np.linalg.inv(c2w), dtype=torch.float32, device=dev)[None]; Kt = torch.tensor(K, dtype=torch.float32, device=dev)[None]
         args = (s['means'], s['quats'], torch.exp(s['scales']), torch.sigmoid(s['opacities']), colors, vm, Kt, W, H)

@@ -834,6 +834,8 @@ def colmap_cameras(sparse, examples):
                      [2 * z * x - 2 * w * y, 2 * y * z + 2 * w * x, 1 - 2 * x * x - 2 * y * y]]
         C.append(M)
     C = np.linalg.inv(np.stack(C)); P = np.array([p['xyz'] for p in pts.values()], np.float32)
+    import norm_fix; fx = norm_fix.fix_raw(os.path.dirname(os.path.dirname(sparse.rstrip('/'))), C, P)   # a room chain: its stored world
+    if fx is not None: return fx
     T1 = N.similarity_from_cameras(C); C = N.transform_cameras(T1, C); P = N.transform_points(T1, P)
     T2 = N.align_principal_axes(P); C = N.transform_cameras(T2, C); P = N.transform_points(T2, P)
     if np.median(P[:, 2]) > np.mean(P[:, 2]):
@@ -946,7 +948,7 @@ def plan(examples, data, run, tour):
     from plyfile import PlyData
     import to_splat
     os.makedirs(tour, exist_ok=True)
-    p = Parser(data, factor=1, normalize=True, test_every=8); C = p.camtoworlds; nav = f'{run}/full/nav.json'
+    import norm_fix; p = norm_fix.fix(Parser(data, factor=1, normalize=True, test_every=8), run if os.path.exists(f'{run}/norm.json') else data); C = p.camtoworlds; nav = f'{run}/full/nav.json'   # room chains: norm.json
     if os.path.exists(f'{run}/full/level.json'): M = np.array(json.load(open(f'{run}/full/level.json'))['matrix'])
     else:
         v = PlyData.read(f'{run}/full/model.ply')['vertex'].data; M = to_splat.level_matrix(nav, np.stack([v['x'], v['y'], v['z']], 1).astype(np.float64))

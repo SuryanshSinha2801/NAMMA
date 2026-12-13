@@ -138,6 +138,14 @@ def push(path, name):
 sys.path.insert(0, f'{W}/repo/colab/real_scenes/v3'); import dl3dv
 
 def source():
+    """The input, then (VIDEO_FROM / VIDEO_TO, seconds; 13 Dec, add a room) only that stretch of a video: one room of a longer walk."""
+    v = _source(); a_, b_ = os.environ.get('VIDEO_FROM'), os.environ.get('VIDEO_TO')
+    if not (a_ or b_) or not os.path.isfile(v): return v
+    out = f'{W}/window.mp4'; rng = (f'-ss {float(a_)} ' if a_ else '') + (f'-to {float(b_)} ' if b_ else '')
+    subprocess.run(f'ffmpeg -v error -y {rng}-i "{v}" -an -c copy {out}', shell=True, check=True)   # keyframe cut: frames are re-picked anyway
+    say(f'video window {a_ or 0}-{b_ or "end"} s ->', out); return out
+
+def _source():
     if SOURCE.startswith('dl3dv:'):
         tok = hf_token()
         assert tok, ('DL3DV needs a Hugging Face token: on huggingface.co open datasets/DL3DV/DL3DV-Benchmark and click Agree, create a token '
@@ -589,6 +597,12 @@ for alt in ('challenger', 'preview'):            # held-out frames (exposure-fai
     if win:
         os.rename(f'{O}/full', f'{O}/full_base'); os.rename(f'{O}/{alt}', f'{O}/full'); BEST = alt
         S['full_base'], S['full'] = S['full'], S.pop(alt)
+# the world the splats were trained in (13 Dec, add a room): raw COLMAP -> splat world, from the frames + cameras actually
+# trained on (D, maybe thinned); a later room of this building keeps it (final/norm_fix.py), whatever cameras it adds
+try:
+    sys.path.insert(0, EX); from datasets.colmap import Parser as _P; import norm_fix
+    if not os.path.exists(f'{O}/norm.json'): norm_fix.save(O, _P(D, factor=1, normalize=True, test_every=8).transform); say('norm.json written')
+except Exception as e: say('norm.json not written:', str(e)[:150])
 # what still fits before the deadline: QA is done; the mesh on the finest grid its predicted time allows (budget.mesh_minutes),
 # after the object layer's share if that was asked for (else the tour walks on the room box, make_tour.room_collision)
 NIMG = len(os.listdir(f'{D}/images'))
