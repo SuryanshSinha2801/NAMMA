@@ -1,21 +1,21 @@
 {
- "n": 6,
+ "n": 7,
  "backend": "kaggle",
- "source": "patch:namma-speed",
- "clip": "kaggle:suryanshsinha28/namma-in-20261116-132659-2f21",
- "from_user": "suryanshsinha28",
- "kernel": "namma-patch4",
+ "source": "hf:anasrazy/namma-inbox:twovid-20261213/IMG_5012.MOV,twovid-20261213/IMG_5013.MOV",
+ "kernel": "namma-twovid",
  "only_if_idle": true,
  "env": {
   "NAMMA_REF": "round3/finale",
-  "PATCH_SIM": "hole",
-  "PATCH_STEPS": "4000",
-  "PATCH_OLD": "1",
-  "PATCH_CLIP_PAD": "0.01",
-  "PATCH_REGION": "hole",
-  "PATCH_REGION_GROW": "2.0"
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "NFRAMES": "auto",
+  "LONG": "1440",
+  "OBJECTS": "1",
+  "FAST_STEPS": "15000",
+  "FAST_CAP": "1000000",
+  "FAST_KIND": "fbg+res0.5_0.6+dense"
  },
- "scene": "the switch room: run 7's model, frames and cameras (namma-speed output); the 'clip' is the stretch of its own video around the middle of the walk",
+ "scene": "two videos from the owner's phone (13 Dec): station concourse, IMG_5012 (14 s, walk to the Emergency Medical Centre and pharmacy) then IMG_5013 (6 s, Apollo Pharmacy and arches); same exit point, 4K 60 fps",
  "how": "set n to a new number and push to round3/finale: .github/workflows/big.yml -> gh_run.py -> Kaggle (backend kaggle: second account, KAGGLE_TOKEN_BACKUP) or Modal (backend modal: MODAL_TOKEN_ID / MODAL_TOKEN_SECRET) -> v3/run.py",
- "note": "run 11 (12 Dec): the spot fix again, changed after run 10 (which healed the hole but retrained 94 % of the room and made the old walk's views of the spot 3.9 dB worse). Now: a short clip (the 8 % of the video around the spot, about 22 s, PATCH_CLIP_PAD 0.01), the region limited to the bad spot itself grown x2 as if marked in the tour (PATCH_REGION hole), and old frames that see the spot kept in training (PATCH_OLD 1). Pass: old views of the spot >= before, far views unchanged (close to the hole-only reference), the spot healed on held-out clip frames. Tour as a new copy; no earlier tour is touched. | 13 Dec: moved to the second account: on the first it sat queued for 2 h with nothing attached while the second was idle. The earlier run and the clip stay on the first account (from_user); the job fetches them with that account's links (KAGGLE_FROM_TOKEN). | 13 Dec, 21:10 UTC: still queued after 1 h 20 min on the second account while fresh 1-minute GPU jobs started at once on both accounts: the stuck push was deleted and run 11 pushed again as namma-patch4 (n=6)."
+ "note": "two-video test (13 Dec, owner: 'one video one model, another video another model, placed one after another'). Step 1 of the plan: one camera solve of both videos joined (frames.join_videos). Pass: the solve gives one piece (sfm_report models = 1) holding frames from both videos; the tour walks from one video's area into the other's. If it splits: step 2 (place piece 2 into piece 1 from the shared exit frames). Recipe: the fast preset. | earlier: run 11 (12 Dec): the spot fix again, changed after run 10 (which healed the hole but retrained 94 % of the room and made the old walk's views of the spot 3.9 dB worse). Now: a short clip (the 8 % of the video around the spot, about 22 s, PATCH_CLIP_PAD 0.01), the region limited to the bad spot itsel"
 }
