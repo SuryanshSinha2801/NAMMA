@@ -1368,3 +1368,10 @@ and judge 3 found blur reads as hiding defects on a real capture.
 **Painted fix:** staged as job 20261213-064500-9a7e (the 03:22 test clip, Electrical panel 4, 7 painted dabs, 20 cm brush), running in `fix.yml`.
 
 **Still open today:** two-video test (big.yml 49071781637, running); cinematic focus (not built); real phone check of the streamed copy.
+
+## 13 Dec, 12:10 IST: two-video test (IMG_5012 + IMG_5013, station concourse) — join works, model fails
+- big.yml 49071781637, fast recipe; Kaggle queue 15 min, then the auto re-push started it at once. 65 min in all.
+- **Join: passed.** Both videos were joined into one walk; the camera solve kept one piece holding all 68 frames (68/68 registered, 7,627 points, 1.52 px). No manual placing needed.
+- **Model: failed.** 14.76 dB, SSIM 0.50; the tour (folder 20261213-0529-81b5…) opens to streaks from the start view. Gemini found 0 places.
+- Likely causes (not tested one by one): 68 frames for a 16 m concourse (3.4 per second, against 6 per second in the switch room); only 7.6 k sparse points; long open depth, shiny floor and moving people. The clips are 4K 60 fps HLG HDR; a frame extracted on the laptop looks normal, so HDR is not the main cause.
+- For a real multi-video test: 60–90 s per video, slow walk, overlap at the shared doorway, SDR 30 fps.
