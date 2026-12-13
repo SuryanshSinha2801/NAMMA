@@ -9,11 +9,13 @@ on:
     branches: [round3/finale]
     paths: [colab/real_scenes/v3/fixes/*.json]
   workflow_dispatch:
+    inputs:
+      account: {description: "Kaggle account for the GPU job: second (default) or first", default: second}
 concurrency:
   group: namma-fix
   cancel-in-progress: false
 env:
-  KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_TOKEN_BACKUP || secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN }}   # the job runs on the second account
+  KAGGLE_API_TOKEN: ${{ inputs.account == 'first' && (secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN) || (secrets.KAGGLE_TOKEN_BACKUP || secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN) }}   # second account unless started by hand with account=first (13 Dec: second account's queue stuck)
   KAGGLE_FROM_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN }}   # a tour built on the first account: its run is fetched with this
   HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
   HF_SPACE_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}
