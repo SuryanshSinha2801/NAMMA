@@ -1431,3 +1431,7 @@ and judge 3 found blur reads as hiding defects on a real capture.
   different scales, so 1.0 means no scale was found) and only 8.4 % of piece 2 within two voxels of piece 1; the features try
   flagged itself ambiguous. Likely cause: the clips share only the exit seen for a few seconds. No tour built from it.
   Next for these clips: place by hand (3 matching points) or film with a 3-5 s overlap through the shared doorway.
+- 13 Dec, 22:40 IST: room 1 (kitchen, house video 10:40-13:10) done on the first account after 2 h 15 min queued on the
+  second (that copy deleted): 400/400 frames in one model, 27.50 dB held-out (29.89 exposure-fair), SSIM 0.956, 31 places,
+  51.4 m2 walkable, norm.json written. Results 20261213-1555, tour on namma-tour-2 (first Space full). Room 2 (family room,
+  12:58-15:30) started on top of it (FASTRUN n15, kernel namma-room2).
