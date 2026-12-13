@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 env:
   KAGGLE_API_TOKEN: ${{ inputs.account == 'first' && (secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN) || (secrets.KAGGLE_TOKEN_BACKUP || secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN) }}   # second account unless started by hand with account=first (13 Dec: second account's queue stuck)
-  KAGGLE_FROM_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN }}   # a tour built on the first account: its run is fetched with this
+  KAGGLE_FROM_TOKEN: ${{ inputs.account == 'first' && secrets.KAGGLE_TOKEN_BACKUP || (secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN) }}   # the account that made the tour's run (run 7: the second); on the first account the base run is read with the second's token
   HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
   HF_SPACE_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}
   INBOX_HF_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}   # the tours' account: its namma-fixes dataset holds the clips
