@@ -159,7 +159,18 @@ else:
     elif src.startswith('patch:'):
         assert FROM == KU or TOKENS.get(FROM), f'from_user {FROM}: KAGGLE_FROM_TOKEN is not set'    # fix one spot (final/patch_job.py, 12 Dec)
         clip = cfg.get('clip', '')                                                            # earlier run's output + the re-filmed clip
-        assert clip.startswith('kaggle:'), 'patch: name the re-filmed clip as "clip": "kaggle:<dataset>" (a video on this Kaggle account)'
+        if clip.startswith('hf:'):                     # sent from a tour (fix_inbox.py): the clip is in a private HF dataset -> a Kaggle dataset
+            from huggingface_hub import hf_hub_download
+            repo_, path_ = clip[3:].split(':', 1); cj = path_.split('/')[0]; cds = f"{KU}/namma-fixclip-{cj}"[:60]
+            rc, st = kg('datasets', 'status', cds, check=False)
+            if rc or not st.strip().lower().endswith('ready'):
+                os.makedirs('clip_in', exist_ok=True)
+                shutil.move(hf_hub_download(repo_, path_, repo_type='dataset', token=os.environ.get('INBOX_HF_TOKEN') or os.environ.get('HF_TOKEN'), local_dir='clip_dl'), 'clip_in/video.mp4')
+                say('clip', f"{os.path.getsize('clip_in/video.mp4') / 1e6:.0f} MB")
+                json.dump(dict(title=cds.split('/')[1], id=cds, licenses=[dict(name='other')]), open('clip_in/dataset-metadata.json', 'w'))
+                say(kg('datasets', 'create', '-p', 'clip_in', '-q')[1][-200:]); kaggle_io.wait_ready(cds, say)
+            clip = f'kaggle:{cds}'
+        assert clip.startswith('kaggle:'), 'patch: name the re-filmed clip as "clip": "kaggle:<dataset>" or "hf:<repo>:<path>"'
         ds_ = clip[7:] if '/' in clip[7:] else f'{FROM}/{clip[7:]}'
         with kaggle_io.as_user(TOKENS.get(ds_.split('/')[0])): rc, st = kg('datasets', 'status', ds_, check=False)
         if rc or 'ready' not in st.lower(): sys.exit(f'clip dataset {ds_} is not ready: nothing started')
@@ -298,7 +309,19 @@ def tour_step():
         os.environ['TOUR_MODEL'] = 'solid/clean.ply'
     except Exception as e: say('clean-up failed, the tour uses the trained model as is:', str(e)[:200])
     run(f'python {FIN}/make_tour.py build {OUT} {OUT}/tour {T}/node_modules/@playcanvas/supersplat-viewer/public {T}/node_modules/.bin/splat-transform')
-    if os.environ.get('GEMINI_API_KEY') and cfg.get('places', 'gemini') == 'gemini':       # places named by Gemini, placed on the mesh
+    json.dump(dict(kernel=KID), open(f'{OUT}/tour/run.json', 'w'))                       # which Kaggle job this tour is from: a spot fix sent
+    fx = cfg.get('fix_of')                                                                    # from the tour starts from it (fix_inbox.py)
+    if fx:                                             # a fixed copy keeps the places of the tour it fixes (same rooms, same coordinates)
+        import urllib.request
+        for f in ('pois.json', 'pois_ai.json'):
+            try:
+                b_ = urllib.request.urlopen(f"https://huggingface.co/spaces/{fx['space']}/resolve/main/{fx['folder']}/{f}", timeout=30).read()
+                d_ = json.loads(b_)
+                if f == 'pois.json' and isinstance(d_, dict) and isinstance(d_.get('fixes'), list) and cfg.get('spot'):   # the spot just fixed
+                    d_['fixes'] = [x for x in d_['fixes'] if max(abs(float(a_) - float(b2)) for a_, b2 in zip(x.get('pos', [9e9] * 3), cfg['spot'][:3])) > 1e-3]
+                open(f'{OUT}/tour/{f}', 'w').write(json.dumps(d_, indent=1)); say('kept from the tour it fixes:', f)
+            except Exception as e: say('not in the tour it fixes:', f, type(e).__name__)
+    if not fx and os.environ.get('GEMINI_API_KEY') and cfg.get('places', 'gemini') == 'gemini':   # places named by Gemini, placed on the mesh
         try: run(f'python {FIN}/gemini_places.py {OUT} {OUT}/tour {int(cfg.get("places_frames", 40))}')   # (final/gemini_places.py)
         except Exception as e: say('Gemini places failed; the tour is published without them:', str(e)[:200])
     say('tour built:', json.load(open(f'{OUT}/tour/tour.json')))

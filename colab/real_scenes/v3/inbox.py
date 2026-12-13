@@ -11,12 +11,12 @@ The app commits video + meta + status 'uploaded' together, then pushes v3/inbox/
 Links stay in the private status.json: nothing here prints them (this repo's GitHub logs are public)."""
 import json, os, subprocess, sys, time
 V = os.path.dirname(os.path.abspath(__file__))
-NAME = 'namma-inbox'; ACTIVE = ('training', 'publishing')
+NAME = os.environ.get('INBOX_NAME') or 'namma-inbox'; ACTIVE = ('training', 'publishing')   # fix jobs: INBOX_NAME namma-fixes (fix_inbox.py)
 
 
 def hub():
     from huggingface_hub import HfApi
-    api = HfApi(token=os.environ['HF_TOKEN']); repo = f"{api.whoami()['name']}/{NAME}"
+    api = HfApi(token=os.environ.get('INBOX_HF_TOKEN') or os.environ['HF_TOKEN']); repo = f"{api.whoami()['name']}/{NAME}"   # INBOX_HF_TOKEN: the tours' account
     api.create_repo(repo, repo_type='dataset', private=True, exist_ok=True); return api, repo
 
 

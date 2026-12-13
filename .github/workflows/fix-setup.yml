@@ -1,0 +1,40 @@
+# One-off (13 Dec): create the private clip store <tours' account>/namma-fixes, and put one test fix job in it exactly as the
+# tour's "Send clip" button does (video.mp4 + meta.json + status.json 'uploaded'). The test clip: 22 s of the switch-room walk
+# around the pipe by the window (the stretch run 11 used); the spot: the same place, marked in run 11's tour. Prints the job id
+# only. Starting the fix is a separate push of colab/real_scenes/v3/fixes/<job>.json.
+name: fix-setup
+on:
+  push:
+    branches: [round3/finale]
+    paths: [.github/workflows/fix-setup.yml]
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: sudo apt-get install -y -qq ffmpeg >/dev/null && pip install -q kaggle==2.2.5 huggingface_hub
+      - env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN }}
+          HF_FIX: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json, os, random, subprocess, time
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ['HF_FIX']); me = api.whoami()['name']; repo = f'{me}/namma-fixes'
+          api.create_repo(repo, repo_type='dataset', private=True, exist_ok=True); print('clip store ready:', repo)
+          ga = 'video.mp4 filter=lfs diff=lfs merge=lfs -text\n*.mp4 filter=lfs diff=lfs merge=lfs -text\n'
+          api.upload_file(path_or_fileobj=ga.encode(), path_in_repo='.gitattributes', repo_id=repo, repo_type='dataset', commit_message='mp4 in large-file storage')
+          r = subprocess.run(['kaggle', 'datasets', 'download', '-d', 'suryanshsinha28/namma-in-20261116-132659-2f21', '-p', 'v', '--unzip'], capture_output=True, text=True); print(r.stdout[-200:], r.stderr[-200:])
+          src = next(os.path.join('v', f) for f in os.listdir('v') if f.endswith(('.mp4', '.mov', '.MOV', '.MP4')))
+          subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', '128.96', '-to', '151.39', '-i', src, '-an', '-c:v', 'libx264', '-crf', '14', '-preset', 'veryfast', 'clip.mp4'], check=True)
+          print('test clip:', round(os.path.getsize('clip.mp4') / 1e6, 1), 'MB')
+          now = time.gmtime(); job = time.strftime('%Y%m%d-%H%M%S', now) + '-' + '%04x' % random.getrandbits(16)
+          meta = dict(kind='fix', space=f'{me}/namma-tour', folder='20261212-2108-2b1fbb9dc2aee6e97b07', spot=[2.18, 1.0, -2.3, 0.6], n=1,
+                      title='test: the pipe by the window', created=time.strftime('%Y-%m-%dT%H:%M:%SZ', now), sender='fix-setup.yml')
+          st = dict(stage='uploaded', updated=meta['created'], history=[[meta['created'], 'uploaded']])
+          from huggingface_hub import CommitOperationAdd
+          api.create_commit(repo, repo_type='dataset', commit_message=f'{job}: fix clip', operations=[
+              CommitOperationAdd(f'{job}/video.mp4', 'clip.mp4'), CommitOperationAdd(f'{job}/meta.json', json.dumps(meta, indent=1).encode()),
+              CommitOperationAdd(f'{job}/status.json', json.dumps(st, indent=1).encode())])
+          print('TEST JOB', job)
+          PY

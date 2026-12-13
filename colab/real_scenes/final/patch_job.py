@@ -84,6 +84,7 @@ def run(g):
               open(f'{O}/full/metrics.json', 'w'), indent=1)
     if os.path.exists(f'{O}/patch/damaged.ply'): os.makedirs(f'{O}/damaged', exist_ok=True); shutil.move(f'{O}/patch/damaged.ply', f'{O}/damaged/model.ply')
     shutil.copytree(f'{R0}/sparse', f'{O}/sparse', dirs_exist_ok=True); shutil.copytree(f'{R0}/images', f'{O}/images', dirs_exist_ok=True)
+    if work0: shutil.copytree(work0, f'{O}/sfm_work', dirs_exist_ok=True)              # a later fix of this fixed tour places its clip faster
     for x in glob.glob(f'{R0}/objects.json') + glob.glob(f'{R0}/regions.*'): shutil.copy(x, O)
     rep = json.load(open(f'{O}/patch/patch_report.json')); rr = json.load(open(f'{O}/patch/register_report.json'))
     summ = dict(kind='patch', base=os.path.basename(R0), sim=SIM or None, clip_frames=k, placed=rr['localised'], seeds=rr['seeds'],
