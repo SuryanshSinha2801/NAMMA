@@ -1288,3 +1288,17 @@ GitHub run 48790468996, Kaggle `namma-venue`: 112 min of Kaggle work after a 10-
   the old model 52.1 / 53.4 / 60.9 dB (unchanged); region 1.1 % of the room; light match 33.5 -> 40.2 dB.
   compare.jpg: before and after look the same, as they should.
 - Still not run on a GPU: a painted area (PATCH_PAINT) and a real upload from the browser.
+
+### 13 Dec, 11:00 IST (05:30 UTC): two videos -> one continuous tour (owner: "one video one model, another video another model, placed one after another, no second loader")
+- Research, nothing built from scratch. The order to try:
+  1. one camera solve of both videos joined (`frames.join_videos`, built 12 Dec, never run on real videos);
+  2. if the solve splits: place piece 2 into piece 1 from the frames that see the shared exit (`patch_register.py`, the
+     CL-Splats method used by the spot fix; COLMAP `model_aligner` for the similarity transform); splatreg (BSD-3, Sim(3) of two
+     splat files) only as a second opinion: its author says it is unreliable under about 20 % shared surface;
+  3. by hand: the SuperSplat editor (MIT) moves/turns/scales one model onto the other; the numbers are kept with the tour.
+  One tour with no second loader: splat-transform merges several models, each with its own transform, and writes the same
+  streamed format our tours use; the viewer fills in room 2 as you walk toward it. Collision rebuilt from the merged model;
+  places moved by the same transform.
+- Test started: IMG_5012 (14 s) + IMG_5013 (6 s), 4K 60 fps HEVC, station concourse. Sent from the laptop as a private draft
+  release, moved by `stage-videos.yml` to the private inbox `anasrazy/namma-inbox/twovid-20261213/`, draft deleted.
+  BIGRUN n=7 (kernel namma-twovid, fast recipe). Pass: sfm_report models = 1 with frames from both videos.
