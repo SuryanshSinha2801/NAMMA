@@ -127,11 +127,11 @@ def sees(c2w):
     u = Kmat @ xc; u = u[:2] / u[2]; return -0.1 * W < u[0] < 1.1 * W and -0.1 * H < u[1] < 1.1 * H
 dn = np.median(np.linalg.norm(c2w_new[:, :3, 3] - ctr, axis=1))
 old_ok = [i for i in range(len(p.image_names)) if sees(p.camtoworlds[i]) and np.linalg.norm(p.camtoworlds[i][:3, 3] - ctr) < max(2.5 * dn, rad * 2)]
-near = sorted(old_ok, key=lambda i: np.linalg.norm(p.camtoworlds[i][:3, 3] - ctr))
-old_test = [i for i in near if i % 8 == 0][:12]                                    # never trained on, by the old model either
+by_dist = sorted(old_ok, key=lambda i: np.linalg.norm(p.camtoworlds[i][:3, 3] - ctr))   # not 'near': that is the painted-area test (13 Dec crash)
+old_test = [i for i in by_dist if i % 8 == 0][:12]                                    # never trained on, by the old model either
 # PATCH_OLD=0 (default): the region learns from the clip only, like CL-Splats (the old frames there are the bad ones, or show
 # what has changed); 1: also old frames that look at it (closest first, at most 3x the clip's, never the held-out ones)
-old_ok = [i for i in near if i % 8][:3 * len(trn_new)] if os.environ.get('PATCH_OLD', '0') == '1' else []
+old_ok = [i for i in by_dist if i % 8][:3 * len(trn_new)] if os.environ.get('PATCH_OLD', '0') == '1' else []
 views = [('new', i, c2w_new[i], load(f'{NEW}/{new_names[i]}')) for i in trn_new] + [('old', i, p.camtoworlds[i], load(p.image_paths[i])) for i in old_ok]
 say(f'training views: {len(trn_new)} new + {len(old_ok)} old that see the region')
 

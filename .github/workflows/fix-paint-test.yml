@@ -19,7 +19,7 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           INBOX_NAME: namma-fixes
           OLD: 20261213-032230-3e63
-          NEW: 20261213-090500-9a80
+          NEW: 20261213-094000-9a81
         run: |
           python - <<'E'
           import json, os, sys, time
