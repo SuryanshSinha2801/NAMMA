@@ -1275,3 +1275,16 @@ GitHub run 48790468996, Kaggle `namma-venue`: 112 min of Kaggle work after a 10-
 - Kaggle at 04:25 UTC: the test fix job (sent 03:23) was pushed three times by the automatic re-push and is still queued;
   a bare 1-minute GPU job also stayed queued 8 min on both accounts. The free T4 pool is full right now: not our code.
   The GitHub job keeps waiting until about 09:20 UTC. Day 1 risk: if the pool is full on the 15th, the venue run waits too.
+
+### 13 Dec, 10:45 IST (05:15 UTC): the sent fix ran end to end (test job 20261213-032230-3e63)
+- Path proven on the server side, exactly as a clip sent from the tour: clip in anasrazy1/namma-fixes -> fix.yml -> clip
+  staged as a Kaggle dataset (0.6 min) -> base run found in fix_bases.json (run 11's tour has no run.json) -> spot fix ->
+  NEW tour copy 20261213-0323-… with run 11's places kept (pois_ai.json) and its own run.json (so a later fix of it finds
+  its base by itself). Opened in the browser: loads, labels in place.
+- Time: 101.7 min in all, of which 84 min queued (Kaggle's pool was full: three pushes by the automatic re-push, the third
+  ran at 86.5 min); the fix itself 15 min on Kaggle (retrain 4.8 min), tour 2 min.
+- Numbers (spot = circle 0.6 m at Electrical panel 4, nothing broken there: a "no harm" test, not a repair):
+  held-out clip frames 29.94 -> 29.96 dB (fair 31.88 -> 31.89); old views of the spot 30.59 -> 30.60; far views against
+  the old model 52.1 / 53.4 / 60.9 dB (unchanged); region 1.1 % of the room; light match 33.5 -> 40.2 dB.
+  compare.jpg: before and after look the same, as they should.
+- Still not run on a GPU: a painted area (PATCH_PAINT) and a real upload from the browser.
