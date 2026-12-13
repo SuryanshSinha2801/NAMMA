@@ -1,5 +1,5 @@
 # Read-only: the status of the Kaggle jobs on both accounts (a running GitHub job cannot show it until it ends).
-# Pushes nothing to Kaggle. Manual start, or a push of this file (last: painted fix 20261213-064500-9a7e, 13 Dec).
+# Pushes nothing to Kaggle. Manual start, or a push of this file (last: room 1 kitchen, 13 Dec).
 name: kaggle-status
 on:
   workflow_dispatch:
@@ -27,6 +27,6 @@ jobs:
               r = subprocess.run(['kaggle', *a], capture_output=True, text=True); return (r.stdout + r.stderr).strip()
           print('account', u)
           print(kg('kernels', 'list', '--mine', '--sort-by', 'dateRun', '--page-size', '6', '--csv')[-1200:])
-          for k in ("namma-fix-20261213-064500-9a7e", "namma-fix-20261213-064500-9a7e-r2", "namma-fix-20261213-064500-9a7e-r3"):
+          for k in ("namma-room1b",):
               print(k, '->', kg('kernels', 'status', f'{u}/{k}')[-160:])
           PY
