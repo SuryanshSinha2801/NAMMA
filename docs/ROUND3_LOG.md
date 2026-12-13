@@ -1258,3 +1258,20 @@ GitHub run 48790468996, Kaggle `namma-venue`: 112 min of Kaggle work after a 10-
 - Not tested yet: a real upload from the browser (needs the owner's HF sign-in and GitHub token). Real end-to-end run on
   the server side: test job 20261213-032230-3e63 (22 s clip of the switch room, spot at Electrical panel 4 on run 11's
   tour) started 03:23 UTC.
+
+### 13 Dec, 10:00 IST (04:30 UTC): paint the bad area with a brush (owner: "why circle, why not a brush to paint on that surface")
+- Spots to re-film -> **Paint a bad area**: drag on the 3D view and the surface under the pointer is painted orange (each dab
+  is the collision-mesh point under the pointer, as the measure tool; dabs half a brush apart, at most 600 per area). Small /
+  Medium / Large brush (0.1 / 0.2 / 0.4 m radius), Erase, Done painting, a white ring under the pointer shows the brush (red
+  when erasing). Tap an area's row to paint more. Old circle spots still read and work.
+- Painting stops the automatic flythrough (it moved the surface under the brush) and keeps the camera still during a stroke
+  (measured: camera pose identical before and after a stroke); right-drag and the keys still move the view.
+- Saved in pois.json (`fixes[].pts`, `.b`), sent with the clip (`meta.paint`), passed to the fix as PATCH_PAINT; the fix
+  (patch_train.py) retrains only splats within one brush of a dab (checked against brute force on 200,000 points: identical),
+  instead of the whole box or ball. Training views, pruning and reports use the painted area's box.
+- Tested on the local switch-room copy: paint (dabs added), large brush, erase (12 -> 9 dabs), Done, reload keeps the area,
+  Send clip carries the 9 dabs and the brush. Browser tests 23/23 (new: dabs, spacing, erase, save/read back, the cap).
+- Not yet run on the GPU with a painted area: the next fix sent from the tour will be the first.
+- Kaggle at 04:25 UTC: the test fix job (sent 03:23) was pushed three times by the automatic re-push and is still queued;
+  a bare 1-minute GPU job also stayed queued 8 min on both accounts. The free T4 pool is full right now: not our code.
+  The GitHub job keeps waiting until about 09:20 UTC. Day 1 risk: if the pool is full on the 15th, the venue run waits too.
