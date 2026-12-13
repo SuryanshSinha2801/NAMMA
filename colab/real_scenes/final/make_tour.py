@@ -1534,6 +1534,8 @@ def build(run, tour, public, st='npx --no-install splat-transform'):
     try: ar_map(run, tour)                                                                  # never fail a tour build for this
     except Exception as e: print('AR map skipped:', type(e).__name__, str(e)[:120], flush=True)
     if os.path.exists(f'{tour}/collision.glb'): boot['collisionUrl'] = './collision.glb'
+    try: overview(run, tour)                                                               # the overview: room as a coloured mesh (13 Dec)
+    except Exception as e: print('overview skipped:', type(e).__name__, str(e)[:120], flush=True)
     nav = navgrid(tour)                                                                    # walkable grid for routes to places
     shutil.copy(f'{public}/index.css', tour)
     js = open(f'{public}/index.js').read()

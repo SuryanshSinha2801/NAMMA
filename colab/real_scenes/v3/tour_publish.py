@@ -250,7 +250,7 @@ if __name__ == '__main__':
                           'head' in sys.argv[2:], 'respot' in sys.argv[2:])
     co = co or fp                                                   # new walls are also what walk mode bumps into and routes go around
     rs = rs or ((hd or rb) and 'norespot' not in sys.argv[2:])      # every page update repairs spots + field of view itself (checked, safe)
-    extra = ([f'{run}/full/{x}' for x in ('model.ply', 'level.json', 'nav.json')] if fp or rb else []) + ([f'{run}/mesh/{x}' for x in ('mesh.glb', 'mesh.json', 'mesh-edited.glb')] if co or rb else [])
+    extra = ([f'{run}/full/{x}' for x in ('model.ply', 'level.json', 'nav.json')] if fp or rb else []) + ([f'{run}/mesh/{x}' for x in ('mesh.glb', 'mesh.json', 'mesh-edited.glb')] if co or rb or hd else [])
     if rb and os.environ.get('TOUR_MODEL'): extra.append(f"{run}/{os.environ['TOUR_MODEL']}")
     if rs: extra += [f'{run}/sparse/**', f'{run}/full/level.json']
     if rb and os.environ.get('TOUR_MODEL'):                                               # model still being made by another job: wait (max 90 min)
@@ -316,6 +316,11 @@ if __name__ == '__main__':
         print('page start options updated', flush=True)
         for x in ('index.html', 'ar.html', 'index.js', 'index.js.gzb', 'avatar.glb', 'settings.json', 'overlay.json', 'tour.json'):     # page + repaired spots / fov kept with the run
             if os.path.exists(f'{tour}/{x}'): api.upload_file(path_or_fileobj=f'{tour}/{x}', path_in_repo=f'{run}/{src}/{x}', repo_id=repo, repo_type='dataset')
+    if not os.path.exists(f'{tour}/overview.json'):                                       # the overview: room as a coloured mesh (13 Dec)
+        try:
+            if make_tour.overview(os.path.join(d, run), tour):
+                for x in ('overview.glb', 'overview.json'): api.upload_file(path_or_fileobj=f'{tour}/{x}', path_in_repo=f'{run}/{src}/{x}', repo_id=repo, repo_type='dataset')
+        except Exception as e: print('overview skipped:', type(e).__name__, str(e)[:120], flush=True)
     if get != src:                                                                        # the copy, whole, so it can be updated again later
         api.upload_folder(folder_path=tour, path_in_repo=f'{run}/{src}', repo_id=repo, repo_type='dataset')   # with plan.json: the collision editor reads it
         print(f'copy of {get} kept as {src}', flush=True)

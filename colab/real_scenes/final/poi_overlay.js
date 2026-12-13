@@ -740,8 +740,8 @@ drawPins(); drawDots();
       const c = camEnt(), p = c.getPosition(), f = c.forward; before = { mode: st.cameraMode, pose: pose([p.x, p.y, p.z], [p.x + f.x, p.y + f.y, p.z + f.z], 65) };
       const cx = (box[0] + box[3]) / 2, cz = (box[2] + box[5]) / 2, w = Math.max(box[3] - box[0], box[5] - box[2]);
       const se = splatEnt(); if (se) se.enabled = false; ov.enabled = true; on = true; document.body.classList.add('nm-ov');
-      const vd = (oj && oj.view) || [0, 1], d = 0.9 * w + 1.5;                                 // from the side the room was filmed towards, 50° down
-      try { st.cameraMode = 'orbit'; window.nammaOrbit.goto(pose([cx - vd[0] * d * 0.64, 0.4 + d * 0.77, cz - vd[1] * d * 0.64], [cx, 0.4, cz], 50)); } catch (e) {}
+      const vd = (oj && oj.view) || [0, 1], d = 1.35 * w + 2;                                 // from the side the room was filmed towards, 50° down
+      try { st.cameraMode = 'orbit'; window.nammaOrbit.goto(pose([cx + vd[0] * d * 0.64, 0.4 + d * 0.77, cz + vd[1] * d * 0.64], [cx, 0.4, cz], 50)); } catch (e) {}
     } else { ov.enabled = false; const se = splatEnt(); if (se) se.enabled = true; on = false; document.body.classList.remove('nm-ov');
       try { window.nammaOrbit.goto(before.pose); st.cameraMode = before.mode === 'orbit' ? 'orbit' : before.mode; } catch (e) {} }
     app.renderNextFrame = true; };
