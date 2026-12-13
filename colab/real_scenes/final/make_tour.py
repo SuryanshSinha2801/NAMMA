@@ -34,6 +34,8 @@ OVERLAY = """<style>
   .nm-pill:hover,.nm-pill.on{color:var(--nm-light);background:rgba(255,255,255,.1)}
   #nm-plan{position:fixed;left:max(16px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top));width:min(30vw,260px);border-radius:16px;padding:8px;z-index:10}
   #nm-plan .wrap{position:relative;cursor:pointer;border-radius:10px;overflow:hidden}
+  #nm-ovback{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:25;display:none;min-height:44px;padding:0 20px;border-radius:22px;font-size:15px;font-weight:600;background:var(--nm-acc);color:#111;border:0;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+  body.nm-ov #nm-ovback{display:block} body.nm-ov #nm-strip,body.nm-ov #nm-jump{display:none!important}
   #nm-plan .bar{display:flex;justify-content:space-between;align-items:center;padding:4px 2px 0 6px;font-size:12px}
   .nm-svg{display:block;width:100%;height:auto;background:#141414}
   .nm-svg .wall{stroke:var(--nm-wall);stroke-linecap:square;fill:none}
@@ -206,8 +208,10 @@ OVERLAY = """<style>
 <div id="nm-plan" class="nm-panel"><div class="wrap" id="nm-mini"></div><div class="bar"><span>Floor plan</span><span class="nm-group">
   <button class="nm-btn" id="nm-adminbtn" title="Admin: places and collision"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M3 17.2V21h3.8L17.8 9.9l-3.7-3.7L3 17.2zM20.7 7a1 1 0 000-1.4l-2.3-2.3a1 1 0 00-1.4 0l-1.8 1.8 3.7 3.7L20.7 7z"/></svg></button>
   <button class="nm-btn" id="nm-helpbtn" title="Controls (?)"><svg width="24" height="24"><g class="s"><use href="#nmKeysIcon"/></g><g class="f"><use href="#nmKeysIcon"/></g></svg></button>
+  <button class="nm-btn" id="nm-ovw" title="See the whole room from outside" style="display:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg></button>
   <button class="nm-btn" id="nm-exp" title="Open floor plan"><svg width="20" height="20" viewBox="0 0 24 24"><g class="s"><use href="#nmExpandIcon"/></g><g class="f"><use href="#nmExpandIcon"/></g></svg></button></span></div></div>
 <div id="nm-strip" class="nm-panel"></div>
+<button id="nm-ovback">Back inside</button>
 <button class="nm-panel" id="nm-ar" title="AR guide: see the route laid over the real room (Android phone, standing in this room)"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>AR</button>
 <button class="nm-btn nm-panel" id="nm-jump" title="Jump" aria-label="Jump"><svg viewBox="0 0 24 24"><g class="s"><use href="#nmJumpIcon"/></g><g class="f"><use href="#nmJumpIcon"/></g></svg></button>
 <div id="nm-fp"><div class="box nm-panel"><button class="nm-btn x" id="nm-fpx" title="Close"><svg width="24" height="24"><g class="s"><use href="#nmCloseIcon"/></g><g class="f"><use href="#nmCloseIcon"/></g></svg></button>
@@ -1129,12 +1133,17 @@ def overview(run, tour, faces=int(os.environ.get('TOUR_OVERVIEW_FACES', 160000))
     m = trimesh.load(src, force='mesh'); m.apply_scale(s)
     if not len(m.faces) or m.visual.kind != 'vertex': return None
     full_v, full_c = np.asarray(m.vertices), np.asarray(m.visual.vertex_colors)[:, :3]
-    c = m.triangles_center; m.update_faces(np.all((c >= lo - [0.05, 0.02, 0.05]) & (c <= hi + [0.05, 0, 0.05]), 1) & (c[:, 1] > 0.03))
+    cut = float(hi[1]) - 0.4                                                               # no ceiling: seen from above, the room opens
+    c = m.triangles_center; m.update_faces(np.all((c >= lo - [0.05, 0.02, 0.05]) & (c <= hi + [0.05, 0, 0.05]), 1) & (c[:, 1] > 0.03) & (c[:, 1] < cut))
     m.remove_unreferenced_vertices()
     if len(m.faces) > faces:
         try: m = m.simplify_quadric_decimation(face_count=faces)
         except Exception as e: print('overview simplify failed:', str(e)[:120], flush=True)
     tree = cKDTree(full_v); _, k = tree.query(np.asarray(m.vertices)); col = full_c[k]
+    # which side to look from: faces point at the cameras that saw them (mesh_tsdf), so the filmed sides of the walls and
+    # furniture face the side the room is best seen from; seen from the other side they are the unfilmed backs
+    fn, fa = np.asarray(m.face_normals), np.asarray(m.area_faces); wall = np.abs(fn[:, 1]) < 0.3
+    vd = (fn[wall][:, [0, 2]] * fa[wall][:, None]).sum(0); vd = vd / (np.linalg.norm(vd) or 1)
     parts = [trimesh.Trimesh(m.vertices, m.faces, vertex_colors=np.c_[col, np.full(len(col), 255)].astype(np.uint8), process=False)]
     fl = full_v[:, 1] < 0.06; wj = json.load(open(f'{tour}/walls.json')) if os.path.exists(f'{tour}/walls.json') else {}
     if fl.sum() > 100:                                                                     # the floor again, coloured from the mesh's floor
@@ -1149,7 +1158,9 @@ def overview(run, tour, faces=int(os.environ.get('TOUR_OVERVIEW_FACES', 160000))
         f = (np.arange(n)[:, None] * 4 + np.array([[0, 2, 1], [0, 3, 2]]).reshape(1, 6)).reshape(-1, 3)
         vc = np.repeat(fc, 4, 0); parts.append(trimesh.Trimesh(v, f, vertex_colors=np.c_[vc, np.full(len(vc), 255)].astype(np.uint8), process=False))
     out = trimesh.util.concatenate(parts); out.export(f'{tour}/overview.glb')
-    info = dict(faces=int(len(out.faces)), mb=round(os.path.getsize(f'{tour}/overview.glb') / 1e6, 2), floor_cells=int(n) if fl.sum() > 100 else 0)
+    info = dict(faces=int(len(out.faces)), mb=round(os.path.getsize(f'{tour}/overview.glb') / 1e6, 2), floor_cells=int(n) if fl.sum() > 100 else 0,
+                view=[round(float(vd[0]), 3), round(float(vd[1]), 3)], cut=round(cut, 2))
+    json.dump(info, open(f'{tour}/overview.json', 'w'))
     print('overview:', info, flush=True); return info
 
 
@@ -1200,6 +1211,9 @@ def patch_js(js):
     if 'window.nammaFly' not in js:                                   # the drone (fly) camera too: Take me there glides it (30 Nov)
         js, k = re.subn(r'fly\s*:\s*new\s+([\w$]+)\(\)', r'fly: (window.nammaFly = new \1())', js, count=1)
         if not k: print('patch_js: fly controller not found in this viewer build: Take me there walks instead', flush=True)
+    if 'window.nammaOrbit' not in js:                                 # the orbit camera: the overview places it outside the room (13 Dec)
+        js, k = re.subn(r'orbit\s*:\s*new\s+([\w$]+)(?:\(\))?(?=[,}\s])', r'orbit: (window.nammaOrbit = new \1())', js, count=1)   # minified builds: orbit:new Zq,
+        if not k: print('patch_js: orbit controller not found in this viewer build: the overview button stays hidden', flush=True)
     return re.sub(r'WALK_MIN_HORIZONTAL_RANGE\s*=\s*5\b', 'WALK_MIN_HORIZONTAL_RANGE = 2', js)
 
 

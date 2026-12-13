@@ -716,3 +716,37 @@ if (admin) {
 }
 Object.assign(api, { search: runSpatial, addObstacle, clearObstacles, obstacles: () => obstacles.slice(), glide: startGlide, gliding: () => !!gl, walkMap: (on) => { walkOn = on !== false; drawWalk(); } });
 drawPins(); drawDots();
+
+// ---- overview: the whole room seen from outside, as a coloured mesh (make_tour.overview -> overview.glb; 13 Dec) ----
+// Seen from above, the splats of a walk capture are a haze of large faint blobs the filmed path never saw; Matterport's and
+// Nukxon's overviews are meshes for that reason. The button shows only when the tour has overview.glb and the viewer exposes
+// its orbit camera (make_tour.patch_js). The splats are switched off while it shows and back on after; nothing else changes.
+{ const btn = $('nm-ovw'), back = $('nm-ovback'); let ov = null, on = false, before = null, loading = false;
+  const oj = await getJson('./overview.json'), has = !!oj;                                     // written with overview.glb
+  const ready = () => !!(window.viewer && window.viewer.app && window.nammaOrbit && window.viewer.state && window.viewer.state.loaded);
+  const splatEnt = () => { const g = window.viewer.app.root.findComponents('gsplat')[0]; return g && g.entity; };
+  const camEnt = () => window.viewer.app.root.findComponents('camera')[0].entity;
+  const pose = (from, to, fov) => { const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2], L = Math.hypot(dx, dy, dz) || 1;
+    return { position: { x: from[0], y: from[1], z: from[2] }, angles: { x: Math.asin(dy / L) * 180 / Math.PI, y: Math.atan2(-dx, -dz) * 180 / Math.PI, z: 0 }, distance: L, fov }; };
+  const load = () => new Promise((res, rej) => { const app = window.viewer.app;
+    app.assets.loadFromUrl('./overview.glb', 'container', (err, asset) => { if (err) return rej(err);
+      const e = asset.resource.instantiateRenderEntity();
+      e.findComponents('render').forEach((r) => r.meshInstances.forEach((mi) => { const m = mi.material.clone();
+        m.useLighting = false; m.diffuse.set(0, 0, 0); m.emissive.set(1, 1, 1); m.emissiveVertexColor = true; m.emissiveVertexColorChannel = 'rgb';
+        m.cull = 1; m.update(); mi.material = m; }));                                          // one-sided: walls between you and the room vanish
+      e.enabled = false; app.root.addChild(e); res(e); }); });
+  const show = async (v) => { if (!ready() || loading || v === on) return; const app = window.viewer.app, st = window.viewer.state;
+    if (v) { if (!ov) { loading = true; btn.classList.add('busy'); try { ov = await load(); } catch (e) { loading = false; btn.classList.remove('busy'); toast('The overview could not load.', false, 3000); return; } loading = false; btn.classList.remove('busy'); }
+      const c = camEnt(), p = c.getPosition(), f = c.forward; before = { mode: st.cameraMode, pose: pose([p.x, p.y, p.z], [p.x + f.x, p.y + f.y, p.z + f.z], 65) };
+      const cx = (box[0] + box[3]) / 2, cz = (box[2] + box[5]) / 2, w = Math.max(box[3] - box[0], box[5] - box[2]);
+      const se = splatEnt(); if (se) se.enabled = false; ov.enabled = true; on = true; document.body.classList.add('nm-ov');
+      const vd = (oj && oj.view) || [0, 1], d = 0.9 * w + 1.5;                                 // from the side the room was filmed towards, 50° down
+      try { st.cameraMode = 'orbit'; window.nammaOrbit.goto(pose([cx - vd[0] * d * 0.64, 0.4 + d * 0.77, cz - vd[1] * d * 0.64], [cx, 0.4, cz], 50)); } catch (e) {}
+    } else { ov.enabled = false; const se = splatEnt(); if (se) se.enabled = true; on = false; document.body.classList.remove('nm-ov');
+      try { window.nammaOrbit.goto(before.pose); st.cameraMode = before.mode === 'orbit' ? 'orbit' : before.mode; } catch (e) {} }
+    app.renderNextFrame = true; };
+  if (btn && has) { const wait = setInterval(() => { if (!ready()) return; clearInterval(wait); btn.style.display = ''; }, 500);
+    btn.onclick = (e) => { e.stopPropagation(); show(!on); }; back.onclick = () => show(false);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && on) show(false); });
+    api.overview = (v) => show(v !== false); }
+}

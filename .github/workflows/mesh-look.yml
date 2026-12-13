@@ -32,7 +32,7 @@ jobs:
           import make_tour
           info = make_tour.overview(f'res/{run}', f'res/{run}/tour')
           print('overview', info)
-          if info: os.system(f'cp res/{run}/tour/overview.glb got/')
+          if info: os.system(f'cp res/{run}/tour/overview.glb res/{run}/tour/overview.json got/')
           E
           ls -la got
       - uses: actions/upload-artifact@v4
