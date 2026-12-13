@@ -1420,3 +1420,8 @@ and judge 3 found blur reads as hiding defects on a real capture.
   when room 1 is done. Pass marks: 70 %+ of room 2's frames placed, doorway link, room 2 held-out frames near a normal run's
   score, room 1 unchanged away from the door, one tour you can walk from room 1 into room 2.
 - Still waiting: piece 1b (IMG_5012 alone, first account) for the splatreg join test.
+- 13 Dec, 18:45 IST: room 1 on 0-5 min was wrong: the owner says those minutes (office, bedroom) were badly filmed, and the
+  run had kept few frames there. Frames of run 8 (every 20th) show the house in order: office, bedroom, stairs, dining, living
+  room, front door, kitchen (~11:00-13:00), hall, family room (~13:00-15:10), gym. The test now uses kitchen -> hall -> family
+  room: two real rooms joined by a short hall. The first try also failed before training (Kaggle download of a just-created
+  dataset, 404); no GPU time used.
