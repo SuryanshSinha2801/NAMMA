@@ -1331,3 +1331,18 @@ overview helped a little; a lower cutaway angle was no better. Nukxon's own doll
 (screenshots s12, s13). Decision: no splat dollhouse; the clean overview stays the 3D floor plan (solid walls).
 **Depth of field:** not built. The viewer's post-effect chain is not reachable from the page without another bundle patch,
 and judge 3 found blur reads as hiding defects on a real capture.
+
+### 13 Dec, 12:15 IST: how Nukxon gets a clean overview (read from their public pages and network traffic)
+- **Their scenes are not filmed.** The showcase "High-Rise Gym" is "Original scene by Mr Poly Ammi", a 3D artist's model.
+  nukxon.com/how: a Blender / 3ds Max / SketchUp / Unreal plugin; the artist places 2–3 "hotspots" per room, renders them
+  with Cycles/V-Ray etc. plus a denoiser, uploads, and Nukxon trains the splat in the cloud. Exact camera poses, noise-free
+  frames, any viewpoint including from above: nothing to cause floaters.
+- **What the tour loads** (showcase.nukxon.com/home-gym, files AES-encrypted, so only names, sizes and order were read):
+  6 cube-map faces per hotspot (`cameras/NukxonHotspot_00_{front,top,...}.nki`, ~0.5 MB each) shown first, so standing at a
+  marker is a sharp rendered 360° image; `mesh.nkm` (0.9 MB); a separate 6-face `far/` cube map plus `sky.nki` for what is
+  seen outside the windows (not geometry, so no floaters outside); `safe_volume.nkv` (walkable volume); `floor_plan.nki`;
+  `Mirror.glb`. The splat is prepared after those ("Preparing scene").
+- **What we can copy for a real capture:** (1) the overview as a mesh coloured from our splats (Matterport's dollhouse is a
+  textured mesh too), built from the mesh we already make for collision; (2) sharp 360° views at a few standing spots from
+  phone panoramas taken during capture (an SOP step), shown when the visitor stands on that marker; (3) the outside seen
+  through windows as a far cube map, so it never has floaters.
