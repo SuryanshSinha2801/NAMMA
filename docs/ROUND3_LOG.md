@@ -1425,3 +1425,9 @@ and judge 3 found blur reads as hiding defects on a real capture.
   room, front door, kitchen (~11:00-13:00), hall, family room (~13:00-15:10), gym. The test now uses kitchen -> hall -> family
   room: two real rooms joined by a short hall. The first try also failed before training (Kaggle download of a just-created
   dataset, 404); no GPU time used.
+- 13 Dec, 19:35 IST: splatreg join of the two station videos (join.yml 49116102269, CPU, 2.5 min): NOT trustworthy. Piece 1
+  (IMG_5012, run 20261213-1212: 50/50 frames, 26.06 dB, 7 places) and piece 2 (IMG_5013, 20261213-1112). Both tries
+  (robust, features) "converged" but with confidence 0.0, no fit error, scale left at exactly 1.0 (two separate solves have
+  different scales, so 1.0 means no scale was found) and only 8.4 % of piece 2 within two voxels of piece 1; the features try
+  flagged itself ambiguous. Likely cause: the clips share only the exit seen for a few seconds. No tour built from it.
+  Next for these clips: place by hand (3 matching points) or film with a 3-5 s overlap through the shared doorway.
