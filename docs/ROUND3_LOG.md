@@ -1232,3 +1232,29 @@ GitHub run 48790468996, Kaggle `namma-venue`: 112 min of Kaggle work after a 10-
 - Limits, as measured: the "hole" was cut in on purpose and the clip comes from the same walk (same light, same day);
   a real re-film at another time of day is not yet tested.
 - Study guide Part 7 updated (USP 1 now "measured", run 11 picture, the 4K question with its numbers); PDF rebuilt.
+
+### 13 Dec, 09:00 IST (03:30 UTC): "Send clip" from the tour (owner: "yes build the send clip flow")
+- Tour admin (`?admin=1` -> Places -> Spots to re-film): each marked spot now has **Send clip**. It
+  1. needs Hugging Face sign-in (as for saving places) and, once, a GitHub token (fine-grained, RazyAnas/NAMMA, Contents
+     read and write; kept in that browser only);
+  2. uploads the video + the spot ([x, y, z, r] in the tour's metres) + status "uploaded" to the private dataset
+     `<you>/namma-fixes/<job>/` in one commit, with upload %;
+  3. commits `colab/real_scenes/v3/fixes/<job>.json` (job id and HF user only: no links, no tokens) to round3/finale, which
+     starts `.github/workflows/fix.yml`;
+  4. reads the job's status.json every 30 s in the spot's row: waiting for a GPU -> fixing -> building -> "Open the fixed
+     tour" link. A failed upload says "Not sent" and offers Send clip again; an upload whose start failed offers Start fix.
+- fix.yml: `v3/fix_inbox.py pick` (oldest waiting job) -> gh_run.py as a patch run of the Kaggle job the tour was built
+  from (the tour's run.json, written into every tour from now on; else `v3/fix_bases.json` for the three tours made
+  before), second Kaggle account, the clip staged from HF as a Kaggle dataset, only the spot retrained (PATCH_SPOT), a
+  NEW copy of the tour that keeps the old tour's places (the fixed spot is dropped from its list). Failure -> status
+  "failed" with a reason the row shows. Links stay out of the public logs. A fix's output now keeps the camera-solve work,
+  so a fixed tour can be fixed again.
+- Clip store created: `anasrazy1/namma-fixes` (private, by fix-setup.yml with HUGGINGFACE_FINE_TOKEN).
+- Tested: the button in the browser on the local switch-room copy, Hugging Face and GitHub mocked: upload commit has the
+  three files, the GitHub file is right (branch round3/finale, job id only), the row goes waiting -> fixing -> fixed with
+  the link; laptop and phone size. Two bugs found and fixed on the way (label after a failed upload; "Not fixed" for a
+  clip never sent). Browser tests 22/22. Pytest is no longer installed on the laptop: the job settings were checked
+  directly (right base run, clip, spot; refuses a tour with no known run, a job with no spot).
+- Not tested yet: a real upload from the browser (needs the owner's HF sign-in and GitHub token). Real end-to-end run on
+  the server side: test job 20261213-032230-3e63 (22 s clip of the switch room, spot at Electrical panel 4 on run 11's
+  tour) started 03:23 UTC.
