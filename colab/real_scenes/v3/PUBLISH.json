@@ -1,7 +1,7 @@
 {
  "run": "20261211-1840",
- "dst": "tour_r3ov",
- "url_name": "tour_r3ov_url.txt",
+ "dst": "tour_r3fx",
+ "url_name": "tour_r3fx_url.txt",
  "check": true,
  "prune": false,
  "keep": [
@@ -20,8 +20,8 @@
  ],
  "n": 64,
  "rebuild": false,
- "from": "tour_r3lod",
+ "from": "tour_r3ov",
  "how": "",
- "note": "13 Dec: copy of the streamed switch room (tour_r3lod) with the overview button: the room from outside as a coloured mesh. tour_r3lod itself is not changed.",
+ "note": "13 Dec: copy of tour_r3ov (streamed switch room + overview) with Settings > Cinematic focus. tour_r3ov is not changed.",
  "head": true
 }

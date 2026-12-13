@@ -1213,6 +1213,9 @@ def patch_js(js):
     if 'window.nammaFly' not in js:                                   # the drone (fly) camera too: Take me there glides it (30 Nov)
         js, k = re.subn(r'fly\s*:\s*new\s+([\w$]+)\(\)', r'fly: (window.nammaFly = new \1())', js, count=1)
         if not k: print('patch_js: fly controller not found in this viewer build: Take me there walks instead', flush=True)
+    if 'window.nammaCF' not in js:                                    # the post-effect frame: cinematic focus switches its depth of field (13 Dec)
+        js, k = re.subn(r'([\w$]+)(\.rendering\.renderFormats\s*=)', r'(window.nammaCF = \1)\2', js, count=1)
+        if not k: print('patch_js: camera frame not found in this viewer build: cinematic focus stays off', flush=True)
     if 'window.nammaOrbit' not in js:                                 # the orbit camera: the overview places it outside the room (13 Dec)
         js, k = re.subn(r'orbit\s*:\s*new\s+([\w$]+)(?:\(\))?(?=[,}\s])', r'orbit: (window.nammaOrbit = new \1())', js, count=1)   # minified builds: orbit:new Zq,
         if not k: print('patch_js: orbit controller not found in this viewer build: the overview button stays hidden', flush=True)

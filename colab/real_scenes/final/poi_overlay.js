@@ -750,3 +750,45 @@ drawPins(); drawDots();
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && on) show(false); });
     api.overview = (v) => show(v !== false); }
 }
+
+// ---- cinematic focus (13 Dec, owner): what is at the centre of the screen stays sharp, nearer and farther things go soft ----
+// The engine's own depth of field (CameraFrame.dof, PlayCanvas 2.23), on the viewer's post-effect frame, which
+// make_tour.patch_js exposes as window.nammaCF; the splats write depth (scene.gsplat.sceneDepthWrite) so the blur knows how far
+// each pixel is. The focus distance follows the solid surface under the screen centre (collision mesh ray), eased so it does
+// not jump. Off by default (Settings > Cinematic focus, or ?focus=1). The post-effect frame exists only when the picture
+// quality is Balanced or High (hpr=1), so on Low the switch says so. Off while the overview shows.
+{ const KEY = 'nammaFocus', q = new URLSearchParams(location.search), coarse = matchMedia('(pointer: coarse)').matches;
+  let on = q.get('focus') === '1'; try { if (!q.has('focus')) on = localStorage.getItem(KEY) === '1'; } catch (e) {}
+  let cur = 2.5, tm = 0;
+  const wb = await getJson('./walls.json'), box = wb && Array.isArray(wb.box) && wb.box.length === 6 ? wb.box : null;
+  const boxHit = (r) => { if (!box) return null; let t = Infinity;                               // no collision attached (fly mode): the room box's wall ahead
+    for (let i = 0; i < 3; i++) { const d = r.d[i]; if (Math.abs(d) < 1e-6) continue; const k = ((d > 0 ? box[i + 3] : box[i]) - r.o[i]) / d; if (k > 0.2 && k < t) t = k; }
+    return Number.isFinite(t) ? t : null; };
+  const app = () => window.viewer && window.viewer.app, cf = () => window.nammaCF;
+  const apply = (want) => { const f = cf(), a = app(); if (!f || !a || !f.dof) return false;
+    const gp = a.scene.gsplat || (a.scene.getGsplatParams && a.scene.getGsplatParams()); if (gp) gp.sceneDepthWrite = !!want;
+    f.dof.enabled = !!want; f.dof.nearBlur = true; f.dof.highQuality = !coarse; f.dof.blurRadius = coarse ? 4 : 6;
+    f.dof.focusDistance = cur; f.dof.focusRange = Math.max(0.35, cur * 0.35); f.update(); a.renderNextFrame = true; return true; };
+  const track = () => { if (!on || document.body.classList.contains('nm-ov')) return;
+    const c = camC(); if (!c) return; const e = c.entity.getPosition(), w = window.innerWidth, h = window.innerHeight;
+    const p = surfaceAt(w / 2, h / 2), r = p ? null : rayAt(w / 2, h / 2);
+    const d = p ? Math.hypot(p[0] - e.x, p[1] - e.y, p[2] - e.z) : r ? boxHit(r) : null; if (!(d > 0.2 && d < 40)) return;
+    const nx = cur + (d - cur) * 0.3; if (Math.abs(nx - cur) < 0.01) return; cur = nx;
+    const f = cf(); if (f && f.dof) { f.dof.focusDistance = cur; f.dof.focusRange = Math.max(0.35, cur * 0.35); f.update(); app().renderNextFrame = true; } };
+  const set = (v, say) => { on = !!v; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) {}
+    const ok = apply(on); clearInterval(tm); if (on && ok) tm = setInterval(track, 120);
+    if (say) toast(on && !ok ? 'Cinematic focus needs Picture quality Balanced or High (Settings).' : on ? 'Cinematic focus on: the centre of the view stays sharp.' : 'Cinematic focus off.', false, 2500);
+    const v2 = document.getElementById('nm-fcv'); if (v2) v2.textContent = on ? 'On' : 'Off';
+    document.querySelectorAll('#nm-fcgrp button').forEach((b) => b.classList.toggle('nm-on', (b.dataset.v === '1') === on)); return ok; };
+  const row = () => { const sp = document.querySelector('.sse-settingsPanel'); if (!sp) return setTimeout(row, 400); if (document.getElementById('nm-fcgrp')) return;
+    const g = document.createElement('div'); g.className = 'sse-settingsGroup'; g.id = 'nm-fcgrp';
+    g.innerHTML = '<div class="sse-settingsRow"><div style="cursor:default">Cinematic focus</div><div id="nm-fcv" style="cursor:default;font-size:12px"></div></div>'
+      + '<div class="sse-settingsRow nm-qrow"><button data-v="0" title="Everything sharp">Off</button><button data-v="1" title="The centre of the view sharp, the rest soft">On</button></div>';
+    g.querySelectorAll('button').forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); set(b.dataset.v === '1', true); }; });
+    const qg = document.getElementById('nm-qgrp'); if (qg && qg.nextSibling) sp.insertBefore(g, qg.nextSibling); else sp.appendChild(g);
+    document.getElementById('nm-fcv').textContent = on ? 'On' : 'Off'; g.querySelectorAll('button').forEach((b) => b.classList.toggle('nm-on', (b.dataset.v === '1') === on)); };
+  row();
+  const wait = setInterval(() => { if (!(window.viewer && window.viewer.state && window.viewer.state.loaded)) return; clearInterval(wait); if (on) set(true, false); }, 500);
+  new MutationObserver(() => { if (!on) return; const ovOn = document.body.classList.contains('nm-ov'); apply(!ovOn); })
+    .observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  api.focus = (v) => set(v !== false, false); }
