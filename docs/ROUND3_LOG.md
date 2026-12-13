@@ -1407,3 +1407,16 @@ and judge 3 found blur reads as hiding defects on a real capture.
 - Tour: namma-tour-2 Space, folder 20261213-0938-71c9…; opened, loads.
 - Not tested: a real upload from the owner's browser; a spot re-filmed in different light.
 - Note: the first tour Space is full (1 GB); new tours now go to namma-tour-2 automatically.
+
+### 13 Dec, 18:25 IST: "Add a room" built after two independent reviews
+- Owner asked for a whole building from one video per room. Research: COLMAP's own way to extend a model (mapper with the old
+  model as input, old cameras fixed: pycolmap 4 `fix_existing_frames`), then retrain only the new room (our spot fix, CL-Splats).
+- Two independent judges reviewed the plan against the real code: both "sound with fixes"; two blockers (database rebuilt
+  from scratch would crash the mapper; the world re-centred by every tool would shift the building). Both fixed. Details in
+  docs/ROOMS_PLAN.md, "Review by two independent judges".
+- New: final/room_register.py, final/norm_fix.py; room mode in patch_job.py and patch_train.py; mesh from model.ply; a run
+  can take one time window of a video (VIDEO_FROM / VIDEO_TO).
+- Test started: room 1 = first 5 min of the house video (BIGRUN n10, second account). Room 2 (4:50-9:00) goes on top of it
+  when room 1 is done. Pass marks: 70 %+ of room 2's frames placed, doorway link, room 2 held-out frames near a normal run's
+  score, room 1 unchanged away from the door, one tour you can walk from room 1 into room 2.
+- Still waiting: piece 1b (IMG_5012 alone, first account) for the splatreg join test.
