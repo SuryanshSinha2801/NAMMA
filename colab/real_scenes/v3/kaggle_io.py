@@ -71,8 +71,24 @@ def links(datasets, kernels, say=print, tokens=None):
         with a.build_kaggle_client() as k:
           for ds in [d for d in datasets if d.startswith(owner + '/')]:
             o, s = ds.split('/'); r = ApiDownloadDatasetRequest(); r.owner_slug, r.dataset_slug = o, s
-            resp = k.datasets.dataset_api_client.download_dataset(r); url = resp.request.url; resp.close()
-            out.append(dict(dir=s, zip=url))
+            try:
+                resp = k.datasets.dataset_api_client.download_dataset(r); url = resp.request.url; resp.close()
+                out.append(dict(dir=s, zip=url)); continue
+            except Exception as e:                                                        # 13 Dec: the 8 GB house video has no
+                say(f'{s}: no whole-dataset link ({type(e).__name__}); fetching its files one by one')   # whole-dataset zip (404)
+            from kagglesdk.datasets.types.dataset_api_service import ApiListDatasetFilesRequest
+            files, tok = [], None
+            while True:
+                lr = ApiListDatasetFilesRequest(); lr.owner_slug, lr.dataset_slug, lr.page_size = o, s, 200
+                if tok: lr.page_token = tok
+                lresp = k.datasets.dataset_api_client.list_dataset_files(lr)
+                for f in (lresp.dataset_files or []):
+                    fr = ApiDownloadDatasetRequest(); fr.owner_slug, fr.dataset_slug, fr.file_name = o, s, f.name
+                    resp = k.datasets.dataset_api_client.download_dataset(fr); files.append([f.name, resp.request.url]); resp.close()
+                tok = lresp.next_page_token
+                if not tok: break
+            assert files, f'{ds} has no files to fetch'
+            out.append(dict(dir=s, files=files))
           for ks in [x for x in kernels if x.startswith(owner + '/')]:
             o, s = ks.split('/'); files, tok = [], None
             while True:
