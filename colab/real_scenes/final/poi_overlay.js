@@ -461,7 +461,8 @@ if (admin) {
     <div class="sec"><b style="color:var(--nm-light)">Spots to re-film</b>
       <div class="st">Smudged, blurred or changed since filming? Mark it, film a short clip there, send it: only that area is rebuilt.</div>
       <div class="r"><button class="nm-pill" id="nm-afix">Mark a bad spot</button></div>
-      <div class="list" id="nm-afixl"></div></div>
+      <div class="list" id="nm-afixl"></div>
+      <label id="nm-aghl" style="display:none">GitHub token, to start fixes (kept in this browser only)<input id="nm-agh" type="password" autocomplete="off" placeholder="github_pat_..."></label></div>
     <div class="sec"><b style="color:var(--nm-light)">Collision</b>
       <label style="flex-direction:row;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="nm-acol" style="width:auto;flex:none">Show what walk mode bumps into (objects and walls)</label>
       <div class="r"><button class="nm-pill" id="nm-aedit">Collision editor ↗</button></div>
@@ -515,8 +516,69 @@ if (admin) {
       const g = document.createElement('button'); g.className = 'nm-pill'; g.textContent = 'How to film'; g.onclick = () => fixCard(f);
       const x = document.createElement('button'); x.className = 'nm-pill'; x.textContent = 'Done'; x.title = 'Remove this spot (fixed, or not needed)';
       x.onclick = () => { fixes = fixes.filter((y) => y !== f); if (cardId === f.id) closeCard(); dirty = true; keep(); mark(); fixList(); };
-      row.append(b, g, x); L.appendChild(row); });
+      const sc = document.createElement('button'); sc.className = 'nm-pill'; const j = fixJobs[f.id], ready = j && !j.started && j.stage === 'uploaded';   // uploaded, not started
+      sc.textContent = ready ? 'Start fix' : j && j.started ? 'Send another clip' : 'Send clip';
+      sc.title = 'Send a short video of this spot: only this area is rebuilt, as a new copy of the tour';
+      sc.onclick = () => (ready ? startFix(f) : pickClip(f));
+      row.append(b, g, sc, x); L.appendChild(row);
+      const stl = document.createElement('div'); stl.className = 'st'; stl.id = 'nm-afst-' + f.id; L.appendChild(stl); showFix(f.id); });
     if (!fixes.length) L.innerHTML = '<div class="st">No spots marked.</div>'; };
+  // send a clip of a marked spot (13 Dec): the video, the spot and status 'uploaded' go to the private HF dataset <you>/namma-fixes
+  // in one commit; a file with the job id only (no links, no tokens) is committed to the repository, which starts
+  // .github/workflows/fix.yml (v3/fix_inbox.py): only the spot is retrained and published as a NEW copy of this tour. Its
+  // progress is read back from the job's status.json here.
+  const FIX_GH = { repo: 'RazyAnas/NAMMA', branch: 'round3/finale', dir: 'colab/real_scenes/v3/fixes' }, FIXKEY = 'nammaFixJobs:' + folder;
+  let fixJobs = {}; try { fixJobs = JSON.parse(store.get(FIXKEY) || '{}') || {}; } catch (e) {}
+  const saveJobs = () => store.set(FIXKEY, JSON.stringify(fixJobs));
+  let gh = store.get('nammaGh') || ''; const ghL = $('nm-aghl'), ghI = $('nm-agh');
+  ghI.onchange = () => { const v = ghI.value.trim(); ghI.value = ''; if (!v) return; gh = v; store.set('nammaGh', v); ghL.style.display = 'none'; say('GitHub token kept in this browser only.'); };
+  const STAGES = { uploaded: 'Sent. Waiting for a free GPU …', training: 'Fixing on the GPU (about 15–25 min) …', publishing: 'Building the fixed copy of the tour …' };
+  const showFix = (id) => { const el = $('nm-afst-' + id), j = fixJobs[id]; if (!el) return; el.textContent = '';
+    if (!j) return;
+    if (j.stage === 'done' && j.link) { el.append('Fixed. '); const a = document.createElement('a'); a.href = j.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open the fixed tour ↗'; a.style.color = 'var(--nm-acc)'; el.append(a); return; }
+    el.textContent = j.stage === 'failed' ? (j.started ? 'Not fixed: ' : 'Not sent: ') + (j.reason || 'the run stopped') : j.stage === 'uploading' ? `Uploading the clip … ${Math.round((j.p || 0) * 100)} %`
+      : !j.started ? 'Clip uploaded, the fix has not started: ' + (j.err || 'press Start fix') : STAGES[j.stage] || 'Sent.'; };
+  const newJob = (d = new Date()) => { const p = (n, w = 2) => String(n).padStart(w, '0');
+    return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}-${p(crypto.getRandomValues(new Uint16Array(1))[0].toString(16), 4)}`; };
+  const pickClip = (f) => { if (!token) { say('Sign in with Hugging Face first (below), then send the clip.'); $('nm-ain').scrollIntoView({ block: 'center' }); return; }
+    if (!gh) { ghL.style.display = ''; ghI.focus(); say('Paste a GitHub token once (fine-grained, this repository, Contents: read and write). It starts the fix.'); return; }
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'video/*,.mp4,.mov'; inp.onchange = () => { const v = inp.files && inp.files[0]; if (v) sendClip(f, v); }; inp.click(); };
+  const sendClip = async (f, video) => {
+    if (video.size > 600e6) { say('That clip is over 600 MB. Film 20–40 s of just the spot.'); return; }
+    const job = newJob(), id = f.id; fixJobs[id] = { job, stage: 'uploading', p: 0, started: false }; saveJobs(); fixList();
+    try { const h = await hub(), me = (await h.whoAmI({ accessToken: token })).name, repo = { type: 'dataset', name: me + '/namma-fixes' };
+      let space = spaceI.value.trim(); const sub = location.hostname.split('.')[0], u = (me || '').toLowerCase();
+      if (!space && sub.toLowerCase().startsWith(u + '-')) space = me + '/' + sub.slice(u.length + 1);
+      if (!/^[\w.-]+\/[\w.-]+$/.test(space)) throw new Error('fill in the Space as owner/name below');
+      const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z'), n = fixes.indexOf(f) + 1;
+      const meta = { kind: 'fix', space, folder, spot: [...f.pos, f.r], n, title: `Spot ${n} of ${folder}`, created: now, sender: 'tour', clip: { name: video.name, size: video.size, type: video.type } };
+      const js = (o) => new Blob([JSON.stringify(o, null, 1)], { type: 'application/json' });
+      const files = [{ path: job + '/video.mp4', content: video }, { path: job + '/meta.json', content: js(meta) }, { path: job + '/status.json', content: js({ stage: 'uploaded', updated: now, history: [[now, 'uploaded']] }) }];
+      const args = { repo, accessToken: token, files, commitTitle: `${job}: clip of spot ${n} (${folder})` };
+      if (h.uploadFilesWithProgress) { for await (const ev of h.uploadFilesWithProgress(args)) if (ev.event === 'fileProgress' && ev.path === job + '/video.mp4') { fixJobs[id].p = ev.progress; showFix(id); } }
+      else await h.uploadFiles(args);
+      fixJobs[id] = { job, stage: 'uploaded', started: false }; saveJobs(); say('Clip uploaded. Starting the fix …'); await startFix(f); }
+    catch (e) { const m = String((e && e.message) || e); fixJobs[id] = { job, stage: 'failed', reason: /not found|404/i.test(m) ? 'there is no namma-fixes dataset in this Hugging Face account to hold clips' : 'upload: ' + m.slice(0, 160) }; saveJobs(); fixList(); say('The clip was not sent.'); } };
+  const startFix = async (f) => { const j = fixJobs[f.id]; if (!j) return; if (!gh) { ghL.style.display = ''; ghI.focus(); say('Paste a GitHub token first.'); return; }
+    try { const me = (await (await hub()).whoAmI({ accessToken: token })).name;
+      const r = await fetch(`https://api.github.com/repos/${FIX_GH.repo}/contents/${FIX_GH.dir}/${j.job}.json`, { method: 'PUT', credentials: 'omit',
+        headers: { Authorization: 'Bearer ' + gh, Accept: 'application/vnd.github+json' },
+        body: JSON.stringify({ message: `Fix job ${j.job} (sent from the tour)`, branch: FIX_GH.branch, content: btoa(JSON.stringify({ job: j.job, user: me }) + '\n') }) });
+      if (!r.ok) { if (r.status === 401) { gh = ''; store.set('nammaGh', null); }
+        throw new Error(r.status === 401 ? 'the GitHub token was not accepted' : r.status === 403 || r.status === 404 ? 'the GitHub token cannot write to ' + FIX_GH.repo : 'GitHub answered ' + r.status); }
+      Object.assign(j, { started: true, stage: 'uploaded', err: null }); saveJobs(); fixList(); say(`Fix sent (job ${j.job}). This row shows its progress; the fixed tour opens from here when it is done.`); pollFixes(); }
+    catch (e) { Object.assign(j, { started: false, err: String((e && e.message) || e).slice(0, 160) }); saveJobs(); fixList(); say('The fix did not start: ' + j.err + '.'); } };
+  let polling = null; const pollFixes = () => { if (polling) return;
+    const tick = async () => { const open = Object.entries(fixJobs).filter(([, j]) => j.started && !['done', 'failed'].includes(j.stage));
+      if (!open.length || !token) { polling = null; return; }
+      try { const h = await hub(), me = (await h.whoAmI({ accessToken: token })).name;
+        for (const [id, j] of open) { const r = await fetch(`https://huggingface.co/datasets/${me}/namma-fixes/resolve/main/${j.job}/status.json?t=${Date.now()}`, { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+          if (!r.ok) continue; const st = await r.json();
+          if (st.stage && st.stage !== j.stage) { Object.assign(j, { stage: st.stage, link: st.link || null, reason: st.reason || null }); saveJobs(); showFix(id);
+            if (st.stage === 'done') say('A spot was fixed: open it from its row.'); } } } catch (e) {}
+      polling = setTimeout(tick, 30000); };
+    polling = setTimeout(tick, 1000); };
+  setTimeout(() => { if (!gh) ghL.style.display = Object.keys(fixJobs).length ? '' : 'none'; pollFixes(); }, 0);
   fixBtn.onclick = () => setFixing(!fixing); setTimeout(fixList, 0);
   { const layer = document.createElement('div'); layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:4'; document.querySelector('.nm-ui').appendChild(layer); const rings = new Map();
     drawFixes = () => { const ids = new Set(fixes.map((f) => f.id));
