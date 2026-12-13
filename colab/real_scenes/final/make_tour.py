@@ -1113,6 +1113,46 @@ def ar_map(run, tour, cap=600000, grid=0.01):
     print('AR map:', len(p), 'points,', round(os.path.getsize(f'{tour}/ar_map.bin') / 1e6, 1), 'MB', flush=True); return len(p)
 
 
+def overview(run, tour, faces=int(os.environ.get('TOUR_OVERVIEW_FACES', 160000)), cell=0.04):
+    """The clean overview ("dollhouse") as a coloured mesh, the way Matterport's and Nukxon's are (13 Dec, read from Nukxon's
+    viewer: a 0.9 MB mesh for the overview, splats only for standing inside). Source: the run's room mesh (mesh_tsdf.py: TSDF
+    fusion of rendered depth, each vertex coloured from the real photos), in room metres like collision.glb, cut to the room
+    box. Seen from above, splats of a walk capture are a haze of large faint blobs never seen from the filmed path; this mesh
+    has none. The floor is where the mesh has most holes (dark mats, shiny floor: no depth), so the floor is laid again as a
+    grid of `cell` squares at y = 0 over the room's outline, each coloured from the nearest floor vertices of the mesh.
+    Simplified to `faces`, colours taken back from the full mesh by nearest vertex. -> <tour>/overview.glb. None without a mesh."""
+    import trimesh
+    from scipy.spatial import cKDTree
+    src = next((f for f in (f'{run}/mesh/mesh-edited.glb', f'{run}/mesh/mesh.glb') if os.path.exists(f)), None)
+    if not src or not os.path.exists(f'{tour}/plan.json'): return None
+    pl = json.load(open(f'{tour}/plan.json')); s = pl['scale']; lo, hi = np.array(pl['box'][:3]), np.array(pl['box'][3:])
+    m = trimesh.load(src, force='mesh'); m.apply_scale(s)
+    if not len(m.faces) or m.visual.kind != 'vertex': return None
+    full_v, full_c = np.asarray(m.vertices), np.asarray(m.visual.vertex_colors)[:, :3]
+    c = m.triangles_center; m.update_faces(np.all((c >= lo - [0.05, 0.02, 0.05]) & (c <= hi + [0.05, 0, 0.05]), 1) & (c[:, 1] > 0.03))
+    m.remove_unreferenced_vertices()
+    if len(m.faces) > faces:
+        try: m = m.simplify_quadric_decimation(face_count=faces)
+        except Exception as e: print('overview simplify failed:', str(e)[:120], flush=True)
+    tree = cKDTree(full_v); _, k = tree.query(np.asarray(m.vertices)); col = full_c[k]
+    parts = [trimesh.Trimesh(m.vertices, m.faces, vertex_colors=np.c_[col, np.full(len(col), 255)].astype(np.uint8), process=False)]
+    fl = full_v[:, 1] < 0.06; wj = json.load(open(f'{tour}/walls.json')) if os.path.exists(f'{tour}/walls.json') else {}
+    if fl.sum() > 100:                                                                     # the floor again, coloured from the mesh's floor
+        xs, zs = np.arange(lo[0], hi[0], cell), np.arange(lo[2], hi[2], cell); X, Z = np.meshgrid(xs, zs, indexing='ij')
+        ctr = np.c_[X.ravel() + cell / 2, Z.ravel() + cell / 2]; ol = wj.get('outline')
+        if ol and len(ol) > 2:
+            from matplotlib.path import Path
+            ctr = ctr[Path(np.array(ol)).contains_points(ctr)]
+        ft = cKDTree(full_v[fl][:, [0, 2]]); _, kk = ft.query(ctr, k=8); fc = np.median(full_c[fl][kk], 1)
+        n = len(ctr); q = np.array([[0, 0], [cell, 0], [cell, cell], [0, cell]]) - cell / 2
+        v = (ctr[:, None, :] + q[None]).reshape(-1, 2); v = np.c_[v[:, 0], np.full(len(v), 0.005), v[:, 1]]
+        f = (np.arange(n)[:, None] * 4 + np.array([[0, 2, 1], [0, 3, 2]]).reshape(1, 6)).reshape(-1, 3)
+        vc = np.repeat(fc, 4, 0); parts.append(trimesh.Trimesh(v, f, vertex_colors=np.c_[vc, np.full(len(vc), 255)].astype(np.uint8), process=False))
+    out = trimesh.util.concatenate(parts); out.export(f'{tour}/overview.glb')
+    info = dict(faces=int(len(out.faces)), mb=round(os.path.getsize(f'{tour}/overview.glb') / 1e6, 2), floor_cells=int(n) if fl.sum() > 100 else 0)
+    print('overview:', info, flush=True); return info
+
+
 def navgrid(tour):
     """Walkable grid for routes to places: <tour>/collision.glb -> <tour>/nav.json (navgrid.py: what blocks a standing person,
     grown by a body radius, only the part joined to the filmed walk). The browser runs A* on it (poi_core.js). collision.glb is
