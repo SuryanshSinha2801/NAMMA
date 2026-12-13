@@ -1,7 +1,7 @@
 {
  "run": "20261211-1840",
- "dst": "tour_tp",
- "url_name": "tour_tp_url.txt",
+ "dst": "tour_r3lod",
+ "url_name": "tour_r3lod_url.txt",
  "check": true,
  "prune": false,
  "keep": [
@@ -18,10 +18,10 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 63,
- "how": "",
- "note": "12 Dec, branch round3/finale: the third-person copy (tour_tp, made today) updated in place: run, jump and crouch for the person (Rocketbox run and crouch clips; jump = the walker's own physics with the knees tucked), crouch on C or a touch button, help card line. Only this trial copy changes.",
+ "n": 64,
+ "rebuild": true,
+ "format": "lod",
  "from": "tour",
- "head": true,
- "same": true
+ "how": "",
+ "note": "13 Dec: new copy of run 7's switch room, streamed in chunks again (TOUR_FORMAT=lod: levels 30,10,3, 16K chunks; no fixed splat budget, so phones get the viewer's own smaller budget). Since 11 Dec every tour was one 78-90 MB file with a 4 M budget on all devices. Three independent judges agreed on this. Earlier tours untouched."
 }
