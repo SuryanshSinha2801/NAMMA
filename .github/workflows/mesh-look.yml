@@ -1,0 +1,35 @@
+# Fetch a run's coloured room mesh report (mesh_tsdf.py: mesh.json, mesh_sheet.jpg with the dollhouse from outside and the top)
+# from the private results dataset, as a GitHub artifact to look at. Only these small files; never links or tokens.
+name: mesh-look
+on:
+  push:
+    branches: [round3/finale]
+    paths: [.github/workflows/mesh-look.yml]
+  workflow_dispatch:
+    inputs:
+      run: {description: "run folder in the results dataset", default: "20261211-1840"}
+jobs:
+  get:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: pip install -q huggingface_hub
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          RUN: ${{ inputs.run || '20261211-1840' }}
+        run: |
+          python - <<'E'
+          import os
+          from huggingface_hub import HfApi, hf_hub_download
+          api = HfApi(); repo = api.whoami()['name'] + '/namma-v3-out'; run = os.environ['RUN']
+          files = [f for f in api.list_repo_files(repo, repo_type='dataset') if f.startswith(run + '/mesh/')]
+          info = {i.path: i.size for i in api.get_paths_info(repo, files, repo_type='dataset')}
+          for f, s in sorted(info.items()): print(f, s)
+          os.makedirs('got', exist_ok=True)
+          for f in files:
+              if f.endswith(('.json', '.jpg', '.png')):
+                  p = hf_hub_download(repo, f, repo_type='dataset'); os.system(f'cp "{p}" got/')
+          E
+          ls -la got
+      - uses: actions/upload-artifact@v4
+        with: {name: mesh-files, path: got, retention-days: 3}
