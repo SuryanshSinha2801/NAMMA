@@ -1399,3 +1399,11 @@ and judge 3 found blur reads as hiding defects on a real capture.
 - Two-video rerun (big.yml 49088613345, 50 min, no queue): with 150 frames the camera solve **split into 2 pieces**; the largest holds 44 of 150 frames (7.3 s of walk, the Apollo Pharmacy side). That piece scores 26.09 dB / SSIM 0.91 (against 14.76 dB with 68 frames) and Gemini found 15 places (departure screens, Apollo Pharmacy, pay-and-use toilet, counters). Tour: namma-tour-2 Space, folder 20261213-0844-619b… (the first tour Space is full, 1 GB; publishing spilled over automatically). Checked in the browser: loads, recognisable, labels in place.
 - So: 68 frames = joined but blurry; 150 frames = sharp but split. Joining needs step 2 (place the second piece into the first from the frames both share), or longer overlapping video.
 - Painted fix crashed at its first pruning step: a list of nearby cameras reused the name `near`, the painted-area test (patch_train.py). Renamed to `by_dist`; restaged as 20261213-094000-9a81 on the first account (fix.yml 49093680648).
+
+## 13 Dec, 15:45 IST: painted fix ran end to end on the GPU
+- Job 20261213-094000-9a81, first account (fix.yml 49093680648), no queue: 13.9 min on Kaggle (frames 3.4, placing 5.4, retrain 5.1), 20 min with the tour.
+- The 7 painted dabs (brush 0.2 m) were used: only 1,969 old splats inside the paint were retrained (0.13 % of the room), against 2.5 % for run 11's ball. 56/56 clip frames placed; 102 old frames that see the spot kept in training; light matched (32.7 -> 40.3 dB).
+- No harm: clip frames it never trained on 29.92 -> 29.92 dB; the spot from the original walk 30.59 -> 30.59; far views 58-67 dB against the old model (unchanged). This spot was not damaged, so it proves the painted path runs and touches only the paint, not a repair (run 11 proved repair).
+- Tour: namma-tour-2 Space, folder 20261213-0938-71c9…; opened, loads.
+- Not tested: a real upload from the owner's browser; a spot re-filmed in different light.
+- Note: the first tour Space is full (1 GB); new tours now go to namma-tour-2 automatically.
