@@ -1302,3 +1302,15 @@ GitHub run 48790468996, Kaggle `namma-venue`: 112 min of Kaggle work after a 10-
 - Test started: IMG_5012 (14 s) + IMG_5013 (6 s), 4K 60 fps HEVC, station concourse. Sent from the laptop as a private draft
   release, moved by `stage-videos.yml` to the private inbox `anasrazy/namma-inbox/twovid-20261213/`, draft deleted.
   BIGRUN n=7 (kernel namma-twovid, fast recipe). Pass: sfm_report models = 1 with frames from both videos.
+
+### SIDE NOTE, 13 Dec 11:30 IST: what we are working on right now (owner: "add a side note ... those are currently we are working on")
+1. **Two videos -> one continuous tour** (IMG_5012 + IMG_5013, station concourse): BIGRUN n=7 on Kaggle (namma-twovid). Next:
+   if the solve splits, place piece 2 from the shared exit frames; merge with splat-transform into one streamed scene.
+2. **Painted fix on the GPU**: the brush and PATCH_PAINT are pushed, never run on a GPU; first real fix from the tour proves it.
+3. **Clean room, Nukxon-style** (owner's screenshots of showcase.nukxon.com, 13 Dec): no floaters or blobs inside the room;
+   from far away / overview the model is cut to the room (roof lifted, a height "slice"), yet the view out of the windows still
+   shows the outside, with no floaters.
+4. **Cinematic focus**: depth-of-field blur on what is not in focus, as in the screenshots.
+5. **Game-like chunk loading**: the scene streams in pieces near the viewer first, farther pieces later, no full-scene wait.
+6. **Phone fps back up**: phone optimisations we had earlier were lost; find what was removed and restore it, then more.
+- Rule for 3-6 (owner): modern methods only (papers, open code, open weights), independent AI judges asked at every decision.
