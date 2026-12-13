@@ -1381,3 +1381,11 @@ and judge 3 found blur reads as hiding defects on a real capture.
 - First publish skipped the overview: the publish runner has no matplotlib. The floor fill now uses a numpy inside-outline test (checked on an L-shaped outline).
 - Small: the "Loading full detail %" pill and spot numbers stay on top of the overview while the splats stream in.
 - Painted fix (fix.yml 49077010589): still running at 12:43 IST.
+
+## 13 Dec, 13:45 IST: cinematic focus (copy `tour_r3fx`, folder 20261211-1840-9517…)
+- Engine's own depth of field (PlayCanvas 2.23 `CameraFrame.dof`) on the viewer's post-effect frame, which `patch_js` now exposes as `window.nammaCF`; splats write depth (`scene.gsplat.sceneDepthWrite`) so the blur follows real distance.
+- Focus follows the surface under the screen centre (collision ray, else the room box), eased; sharp band 35 % of the distance (min 0.35 m); blur radius 6 on computers, 4 (and the cheaper blur) on touch screens.
+- Settings > Cinematic focus Off/On (kept per browser), or `?focus=1`. Off by default. Needs Picture quality Balanced or High (the post-effect frame exists only with hpr=1). Turned off while the overview shows, back on after.
+- Measured on the laptop: 49 fps off, 40 fps on. Not measured on a phone.
+- Checked: local copy (door at 4.2 m sharp, near floor soft; extreme setting blurs everything, so depth works), Settings row at 375 px, overview on/off; live copy loads with focus on at 2.7 m and the overview button present. 23/23 browser tests pass.
+- Painted fix (fix.yml 49077010589): still running at 13:45 IST.
