@@ -1435,3 +1435,14 @@ and judge 3 found blur reads as hiding defects on a real capture.
   second (that copy deleted): 400/400 frames in one model, 27.50 dB held-out (29.89 exposure-fair), SSIM 0.956, 31 places,
   51.4 m2 walkable, norm.json written. Results 20261213-1555, tour on namma-tour-2 (first Space full). Room 2 (family room,
   12:58-15:30) started on top of it (FASTRUN n15, kernel namma-room2).
+- 14 Dec, 00:35 IST: ROOM 2 ADDED (family room, house video 12:58-15:30, onto the kitchen; fast.yml 49138705906, first
+  account, 30 min queued then 51.5 min on Kaggle: frames 14.1, placing 26.3, retraining 11.1).
+  Placing PASSED: 400/400 new frames placed, 0 kitchen frames lost, kitchen cameras moved 1e-14 (fixed), 55 doorway frames
+  linked (median 19 shared points), largest jump 3.4x the usual step, reprojection 1.10 px.
+  Kitchen not harmed: old frames near the doorway 28.03 -> 28.27 dB. Far kitchen views 27.8-28.4 dB against the kitchen-only
+  model: they changed (family-room splats now visible through the doorway); not separately checked.
+  Family room quality LOWER: held-out family-room frames 22.51 dB (24.56 exposure-fair) against 27.50 / 29.89 for the kitchen
+  as a normal run. Seen in the tour: same room, right place, softer (smears on the ceiling, rug and glass door). Cause (my
+  reading, not tested): the room got 214k splats and 12k steps from 30k sparse seeds, a normal room gets 1 M splats, 15k
+  steps and a dense start. Fix to try: dense start + the normal splat budget for the new room.
+  One tour, one load, both rooms, floor plan of both, 6 spots, 31 places: namma-tour-2 20261213-1711-6693...
