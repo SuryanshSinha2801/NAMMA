@@ -14,7 +14,13 @@ def say(*a): print(f'[{(time.time() - T0) / 60:5.1f} min]', *a, flush=True)
 
 if not cfg.get('n'): say('MIRRORPROOF.json n = 0: nothing to do'); sys.exit(0)
 tok = os.environ.get('HF_TOKEN'); assert tok and os.environ.get('KAGGLE_API_TOKEN'), 'needs HF_TOKEN and KAGGLE_API_TOKEN'
-import gdown, kaggle_io
+import gdown, glob, kaggle_io
+if cfg.get('collect_only'):                                                                   # the last Kaggle job's outputs and log only
+    KID = f'{kaggle_io.account(cfg)}/namma-mirror-proof'; say('status:', kaggle_io.kg('kernels', 'status', KID, check=False)[1][-150:])
+    os.makedirs(OUT, exist_ok=True); kaggle_io.kg('kernels', 'output', KID, '-p', OUT, '-o', check=False)
+    for f in sorted(glob.glob(f'{OUT}/**/*', recursive=True)):
+        if f.endswith(('.log', '.txt', '.json')): print(f'==== {os.path.relpath(f, OUT)}\n' + ''.join(open(f, errors='ignore').readlines()[-150:]), flush=True)
+    sys.exit(0)
 scenes = cfg.get('scenes', ['market', 'lounge', 'discussion_room'])
 files = gdown.download_folder(id=FOLDER, skip_download=True, quiet=True, remaining_ok=True)
 want = [f for f in files if f.path.split('/')[0] == 'real' and f.path.split('/')[1] in scenes and (f.path.split('/')[2] in ('images', 'masks') or f.path.endswith('.json'))]
@@ -52,9 +58,8 @@ while (b := kaggle_io.busy(KU, say)) and time.time() - t < cfg.get('wait_min', 2
 assert not kaggle_io.busy(KU, say), 'the Kaggle account stayed busy'
 kaggle_io.push_kernel(KID, 'namma-mirror-proof', f'{FIN}/mirror_proof.py', cfg, [DS], say)
 s = kaggle_io.wait_kernel(KID, OUT, say, minutes=cfg.get('job_min', 200))
-for f in ('report.json', 'log.txt'):
-    p = f'{OUT}/out/{f}' if os.path.exists(f'{OUT}/out/{f}') else f'{OUT}/{f}'
-    if os.path.exists(p): print(f'==== {f}\n' + ''.join(open(p, errors='ignore').readlines()[-200:]), flush=True)
+for p in sorted(glob.glob(f'{OUT}/**/*', recursive=True)):                                 # report, our log and Kaggle's own log
+    if p.endswith(('.log', '.txt', '.json')): print(f'==== {os.path.relpath(p, OUT)}\n' + ''.join(open(p, errors='ignore').readlines()[-200:]), flush=True)
 from huggingface_hub import HfApi
 api = HfApi(token=tok); repo = f"{api.whoami()['name']}/namma-v3-out"; dst = f'mirror_proof/{STAMP}'
 api.upload_folder(folder_path=OUT, path_in_repo=dst, repo_id=repo, repo_type='dataset'); say(f'results: hf://datasets/{repo}/{dst}')
