@@ -9,7 +9,8 @@ class GitHubTest {
     @Test fun pushCountDelete() {
         val tok = System.getenv("GITHUB_TEST_TOKEN").orEmpty()
         if (tok.isEmpty()) { println("no GITHUB_TEST_TOKEN: GitHub test skipped"); return }
-        val gh = GitHub(tok, repo = System.getenv("GITHUB_REPOSITORY") ?: Pipeline.GITHUB_REPO)
+        val gh = GitHub(tok, repo = System.getenv("GITHUB_REPOSITORY") ?: Pipeline.GITHUB_REPO,
+            branch = System.getenv("GITHUB_REF_NAME").orEmpty().ifEmpty { Pipeline.BRANCH })   // the branch this CI run is on
         val path = "app/android/ci/trigger-test.json"
         gh.putFile(path, """{"test": "${Jobs.isoNow()}"}""".toByteArray(), "app CI: GitHub API test [skip ci]")
         gh.putFile(path, """{"test": "${Jobs.isoNow()}", "again": true}""".toByteArray(), "app CI: GitHub API test (update) [skip ci]")
