@@ -1446,3 +1446,8 @@ and judge 3 found blur reads as hiding defects on a real capture.
   reading, not tested): the room got 214k splats and 12k steps from 30k sparse seeds, a normal room gets 1 M splats, 15k
   steps and a dense start. Fix to try: dense start + the normal splat budget for the new room.
   One tour, one load, both rooms, floor plan of both, 6 spots, 31 places: namma-tour-2 20261213-1711-6693...
+- 14 Dec: official 17 Dec schedule (owner): we present 15:00-15:15 (after lunch). 23 other teams, not the 11 we profiled:
+  Epic Stars 09:00, teamFaah() 09:15, teamCookie() 09:30, StarDust 10:00, SpatialX 10:15, Matrix 10:30, CodeManiacs 10:45,
+  ChipsNCookies 11:00, CheckMate 11:15, NoGrass 11:30, Palak Sharma 11:45, rpk 12:00, mcarkade 12:15, Claudus 12:45,
+  Triple Musketeer 14:00, Sunday Wasters 14:15, Kirk-Innovations 14:30, Team Kaish 14:45, US 15:00, One Beyond 15:15,
+  Splats 15:45, TESSERACTION 16:15, ply 16:30. Research on the 15 unknown teams started (public GitHub and web).
