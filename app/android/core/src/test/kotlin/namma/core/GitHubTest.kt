@@ -9,12 +9,13 @@ class GitHubTest {
     @Test fun pushCountDelete() {
         val tok = System.getenv("GITHUB_TEST_TOKEN").orEmpty()
         if (tok.isEmpty()) { println("no GITHUB_TEST_TOKEN: GitHub test skipped"); return }
-        val gh = GitHub(tok, repo = System.getenv("GITHUB_REPOSITORY") ?: Pipeline.GITHUB_REPO,
-            branch = System.getenv("GITHUB_REF_NAME").orEmpty().ifEmpty { Pipeline.BRANCH })   // the branch this CI run is on
+        val repo = System.getenv("GITHUB_REPOSITORY") ?: Pipeline.GITHUB_REPO
+        val gh = GitHub(tok, repo = repo)                                   // the test file goes to the app's pipeline branch, as before
+        val here = GitHub(tok, repo = repo, branch = System.getenv("GITHUB_REF_NAME").orEmpty().ifEmpty { Pipeline.BRANCH })   // runs: this CI run's branch
         val path = "app/android/ci/trigger-test.json"
         gh.putFile(path, """{"test": "${Jobs.isoNow()}"}""".toByteArray(), "app CI: GitHub API test [skip ci]")
         gh.putFile(path, """{"test": "${Jobs.isoNow()}", "again": true}""".toByteArray(), "app CI: GitHub API test (update) [skip ci]")
-        val n = gh.activeRuns("android-app.yml"); assertTrue(n >= 1, "this CI run itself should count as running ($n)")
+        val n = here.activeRuns("android-app.yml"); assertTrue(n >= 1, "this CI run itself should count as running ($n)")
         gh.deleteFile(path, "app CI: GitHub API test done [skip ci]")
         println("GitHub: push, update, run count ($n), delete OK")
     }
