@@ -4,7 +4,7 @@ One place for what we must achieve, what the product has, what is done and prove
 **Read section 0 first and update it with every piece of work.** Nothing counts as done without a line under "Proof".
 The dated entries under "Done" are the evidence; section 0 is the summary that must always be true.
 
-## 0. Master register (kept current; last updated 11 Dec, evening)
+## 0. Master register (kept current; last updated 14 Dec, evening)
 
 ### 0.1 What we must achieve
 - **Win the final of Techfest IIT Bombay "Namma Space" (sponsor Juspay).** Scoring: field capture 20 %, reconstruction quality
@@ -71,19 +71,19 @@ Hugging Face, own keys), the Android capture app, the phone studio, the inbox pi
 
 ### 0.4 Plan and status
 **Must**
-| # | Item | Status (10 Dec, night) |
+| # | Item | Status (14 Dec, evening) |
 |---|---|---|
 | 0 | **Feature parity: every copy has everything the team tour has** | **done for `tour_r3team` (assistant, voice, places, help cards back on); feature check written** |
-| 1 | Hall or floor scale on 15 Dec: `venue` preset from a timed run; second run on the other Kaggle account as insurance | **run 4 measured the stages (11 Dec entry): 2.9 h on Kaggle + 1.9 h queue. Its 2 M splat model fell apart (23.7 dB) and its tour was cut off at 6 h; both causes fixed in code. Run 5 (proven recipe and PPISP at that scale) on Kaggle. No floor-scale tour yet** |
+| 1 | Hall or floor scale on 15 Dec | **run 8 (12 Dec): whole house video to tour in 4.1 h; the 7k preview shipped (22.88 raw / 24.60 fair). 14 Dec: the 31 Oct house build (`best` preset, 71,812 steps, 1.89 M splats, 4.7 h training) was better on the same video (24.15 raw / 27.62 fair): Day 1 = a fast run for insurance on one account and `best` on the other, at the same time. Kaggle queue still up to hours; automatic re-push after 15 min** |
 | 2 | Routes that respect tiers; step-free; nearest exit | code done, tested on synthetic halls; no real stepped scan |
 | 3a | Collision you can trust + walk test | built, published, measured; owner's check pending; low ledges still stop the walker (now it says so) |
 | 3 | First picture on a phone in under 3 s | streamed format live: 26 s -> 7.2 s at phone size on throttled 4G, 3.8-4.0 s on the laptop's line. **3 s not met**; not run on a real phone |
-| 4 | AR the judge walks: two-tap lock | built and merged; **not run on a phone** |
+| 4 | AR the judge walks | two-tap lock (10 Dec) + look-around lock against our own map (14 Dec: held-out frames median under 1 cm, same video and camera); **not run on a phone**; CPU server 8-11 s a picture |
 | 5 | Accuracy sheet, ruler, one-tape scale | built; provisional scale from the owner's window (1.76 m taped, 1.59 m in the model); exact length still to be entered |
 | 6 | Build log on the tour; `CREDITS.md` | built. Licence problem open: Qwen2.5-VL-3B is research-only |
 | 7 | **The jury's five topics + the demo: one run-of-show, four speaker guides, question bank, glossary** (`docs/pitch/`) | **written 10 Dec from researched sources; the team has not rehearsed** |
 | 7b | Pitch rehearsed five times, timed; backup screen recording; details form by 13 Dec | team |
-| 10 | Several videos, one floor (moved up: "you can expect a floor") | not built |
+| 10 | Several videos, one floor | add a room proven (13-14 Dec: family room onto the kitchen, 400/400 frames placed, kitchen unchanged; new room softer, 22.8 dB); **in the Capture app from 14 Dec** (Add a room, link check, room.yml); two clips sharing only an exit could not be joined |
 
 **Should, only when the Musts are green:** 8 camera positioning as an upgrade to the two taps · 9 event mode with pay/book
 links · 11 assistant sees beyond the current view · 12 presence as dots · 13 holes filled from the good angles (owner's idea,
@@ -1523,3 +1523,62 @@ and judge 3 found blur reads as hiding defects on a real capture.
 - 14 Dec: repo was private for a while: Kaggle `git clone` failed (family room alone, run 49211080860, error after 2 min).
   gh_run.py now also sends the code as a private Kaggle dataset <account>/namma-code (code.pack, ~3 MB); run.py unpacks it,
   else clones. Owner made the repo public again. Family room alone retried (run 49213766573, kernel namma-family-solo2).
+
+### 14 Dec, evening: owner's review of the day (what was asked, done, proven, not proven)
+**Owner's points:** the family room is worse than the whole-house tour made before December; put the link check in the app
+as "Add a room" with the capture guide, then recording; test the paint tools; run the floater filter on a real model; make
+the branch main; what the route check means and whether we beat the competitors.
+
+**1. Why the 31 Oct house tour looked better (read from NOTES.md and the run settings; the footage is NOT the cause, as said
+earlier today):** the same 17-minute house video; the family room (12:58-15:30) lies inside the piece of the walk that the
+31 Oct build used.
+| Build | Recipe | Steps per training view | Splats | Held-out raw / fair |
+|---|---|---|---|---|
+| 31 Oct house (`best` preset, run 4 recipe: mcmc, colour grid, depth, full size from the start) | 71,812 steps, 4.7 h | ~84 | 1.89 M | 24.15 / 27.62 (123 views) |
+| 12 Dec run 8, whole house, 7k preview (shipped) | fast, half size for 60 % of steps | ~9 | 1 M | 22.88 / 24.60 (113 views) |
+| 14 Dec family room added onto the kitchen | room patch, 15,000 steps | ~42 | 1.44 M | 22.84 / 25.44 |
+Every December build used the `fast`/`quality`/room recipes, made for speed. The held-out views differ between the rows, so
+this is a direction, not a like-for-like number. For Day 1 (40 h between filming and the pitch): a fast run as insurance and
+the `best` preset on the other account at the same time. The family room on its own with the fast recipe (big.yml
+49213766573, `anasrazy/namma-family-solo2-r3`) has not reported running since its third push at 05:11 UTC; its follow-up job
+waits until about 16:25 UTC. Not settled.
+
+**2. Paint tools tested on the live copy `tour_paint2`** (namma-tour-2, folder `20261213-1711-7388…`, in-app browser,
+`?admin=1`): Outline (4 clicks around the door mat, click the first point) filled one orange sheet, "Area 1 · 3.4 m"; Brush
+(tap, move, tap) painted a stroke; Erase removed it; Remove deleted the area ("Nothing painted yet"). No page errors. The
+three clicks that timed out in the publish check ("See the whole room from outside", "Open floor plan", "3D") all work by
+hand: the check clicked while the welcome card was still open. Found, not fixed: (a) while outlining, the photo strip and the
+search box come back over the bottom of the view, where the clicks land; (b) the Door and Staircase places (Gemini) and the
+start position sit outside the house outline on the floor plan; (c) the overview of this joined house is a streaky grey mesh,
+not the clean room it is on the switch room.
+
+**3. Floater filter on a real model: run 17 started** (fast.yml 49305184281, first account, kernel `namma-floaters`): run 7's
+switch-room frames and cameras reused, fast recipe, then v3_qa's gated filter. To read: metrics.json `floaters{}` (each step,
+splats removed, PSNR before/after) and `heldout_psnr_web_raw`; also the first `heldout_psnr_1280_raw` (rivals' protocol).
+
+**4. Add a room in the Capture app** (commit 4fefa9c): home button "＋ Add a room to a building", and "＋ Add a room to this
+building" on every finished tour. Screen: which building (a finished recording or a pasted tour link) -> how to film the new
+room (CAPTURE_GUIDE "Add a room") -> "Check the link" (asks for the location server by a file in `v3/linkcheck/`; ar-hloc.yml
+now serves the map of the tour's own run.json for 60 min; the tour's link.html opens inside the app with the camera) ->
+"Record the new room" (room checklist; passes: start in the built part, the four laps, back out the same doorway). The video
+goes in parts to `<hf user>/namma-rooms`; a file in `v3/rooms/` starts the new `room.yml`: `fix_inbox.py` makes a room patch
+of the tour's Kaggle job with the family-room settings (checked here on the joined house tour: base `namma-room2-r3`, first
+account), `gh_run.py` joins the app's parts, and a NEW tour copy with both parts and the old places is published; the app
+shows the link. Unit test `TourTest` (tour links -> Space and folder, room passes). **Not proven:** the APK build (android-app.yml
+49306388687, running); anything on a phone; a room job end to end from the app; the location server started by the app.
+Assumption: the app's HF token is the same account as the `HF_TOKEN` secret (room.yml reads namma-rooms with it).
+
+**5. `main` = `round3/finale`** (owner: "make that branch main"): fast-forward of RazyAnas/NAMMA `main` from cb40425 to
+4fefa9c (221 commits; main had nothing of its own). Licence, noindex tags and the crawler block are now on main. No workflow
+started from the push. SuryanshSinha2801/NAMMA `main` is not changed (not a remote here).
+
+**6. Route check, what it means:** `scripts/route_eval.mjs` asks for a route between every ordered pair of places, normal and
+step-free, and walks each route every 2.5 cm against the walkable grid: never off the floor, never a step over the limit,
+body clearance kept, detour against the straight line. Live tours: switch room 30/30, station 210/210, kitchen 12/12, joined
+house 2/2 normal but 0/2 step-free (the doorway between kitchen and family room reads as a step; a real threshold or a seam
+of the join, not checked). Against the rivals (dossiers in docs/pitch/_src/rivals): NoGrass routes all 182 pairs of a 5.35 m2
+room, rpk's routes are within 2 % of an exhaustive search. So every route working is the floor, not a lead. Where ours goes
+further: step-aware routes and the step-free switch (NoGrass has no stairs or accessibility routing), larger spaces (station
+210 pairs), routes across two joined rooms, turn-by-turn naming places. The 1280 px raw score is the like-for-like picture
+number against Splats (30.08 dB raw at 1280, from a 4K120 ProRes source); our first value comes from run 17.
+
