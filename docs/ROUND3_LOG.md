@@ -1796,3 +1796,25 @@ glass as a solid (down to the floor) so the walker cannot step in. Idea from Mir
 2024), baked into plain splats so every viewer shows it. Not wired yet: the Mirror tool in the tour's admin (tap the corners),
 the collision rebuild reading it, the splat bake at publish, and the proof (a held-out PSNR on the mirror area before / after on
 a scene with a mirror).
+
+## 15 Dec, small hours IST: mirrors wired end to end (owner: "Yes, wire it up")
+
+- **Admin tool:** tour admin → Mirrors → "Mark a mirror": click the glass's 4+ corners on its frame, click the first again or press
+  Enter. A corner that went through the glass (lands in the fake room behind) is caught by `poi_core.mirrorFit` (the corner furthest
+  behind the plane of the others, as seen from where you stand) and taken back with "Corner N went through the glass… click it
+  again". Saved marks go in `pois.json` under `mirrors` (4-12 corners, at most 20 mirrors; broken entries are dropped). Blue
+  outline in the 3D view; Remove per mirror.
+- **Collision:** `collide.assemble(..., mirrors)` cuts the fake room's faces behind each glass and adds the glass as a solid box
+  down to the floor, so the walker cannot step into a mirror. `collide.mirrors_of(tour)` reads the marks.
+- **Splats:** `make_tour.build` bakes the marks into `clean.ply` with `mirror.bake_ply` before the tour is made
+  (`mirrors_baked.json` records it). `tour_publish` with env `TOUR_MIRRORS_FROM` first copies the live marks of a named copy.
+- **Checked:** tour-publish 49386780846: collision tests (with the mirror test: glass solid, fake room gone) and the 7 mirror tests
+  (incl. the PLY bake) passed on the runner before publishing; browser unit tests 25/25. New copy **tour_mirror**
+  (…/20261211-1840-4272597f7eea915ee1a3/): Mirrors section and corner marking work in the page; the through-glass catch fired on
+  a test outline. One bug found there: Enter also pressed the still-focused "Mark a mirror" button and closed the bar after a
+  caught corner. Fixed (Enter/Escape taken while marking; the button loses focus) → copy **tour_mirror2** (PUBLISH n 71).
+- **Proof job:** `mirror-proof.yml` (run 49388219481) → Kaggle `final/mirror_proof.py` on Mirror-NeRF's three real iPad rooms
+  (zju3dv/Mirror-NeRF, MIT code; data from its public Drive folder, no data licence stated, used for measurement only): plain 3DGS
+  (gsplat MCMC), every 8th photo held out; the mirror is found from the training photos' mirror masks (wall ring around the mask
+  → plane, mask rays on the plane → outline, the way an admin would mark it); then bake; PSNR of held-out photos before / after:
+  whole photo, inside the mirror, outside it. Results pending.
