@@ -1755,3 +1755,44 @@ views (every 8th, never trained) for both models; run 7's recipe (28,028 steps, 
   ("copy of tour kept as tour_floor"); run 7's stored tour and its public folder are unchanged (its collision.glb still has
   78,600 faces, measured after). The same run's side upload of the collision editor to the first Space failed with "Storage
   limit reached (1 GB)" and changed nothing; the run passed. The first Space `namma-tour` is full.
+
+### 15 Dec, morning IST: walk animation "gets stuck after a walk"; add-a-room proof status; mirror module
+
+**Owner:** "u made the walking animation bad it feels like it gets stuck after a walk not continous, rest is fine"; mirror:
+"people gets inside it and the 3dgs is bad there in mirror. marking with edit tool is fine"; "do we have proof for the add room option?"
+
+**Walk, what it was (measured in the tour pages, engine stepped at a fixed rate so both copies get the same input):**
+- Not the flat floor: the walker driven along the whole filmed walk (64 legs of 0.5 m) gets through every leg on both run 7's own
+  tour and the flat-floor copy, same 18.4 s; the eye's up-and-down travel is 1.59 m on the old floor and 0.02 m on the flat one.
+- Not my feet smoothing either (switching it off gave the same walk).
+- The cause: the avatar's clips (walk, idle, run, crouch) have keys from 1/30 s to the clip's end, and the last pose equals the
+  first (difference 0.008). Looping over the whole clip held that pose an extra 33 ms every cycle: one frozen leg frame each
+  step cycle. On the bobbing old floor it was hidden; on a dead-flat glide it shows. Fix: loop over the keys only.
+- Wrong turn, corrected: per-frame speed read from browser frame times looked jittery (0.17-43 m/s), so a first copy
+  (tour_walk, folder ...dfa2f5ee...) also measured speed over 0.25 s. Measured per engine update the speed was steady all along
+  (the camera is interpolated between physics steps), and the window made the person keep walking 0.35 s after stopping. Dropped.
+  Do not use tour_walk.
+
+| Copy (run 7 switch room, flat floor) | legs frozen while walking, 60 Hz | 120 Hz | person stands after the body stops |
+|---|---|---|---|
+| tour_floor (...b33d0d35...) | 3 of 236 updates | 6 of 476 | (0.15 s grace) |
+| tour_walk (...dfa2f5ee..., do not use) | 0 of 236 | 0 of 476 | 0.27-0.35 s late |
+| **tour_walk2 (...494f360e...)** | **0 of 236** | **0 of 476** | **0-0.18 s** |
+
+New copy: https://anasrazy1-namma-tour-2.static.hf.space/20261211-1840-494f360e9cf75362e3ba/index.html (tour-publish
+49383039907; collision and mirror tests passed first). Earlier copies not changed.
+
+**Add a room, proof so far:** PASSED once: family room onto the kitchen (14 Dec, fast.yml 49138705906): 400/400 frames placed,
+0 kitchen frames lost, kitchen cameras moved 1e-14, 55 doorway frames, reprojection 1.10 px, kitchen near the doorway 28.03 ->
+28.27 dB; the new room softer (22.51 dB held-out, 24.56 fair, against 27.50 / 29.89 for the kitchen alone). FAILED once by its
+own check: the gym (room.yml 49322512098): `jump_vs_median_step` 94.4 against a limit of 6, room not added (fix waits for
+approval: log the biggest steps, drop a single frame that jumps out and back, rerun).
+
+**Mirror (owner approved marking with the edit tool):** `final/mirror.py` (numpy) and `tests/v3/test_mirror.py` (6 tests, pass on
+the runner): from the marked corners it finds the glass plane, removes the splats seen only through the glass (the fake room 3DGS
+learns behind it) and the splats on the glass, and puts in the real room mirrored across the plane: positions, shapes (covariance
+M S M, a proper rotation) and view-dependent colour (SH: colour seen along d = real colour along M d, exact). `glass_box` gives the
+glass as a solid (down to the floor) so the walker cannot step in. Idea from MirrorGaussian (ECCV 2024) and Mirror-3DGS (VCIP
+2024), baked into plain splats so every viewer shows it. Not wired yet: the Mirror tool in the tour's admin (tap the corners),
+the collision rebuild reading it, the splat bake at publish, and the proof (a held-out PSNR on the mirror area before / after on
+a scene with a mirror).
