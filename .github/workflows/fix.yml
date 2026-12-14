@@ -1,0 +1,59 @@
+# Fix one spot of a tour from a short clip (13 Dec). The tour's admin mode (?admin=1 -> Spots to re-film -> Send clip) uploads
+# the clip and the marked spot to the private HF dataset <tours' account>/namma-fixes, then pushes
+# colab/real_scenes/v3/fixes/<job>.json here (job id only). This workflow: v3/fix_inbox.py pick (oldest waiting job) ->
+# gh_run.py (source patch:<the tour's Kaggle job>, only the spot retrained) -> a NEW copy of the tour; status.json gets the
+# link (private). Links never appear in these logs.
+name: fix
+on:
+  push:
+    branches: [round3/finale]
+    paths: [colab/real_scenes/v3/fixes/*.json]
+  workflow_dispatch:
+    inputs:
+      account: {description: "Kaggle account for the GPU job: second (default) or first", default: second}
+concurrency:
+  group: namma-fix
+  cancel-in-progress: false
+env:
+  KAGGLE_API_TOKEN: ${{ inputs.account == 'first' && (secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN) || (secrets.KAGGLE_TOKEN_BACKUP || secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN) }}   # second account unless started by hand with account=first (13 Dec: second account's queue stuck)
+  KAGGLE_FROM_TOKEN: ${{ inputs.account == 'first' && secrets.KAGGLE_TOKEN_BACKUP || (secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN) }}   # the account that made the tour's run (run 7: the second); on the first account the base run is read with the second's token
+  HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+  HF_SPACE_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}
+  INBOX_HF_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}   # the tours' account: its namma-fixes dataset holds the clips
+  INBOX_NAME: namma-fixes
+  RUN_JSON: job_run.json
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    env:
+      COLLECT: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/v3
+            colab/real_scenes/final
+            scripts
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q kaggle==2.2.5 six huggingface_hub pandas pillow numpy
+      - id: pick
+        run: python colab/real_scenes/v3/fix_inbox.py pick
+      - id: go
+        if: steps.pick.outputs.action == 'start'
+        env:
+          INBOX_JOB: ${{ steps.pick.outputs.job }}
+        run: python colab/real_scenes/v3/gh_run.py
+      - if: failure() && steps.pick.outputs.job != ''
+        run: python colab/real_scenes/v3/fix_inbox.py status "${{ steps.pick.outputs.job }}" failed reason="the fix run stopped with an error (GitHub run ${{ github.run_id }})"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fix-out
+          path: |
+            out/*.json
+            out/patch/patch_report.json
+            out/patch/compare.jpg
+          if-no-files-found: ignore

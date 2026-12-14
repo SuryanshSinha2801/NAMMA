@@ -95,9 +95,16 @@ export function snap(nav, x, z, maxM = Infinity) { const [cx, cz] = cellOf(nav, 
 
 // A*: 8 directions, never diagonally past a corner (both side cells must be walkable), each step dearer near obstacles so the
 // route keeps to the middle of a corridor where it can. Returns the cells from start to goal, or null (no way).
+// Floor heights (10 Dec, stepped lecture halls): the grid stores the floor under every cell, and until now the search ignored
+// it, so a route could cross the edge of a tier. Now a move to a neighbour more than STEP_MAX up or down is not a move, a step
+// (over STEP_FLAT) costs STEP_COST times a flat move, and with opt.stepFree no step is taken at all and the floor may not
+// rise or fall more than RAMP_MAX over the last RAMP_RUN cells (a ramp passes, stairs and tiers do not).
 const NEAR = 4, NEAR_W = 1.5;                                     // cells of extra clearance wanted (0.4 m); how much it is worth
+export const STEP_MAX = 0.21, STEP_FLAT = 0.06, STEP_COST = 3, RAMP_RUN = 6, RAMP_MAX = 0.11;   // metres (heights are stored in 5 cm steps)
 const dear = (nav, i) => 1 + NEAR_W * Math.max(0, NEAR - nav.clear[i]) / NEAR;
-export function astar(nav, s, g) { const { w, h, grid } = nav, n = w * h, S = s[1] * w + s[0], G = g[1] * w + g[0];
+// may a walker go from cell index c to its neighbour i? (heights only; walkability and corners are checked by the caller)
+export const stepOk = (nav, c, i, opt) => { if (!nav.floor) return true; const d = Math.abs(nav.floor[i] - nav.floor[c]); return d <= (opt && opt.stepFree ? STEP_FLAT : STEP_MAX); };
+export function astar(nav, s, g, opt) { const { w, h, grid } = nav, n = w * h, S = s[1] * w + s[0], G = g[1] * w + g[0], fl = nav.floor, free = !!(opt && opt.stepFree);
   if (!walkable(nav, s[0], s[1]) || !walkable(nav, g[0], g[1])) return null; if (S === G) return [s];
   const gs = new Float32Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), shut = new Uint8Array(n), heap = [], hk = [];
   const push = (i, f) => { let k = heap.length; heap.push(i); hk.push(f);
@@ -106,21 +113,30 @@ export function astar(nav, s, g) { const { w, h, grid } = nav, n = w * h, S = s[
       for (;;) { let c = 2 * k + 1; if (c >= m) break; if (c + 1 < m && hk[c + 1] < hk[c]) c++; if (hk[c] >= lf) break; heap[k] = heap[c]; hk[k] = hk[c]; k = c; }
       heap[k] = li; hk[k] = lf; } return top; };
   const gx = g[0], gz = g[1], H = (i) => { const dx = Math.abs(i % w - gx), dz = Math.abs(((i / w) | 0) - gz); return dx + dz - 0.5858 * Math.min(dx, dz); };
+  const back = (c, k) => { for (; k > 0 && from[c] >= 0; k--) c = from[c]; return c; };          // the cell k moves back along the way here
   gs[S] = 0; push(S, H(S));
   while (heap.length) { const c = pop(); if (c === G) break; if (shut[c]) continue; shut[c] = 1; const cx = c % w, cz = (c / w) | 0;
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dz) continue; const x = cx + dx, z = cz + dz;
       if (x < 0 || z < 0 || x >= w || z >= h) continue; const i = z * w + x; if (!grid[i] || shut[i]) continue;
       if (dx && dz && (!grid[cz * w + x] || !grid[z * w + cx])) continue;                        // no cutting a corner
-      const t = gs[c] + (dx && dz ? 1.4142 : 1) * 0.5 * (dear(nav, c) + dear(nav, i));
+      let k = 1;
+      if (fl) { const d = Math.abs(fl[i] - fl[c]); if (d > (free ? STEP_FLAT : STEP_MAX)) continue;   // a tier edge, a drop: not a move
+        if (dx && dz && (!stepOk(nav, c, cz * w + x, opt) || !stepOk(nav, c, z * w + cx, opt))) continue;   // nor diagonally past one
+        if (free && Math.abs(fl[i] - fl[back(c, RAMP_RUN - 1)]) > RAMP_MAX) continue;              // too steep for wheels
+        if (d > STEP_FLAT) k = STEP_COST; }                                                       // a step: taken only when it pays
+      const t = gs[c] + k * (dx && dz ? 1.4142 : 1) * 0.5 * (dear(nav, c) + dear(nav, i));
       if (t < gs[i]) { gs[i] = t; from[i] = c; push(i, t + H(i)); } } }
   if (from[G] < 0) return null; const out = []; for (let i = G; i >= 0; i = from[i]) { out.push([i % w, (i / w) | 0]); if (i === S) break; }
   return out.reverse(); }
 
-// straight sight between two cells over walkable cells only that keep `min` cells clear of obstacles (never past a corner)
+// straight sight between two cells over walkable cells only that keep `min` cells clear of obstacles (never past a corner),
+// and, where the floor heights are known, without a step on the way (so a route is never straightened across a tier edge:
+// steps stay where the search put them)
 export function sight(nav, a, b, min = 0) { const dx = b[0] - a[0], dz = b[1] - a[1], n = Math.max(1, Math.ceil(Math.hypot(dx, dz) * 3)); let px = a[0], pz = a[1];
   for (let k = 0; k <= n; k++) { const x = Math.round(a[0] + dx * k / n), z = Math.round(a[1] + dz * k / n);
     if (!walkable(nav, x, z) || nav.clear[z * nav.w + x] < min) return false;
-    if (x !== px && z !== pz && (!walkable(nav, x, pz) || !walkable(nav, px, z))) return false; px = x; pz = z; }
+    if (x !== px && z !== pz && (!walkable(nav, x, pz) || !walkable(nav, px, z))) return false;
+    if (nav.floor && Math.abs(nav.floor[z * nav.w + x] - nav.floor[pz * nav.w + px]) > STEP_FLAT) return false; px = x; pz = z; }
   return true; }
 
 // fewer, straighter legs: from each kept cell jump to the furthest later cell in sight. The clearance asked of a shortcut is
@@ -136,11 +152,17 @@ export function smooth(nav, cells) { if (cells.length < 3) return cells.slice();
 export const pathLength = (pts) => { let s = 0; for (let i = 1; i < pts.length; i++) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]); return s; };
 
 // from (x, z) to (x, z): {ok, points [[x, y, z] ...] on the floor, length m, from/to snap distances} or {ok: false, reason}
-export function route(nav, a, b, maxSnap = 3) { const s = snap(nav, a[0], a[1]), g = snap(nav, b[0], b[1], maxSnap);
+// opt.stepFree: no steps, no steep ramps (a wheelchair, a trolley); the answer then says how many steps the usual way has
+export function route(nav, a, b, maxSnap = 3, opt) { const s = snap(nav, a[0], a[1]), g = snap(nav, b[0], b[1], maxSnap);
   if (!s) return { ok: false, reason: 'no-floor' }; if (!g) return { ok: false, reason: 'target-off-floor' };
-  const cells = astar(nav, [s.ix, s.iz], [g.ix, g.iz]); if (!cells) return { ok: false, reason: 'unreachable' };
+  const cells = astar(nav, [s.ix, s.iz], [g.ix, g.iz], opt);
+  if (!cells) return { ok: false, reason: opt && opt.stepFree && astar(nav, [s.ix, s.iz], [g.ix, g.iz]) ? 'steps-only' : 'unreachable' };
   const pts = smooth(nav, cells).map(([ix, iz]) => { const [x, z] = centre(nav, ix, iz); return [x, floorAt(nav, ix, iz), z]; });
-  return { ok: true, points: pts, length: pathLength(pts), from: s.d, to: g.d, cells: cells.length }; }
+  return { ok: true, points: pts, length: pathLength(pts), from: s.d, to: g.d, cells: cells.length, steps: stepsOn(nav, cells), stepFree: !!(opt && opt.stepFree) }; }
+// how many steps a walk over these cells takes (a change of floor height over STEP_FLAT between two cells)
+export function stepsOn(nav, cells) { if (!nav.floor) return 0; let n = 0;
+  for (let i = 1; i < cells.length; i++) if (Math.abs(nav.floor[cells[i][1] * nav.w + cells[i][0]] - nav.floor[cells[i - 1][1] * nav.w + cells[i - 1][0]]) > STEP_FLAT) n++;
+  return n; }
 
 // ---- test obstacles: a disc of floor made non-walkable (a copy of the grid; the file's grid is never changed) ----------------
 // grid: Uint8Array of nav (1 = walkable); x, z, r in metres. Returns how many walkable cells were blocked.
@@ -189,21 +211,97 @@ export function matchWords(what, words) { const q = String(what || '').toLowerCa
 // ---- places ------------------------------------------------------------------------------------------------------------------
 export const CATEGORIES = ['place', 'room', 'exit', 'washroom', 'kitchen', 'furniture', 'appliance', 'safety', 'help', 'other'];
 const r3 = (v) => Math.round(v * 1000) / 1000;
+// A link a place may carry (10 Dec). To another area of the venue: the stairs to Floor 2, a door to the next hall (a relative
+// address of that area's tour, so a venue of several floors or halls is several tours joined at their doors and stairs). Or
+// to act on the place: pay at a stall, book a room, call the desk (https, upi, tel, mailto). Anything else, a script address
+// above all, is dropped: pois.json can be edited by whoever holds the Space, and the page opens what it says.
+export function safeLink(s) { s = String(s == null ? '' : s).trim(); if (!s || s.length > 500 || /[\s<>"'`\\]/.test(s)) return '';
+  if (/^https:\/\/[\w-]/i.test(s) || /^upi:\/\/pay\?/i.test(s) || /^tel:\+?[\d-]{3,}$/i.test(s) || /^mailto:[^@:]+@[\w.-]+$/i.test(s)) return s;
+  return /^\.\.?\/[\w\-./?=&%#~]*$/.test(s) ? s : ''; }
+export const linkKind = (l) => (!l ? '' : /^\.\.?\//.test(l) ? 'area' : /^upi:/i.test(l) ? 'pay' : /^tel:/i.test(l) ? 'call' : /^mailto:/i.test(l) ? 'mail' : 'web');
+// the words on its button: the admin's own, else by what the link does
+export const linkText = (p) => { const l = safeLink(p && p.link); if (!l) return ''; const t = String(p.linkLabel || '').trim().slice(0, 24);
+  return t || { area: 'Go there', pay: 'Pay', call: 'Call', mail: 'Email', web: 'Open' }[linkKind(l)]; };
 // a place as pois.json stores it. approach = the walkable spot beside it a route ends at (null: none within 3 m, or no grid).
 export function makePoi(p, nav, now = Date.now()) { const pos = [r3(p.pos[0]), r3(p.pos[1]), r3(p.pos[2])]; let approach = null;
   if (nav) { const s = snap(nav, pos[0], pos[2], 3); if (s) approach = centre(nav, s.ix, s.iz).map(r3); }
   return { id: p.id || 'p' + now.toString(36) + Math.random().toString(36).slice(2, 6), name: String(p.name || 'Place').slice(0, 80),
     category: CATEGORIES.includes(p.category) ? p.category : 'place', note: String(p.note || '').slice(0, 400), pos, approach, cell: cellKey(pos),
     source: p.source === 'ai' ? 'ai' : 'admin', confidence: p.source === 'ai' ? Math.max(0, Math.min(1, +p.confidence || 0)) : 1,
+    link: safeLink(p.link), linkLabel: String(p.linkLabel || '').trim().slice(0, 24),          // what can be done there, or where it leads (safeLink)
     card: String(p.card || '').slice(0, 1500),                                       // help annotations: the menu-card body text (category 'help')
     thumb: p.thumb || null, created: p.created || new Date(now).toISOString() }; }
 // a pois.json read from anywhere: bad entries dropped, never a throw (a broken file must not break the tour)
 export function readPois(j) { const l = j && Array.isArray(j.pois) ? j.pois : [];
   return l.filter(p => p && typeof p.id === 'string' && Array.isArray(p.pos) && p.pos.length === 3 && p.pos.every(Number.isFinite) && typeof p.name === 'string'); }
 // `removed`: ids the admin deleted, so a later publish of the tour does not bring a place the AI find made back (tour_publish.merge_pois)
-export const poisFile = (pois, now = Date.now(), removed = []) => ({ version: 1, frame: 'room-metres', updated: new Date(now).toISOString(), pois, removed });
+export const poisFile = (pois, now = Date.now(), removed = [], extra = null) => Object.assign({ version: 1, frame: 'room-metres', updated: new Date(now).toISOString(), pois, removed },
+  extra && extra.scale && extra.scale.taped ? { scale: extra.scale } : null, extra && extra.checks && extra.checks.length ? { checks: extra.checks } : null,
+  extra && extra.fixes && extra.fixes.length ? { fixes: extra.fixes } : null);
+// ---- real-world accuracy (10 Dec) ----
+// A camera solve has no scale: a tour's metres come from an assumed filming height (1.35 m), which can be 10 % out. One taped
+// length fixes it: the operator tapes a door, clicks its two edges in the tour and types the number. k = taped / measured,
+// and every length the page shows is multiplied by k. Further taped lengths check it: the accuracy sheet. Both live in
+// pois.json (keys `scale`, `checks`), so they are saved with the places and survive a republish.
+export function scaleOf(j) { const s = j && j.scale, k = s ? +s.k : NaN, ok = Number.isFinite(k) && k >= 0.5 && k <= 2 && +s.taped > 0 && +s.raw > 0;
+  return ok ? { k, taped: +s.taped, raw: +s.raw, name: String(s.name || '').slice(0, 60), at: typeof s.at === 'string' ? s.at.slice(0, 30) : null } : { k: 1, taped: null, raw: null, name: '', at: null }; }
+export function makeScale(taped, raw, name = '', now = Date.now()) { const k = taped / raw; if (!(taped > 0.05 && raw > 0.05 && k >= 0.5 && k <= 2)) return null;
+  return { k: Math.round(k * 1e5) / 1e5, taped: r3(taped), raw: Math.round(raw * 1e4) / 1e4, name: String(name || '').slice(0, 60), at: new Date(now).toISOString() }; }
+export const readChecks = (j) => (j && Array.isArray(j.checks) ? j.checks : []).filter((x) => x && +x.taped > 0 && +x.raw > 0).slice(0, 40)
+  .map((x) => ({ name: String(x.name || '').slice(0, 60), taped: +x.taped, raw: +x.raw }));
+// the accuracy sheet: each taped length against the same length in the twin (after the scale), the mean and the worst
+export function accuracy(scale, checks) { const k = (scale && scale.k) || 1, rows = (checks || []).map((x) => { const twin = x.raw * k, err = twin - x.taped;
+    return { name: x.name, taped: x.taped, twin: Math.round(twin * 1000) / 1000, err_cm: Math.round(err * 1000) / 10, err_pct: Math.round(err / x.taped * 1000) / 10 }; }), n = rows.length;
+  return { k, scaled: !!(scale && scale.taped), from: scale && scale.taped ? { name: scale.name, taped: scale.taped } : null, n, rows,
+    mean_abs_pct: n ? Math.round(rows.reduce((s, r) => s + Math.abs(r.err_pct), 0) / n * 10) / 10 : null, worst_cm: n ? Math.max(...rows.map((r) => Math.abs(r.err_cm))) : null }; }
+// ---- spots to re-film (12 Dec, owner: "fix a smudge or a bad model at a certain position, very user friendly") ----
+// The admin taps the bad spot; it is kept in pois.json (key `fixes`) as a ball: where (room metres, the surface tapped), how big
+// (r, the radius: 0.3 / 0.6 / 1 m) and where the admin stood looking at it (from). A short clip filmed there goes to the fix job
+// (final/patch_train.py, PATCH_SPOT): only that ball is retrained, the rest of the twin stays exactly as it is.
+export const FIX_SIZES = [0.3, 0.6, 1];
+const okV3 = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+export function makeFix(pos, from, r = 0.6, now = Date.now()) {
+  if (!okV3(pos)) return null;
+  return { id: 'f' + now.toString(36) + Math.random().toString(36).slice(2, 5), pos: pos.map(r3), r: FIX_SIZES.includes(+r) ? +r : 0.6,
+    from: okV3(from) ? from.map(r3) : null, note: '', created: new Date(now).toISOString() }; }
+export const readFixes = (j) => (j && Array.isArray(j.fixes) ? j.fixes : []).filter((f) => f && typeof f.id === 'string' && okV3(f.pos)).slice(0, 20)
+  .map((f) => { const pts = Array.isArray(f.pts) ? f.pts.filter(okV3).slice(0, PAINT_MAX).map((q) => q.map(Number)) : null;
+    const o = { id: f.id.slice(0, 24), pos: f.pos.map(Number), r: FIX_SIZES.includes(+f.r) ? +f.r : 0.6, from: okV3(f.from) ? f.from.map(Number) : null,
+      note: String(f.note || '').slice(0, 200), created: typeof f.created === 'string' ? f.created.slice(0, 30) : null };
+    return pts && pts.length ? paintShape(Object.assign(o, { pts, b: BRUSH_SIZES.includes(+f.b) ? +f.b : 0.2 })) : o; });
+// ---- painted areas (13 Dec, owner: "why circle, why not a brush to paint on that surface"). The admin paints the bad surface
+// in the 3D view; each dab is a point on the surface (the collision mesh, as the measure tool), kept `b` metres apart at most
+// half a brush. The fix retrains only splats within `b` of a dab (final/patch_train.py, PATCH_PAINT), not a whole ball. pos and r
+// (the centre and the radius that holds the whole painted area) stay, for the filming card and older readers.
+export const BRUSH_SIZES = [0.1, 0.2, 0.4];
+export const PAINT_MAX = 600;
+const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+export function paintShape(f) { const n = f.pts.length; if (!n) return f; const c = [0, 1, 2].map((k) => f.pts.reduce((s, q) => s + q[k], 0) / n);
+  f.pos = c.map(r3); f.r = r3(Math.max(...f.pts.map((q) => d3(q, c))) + f.b); return f; }
+export function makePaint(from, b = 0.2, now = Date.now()) {
+  return { id: 'f' + now.toString(36) + Math.random().toString(36).slice(2, 5), pos: [0, 0, 0], r: 0, b: BRUSH_SIZES.includes(+b) ? +b : 0.2, pts: [],
+    from: okV3(from) ? from.map(r3) : null, note: '', created: new Date(now).toISOString() }; }
+// one dab at p with brush b: added when no dab of this area is within half a brush (an even trail, not a pile); false when
+// full or too close. Brush size is per dab's area: a later dab with a bigger brush widens the area (b = the largest used).
+export function paintAdd(f, p, b = f.b) { if (!okV3(p) || f.pts.length >= PAINT_MAX) return false;
+  const bb = BRUSH_SIZES.includes(+b) ? +b : f.b; if (f.pts.some((q) => d3(q, p) < bb * 0.5)) return false;
+  f.pts.push(p.map(r3)); f.b = Math.max(f.b, bb); paintShape(f); return true; }
+export function paintErase(f, p, b = f.b) { if (!okV3(p)) return 0; const n = f.pts.length; f.pts = f.pts.filter((q) => d3(q, p) > b); if (f.pts.length !== n) paintShape(f); return n - f.pts.length; }
+export const isPaint = (f) => !!(f && Array.isArray(f.pts) && f.pts.length);
+export const nextFixSize = (r) => FIX_SIZES[(FIX_SIZES.indexOf(+r) + 1) % FIX_SIZES.length];
+// the filming card for one spot, in steps (the same rules as docs/CAPTURE_GUIDE.md, "re-film only that spot")
+export const fixSizeName = (r) => (r <= 0.3 ? 'small' : r <= 0.6 ? 'medium' : 'large');
+export function fixGuide(f, k = 1) {
+  const back = f.from ? Math.max(1.5, Math.min(4, Math.hypot(f.pos[0] - f.from[0], f.pos[2] - f.from[2]) * k + 1)) : 2.5;
+  return [isPaint(f) ? `Only the painted area (about ${(2 * f.r * k).toFixed(1)} m across) is rebuilt; everything else stays.` : `Only the circle (about ${(2 * f.r * k).toFixed(1)} m across) is rebuilt; everything else stays.`,
+    '1. Same phone, same grip, same video setting as the first walk.',
+    '2. Same lights if you can. Colour is matched for you; sun patches and shadows are not.',
+    `3. Start about ${back.toFixed(1)} m back, where the first walk passed.`,
+    '4. Walk slowly around the spot for 20-40 s, at chest height, then waist height. Keep it in view.',
+    '5. Send the clip with this spot.'].join('\n'); }
+export const fmtLen = (m) => (m < 1 ? Math.round(m * 100) + ' cm' : m.toFixed(2) + ' m');
 // search words of a place, as the object layer's `words`
-export const poiWords = (p) => [p.name, p.category, p.note].filter(Boolean).join(' ').toLowerCase();
+export const poiWords = (p) => [p.name, p.category, p.note, p.linkLabel].filter(Boolean).join(' ').toLowerCase();
 
 // ---- AI find: the region index (ai_find.py region_index: every SAM mask of every frame as a CLIP embedding + its place in the
 // room) and the instant search over it. ai_find.search is the reference; tests/browser/poi_e2e.mjs checks both give the same.
@@ -273,3 +371,36 @@ export function hiddenParts(fine, cam, walls, nav, near = 0.8) { return fine.map
 // Walking time for a distance, in words ("20 s", "2 min"): 1.2 m/s, the usual indoor pace.
 export const walkTime = (m) => { const t = m / 1.2; return t < 10 ? Math.max(1, Math.round(t)) + ' s' : t < 55 ? Math.round(t / 5) * 5 + ' s' : Math.round(t / 60) + ' min'; };
 
+
+// ---- the next instruction, in words (12 Dec): "In 4 m, turn left at Electrical panel 2", the way Google Maps walking reads -----
+// pts: the route as planned from where the visitor stands ([x, y, z], model units; pts[0] is their snapped cell). cam [x, z],
+// fwd [fx, fz]: where they stand and look. places [{name, pos}] (landmarks: the nearest within 2 m of a turn names it), goal
+// {name, pos}. toM: model units -> metres. Turns under 30 degrees are not turns. Left and right as the route arrow draws them
+// (+ = right: the angle from the x axis towards z grows). Returns { key, text, say, dist } or null; key changes only when the
+// instruction does, so speech says each one once, plus once more as "now" when the turn is under 2 m away.
+export function nextTurn(pts, cam, fwd, places, goal, toM = (x) => x) {
+  if (!pts || pts.length < 2 || !cam || !fwd) return null;
+  const ang = (a, b) => { let d = Math.atan2(b[1], b[0]) - Math.atan2(a[1], a[0]); while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d * 180 / Math.PI; };
+  const side = (d) => d > 0 ? 'right' : 'left', word = (d) => { const a = Math.abs(d); return a < 60 ? 'bear ' + side(d) : a < 135 ? 'turn ' + side(d) : 'turn sharply ' + side(d); };
+  const near = (p, skip) => { let best = null, bd = 2.0; for (const q of places || []) { if (!q || !q.pos || !q.name || q.name === skip) continue;
+      const d = toM(Math.hypot(q.pos[0] - p[0], q.pos[2] - p[2])); if (d < bd) { bd = d; best = q.name; } } return best; };
+  const metres = (m) => m < 10 ? (Math.round(m * 2) / 2).toFixed(m < 2 ? 1 : 0).replace(/\.0$/, '') : String(Math.round(m));
+  // where along the route the visitor is: the first point more than 0.6 m away (the arrow's own rule)
+  let k = 1; while (k < pts.length - 1 && toM(Math.hypot(pts[k][0] - cam[0], pts[k][2] - cam[1])) < 0.6) k++;
+  const leg = [pts[k][0] - cam[0], pts[k][2] - cam[1]], face = ang(fwd, leg), name = goal && goal.name ? goal.name : 'your destination';
+  if (Math.abs(face) > 50 && toM(Math.hypot(leg[0], leg[1])) > 0.3) {                       // facing the wrong way first
+    const t = Math.abs(face) > 150 ? 'Turn around' : 'Turn ' + side(face); return { key: 'face:' + t, text: t, say: t, dist: 0 }; }
+  let dist = toM(Math.hypot(leg[0], leg[1]));
+  for (let i = k; i < pts.length - 1; i++) {
+    const a = [pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]], b = [pts[i + 1][0] - pts[i][0], pts[i + 1][2] - pts[i][2]];
+    if (Math.hypot(a[0], a[1]) > 1e-6 && Math.hypot(b[0], b[1]) > 1e-6) { const d = ang(a, b);
+      if (Math.abs(d) >= 30) { const lm = near(pts[i], goal && goal.name), w = word(d), at = lm ? ' at ' + lm : '', now = dist < 2;
+        const text = now ? w[0].toUpperCase() + w.slice(1) + at : `In ${metres(dist)} m, ${w}${at}`;
+        return { key: `turn:${i}:${now ? 'now' : 'ahead'}`, text, say: text, dist }; } }
+    dist += toM(Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][2] - pts[i][2])); }
+  // no turn left: the destination, ahead or to one side of the last stretch
+  const last = pts[pts.length - 1], prev = pts.length > 1 ? pts[pts.length - 2] : null, g = goal && goal.pos;
+  let where = 'ahead'; if (g && prev) { const lg = [last[0] - prev[0], last[2] - prev[2]], to = [g[0] - last[0], g[2] - last[2]];
+    if (Math.hypot(lg[0], lg[1]) > 1e-6 && toM(Math.hypot(to[0], to[1])) > 0.4) { const d = ang(lg, to); if (Math.abs(d) > 35) where = 'on your ' + side(d); } }
+  const text = dist < 2 ? `${name} is here, ${where}` : `Go straight ${metres(dist)} m. ${name} is ${where}`;
+  return { key: 'end:' + (dist < 2 ? 'here' : 'ahead'), text, say: text, dist }; }

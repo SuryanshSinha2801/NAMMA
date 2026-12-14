@@ -9,6 +9,10 @@ the patched trainer behaves exactly as before without them.
                       the splats start from, so training does not spend its first thousands of steps growing splats.
   NM_CACHE=1          each loader worker keeps its decoded frames (as bytes) instead of reading + undistorting them every step;
                       only for runs of at most 350 training frames (memory).
+  NM_CROP=P:f:L       full-size detail on a 16 GB card (11 Dec): the trainer reads the video's own full-size frames (run.py
+                      FULL_RES), shrinks each whole frame to L px on its long side for the first f of the steps, then trains on
+                      random P x P crops of the full-size frame (gsplat's own patch_size idea, done in the trainer so the colour
+                      grid and the depth samples are cropped with the picture). The held-out scores stay at L px.
 Also fixes the import that made two-GPU training crash (HANDOFF_V3: "BilateralGrid not imported in the workers"): the colour
 grid was imported only under __main__, which spawned workers never run.
   python fast_patch.py <simple_trainer.py>   ->  prints True / False (False: this trainer version has different lines)"""
@@ -26,10 +30,15 @@ EDITS = [
      "    if os.environ.get('NM_DENSE'):  # fast_patch\n"
      '        import fast_patch; points, rgbs = fast_patch.dense_points(points, rgbs)\n'),
     ('        pbar = tqdm.tqdm(range(init_step, max_steps))\n',
-     '        import fast_patch; _nm_res = fast_patch.res_plan(max_steps)  # fast_patch\n'
+     '        import fast_patch; _nm_res = fast_patch.res_plan(max_steps); _nm_crop = fast_patch.crop_plan(max_steps)  # fast_patch\n'
      '        pbar = tqdm.tqdm(range(init_step, max_steps))\n'),
     ('            height, width = pixels.shape[1:3]\n\n            if cfg.pose_noise:\n',
-     '            if _nm_res is not None and step < _nm_res[1] and masks is None:  # fast_patch\n'
+     '            _nm_off = None  # fast_patch: (top, left, full height, full width) of a crop, for the colour grid\n'
+     '            if _nm_crop is not None and masks is None:  # fast_patch: whole frames at L px, then full-size crops\n'
+     '                _nm_p = (points, depths_gt) if cfg.depth_loss else None\n'
+     '                pixels, Ks, _nm_p, _nm_off = fast_patch.crop_step(pixels, Ks, step, _nm_crop, _nm_p)\n'
+     '                if cfg.depth_loss: points, depths_gt = _nm_p\n'
+     '            elif _nm_res is not None and step < _nm_res[1] and masks is None:  # fast_patch\n'
      '                _nm_p = points if cfg.depth_loss else None\n'
      '                pixels, Ks, _nm_p = fast_patch.shrink(pixels, Ks, _nm_res[0], _nm_p)\n'
      '                if cfg.depth_loss: points = _nm_p\n'
@@ -40,6 +49,15 @@ EDITS = [
      '        if cfg.use_fused_bilagrid: from fused_bilagrid import BilateralGrid, color_correct, slice, total_variation_loss\n'
      '        else: from lib_bilagrid import BilateralGrid, color_correct, slice, total_variation_loss\n'
      '    runner = Runner(local_rank, world_rank, world_size, cfg)\n'),
+    ('                    (torch.arange(height, device=self.device) + 0.5) / height,\n'
+     '                    (torch.arange(width, device=self.device) + 0.5) / width,\n',
+     '                    (torch.arange(height, device=self.device) + 0.5 + (_nm_off[0] if _nm_off else 0)) / (_nm_off[2] if _nm_off else height),  # fast_patch\n'
+     '                    (torch.arange(width, device=self.device) + 0.5 + (_nm_off[1] if _nm_off else 0)) / (_nm_off[3] if _nm_off else width),\n'),
+    ('            masks = data["mask"].to(device) if "mask" in data else None\n            height, width = pixels.shape[1:3]\n\n            torch.cuda.synchronize()\n',
+     '            masks = data["mask"].to(device) if "mask" in data else None\n'
+     '            if os.environ.get("NM_CROP") and masks is None:  # fast_patch: held-out frames scored at L px like the other runs\n'
+     '                import fast_patch; pixels, Ks, _ = fast_patch.shrink(pixels, Ks, fast_patch.base_scale(pixels.shape[1:3]))\n'
+     '            height, width = pixels.shape[1:3]\n\n            torch.cuda.synchronize()\n'),
 ]
 
 
@@ -89,6 +107,46 @@ def shrink(pixels, Ks, s, points=None):
     return px, K, points
 
 
+def crop_plan(max_steps, spec=None):
+    """NM_CROP 'P:f:L' -> (P, step at which crops start, L); None = off."""
+    spec = os.environ.get('NM_CROP') if spec is None else spec
+    if not spec: return None
+    P, f, L = spec.split(':'); P, L, f = int(P), int(L), min(1.0, max(0.0, float(f)))
+    start = int(round(f * max_steps)); print(f'FAST crops: whole frames at {L} px until step {start} of {max_steps}, then {P} px crops at full size', flush=True)
+    return P, start, L
+
+
+def base_scale(hw, L=None):
+    """Scale that brings a frame of size hw down to L px on its long side (never up)."""
+    L = L or int((os.environ.get('NM_CROP') or '0:0:1440').split(':')[2]); return min(1.0, L / max(hw))
+
+
+def crop_step(pixels, Ks, step, plan, pts=None, tries=8, rng=None):
+    """One training batch under NM_CROP. Before the plan's start step: the whole frame shrunk to L px (like shrink). After it: a
+    random P x P window of the full-size frame, with the intrinsics moved to it and the SfM depth samples (points [1, M, 2] in
+    pixels, depths [1, M]) kept only where they fall inside. Of `tries` random windows the one with the most depth samples is
+    used; a frame whose windows hold none is trained whole at L px. Returns pixels, Ks, (points, depths) or None, and the
+    window (top, left, full height, full width) for the colour grid, or None for a whole frame."""
+    import numpy as np
+    P, start, L = plan; H, W = pixels.shape[1:3]; s = min(1.0, L / max(H, W))
+
+    def whole():
+        if pts is None: px, K, _ = shrink(pixels, Ks, s); return px, K, None, None
+        px, K, q = shrink(pixels, Ks, s, pts[0]); return px, K, (q, pts[1]), None
+    if step < start or (P >= H and P >= W): return whole()
+    rng = rng or np.random; ph, pw = min(P, H), min(P, W); best = None
+    for _ in range(tries if pts is not None else 1):
+        y, x = int(rng.randint(0, H - ph + 1)), int(rng.randint(0, W - pw + 1))
+        if pts is None: best = (y, x, None); break
+        p = pts[0][0]; m = (p[:, 0] >= x) & (p[:, 0] <= x + pw - 1) & (p[:, 1] >= y) & (p[:, 1] <= y + ph - 1)
+        if best is None or int(m.sum()) > int(best[2].sum()): best = (y, x, m)
+    y, x, m = best
+    if m is not None and int(m.sum()) == 0: return whole()
+    px = pixels[:, y:y + ph, x:x + pw].contiguous(); K = Ks.clone(); K[:, 0, 2] -= x; K[:, 1, 2] -= y
+    q = None if pts is None else ((pts[0][0][m] - pts[0].new_tensor([x, y]))[None], pts[1][0][m][None])
+    return px, K, q, (y, x, H, W)
+
+
 def dense_points(points, rgbs):
     """SfM start points + the dense ones (NM_DENSE: npz with xyz float32 [N, 3] in the trainer's world, rgb uint8 [N, 3])."""
     import numpy as np, torch
@@ -101,22 +159,35 @@ NOMINAL = 30000                                    # the step count gsplat's sch
 TOKENS = ('gs', 'prior', 'geo', 'pose', 'packed', 'vadam', '2gpu')       # kinds handled elsewhere (run.py start / the speed check)
 
 
-def recipe(kind, steps, fused=True, dense=None):
+def recipe(kind, steps, fused=True, dense=None, full=None):
     """Trainer settings for a variant kind such as 'fbg+thin3+res0.5_0.6+dense' (run.py VARIANTS / BENCH). Tokens:
       fbg          fused colour grid (the plain one if it did not build)        nobg   no colour grid
       thin<k>      train on every k-th training frame                           cache  frames kept in memory
+      ppisp        PPISP camera model instead of the colour grid (the grid if PPISP is not installed)
       res<s>_<f>   s of full size for the first f of the steps                  dense  dense start points (if they were made)
     Returns None for a kind without any of them (the stock recipe), else env (text for the command line), flags, grid (the
-    colour-grid flag), scaler (for --steps-scaler with --max-steps NOMINAL: exactly `steps` steps) and notes."""
-    env, flags, grid, notes, fast = {}, [], '--use-bilateral-grid', [], False
+    colour-grid flag), scaler (for --steps-scaler with --max-steps NOMINAL: exactly `steps` steps), notes, and data (the data
+    folder with full-size frames when a crop token uses it, else None). `full`: that folder, if run.py made one."""
+    env, flags, grid, notes, fast, data = {}, [], '--use-bilateral-grid', [], False, None
     for t in kind.split('+'):
         if t == 'fbg':
             fast = True
             if fused: grid = '--use-fused-bilagrid'
             else: notes.append('fused colour grid not installed: plain grid')
         elif t == 'nobg': fast = True; grid = ''
+        elif t == 'ppisp':                       # PPISP camera model instead of the colour grid (final/ppisp_patch.py, 11 Dec)
+            fast = True
+            if PPISP_OK: grid = ''; env['NM_PPISP'] = '1'
+            else:
+                notes.append('PPISP not installed: colour grid')
+                if fused: grid = '--use-fused-bilagrid'
         elif t == 'cache': fast = True; env['NM_CACHE'] = '1'
         elif t.startswith('thin') and t[4:].isdigit(): fast = True; env['NM_TRAIN_EVERY'] = str(int(t[4:]))
+        elif t.startswith('crop') and '_' in t:  # crop<P>_<f>: full-size crops from f of the steps on (NM_CROP)
+            fast = True; P, f = t[4:].split('_')
+            if not full: notes.append('no full-size frames: whole frames only')
+            elif 'ppisp' in kind.split('+'): notes.append('crops are not wired into PPISP: whole frames only')
+            else: env['NM_CROP'] = f"{int(P)}:{float(f)}:{int(os.environ.get('LONG') or 1440)}"; data = full
         elif t.startswith('res') and '_' in t:
             fast = True; s, f = t[3:].split('_'); env['NM_RES'] = f'{float(s)}:{float(f)}'
         elif t == 'dense':
@@ -125,9 +196,11 @@ def recipe(kind, steps, fused=True, dense=None):
             else: notes.append('no dense points: sparse start')
         elif t not in TOKENS: raise ValueError(f'unknown variant kind {t!r} in {kind!r}')
     if not fast: return None
-    return dict(env=' '.join(f'{k}={v}' for k, v in env.items()), flags=' '.join(flags), grid=grid, scaler=(int(steps) + 0.5) / NOMINAL, notes=notes)
+    if 'NM_CROP' in env and 'NM_RES' in env: notes.append('crop and res together: the crop schedule decides the size'); env.pop('NM_RES')
+    return dict(env=' '.join(f'{k}={v}' for k, v in env.items()), flags=' '.join(flags), grid=grid, scaler=(int(steps) + 0.5) / NOMINAL, notes=notes, data=data)
 
 
+PPISP_OK = False                                   # run.py sets it once ppisp is installed and its hooks are in the trainer
 CACHE_MAX = 350
 
 

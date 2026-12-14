@@ -15,7 +15,7 @@ export const PRESETS = {
   },
   quality: {
     FAST: '1', FAST_DEPS: '1', NFRAMES: 'auto', LONG: '1440', OBJECTS: '1', FAST_FRAMES: '420',
-    FAST_STEPS: '28000', FAST_CAP: '1500000', FAST_KIND: 'fbg+dense+prior',
+    FAST_STEPS: '28000', FAST_CAP: '1500000', FAST_KIND: 'fbg+dense+prior', FAST_SPV: '77',
   },
 };
 /** Presets listed here may be missing from PIPELINE.json (placeholder values, not measured yet). None at the moment. */

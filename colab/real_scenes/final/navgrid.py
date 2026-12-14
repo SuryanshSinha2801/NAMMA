@@ -13,7 +13,9 @@ Usage: python navgrid.py <tour dir>   (writes nav.json; needs collision.glb and 
 import base64, json, os, sys, zlib
 import numpy as np
 
-CELL, RADIUS, Y_LO, Y_HI, POI_CELL = 0.10, 0.25, 0.15, 1.70, 0.5
+# Y_LO: what can be stepped on or over. 0.15 m until 10 Dec; 0.20 since (NAV_STEP): a lecture hall's tiers rise 0.15-0.18 m,
+# and at 0.15 a strip of every tread beside the riser counted as blocked, so tiers joined only where they had been filmed
+CELL, RADIUS, Y_LO, Y_HI, POI_CELL = 0.10, 0.25, float(os.environ.get('NAV_STEP', 0.20)), 1.70, 0.5
 DY, EYE = 0.05, 1.35                                    # height bin; make_tour.plan's phone height above the floor
 
 

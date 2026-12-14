@@ -45,6 +45,63 @@ def push_kernel(kid, title, script, cfg, datasets, say=print, first='import base
     say(kg('kernels', 'push', '-p', 'kern')[1][-400:])
 
 
+class as_user:
+    """Run Kaggle calls with another account's token while inside (KAGGLE_FROM_TOKEN): a job on one account can then fetch
+    a run and a clip that live on the other (13 Dec: run 11 sat queued on the first account while the second was idle)."""
+    def __init__(self, tok): self.tok = tok
+    def __enter__(self):
+        self.old = os.environ.get('KAGGLE_API_TOKEN')
+        if self.tok: os.environ['KAGGLE_API_TOKEN'] = self.tok
+    def __exit__(self, *a):
+        if self.old is not None: os.environ['KAGGLE_API_TOKEN'] = self.old
+
+
+def links(datasets, kernels, say=print, tokens=None):
+    """Short-lived download links for a job's inputs, so the job can fetch them itself instead of having them attached.
+    Why (12 Dec): on both accounts GPU jobs with attached datasets mostly sat 'queued' for hours (3 of 8 started within
+    4 min), while every job with nothing attached started in under 20 s (7 of 7). Links are never printed: the log is
+    public. Dataset links last 3 days (signed storage URLs); an earlier job's output files are listed one by one."""
+    from kaggle.api.kaggle_api_extended import KaggleApi
+    from kagglesdk.datasets.types.dataset_api_service import ApiDownloadDatasetRequest
+    from kagglesdk.kernels.types.kernels_api_service import ApiListKernelSessionOutputRequest
+    out, tokens = [], tokens or {}
+    for owner in sorted({x.split('/')[0] for x in list(datasets) + list(kernels)}):   # each source with its owner's token
+      with as_user(tokens.get(owner)):
+        a = KaggleApi(); a.authenticate()
+        with a.build_kaggle_client() as k:
+          for ds in [d for d in datasets if d.startswith(owner + '/')]:
+            o, s = ds.split('/'); r = ApiDownloadDatasetRequest(); r.owner_slug, r.dataset_slug = o, s
+            try:
+                resp = k.datasets.dataset_api_client.download_dataset(r); url = resp.request.url; resp.close()
+                out.append(dict(dir=s, zip=url)); continue
+            except Exception as e:                                                        # 13 Dec: the 8 GB house video has no
+                say(f'{s}: no whole-dataset link ({type(e).__name__}); fetching its files one by one')   # whole-dataset zip (404)
+            from kagglesdk.datasets.types.dataset_api_service import ApiListDatasetFilesRequest
+            files, tok = [], None
+            while True:
+                lr = ApiListDatasetFilesRequest(); lr.owner_slug, lr.dataset_slug, lr.page_size = o, s, 200
+                if tok: lr.page_token = tok
+                lresp = k.datasets.dataset_api_client.list_dataset_files(lr)
+                for f in (lresp.dataset_files or []):
+                    fr = ApiDownloadDatasetRequest(); fr.owner_slug, fr.dataset_slug, fr.file_name = o, s, f.name
+                    resp = k.datasets.dataset_api_client.download_dataset(fr); files.append([f.name, resp.request.url]); resp.close()
+                tok = lresp.next_page_token
+                if not tok: break
+            assert files, f'{ds} has no files to fetch'
+            out.append(dict(dir=s, files=files))
+          for ks in [x for x in kernels if x.startswith(owner + '/')]:
+            o, s = ks.split('/'); files, tok = [], None
+            while True:
+                r = ApiListKernelSessionOutputRequest(); r.user_name, r.kernel_slug, r.page_size = o, s, 200
+                if tok: r.page_token = tok
+                resp = k.kernels.kernels_api_client.list_kernel_session_output(r)
+                files += [[f.file_name, f.url] for f in (resp.files or [])]; tok = resp.next_page_token
+                if not tok: break
+            assert files, f'{ks} has no output files to fetch'
+            out.append(dict(dir=s, files=files))
+    say('inputs fetched by the job itself (nothing attached):', [f"{x['dir']} ({len(x['files'])} files)" if 'files' in x else x['dir'] for x in out])
+    return out
+
 def wait_kernel(kid, out, say=print, minutes=240, already_running=False):
     """Poll until the kernel ends (a status can still show the previous version's 'complete' just after a push), then download
     its outputs into out. Returns the last status text."""

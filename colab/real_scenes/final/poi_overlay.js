@@ -16,12 +16,13 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 // nav0 = the grid as published; nav = the one routes use (nav0 with any test obstacles blocked out, see 'test obstacles')
 let nav = null, nav0 = null, navJ = null; { const j = await getJson('./nav.json'); if (j && j.grid && typeof DecompressionStream !== 'undefined') { try { nav = nav0 = await decodeNav(j); navJ = j; } catch (e) { console.warn('nav.json unreadable: no routes', e); } } }
 const live = await getJson('./pois.json'), DRAFT = 'nammaPois:' + location.pathname;
+let scale = scaleOf(live), checks = readChecks(live), fixes = readFixes(live); const M = (x) => x * scale.k;                 // metres shown = the model's x the taped scale (poi_core: accuracy)
 const index = new SpatialIndex(); let pois = [], dirty = false, base = (live && live.updated) || null, removed = (live && Array.isArray(live.removed) ? live.removed.filter((x) => typeof x === 'string') : []);
 obs.forEach((x) => { if (x.lo && x.hi) index.insert({ id: 'o:' + x.id, lo: x.lo, hi: x.hi, obj: x }); });
 { let list = readPois(live);
-  if (admin) { try { const d = JSON.parse(store.get(DRAFT) || 'null'); if (d && d.dirty && Array.isArray(d.pois)) { list = readPois(d); dirty = true; base = d.base || base; if (Array.isArray(d.removed)) removed = d.removed; } } catch (e) {} }   // unsaved edits survive a reload
+  if (admin) { try { const d = JSON.parse(store.get(DRAFT) || 'null'); if (d && d.dirty && Array.isArray(d.pois)) { list = readPois(d); dirty = true; base = d.base || base; if (Array.isArray(d.removed)) removed = d.removed; scale = scaleOf(d); checks = readChecks(d); fixes = readFixes(d); } } catch (e) {} }   // unsaved edits survive a reload
   pois = list; pois.forEach((p) => index.insert({ id: p.id, pos: p.pos, poi: p })); }
-const keep = () => { if (admin) store.set(DRAFT, dirty ? JSON.stringify({ dirty: true, base, pois, removed }) : null); };
+const keep = () => { if (admin) store.set(DRAFT, dirty ? JSON.stringify({ dirty: true, base, pois, removed, scale: scale.taped ? scale : undefined, checks, fixes }) : null); };
 const byId = (id) => pois.find((p) => p.id === id);
 let ring = null, qhits = new Set(), obstacles = [], gl = null;
 let ownWalk = 0;                                                                              // when the page itself last switched to walk mode                              // spatial search circle, its hits; test obstacles; the glide
@@ -59,11 +60,58 @@ function placePins() { pinEl.forEach((b, id) => { const p = byId(id); const s = 
     b.classList.toggle('far', s[2] > 9 && !isGoal && sel !== id); b.style.opacity = isGoal ? 1 : Math.max(0.45, Math.min(1, 1.25 - s[2] / 20));
     b.style.transform = `translate(${Math.round(s[0] - b.offsetWidth / 2)}px,${Math.round(s[1] - b.offsetHeight)}px)`; }); }
 
+// ---- what can be done at a place, or where it leads (poi.link, core.safeLink; 10 Dec) ----
+// One bar with one button, shown on arrival; the same button sits in the route bar, so nobody has to walk first. A link to
+// another area of the venue (the stairs to Floor 2, the door to the next hall) opens in this tab: the visitor moves on, and
+// that tour's ?at=<place> puts them beside its end of the stairs. Pay / book / call open outside; the tour stays as it was.
+const act = $('nm-act'), actGo = $('nm-actgo'), rlink = $('nm-rlink'); let actP = null;
+function openLink(p) { const l = safeLink(p && p.link), k = linkKind(l); if (!l) return false;
+  if (k === 'web') window.open(l, '_blank', 'noopener'); else location.href = l; return true; }
+function showAct(p) { const t = linkText(p); if (!act || !t) return; actP = p; act.querySelector('b').textContent = p.name; act.querySelector('small').textContent = 'You are here' + (p.note ? ' · ' + String(p.note).slice(0, 80) : '');
+  actGo.textContent = t + (linkKind(safeLink(p.link)) === 'area' ? ' →' : ''); act.style.display = 'flex'; }
+function hideAct() { actP = null; if (act) act.style.display = 'none'; }
+if (act) { actGo.onclick = (e) => { e.stopPropagation(); if (actP) openLink(actP); }; $('nm-actx').onclick = (e) => { e.stopPropagation(); hideAct(); }; }
+if (rlink) rlink.onclick = (e) => { e.stopPropagation(); if (goal) openLink(goal); };
+
+// ---- measure (10 Dec): two taps in the 3D view, the distance between them ----
+// A tap lands where its ray meets the room's solid shape (the collision mesh the walker stands on: collision.queryRay), so a
+// length is as good as that mesh, a few centimetres. With ?admin=1 a measurement can also be given its taped length: the
+// first sets the tour's scale, the rest are checks (the accuracy sheet). Kept in pois.json with the places.
+const msBtn = $('nm-ms'), msSvg = $('nm-msv'), msLab = $('nm-msl'); let msOn = false, msA = null, msB = null, msDn = null, onScale = () => {};
+const surfaceAt = (sx, sy) => { const r = rayAt(sx, sy), w = window.nammaWalk, col = w && (w.collision || w._collision); if (!r || !col || typeof col.queryRay !== 'function') return null;
+  try { const h = col.queryRay(r.o[0], r.o[1], r.o[2], r.d[0], r.d[1], r.d[2], 40); return h && Number.isFinite(h.x) ? [h.x, h.y, h.z] : null; } catch (e) { return null; } };
+const msRaw = () => (msA && msB ? Math.hypot(msA[0] - msB[0], msA[1] - msB[1], msA[2] - msB[2]) : null);
+function setMeasure(on) { msOn = !!on; if (!msBtn) return; msBtn.classList.toggle('on', msOn); msBtn.setAttribute('aria-pressed', msOn ? 'true' : 'false'); document.body.classList.toggle('nm-measuring', msOn);
+  if (msOn) toast('Measure: tap two points, on a wall, the floor or an object.', false, 3500); else { msA = msB = null; drawMeasure(); } }
+function measureTap(sx, sy) { const p = surfaceAt(sx, sy); if (!p) { toast('Nothing solid there. Tap a wall, the floor or an object.', false, 2500); return null; }
+  if (!msA || msB) { msA = p; msB = null; } else msB = p; drawMeasure(true); return p; }
+function drawMeasure(fresh) { if (!msSvg) return; const [ln, ca, cb] = msSvg.children, a = msA && project(msA[0], msA[1], msA[2]), b = msB && project(msB[0], msB[1], msB[2]);
+  const dot = (c, s) => { c.style.display = s ? 'inline' : 'none'; if (s) { c.setAttribute('cx', s[0].toFixed(1)); c.setAttribute('cy', s[1].toFixed(1)); } }; dot(ca, a); dot(cb, b);
+  ln.style.display = a && b ? 'inline' : 'none'; if (a && b) { ln.setAttribute('x1', a[0].toFixed(1)); ln.setAttribute('y1', a[1].toFixed(1)); ln.setAttribute('x2', b[0].toFixed(1)); ln.setAttribute('y2', b[1].toFixed(1)); }
+  const raw = msRaw(); if (raw != null && fresh) { msLab.firstChild.textContent = fmtLen(M(raw)); msLab.querySelector('span').style.display = admin ? '' : 'none'; }
+  const at = a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : (a || b); if (raw == null || !at) { msLab.style.display = 'none'; return; }      // an end behind the camera: the label stays on the other
+  msLab.style.display = 'flex'; const lw = msLab.offsetWidth, lh = msLab.offsetHeight;
+  msLab.style.transform = `translate(${Math.round(Math.max(8, Math.min(innerWidth - lw - 8, at[0] - lw / 2)))}px,${Math.round(Math.max(8, Math.min(innerHeight - lh - 8, at[1] - lh - 12)))}px)`; }
+if (msBtn) { msBtn.onclick = (e) => { e.stopPropagation(); setMeasure(!msOn); };
+  addEventListener('pointerdown', (e) => { msDn = msOn && e.target === view() ? [e.clientX, e.clientY, Date.now()] : null; }, true);
+  addEventListener('pointerup', (e) => { if (!msOn || !msDn) return; const ok = Math.hypot(e.clientX - msDn[0], e.clientY - msDn[1]) <= 8 && Date.now() - msDn[2] < 600; msDn = null; if (!ok) return;
+    const r = e.target.getBoundingClientRect(); measureTap(e.clientX - r.left, e.clientY - r.top); }, true);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && msOn) setMeasure(false); });
+  // the operator's two buttons on a measurement (admin): its taped length sets the scale, or is added as a check
+  const tape = (what) => { const v = parseFloat(String(prompt(what, '') || '').replace(',', '.')); return v > 0.05 && v < 200 ? v : null; };
+  $('nm-mss').onclick = (e) => { e.stopPropagation(); const raw = msRaw(); if (raw == null) return; const t = tape('What does the tape measure say for this length, in metres? (for example 0.92)'); if (t == null) return;
+    const sc = makeScale(t, raw, (prompt('What did you tape? (for example: door width)', 'Door width') || '').trim()); if (!sc) { toast('That would change every length by more than 2x. Check the two points and the number.', false, 6000); return; }
+    scale = sc; dirty = true; keep(); drawMeasure(true); onScale(); toast(`Scale set from the tape: every length × ${sc.k.toFixed(3)}. Save to keep it.`, true, 6000); };
+  $('nm-msc').onclick = (e) => { e.stopPropagation(); const raw = msRaw(); if (raw == null) return; const t = tape('What does the tape measure say for this length, in metres?'); if (t == null) return;
+    checks.push({ name: (prompt('What did you tape?', 'Check ' + (checks.length + 1)) || '').trim().slice(0, 60), taped: t, raw: Math.round(raw * 1e4) / 1e4 }); dirty = true; keep(); onScale();
+    const a = accuracy(scale, checks), r = a.rows[a.rows.length - 1]; toast(`Twin ${fmtLen(r.twin)} against tape ${fmtLen(r.taped)}: ${r.err_cm > 0 ? '+' : ''}${r.err_cm} cm. Save to keep it.`, true, 6000); }; }
+
 // ---- help annotation cards: a menu card anchored over its help pin (category 'help'), opened by tapping the pin ----
 const hcard = $('nm-hcard'), hcTitle = hcard && hcard.querySelector('h2'), hcBody = hcard && hcard.querySelector('.bd'); let cardId = null;
-function openCard(p) { if (!p || !hcard) return; cardId = p.id; hcTitle.textContent = p.name; hcBody.textContent = (p.card || p.note || '').trim() || 'No help text yet.'; hcard.style.display = 'flex'; positionCard(); }
+let cardP = null;
+function openCard(p) { if (!p || !hcard) return; cardId = p.id; cardP = p; hcBody.style.whiteSpace = p.fix ? 'pre-line' : ''; hcTitle.textContent = p.name; hcBody.textContent = (p.card || p.note || '').trim() || 'No help text yet.'; hcard.style.display = 'flex'; positionCard(); }
 function closeCard() { cardId = null; if (hcard) { hcard.style.display = 'none'; hcard.style.transform = 'translate(-9999px,0)'; } }
-function positionCard() { if (cardId == null || !hcard) return; const p = byId(cardId); if (!p) return closeCard();
+function positionCard() { if (cardId == null || !hcard) return; const p = byId(cardId) || (cardP && cardP.id === cardId ? cardP : null); if (!p) return closeCard();
   const s = project(p.pos[0], p.pos[1], p.pos[2]); if (!s || s[2] > 40) { hcard.style.transform = 'translate(-9999px,0)'; return; }
   const w = hcard.offsetWidth, h = hcard.offsetHeight, m = 8;
   let x = Math.max(m, Math.min(innerWidth - w - m, s[0] - 24)), y = Math.max(m, Math.min(innerHeight - h - m, s[1] - h - 22));   // sits above the pin, tail over it
@@ -91,13 +139,22 @@ extra3d = (g, pr) => { if (R && R.pts && R.pts.length > 1) { g.beginPath(); R.pt
 
 // ---- route: A* on the walkable grid from where the camera is, redone as the visitor moves; distance left; arrival ----
 // goal: {id, name, pos, approach?, view?: annotation index of an object}. R: {pts, fine, len} of the current route.
+// "Avoid steps" (10 Dec): routes without a step or a steep ramp, for a wheelchair, a trolley or tired legs. Kept for the visitor.
+let stepFree = false; try { stepFree = localStorage.getItem('nammaStepFree') === '1'; } catch (e) {}
 const bar = $('nm-route'), rname = $('nm-rname'), rdist = $('nm-rdist'), rarr = $('nm-rarr'), rview = $('nm-rview'), rgo = $('nm-rgo'), pathEl = $('nm-path'), ribH = pathEl.children[0], chH = pathEl.children[1], ribV = pathEl.children[2], chV = pathEl.children[3], behind = $('nm-behind');
 let R = null, arrived = null, lastPlan = 0, lastAt = null;
+// spoken turns (12 Dec): off until the visitor presses Voice; each instruction once, at most one every 2.5 s, the browser's own voice
+const rnext = $('nm-rnext'), rsay = $('nm-rsay'); let sayOn = store.get('nammaTurnVoice') === '1', sayKey = null, sayT = 0;
+function speakTurn(text) { const sy = window.speechSynthesis; if (!sayOn || !sy || !text) return true; if (Date.now() - sayT < 2500) return false; sayT = Date.now();   // false: too soon, try again
+  try { sy.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-IN'; u.rate = 1.05; sy.speak(u); } catch (e) {} return true; }
+const sayUi = () => { rsay.classList.toggle('on', sayOn); rsay.setAttribute('aria-pressed', String(sayOn)); }; sayUi();
+rsay.onclick = (e) => { e.stopPropagation(); sayOn = !sayOn; store.set('nammaTurnVoice', sayOn ? '1' : '0'); sayUi(); sayT = 0; if (sayOn) speakTurn(rnext.textContent || 'Voice on'); else try { window.speechSynthesis.cancel(); } catch (x) {} };
 const ARRIVE = 1.0, BAND = 0.55;                                                           // metres: arrival distance, the band's width
 //                                                                         // metres from the end point
-function stopRoute(silent) { stopAuto(); if (!silent) stopGlide(); goal = null; R = null; bar.style.display = 'none'; [ribH, chH, ribV, chV].forEach((x) => x.setAttribute('d', '')); behind.style.display = 'none'; plans.forEach((pl) => pl.line.setAttribute('points', '')); drawDots(); if (!silent && fp.style.display === 'flex' && mode === '3d') draw3d(); }
+function stopRoute(silent) { sayKey = null; if (rnext) rnext.textContent = ''; document.body.classList.remove('nm-routing'); stopAuto(); if (!silent) stopGlide(); goal = null; R = null; bar.style.display = 'none'; [ribH, chH, ribV, chV].forEach((x) => x.setAttribute('d', '')); behind.style.display = 'none'; plans.forEach((pl) => pl.line.setAttribute('points', '')); drawDots(); if (!silent && fp.style.display === 'flex' && mode === '3d') draw3d(); }
 function startRoute(t) { arrived = null; goal = t; R = null; lastPlan = 0; lastAt = null; rname.textContent = t.name; rdist.textContent = ''; rview.style.display = t.view != null ? '' : 'none';
-  bar.style.display = 'flex'; drawDots(); if (!tick(true)) return false;
+  hideAct(); if (rlink) { const lt = linkText(t); rlink.textContent = lt; rlink.style.display = lt ? '' : 'none'; }
+  bar.style.display = 'flex'; document.body.classList.add('nm-routing'); drawDots(); if (!tick(true)) return false;
   const v = window.viewer, st = v && v.state;
   if (st && st.cameraMode === 'anim' && !obstacles.length) { try { ownWalk = Date.now(); st.cameraMode = 'walk'; } catch (e) {} }
   if (R && R.pts && st && st.cameraMode !== 'walk') toast('Follow the line. Walk mode: the person button.', false, 3500);
@@ -107,22 +164,25 @@ function fineOf(pts) { const out = []; for (let i = 1; i < pts.length; i++) { co
 // one step of the route loop; false when the route had to be given up
 function tick(force) { if (!goal) return false; const c = camState(); if (!c) return true; const e = ends(goal), now = Date.now();
   const moved = !lastAt || Math.hypot(c.x - lastAt[0], c.z - lastAt[1]) > 0.25;
-  if (nav && (force || (moved && now - lastPlan > 400))) { lastPlan = now; lastAt = [c.x, c.z]; const r = route(nav, [c.x, c.z], e);
-    if (r.ok) { const fine = fineOf(r.points); R = { pts: r.points, fine, len: r.length + r.from, rb: ribbon(fine, BAND), hid: null }; rgo.style.display = canAuto() || canGlide() ? '' : 'none'; plans.forEach((pl) => pl.line.setAttribute('points', r.points.map((p) => P(p[0], p[2]).map((v) => v.toFixed(1)).join(',')).join(' '))); }
+  if (nav && (force || (moved && now - lastPlan > 400))) { lastPlan = now; lastAt = [c.x, c.z]; const r = route(nav, [c.x, c.z], e, 3, { stepFree });
+    if (r.ok) { const fine = fineOf(r.points); R = { pts: r.points, fine, len: r.length + r.from, steps: r.steps || 0, rb: ribbon(fine, BAND), hid: null }; rgo.style.display = canAuto() || canGlide() ? '' : 'none'; plans.forEach((pl) => pl.line.setAttribute('points', r.points.map((p) => P(p[0], p[2]).map((v) => v.toFixed(1)).join(',')).join(' '))); }
     else if (!R) { const nm = goal.name; stopRoute();
-      toast(r.reason === 'unreachable' ? `No walkable way to ${nm} from here.` : r.reason === 'target-off-floor' ? `${nm} is not next to any floor that was filmed: no route.` : 'No walkable floor in this tour: no route.', false, 6000); return false; } }
+      toast(r.reason === 'steps-only' ? `The only way to ${nm} has steps. Turn off "Avoid steps" to see it.` : r.reason === 'unreachable' ? `No walkable way to ${nm} from here.` : r.reason === 'target-off-floor' ? `${nm} is not next to any floor that was filmed: no route.` : 'No walkable floor in this tour: no route.', false, 6000); return false; } }
   else if (!nav) R = { pts: null, fine: null, len: Math.hypot(c.x - e[0], c.z - e[1]) };          // no grid: straight-line distance only
   const d = Math.hypot(c.x - e[0], c.z - e[1]), len = R ? R.len : d;
-  rdist.textContent = (len < 10 ? len.toFixed(1) : Math.round(len)) + ' m' + (nav ? ' · ' + walkTime(len) : ' (straight line)');
+  const ml = M(len); rdist.textContent = (ml < 10 ? ml.toFixed(1) : Math.round(ml)) + ' m' + (nav ? ' · ' + walkTime(ml) : ' (straight line)') + (R && R.steps ? ` · ${R.steps} step${R.steps > 1 ? 's' : ''}` : stepFree && nav && nav.floor ? ' · no steps' : '');
   if (R && R.fine) R.hid = hiddenParts(R.fine, [c.x, c.z], inOutline(c.x, c.z) ? walls : [], nav);                     // which of it is behind a wall from here
   const nx = R && R.pts ? (R.pts.find((p) => Math.hypot(p[0] - c.x, p[2] - c.z) > 0.6) || R.pts[R.pts.length - 1]) : [e[0], 0, e[1]];      // the next turn: where the arrow points
   rarr.style.transform = `rotate(${(Math.atan2(nx[2] - c.z, nx[0] - c.x) - Math.atan2(c.fz, c.fx)) * 180 / Math.PI}deg)`;
+  if (R && R.pts) { const t = nextTurn(R.pts, [c.x, c.z], [c.fx, c.fz], pois, { name: goal.name, pos: goal.pos || [e[0], 0, e[1]] }, M);   // the next turn, in words (12 Dec)
+    const busy = auto || gl, show = t && !(busy && t.key.startsWith('face:')); rnext.textContent = show ? t.text : '';
+    if (show && t.key !== sayKey && speakTurn(t.say)) sayKey = t.key; } else rnext.textContent = '';
   let level = true; if (nav && nav.floor && R && R.pts && window.viewer && window.viewer.state.cameraMode === 'walk') { const w = window.nammaWalk, eh = w ? (w.eyeHeight || 1.3) + (w.hoverHeight || 0.2) : 1.5;
     level = Math.abs(c.y - eh - R.pts[R.pts.length - 1][1]) < 1.2; }                                              // standing a floor above or below it is not there
-  if (d <= ARRIVE && len <= ARRIVE + 1.5 && level) { const t = goal; stopRoute(true); arrived = t; toast(`You have reached your destination: ${t.name}`, true, 6000); setTimeout(() => { if (arrived === t) arrived = null; }, 6000);
+  if (d <= ARRIVE && len <= ARRIVE + 1.5 && level) { const t = goal; stopRoute(true); arrived = t; if (linkText(t)) showAct(t); else toast(`You have reached your destination: ${t.name}`, true, 6000);   // a place with a link: its own bar says so, with the button setTimeout(() => { if (arrived === t) arrived = null; }, 6000);
     api.onArrive.forEach((fn) => { try { fn(t); } catch (er) {} }); return false; }
   return true; }
-setInterval(() => { try { if (goal) tick(false); } catch (e) { console.warn(e); } }, 200);
+setInterval(() => { try { if (goal) { tick(false); document.body.style.setProperty('--nm-rh', bar.offsetHeight + 'px'); } } catch (e) { console.warn(e); } }, 200);   // --nm-rh: the bar's height, for what sits under it on a phone
 // "Take me there": walks the route for the visitor through the viewer's own controls, the way holding the stick forward
 // would (viewer.setMoveInput, every frame) while turning to the next point of the route (the walk controller's target yaw).
 // The viewer's collision and floor stay in charge, so it cannot pass a wall; it stops on arrival, on any input of the
@@ -144,6 +204,11 @@ function autoStep() { const v = window.viewer, w = window.nammaWalk, c = camStat
 rgo.onclick = (e) => { e.stopPropagation(); if (auto || gl) { stopAuto(); stopGlide(); } else if (!startGlide()) startAuto(); };   // the glide; the push-walk where it cannot run
 addEventListener('keydown', (e) => { if ((auto || gl) && !/INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '') && /^(Key[WASD]|Arrow|Space|Escape)/.test(e.code || '')) { stopAuto(); stopGlide(); } }, true);
 addEventListener('pointerdown', (e) => { if ((auto || gl) && e.target && e.target === view()) { stopAuto(); stopGlide(); } }, true);
+// the switch shows only on a tour whose floor is not all on one level (a flat room has no steps to avoid)
+{ const sf = $('nm-rsf'), levels = () => { if (!nav || !nav.floor) return false; let lo = Infinity, hi = -Infinity; for (let i = 0; i < nav.floor.length; i++) if (nav.grid[i]) { const f = nav.floor[i]; if (f < lo) lo = f; if (f > hi) hi = f; } return hi - lo > 0.12; };
+  const show = () => { sf.style.display = levels() ? '' : 'none'; sf.classList.toggle('on', stepFree); sf.setAttribute('aria-pressed', String(stepFree)); };
+  sf.onclick = (e) => { e.stopPropagation(); stepFree = !stepFree; try { localStorage.setItem('nammaStepFree', stepFree ? '1' : '0'); } catch (x) {} show(); R = null; lastPlan = 0; tick(true); };
+  setTimeout(show, 0); addEventListener('nm-nav', show); }
 $('nm-rx').onclick = (e) => { e.stopPropagation(); stopRoute(); }; rview.onclick = (e) => { e.stopPropagation(); if (goal && goal.view != null) go(goal.view); };
 // the 3D view, every frame: the route as a band on the floor with arrow heads sliding the way to go, drawn in perspective (each
 // edge point through the camera's own projection); the pins. What the visitor cannot see from where they stand (a wall in
@@ -164,7 +229,8 @@ function drawBand() { const { L, R: Rr, s: dist } = R.rb, n = R.fine.length, hid
     const d = 'M' + q.map(xy).join('L') + 'Z'; if (hid[c.i]) ch += d; else cv += d; }
   chV.setAttribute('d', cv); chH.setAttribute('d', ch);
   if (tag) { behind.style.display = 'block'; behind.style.transform = `translate(${tag[0].toFixed(0)}px,${tag[1].toFixed(0)}px) translate(-50%,-160%)`; } else behind.style.display = 'none'; }
-function frame() { try { placePins(); if (cardId != null) positionCard(); if (auto) autoStep(); if (gl) glideStep(); if (R && R.fine && R.rb) drawBand(); drawFloorMarks(); } catch (e) {} requestAnimationFrame(frame); }
+let drawFixes = null;
+function frame() { try { placePins(); if (drawFixes) drawFixes(); if (msA) drawMeasure(); if (cardId != null) positionCard(); if (auto) autoStep(); if (gl) glideStep(); if (R && R.fine && R.rb) drawBand(); drawFloorMarks(); } catch (e) {} requestAnimationFrame(frame); }
 requestAnimationFrame(frame);
 
 function routeTo(id) { const p = byId(id); if (!p) return false; return startRoute(p); }
@@ -203,7 +269,7 @@ async function aiFind(text) { text = String(text || '').trim(); if (!text || !ai
       confidence: r.found.frames.length >= 3 ? 0.8 : 0.6, note: 'found by AI in ' + r.found.frames.length + ' filmed views' });
     toast('Found: ' + p.name, true); routeTo(p.id); return r;
   } catch (e) { console.warn('AI find', e); toast('AI find could not run here: ' + (e && e.message ? e.message : e)); return null; } finally { aiBusy = false; } }
-if (aiMeta && aiMeta.count) more = (s) => (s.length >= 3 && !parseSpatial(s) ? [{ ai: s, label: 'Find “' + esc(s) + '” with AI', size: 'looks through the filmed frames', words: '' }] : []);
+if (aiMeta && aiMeta.count) more = (s) => (s.length >= 3 && !parseSpatial(s) ? [{ ai: s, label: 'Find “' + esc(s) + '” with AI', size: aiEmbed ? 'looks through the filmed frames' : 'first use downloads a 65 MB model, then looks through the filmed frames', words: '' }] : []);
 // places the find agent marked on Kaggle (pois_ai.json): part of the tour unless the admin removed or re-placed them
 { const a = await getJson('./pois_ai.json'); ((a && a.pois) || []).forEach((p) => { if (p && p.id && Array.isArray(p.pos) && !byIdEarly(p.id) && !removed.includes(p.id))
     { const poi = makePoi({ id: p.id, name: p.name, pos: p.pos, source: 'ai', category: 'other', thumb: p.thumb, confidence: p.confidence === 'high' ? 0.9 : p.confidence === 'medium' ? 0.7 : 0.4,
@@ -259,7 +325,7 @@ function faceTo(pos) { const v = window.viewer, m = v && v.state.cameraMode, w =
 function pickPlace(p) { if (!routeTo(p.id)) return; const st = window.viewer && window.viewer.state;
   if (st && st.cameraMode !== 'walk' && !obstacles.length) { try { ownWalk = Date.now(); st.cameraMode = 'walk'; } catch (e) {} }
   [700, 4600].forEach((ms) => setTimeout(() => { if (goal && goal.id === p.id && !gl && !auto) faceTo(p.pos); }, ms));       // (entering walk mode from outside the room first goes to a spot)
-  if (R && R.len != null) toast(`${p.name}: ${R.len.toFixed(1)} m, about ${walkTime(R.len)} on foot. Follow the line, or press Take me there.`, true, 5000);
+  if (R && R.len != null) toast(`${p.name}: ${M(R.len).toFixed(1)} m, about ${walkTime(M(R.len))} on foot. Follow the line, or press Take me there.`, true, 5000);
   if (ring) setTimeout(() => { if (document.activeElement !== q) setRing(null); }, 8000); }
 
 // ---- "Take me there": the camera glides along the route (eased, 1.25 m/s, looking 1 m ahead, turning to the place at the end).
@@ -327,7 +393,7 @@ function addObstacle(x, z, r = OB_R) { obstacles.push({ x, z, r }); stopGlide();
 function toDrone() { const st = window.viewer && window.viewer.state; if (!st || st.cameraMode === 'fly') return; try { st.cameraMode = 'fly'; } catch (e) { return; }
   toast('Drone mode: watch the route go round the obstacles. Switch to walk mode (person button) to walk again: that removes the obstacles.', true, 6000); }
 function clearObstacles() { obstacles = []; rebuildNav(); if (goal) tick(true); const b = $('nm-fptools'); if (b) b.children[2].style.display = 'none'; }
-if (nav) { const tools = document.createElement('div'); tools.id = 'nm-fptools';
+if (nav && admin) { const tools = document.createElement('div'); tools.id = 'nm-fptools';   // the walkable-area view and test obstacles are the operator's (audit, 10 Dec)
   tools.innerHTML = '<button class="nm-pill" title="The floor routes can use (from the collision mesh, body radius 25 cm); brighter = further from obstacles">Walkable area</button>'
     + '<button class="nm-pill" title="Click the floor plan to put a test obstacle there; routes go round it">Add obstacle</button><button class="nm-pill" style="display:none">Clear obstacles</button>';
   fp.querySelector('.box').appendChild(tools); const [bw, bo, bc] = tools.children;
@@ -348,6 +414,21 @@ if (pois.length || admin || aiMeta || nav || spotHits.length) searchOn();
 function addPoi(p, quiet) { const poi = makePoi(p, nav); const old = byId(poi.id); if (old) { index.remove(old.id); pois[pois.indexOf(old)] = poi; } else pois.push(poi);
   index.insert({ id: poi.id, pos: poi.pos, poi }); removed = removed.filter((x) => x !== poi.id); if (admin) { dirty = true; keep(); } searchOn(); if (!quiet) changed(); return poi; }
 function removePoi(id) { const p = byId(id); if (!p) return false; index.remove(id); pois.splice(pois.indexOf(p), 1); if (!removed.includes(id)) removed.push(id); if (goal && goal.id === id) stopRoute(); if (admin) { dirty = true; keep(); } changed(); return true; }
+// ---- arriving from another area of the venue: ?at=<place id, or its name> puts the visitor beside that place, in walk mode,
+// with their back to it (they have just come out of those stairs / that door) ----
+{ const at = qs.get('at'), p = at ? (byId(at) || pois.find((x) => x.name.toLowerCase() === at.toLowerCase())) : null;
+  if (p) { let n = 0; const k = setInterval(() => { const v = window.viewer, st = v && v.state, w = window.nammaWalk; if (++n > 600) return clearInterval(k);
+      if (!document.body.classList.contains('namma-show') || !st || !w || !w._position) return;
+      if (st.cameraMode !== 'walk') { try { ownWalk = Date.now(); st.cameraMode = 'walk'; } catch (e) {} return; }
+      clearInterval(k); setTimeout(() => { try { const e = ends(p), s = nav ? snap(nav, e[0], e[1], 1) : null;
+        w._position.x = e[0]; w._position.z = e[1]; if (s && nav.floor) w._position.y = feet(s.ix, s.iz) + (w.eyeHeight || 1.3) + (w.hoverHeight || 0.2) + 0.05;
+        if (w._velocity) { w._velocity.x = 0; w._velocity.z = 0; }
+        const dx = e[0] - p.pos[0], dz = e[1] - p.pos[2]; if (w._targetAngles && Math.hypot(dx, dz) > 0.05) w._targetAngles.y = Math.atan2(-dx, -dz) * 180 / Math.PI;
+        window.nammaAt = p.id; toast(`You are at ${p.name}`, true, 3500); } catch (er) { console.warn(er); } }, 700); }, 200); } }
+// ---- a link straight to a route: ?to=<place id, or its name> (the AR page's "Show me in 3D", a shared link) ----
+{ const to = qs.get('to'), p = to ? (byId(to) || pois.find((x) => x.name.toLowerCase() === to.toLowerCase())) : null;
+  if (p) { let n = 0; const k = setInterval(() => { if (++n > 600) return clearInterval(k); if (!document.body.classList.contains('namma-show') || !window.viewer) return; clearInterval(k);
+      setTimeout(() => { try { if (p.category === 'help') openCard(p); else pickPlace(p); } catch (e) { console.warn(e); } }, 600); }, 200); } }
 const api = window.nammaPoi = { version: 1, admin, onArrive: [],
   list: () => pois.slice(), get: byId, nav: () => nav, index,
   aiFind, lastAi: null, add: (p) => addPoi(p),                                                                    // {name, pos [x, y, z], category?, note?, thumb?}
@@ -355,7 +436,8 @@ const api = window.nammaPoi = { version: 1, admin, onArrive: [],
   remove: removePoi, routeTo, routeToPoint, clearRoute: () => stopRoute(), takeMeThere: (on) => (on === false ? stopAuto() : startAuto()), walking: () => auto,
   nearest: (pos, max) => index.nearest(pos, max == null ? Infinity : max), within: (pos, r) => index.within(pos, r),
   pick: (sx, sy) => { const r = rayAt(sx, sy); return r ? index.rayPick(r.o, r.d, 30) : null; },
-  onChange: (fn) => { listeners.push(fn); }, route: () => (goal ? { goal, length: R ? R.len : null, points: R ? R.pts : null } : null), file: () => poisFile(pois, Date.now(), removed) };
+  measure: { on: setMeasure, tap: measureTap, state: () => ({ on: msOn, a: msA, b: msB, raw: msRaw(), shown: msRaw() == null ? null : M(msRaw()) }) }, accuracy: () => accuracy(scale, checks),
+  onChange: (fn) => { listeners.push(fn); }, route: () => (goal ? { goal, length: R ? R.len : null, points: R ? R.pts : null } : null), file: () => poisFile(pois, Date.now(), removed, { scale, checks, fixes }) };
 
 // ---- admin (?admin=1): drop / edit / move / delete, save to the live tour ----
 let panel = null;
@@ -372,19 +454,32 @@ if (admin) {
     <div class="sec" id="nm-aform" style="display:none"><label>Name<input id="nm-aname" maxlength="80"></label>
       <label>Kind<select id="nm-acat">${CATEGORIES.map((c) => `<option value="${c}">${c.charAt(0).toUpperCase() + c.slice(1)}</option>`).join('')}</select></label>
       <label>Note<textarea id="nm-anote" maxlength="400"></textarea></label>
+      <label>Link (optional): another area's tour, or pay / book / call<input id="nm-alink" maxlength="500" placeholder="../floor-2/index.html?at=Stairs or https://..."></label>
+      <label id="nm-alinkll" style="display:none">Words on its button<input id="nm-alinkl" maxlength="24" placeholder="Go to Floor 2"></label>
       <label id="nm-acardl" style="display:none">Help card text (shown when a visitor taps this help point)<textarea id="nm-acard" maxlength="1500" placeholder="What this point explains ..."></textarea></label>
       <div class="r"><button class="nm-pill" id="nm-amove">Move</button><button class="nm-pill" id="nm-atest">Route</button><button class="nm-pill" id="nm-adel">Delete</button></div></div>
+    <div class="sec"><b style="color:var(--nm-light)">Spots to re-film</b>
+      <div class="st">Smudged, blurred or changed since filming? Paint over it, film a short clip there, send it: only what you painted is rebuilt.</div>
+      <div class="r"><button class="nm-pill" id="nm-afix">Paint a bad area</button></div>
+      <div id="nm-apaint" style="display:none;flex-direction:column;gap:6px"><div class="st" id="nm-apst">Drag over the bad surface. Right-drag or the keys to look around.</div>
+        <div class="r" role="group" aria-label="Brush size"><button class="nm-pill" data-b="0.1">Small brush</button><button class="nm-pill" data-b="0.2">Medium</button><button class="nm-pill" data-b="0.4">Large</button></div>
+        <div class="r"><button class="nm-pill" id="nm-aerase" aria-pressed="false">Erase</button><button class="nm-pill" id="nm-apdone">Done painting</button></div></div>
+      <div class="list" id="nm-afixl"></div>
+      <label id="nm-aghl" style="display:none">GitHub token, to start fixes (kept in this browser only)<input id="nm-agh" type="password" autocomplete="off" placeholder="github_pat_..."></label></div>
     <div class="sec"><b style="color:var(--nm-light)">Collision</b>
       <label style="flex-direction:row;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="nm-acol" style="width:auto;flex:none">Show what walk mode bumps into (objects and walls)</label>
       <div class="r"><button class="nm-pill" id="nm-aedit">Collision editor ↗</button></div>
       <div class="st">The editor works on the published tour (it signs in with Hugging Face and saves to the same link). Republish with "collision" afterwards so routes follow the new shape.</div></div>
+    <div class="sec"><b style="color:var(--nm-light)">Scale and accuracy</b><div class="st" id="nm-aacc"></div>
+      <div class="r"><button class="nm-pill" id="nm-aaccx" style="display:none">Clear taped lengths</button></div></div>
     <div class="sec"><div class="r"><button class="nm-pill on" id="nm-apub">Save to the live tour</button><button class="nm-pill" id="nm-adl">Download</button></div>
       <div class="r" id="nm-aauth"><button class="nm-pill" id="nm-ain">Sign in with Hugging Face</button></div>
       <label id="nm-atokl" style="display:none">Or a write token (kept in this browser only)<input id="nm-atok" type="password" autocomplete="off" placeholder="hf_..."></label>
       <label>Space<input id="nm-aspace" placeholder="owner/namma-tour"></label>
       <div class="st" id="nm-ast"></div></div>`;
   document.querySelector('.nm-ui').appendChild(d);
-  const st = $('nm-ast'), say = (s) => { st.textContent = s; }, form = $('nm-aform'), nameI = $('nm-aname'), catI = $('nm-acat'), noteI = $('nm-anote'), cardI = $('nm-acard'), cardL = $('nm-acardl');
+  const st = $('nm-ast'), say = (s) => { st.textContent = s; }, form = $('nm-aform'), nameI = $('nm-aname'), catI = $('nm-acat'), noteI = $('nm-anote'), cardI = $('nm-acard'), cardL = $('nm-acardl'), linkI = $('nm-alink'), linkLI = $('nm-alinkl'), linkLL = $('nm-alinkll');
+  const showLink = () => { const v = linkI.value.trim(), ok = !!safeLink(v); linkLL.style.display = ok ? '' : 'none'; linkI.style.borderColor = v && !ok ? '#e06c5a' : ''; linkI.title = v && !ok ? 'Not a link the tour will open: use https://, upi://pay?, tel:, mailto: or ../another-tour/' : ''; };
   const showCard = (cat) => { cardL.style.display = cat === 'help' ? '' : 'none'; const tb = $('nm-atest'); if (tb) tb.textContent = cat === 'help' ? 'Preview' : 'Route'; };
   d.querySelectorAll('input,select,textarea').forEach((x) => ['keydown', 'keyup', 'keypress'].forEach((t) => x.addEventListener(t, (e) => e.stopPropagation())));   // typing must not walk
   ['pointerdown', 'pointerup', 'click', 'wheel'].forEach((t) => d.addEventListener(t, (e) => e.stopPropagation()));
@@ -392,6 +487,11 @@ if (admin) {
   const spaceI = $('nm-aspace'), hv = (window.huggingface && window.huggingface.variables) || {};
   spaceI.value = store.get('nammaSpace') || hv.SPACE_ID || ''; spaceI.onchange = () => store.set('nammaSpace', spaceI.value.trim());
   let token = null; try { const t = JSON.parse(store.get('nammaHf') || 'null'); if (t && t.t && (!t.exp || t.exp > Date.now() + 60000)) token = t.t; } catch (e) {}
+  const accShow = () => { const a = accuracy(scale, checks), el = $('nm-aacc'); $('nm-aaccx').style.display = a.scaled || a.n ? '' : 'none';
+    el.textContent = (a.scaled ? `Scale: taped "${a.from.name || 'length'}" ${fmtLen(a.from.taped)}, every length × ${a.k.toFixed(3)}.` : 'Scale: from the assumed filming height, not taped yet. Tape one length (a door width), measure it with the ruler button, then Set scale.')
+      + (a.n ? ` Checks: ${a.rows.map((r) => `${r.name || 'length'} ${fmtLen(r.taped)} → ${fmtLen(r.twin)} (${r.err_cm > 0 ? '+' : ''}${r.err_cm} cm)`).join('; ')}. Mean error ${a.mean_abs_pct} %, worst ${a.worst_cm} cm.` : a.scaled ? ' Tape a few more lengths and Add check: that is the accuracy sheet.' : ''); };
+  onScale = () => { accShow(); mark(); }; setTimeout(accShow, 0);
+  $('nm-aaccx').onclick = () => { if (!confirm('Clear the taped scale and all checks?')) return; scale = scaleOf(null); checks = []; dirty = true; keep(); onScale(); };
   const mark = () => { $('nm-adirty').textContent = dirty ? 'unsaved' : ''; $('nm-ain').textContent = token ? 'Signed in · sign out' : 'Sign in with Hugging Face'; $('nm-atokl').style.display = token ? 'none' : ''; };
   // place = where the ray first meets something: an object box or another pin (the spatial index), else the collision mesh
   // (the walk controller's capsule test, as a 3 cm ball marched along the ray), else the floor, else 2 m ahead
@@ -403,10 +503,142 @@ if (admin) {
     if (r.d[1] < -0.05) { let fy = 0; for (let n = 0; n < 3; n++) { const k = (fy - r.o[1]) / r.d[1], c = nav ? cellOf(nav, r.o[0] + r.d[0] * k, r.o[2] + r.d[2] * k) : null; fy = c ? feet(c[0], c[1]) : 0; }
       const k = (fy - r.o[1]) / r.d[1]; if (k > 0.2 && k < 15) return { pos: [r.o[0] + r.d[0] * k, fy, r.o[2] + r.d[2] * k], how: 'floor' }; }
     return { pos: [r.o[0] + r.d[0] * 2, r.o[1] + r.d[1] * 2, r.o[2] + r.d[2] * 2], how: 'ahead' }; };
-  let placing = false, moving = null;
+  let placing = false, moving = null, fixing = false;
+  // spots to re-film (poi_core: makeFix, fixGuide): tap the bad area; it gets a ring and its filming card
+  const fixBtn = $('nm-afix'), setFixing = (on) => { fixing = on; placing = on; moving = null; document.body.classList.toggle('nm-place', on); fixBtn.classList.toggle('on', on);
+    $('nm-atap').classList.remove('on'); $('nm-amove').classList.remove('on'); if (on) say('Tap the middle of the bad area in the 3D view.'); };
+  const fixCard = (f) => openCard({ id: f.id, fix: true, pos: f.pos, name: 'Re-film this spot', card: fixGuide(f, scale.k) });
+  const fixAt = (sx, sy, r) => { const at = surfaceAt(sx, sy) || hitOfRay(r).pos, c = camC(), e = c && c.entity.getPosition();
+    const f = makeFix(at, e ? [e.x, e.y, e.z] : null); setFixing(false); if (!f) { say('Nothing there to mark. Tap a wall, the floor or an object.'); return; }
+    fixes.push(f); dirty = true; keep(); mark(); fixList(); fixCard(f); say(`Spot ${fixes.length} marked. Tap its row to make the area bigger or smaller.`);
+    const ev = window.viewer && window.viewer.events; if (ev) [0, 60, 400].forEach((ms) => setTimeout(() => { try { ev.fire('navigateCancel'); } catch (x) {} }, ms)); };
+  const fixList = () => { const L = $('nm-afixl'); L.textContent = '';
+    fixes.forEach((f, i) => { const row = document.createElement('div'); row.className = 'r';
+      const b = document.createElement('button'); b.className = 'nm-pill';
+      if (Array.isArray(f.pts)) { b.title = 'Tap to paint more or erase'; b.textContent = f.pts.length ? `Area ${i + 1} · ${(2 * f.r * scale.k).toFixed(1)} m` : `Area ${i + 1} · not painted yet`; b.onclick = () => setPaint(f); }
+      else { b.title = 'Tap to change the size'; b.textContent = `Spot ${i + 1} · ${fixSizeName(f.r)}`; b.onclick = () => { f.r = nextFixSize(f.r); dirty = true; keep(); mark(); fixList(); }; }
+      const g = document.createElement('button'); g.className = 'nm-pill'; g.textContent = 'How to film'; g.onclick = () => fixCard(f);
+      const x = document.createElement('button'); x.className = 'nm-pill'; x.textContent = 'Done'; x.title = 'Remove this spot (fixed, or not needed)';
+      x.onclick = () => { fixes = fixes.filter((y) => y !== f); if (cardId === f.id) closeCard(); dirty = true; keep(); mark(); fixList(); };
+      const sc = document.createElement('button'); sc.className = 'nm-pill'; const j = fixJobs[f.id], ready = j && !j.started && j.stage === 'uploaded';   // uploaded, not started
+      sc.textContent = ready ? 'Start fix' : j && j.started ? 'Send another clip' : 'Send clip';
+      sc.title = 'Send a short video of this spot: only this area is rebuilt, as a new copy of the tour';
+      sc.onclick = () => (ready ? startFix(f) : pickClip(f));
+      x.onclick = ((rm) => () => { if (painting && painting.f === f) setPaint(null); rm(); })(x.onclick);
+      row.append(b, g, sc, x); L.appendChild(row);
+      const stl = document.createElement('div'); stl.className = 'st'; stl.id = 'nm-afst-' + f.id; L.appendChild(stl); showFix(f.id); });
+    if (!fixes.length) L.innerHTML = '<div class="st">Nothing painted yet.</div>'; };
+  // paint a bad area (13 Dec, owner: "why circle, why not a brush to paint on that surface"): drag on the 3D view; each dab is the
+  // surface under the pointer (the collision mesh, as the measure tool), kept half a brush apart (poi_core: paintAdd, paintErase).
+  // The left button / one finger paints; right-drag and the keys still move the view. Only the painted surface is rebuilt.
+  let painting = null, brush = 0.2, erase = false, stroke = false, lastDab = 0, cur = null;
+  const paintBar = $('nm-apaint'), eraseBtn = $('nm-aerase');
+  const brushUi = () => { paintBar.querySelectorAll('[data-b]').forEach((x) => x.classList.toggle('on', +x.dataset.b === brush)); eraseBtn.classList.toggle('on', erase); eraseBtn.setAttribute('aria-pressed', String(erase)); };
+  paintBar.querySelectorAll('[data-b]').forEach((x) => { x.onclick = () => { brush = +x.dataset.b; brushUi(); }; });
+  eraseBtn.onclick = () => { erase = !erase; brushUi(); };
+  const setPaint = (f) => { const was = painting && painting.f; if (was && !was.pts.length) fixes = fixes.filter((y) => y !== was);   // an area left empty is dropped
+    if (fixing) setFixing(false); if (placing) setPlacing(false);
+    painting = f ? { f } : null; erase = false; stroke = false; brushUi();
+    if (f) { const vs = window.viewer && window.viewer.state; try { if (vs && vs.cameraMode === 'anim') { vs.animationPaused = true; vs.cameraMode = 'fly'; } } catch (x) {} }   // the flythrough would move the surface under the brush paintBar.style.display = f ? 'flex' : 'none';
+    fixBtn.classList.toggle('on', !!f); fixBtn.textContent = f ? 'Painting…' : 'Paint a bad area'; document.body.classList.toggle('nm-paint', !!f);
+    if (cur) cur.style.display = 'none'; keep(); mark(); fixList();
+    if (f) say(f.pts.length ? 'Paint more, or Erase. Done painting when finished.' : 'Drag over the bad surface in the 3D view.');
+    else if (was && was.pts.length) say('Area kept in this browser (Save to the live tour keeps it for good). Film it (How to film), then Send clip.'); };
+  fixBtn.onclick = () => { if (painting) { setPaint(null); return; } const c = camC(), e = c && c.entity.getPosition(); const f = makePaint(e ? [e.x, e.y, e.z] : null, brush); fixes.push(f); setPaint(f); };
+  $('nm-apdone').onclick = () => setPaint(null);
+  const pickAt = (sx, sy) => { const r = rayAt(sx, sy); if (!r) return null; const p = surfaceAt(sx, sy); if (p) return p; const h = hitOfRay(r); return h.how === 'ahead' ? null : h.pos; };
+  const showCur = (sx, sy, p) => { if (!cur) { cur = document.createElement('div'); cur.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:5;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.6)'; document.querySelector('.nm-ui').appendChild(cur); }
+    const a = p && project(p[0], p[1], p[2]), b = a && project(p[0], p[1] + brush, p[2]); if (!a || !b) { cur.style.display = 'none'; return; }
+    const rad = Math.max(4, Math.min(innerWidth / 2, Math.hypot(a[0] - b[0], a[1] - b[1]))), cv = view(), o = cv ? cv.getBoundingClientRect() : { left: 0, top: 0 };
+    cur.style.display = 'block'; cur.style.borderColor = erase ? '#ff5a5a' : '#fff'; cur.style.width = cur.style.height = Math.round(2 * rad) + 'px';
+    cur.style.transform = `translate(${Math.round(o.left + a[0] - rad)}px,${Math.round(o.top + a[1] - rad)}px)`; };
+  const dab = (e) => { const cv = e.target.getBoundingClientRect(), sx = e.clientX - cv.left, sy = e.clientY - cv.top, p = pickAt(sx, sy); showCur(sx, sy, p); if (!p || !stroke) return;
+    const f = painting.f, ch = erase ? paintErase(f, p, brush) > 0 : paintAdd(f, p, brush); if (ch) dirty = true; };
+  const onCanvas = (e) => painting && e.target && e.target.tagName === 'CANVAS';
+  window.addEventListener('pointerdown', (e) => { if (!onCanvas(e) || e.button !== 0 || !e.isPrimary) return; e.stopPropagation(); e.preventDefault(); stroke = true; try { e.target.setPointerCapture(e.pointerId); } catch (x) {} dab(e); }, true);
+  window.addEventListener('pointermove', (e) => { if (!onCanvas(e)) return; if (stroke) { e.stopPropagation(); e.preventDefault(); } const t = performance.now(); if (t - lastDab < 25) return; lastDab = t; dab(e); }, true);
+  window.addEventListener('pointerup', (e) => { if (!stroke) return; stroke = false; e.stopPropagation(); keep(); mark(); fixList();
+    const ev = window.viewer && window.viewer.events; if (ev) [0, 60, 400].forEach((ms) => setTimeout(() => { try { ev.fire('navigateCancel'); } catch (x) {} }, ms)); }, true);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && painting) setPaint(null); });
+  // send a clip of a marked spot (13 Dec): the video, the spot and status 'uploaded' go to the private HF dataset <you>/namma-fixes
+  // in one commit; a file with the job id only (no links, no tokens) is committed to the repository, which starts
+  // .github/workflows/fix.yml (v3/fix_inbox.py): only the spot is retrained and published as a NEW copy of this tour. Its
+  // progress is read back from the job's status.json here.
+  const FIX_GH = { repo: 'RazyAnas/NAMMA', branch: 'round3/finale', dir: 'colab/real_scenes/v3/fixes' }, FIXKEY = 'nammaFixJobs:' + folder;
+  let fixJobs = {}; try { fixJobs = JSON.parse(store.get(FIXKEY) || '{}') || {}; } catch (e) {}
+  const saveJobs = () => store.set(FIXKEY, JSON.stringify(fixJobs));
+  let gh = store.get('nammaGh') || ''; const ghL = $('nm-aghl'), ghI = $('nm-agh');
+  ghI.onchange = () => { const v = ghI.value.trim(); ghI.value = ''; if (!v) return; gh = v; store.set('nammaGh', v); ghL.style.display = 'none'; say('GitHub token kept in this browser only.'); };
+  const STAGES = { uploaded: 'Sent. Waiting for a free GPU …', training: 'Fixing on the GPU (about 15–25 min) …', publishing: 'Building the fixed copy of the tour …' };
+  const showFix = (id) => { const el = $('nm-afst-' + id), j = fixJobs[id]; if (!el) return; el.textContent = '';
+    if (!j) return;
+    if (j.stage === 'done' && j.link) { el.append('Fixed. '); const a = document.createElement('a'); a.href = j.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open the fixed tour ↗'; a.style.color = 'var(--nm-acc)'; el.append(a); return; }
+    el.textContent = j.stage === 'failed' ? (j.started ? 'Not fixed: ' : 'Not sent: ') + (j.reason || 'the run stopped') : j.stage === 'uploading' ? `Uploading the clip … ${Math.round((j.p || 0) * 100)} %`
+      : !j.started ? 'Clip uploaded, the fix has not started: ' + (j.err || 'press Start fix') : STAGES[j.stage] || 'Sent.'; };
+  const newJob = (d = new Date()) => { const p = (n, w = 2) => String(n).padStart(w, '0');
+    return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}-${p(crypto.getRandomValues(new Uint16Array(1))[0].toString(16), 4)}`; };
+  const pickClip = (f) => { if (f.pts && !f.pts.length) { say('Paint the bad area first.'); return; } if (!token) { say('Sign in with Hugging Face first (below), then send the clip.'); $('nm-ain').scrollIntoView({ block: 'center' }); return; }
+    if (!gh) { ghL.style.display = ''; ghI.focus(); say('Paste a GitHub token once (fine-grained, this repository, Contents: read and write). It starts the fix.'); return; }
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'video/*,.mp4,.mov'; inp.onchange = () => { const v = inp.files && inp.files[0]; if (v) sendClip(f, v); }; inp.click(); };
+  const sendClip = async (f, video) => {
+    if (video.size > 600e6) { say('That clip is over 600 MB. Film 20–40 s of just the spot.'); return; }
+    const job = newJob(), id = f.id; fixJobs[id] = { job, stage: 'uploading', p: 0, started: false }; saveJobs(); fixList();
+    try { const h = await hub(), me = (await h.whoAmI({ accessToken: token })).name, repo = { type: 'dataset', name: me + '/namma-fixes' };
+      let space = spaceI.value.trim(); const sub = location.hostname.split('.')[0], u = (me || '').toLowerCase();
+      if (!space && sub.toLowerCase().startsWith(u + '-')) space = me + '/' + sub.slice(u.length + 1);
+      if (!/^[\w.-]+\/[\w.-]+$/.test(space)) throw new Error('fill in the Space as owner/name below');
+      const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z'), n = fixes.indexOf(f) + 1;
+      if (isPaint(f) && painting && painting.f === f) setPaint(null);
+      const meta = { kind: 'fix', space, folder, spot: [...f.pos, f.r], paint: isPaint(f) ? { b: f.b, pts: f.pts } : undefined, n, title: `Spot ${n} of ${folder}`, created: now, sender: 'tour', clip: { name: video.name, size: video.size, type: video.type } };
+      const js = (o) => new Blob([JSON.stringify(o, null, 1)], { type: 'application/json' });
+      const files = [{ path: job + '/video.mp4', content: video }, { path: job + '/meta.json', content: js(meta) }, { path: job + '/status.json', content: js({ stage: 'uploaded', updated: now, history: [[now, 'uploaded']] }) }];
+      const args = { repo, accessToken: token, files, commitTitle: `${job}: clip of spot ${n} (${folder})` };
+      if (h.uploadFilesWithProgress) { for await (const ev of h.uploadFilesWithProgress(args)) if (ev.event === 'fileProgress' && ev.path === job + '/video.mp4') { fixJobs[id].p = ev.progress; showFix(id); } }
+      else await h.uploadFiles(args);
+      fixJobs[id] = { job, stage: 'uploaded', started: false }; saveJobs(); say('Clip uploaded. Starting the fix …'); await startFix(f); }
+    catch (e) { const m = String((e && e.message) || e); fixJobs[id] = { job, stage: 'failed', reason: /not found|404/i.test(m) ? 'there is no namma-fixes dataset in this Hugging Face account to hold clips' : 'upload: ' + m.slice(0, 160) }; saveJobs(); fixList(); say('The clip was not sent.'); } };
+  const startFix = async (f) => { const j = fixJobs[f.id]; if (!j) return; if (!gh) { ghL.style.display = ''; ghI.focus(); say('Paste a GitHub token first.'); return; }
+    try { const me = (await (await hub()).whoAmI({ accessToken: token })).name;
+      const r = await fetch(`https://api.github.com/repos/${FIX_GH.repo}/contents/${FIX_GH.dir}/${j.job}.json`, { method: 'PUT', credentials: 'omit',
+        headers: { Authorization: 'Bearer ' + gh, Accept: 'application/vnd.github+json' },
+        body: JSON.stringify({ message: `Fix job ${j.job} (sent from the tour)`, branch: FIX_GH.branch, content: btoa(JSON.stringify({ job: j.job, user: me }) + '\n') }) });
+      if (!r.ok) { if (r.status === 401) { gh = ''; store.set('nammaGh', null); }
+        throw new Error(r.status === 401 ? 'the GitHub token was not accepted' : r.status === 403 || r.status === 404 ? 'the GitHub token cannot write to ' + FIX_GH.repo : 'GitHub answered ' + r.status); }
+      Object.assign(j, { started: true, stage: 'uploaded', err: null }); saveJobs(); fixList(); say(`Fix sent (job ${j.job}). This row shows its progress; the fixed tour opens from here when it is done.`); pollFixes(); }
+    catch (e) { Object.assign(j, { started: false, err: String((e && e.message) || e).slice(0, 160) }); saveJobs(); fixList(); say('The fix did not start: ' + j.err + '.'); } };
+  let polling = null; const pollFixes = () => { if (polling) return;
+    const tick = async () => { const open = Object.entries(fixJobs).filter(([, j]) => j.started && !['done', 'failed'].includes(j.stage));
+      if (!open.length || !token) { polling = null; return; }
+      try { const h = await hub(), me = (await h.whoAmI({ accessToken: token })).name;
+        for (const [id, j] of open) { const r = await fetch(`https://huggingface.co/datasets/${me}/namma-fixes/resolve/main/${j.job}/status.json?t=${Date.now()}`, { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+          if (!r.ok) continue; const st = await r.json();
+          if (st.stage && st.stage !== j.stage) { Object.assign(j, { stage: st.stage, link: st.link || null, reason: st.reason || null }); saveJobs(); showFix(id);
+            if (st.stage === 'done') say('A spot was fixed: open it from its row.'); } } } catch (e) {}
+      polling = setTimeout(tick, 30000); };
+    polling = setTimeout(tick, 1000); };
+  setTimeout(() => { if (!gh) ghL.style.display = Object.keys(fixJobs).length ? '' : 'none'; pollFixes(); }, 0);
+  setTimeout(fixList, 0);                                                                 // (the button paints: see setPaint)
+  { const layer = document.createElement('div'); layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:4'; document.querySelector('.nm-ui').appendChild(layer); const rings = new Map();
+    const pc = document.createElement('canvas'); pc.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:.45'; layer.appendChild(pc); const g2 = pc.getContext('2d');
+    const drawPaint = () => { const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
+      if (pc.width !== W || pc.height !== H) { pc.width = W; pc.height = H; } g2.clearRect(0, 0, W, H); const cv = view(), o = cv ? cv.getBoundingClientRect() : { left: 0, top: 0 };
+      g2.fillStyle = '#ff8a3d'; fixes.forEach((f) => { if (!isPaint(f)) return; g2.beginPath();
+        f.pts.forEach((q) => { const a = project(q[0], q[1], q[2]), b = a && project(q[0], q[1] + f.b, q[2]); if (!a || !b || a[2] > 40) return;
+          const rad = Math.max(2, Math.hypot(a[0] - b[0], a[1] - b[1])) * dpr, x = (o.left + a[0]) * dpr, y = (o.top + a[1]) * dpr; g2.moveTo(x + rad, y); g2.arc(x, y, rad, 0, 6.2832); });
+        g2.fill(); }); };
+    drawFixes = () => { drawPaint(); const ids = new Set(fixes.map((f) => f.id));
+      for (const [id, el] of rings) if (!ids.has(id)) { el.remove(); rings.delete(id); }
+      fixes.forEach((f, i) => { let el = rings.get(f.id); if (!el) { el = document.createElement('div'); el.className = 'nm-fixring'; el.style.cssText = 'position:absolute;left:0;top:0;border:2px dashed #ff8a3d;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.35);color:#fff;font:600 12px/1 system-ui;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px #000'; layer.appendChild(el); rings.set(f.id, el); }
+        const a = project(f.pos[0], f.pos[1], f.pos[2]), b = a && project(f.pos[0], f.pos[1] + f.r, f.pos[2]);
+        if (!a || !b || a[2] > 40) { el.style.display = 'none'; return; }
+        const rad = Math.max(14, Math.min(innerWidth, Math.hypot(a[0] - b[0], a[1] - b[1]))); el.style.display = 'flex'; el.textContent = String(i + 1);
+        el.style.width = el.style.height = Math.round(2 * rad) + 'px'; el.style.transform = `translate(${Math.round(a[0] - rad)}px,${Math.round(a[1] - rad)}px)`;
+        el.style.border = isPaint(f) ? 'none' : '2px dashed #ff8a3d'; el.style.boxShadow = isPaint(f) ? 'none' : '0 0 0 2px rgba(0,0,0,.35)'; }); }; }
   const setPlacing = (on, mv) => { placing = on; moving = on ? mv || null : null; document.body.classList.toggle('nm-place', on); $('nm-atap').classList.toggle('on', on && !mv); $('nm-amove').classList.toggle('on', on && !!mv);
     if (on) say(mv ? 'Tap where it should be.' : 'Tap the spot in the 3D view.'); };
-  const dropAt = (sx, sy) => { const r = rayAt(sx, sy); if (!r) { say('The 3D view is not ready yet.'); return; } const h = hitOfRay(r);
+  const dropAt = (sx, sy) => { const r = rayAt(sx, sy); if (!r) { say('The 3D view is not ready yet.'); return; }
+    if (fixing) { fixAt(sx, sy, r); return; }
+    const h = hitOfRay(r);
     if (moving) { const p = byId(moving); if (p) { addPoi(Object.assign({}, p, { pos: h.pos }), true); changed(); say(`Moved (${h.how}).`); panel.edit(p.id); } }
     else { const p = addPoi({ name: h.name || 'New place', pos: h.pos, thumb: h.thumb }); say(`Placed on ${h.how === 'ahead' ? 'nothing (2 m ahead): move it if needed' : 'the ' + h.how}${p.approach ? '' : nav ? '. No walkable floor within 3 m: no route to it.' : ''}.`); panel.edit(p.id); nameI.focus(); nameI.select(); }
     setPlacing(false); mark();
@@ -418,10 +650,10 @@ if (admin) {
   window.addEventListener('pointerup', (e) => { if (!dn || !placing) return; const ok = Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) <= 8 && Date.now() - dn[2] < 600; dn = null; if (!ok) return;
     const r = e.target.getBoundingClientRect(); dropAt(e.clientX - r.left, e.clientY - r.top); }, true);
   const centre2 = () => { const c = view(); if (!c) return; const r = c.getBoundingClientRect(); dropAt(r.width / 2, r.height / 2); };
-  $('nm-atap').onclick = () => setPlacing(!(placing && !moving)); $('nm-actr').onclick = centre2;
-  addEventListener('keydown', (e) => { if (/INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '')) return; if (e.code === 'KeyP') centre2(); else if (e.key === 'Escape' && placing) setPlacing(false); });
-  const save = () => { const p = byId(sel); if (!p) return; const n = { ...p, name: nameI.value.trim() || 'Place', category: catI.value, note: noteI.value.trim(), card: cardI.value.trim() }; addPoi(n, true); changed(); mark(); };
-  nameI.oninput = save; catI.onchange = () => { showCard(catI.value); save(); }; noteI.oninput = save; cardI.oninput = save;
+  $('nm-atap').onclick = () => { if (fixing) setFixing(false); setPlacing(!(placing && !moving)); }; $('nm-actr').onclick = centre2;
+  addEventListener('keydown', (e) => { if (/INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '')) return; if (e.code === 'KeyP') centre2(); else if (e.key === 'Escape' && placing) { if (fixing) setFixing(false); else setPlacing(false); } });
+  const save = () => { const p = byId(sel); if (!p) return; const n = { ...p, name: nameI.value.trim() || 'Place', category: catI.value, note: noteI.value.trim(), card: cardI.value.trim(), link: linkI.value.trim(), linkLabel: linkLI.value.trim() }; showLink(); addPoi(n, true); changed(); mark(); };
+  nameI.oninput = save; catI.onchange = () => { showCard(catI.value); save(); }; noteI.oninput = save; cardI.oninput = save; linkI.oninput = save; linkLI.oninput = save;
   $('nm-amove').onclick = () => { if (sel) setPlacing(!(placing && moving), sel); };
   $('nm-atest').onclick = () => { const p = byId(sel); if (!p) return; if (p.category === 'help') openCard(p); else routeTo(sel); };
   $('nm-adel').onclick = () => { const p = byId(sel); if (p && confirm(`Delete "${p.name}"?`)) { removePoi(p.id); sel = null; form.style.display = 'none'; mark(); say('Deleted.'); } };
@@ -449,11 +681,11 @@ if (admin) {
   panel = { list() { const L = $('nm-alist'); L.textContent = ''; pois.forEach((p) => { const b = document.createElement('button'); b.className = p.id === sel ? 'on' : '';
         b.innerHTML = `<span>${esc(p.name)}</span><small>${esc(p.category)}${p.source === 'ai' ? ' · AI' : ''}${nav && !p.approach ? ' · no route' : ''}</small>`; b.onclick = () => panel.edit(p.id); L.appendChild(b); });
       if (!pois.length) L.innerHTML = '<div class="st">No places yet. Tap to place the first one.</div>'; mark(); },
-    edit(id) { const p = byId(id); if (!p) return; sel = id; form.style.display = 'flex'; if (document.activeElement !== nameI) nameI.value = p.name; catI.value = p.category; if (document.activeElement !== noteI) noteI.value = p.note; if (document.activeElement !== cardI) cardI.value = p.card || ''; showCard(p.category); panel.list(); } };
+    edit(id) { const p = byId(id); if (!p) return; sel = id; form.style.display = 'flex'; if (document.activeElement !== nameI) nameI.value = p.name; catI.value = p.category; if (document.activeElement !== noteI) noteI.value = p.note; if (document.activeElement !== cardI) cardI.value = p.card || ''; if (document.activeElement !== linkI) linkI.value = p.link || ''; if (document.activeElement !== linkLI) linkLI.value = p.linkLabel || ''; showLink(); showCard(p.category); panel.list(); } };
   // save. 1) straight to the live tour: one commit of pois.json to the Space through the Hub API (@huggingface/hub in the page,
   //    the way v3/collision_editor.html applies collision edits), signed in with Hugging Face or with a pasted write token;
   // 2) always possible: download pois.json (see the note it shows).
-  const out = () => new Blob([JSON.stringify(poisFile(pois, Date.now(), removed), null, 1)], { type: 'application/json' });
+  const out = () => new Blob([JSON.stringify(poisFile(pois, Date.now(), removed, { scale, checks, fixes }), null, 1)], { type: 'application/json' });
   $('nm-adl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(out()); a.download = 'pois.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     say(`Downloaded. To put it live without signing in here: upload it as ${file} in the tour Space (Files tab), or commit it as colab/real_scenes/v3/pois/<run>.json and republish the tour.`); };
   const hub = () => import(HUB);
@@ -462,7 +694,7 @@ if (admin) {
       try { sessionStorage.setItem('nammaAdmin', '1'); } catch (e) {} location.href = url; }
     catch (e) { say('Sign-in is not available here (' + (e.message || e) + '). Paste a write token below, or download the file.'); } };
   $('nm-atok').onchange = (e) => { const v = e.target.value.trim(); e.target.value = ''; if (!v) return; token = v; store.set('nammaHf', JSON.stringify({ t: v })); mark(); say('Token kept in this browser only.'); };
-  $('nm-apub').onclick = async () => { if (!pois.length && !live) { say('Nothing to save yet.'); return; } if (!token) { say('Sign in first (or paste a write token), or use Download.'); return; }
+  $('nm-apub').onclick = async () => { if (!pois.length && !fixes.length && !live) { say('Nothing to save yet.'); return; } if (!token) { say('Sign in first (or paste a write token), or use Download.'); return; }
     const b = $('nm-apub'); b.disabled = true;
     try { const h = await hub(); let name = spaceI.value.trim();
       if (!name) { const me = await h.whoAmI({ accessToken: token }), sub = location.hostname.split('.')[0], u = (me.name || '').toLowerCase();    // owner-space.static.hf.space
@@ -470,7 +702,7 @@ if (admin) {
       if (!/^[\w.-]+\/[\w.-]+$/.test(name)) throw new Error('fill in the Space as owner/name');
       spaceI.value = name; store.set('nammaSpace', name);
       const now = await getJson('./pois.json'); if (now && now.updated && base && now.updated !== base && !confirm('The live places changed since you opened this page. Replace them with yours?')) { say('Not saved.'); return; }
-      say('Saving ...'); const body = poisFile(pois, Date.now(), removed);
+      say('Saving ...'); const body = poisFile(pois, Date.now(), removed, { scale, checks, fixes });
       await h.uploadFiles({ repo: { type: 'space', name }, accessToken: token, files: [{ path: file, content: new Blob([JSON.stringify(body, null, 1)], { type: 'application/json' }) }],
         commitTitle: `Places: ${pois.length} in ${folder || 'tour'}` });
       dirty = false; base = body.updated; keep(); mark(); say(`Saved ${pois.length} places to ${name}/${file}. Visitors see them after the Space refreshes (about a minute).`); }
@@ -484,3 +716,79 @@ if (admin) {
 }
 Object.assign(api, { search: runSpatial, addObstacle, clearObstacles, obstacles: () => obstacles.slice(), glide: startGlide, gliding: () => !!gl, walkMap: (on) => { walkOn = on !== false; drawWalk(); } });
 drawPins(); drawDots();
+
+// ---- overview: the whole room seen from outside, as a coloured mesh (make_tour.overview -> overview.glb; 13 Dec) ----
+// Seen from above, the splats of a walk capture are a haze of large faint blobs the filmed path never saw; Matterport's and
+// Nukxon's overviews are meshes for that reason. The button shows only when the tour has overview.glb and the viewer exposes
+// its orbit camera (make_tour.patch_js). The splats are switched off while it shows and back on after; nothing else changes.
+{ const btn = $('nm-ovw'), back = $('nm-ovback'); let ov = null, on = false, before = null, loading = false;
+  const oj = await getJson('./overview.json'), has = !!oj;                                     // written with overview.glb
+  const ready = () => !!(window.viewer && window.viewer.app && window.nammaOrbit && window.viewer.state && window.viewer.state.loaded);
+  const splatEnt = () => { const g = window.viewer.app.root.findComponents('gsplat')[0]; return g && g.entity; };
+  const camEnt = () => window.viewer.app.root.findComponents('camera')[0].entity;
+  const pose = (from, to, fov) => { const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2], L = Math.hypot(dx, dy, dz) || 1;
+    return { position: { x: from[0], y: from[1], z: from[2] }, angles: { x: Math.asin(dy / L) * 180 / Math.PI, y: Math.atan2(-dx, -dz) * 180 / Math.PI, z: 0 }, distance: L, fov }; };
+  const load = () => new Promise((res, rej) => { const app = window.viewer.app;
+    app.assets.loadFromUrl('./overview.glb', 'container', (err, asset) => { if (err) return rej(err);
+      const e = asset.resource.instantiateRenderEntity();
+      e.findComponents('render').forEach((r) => r.meshInstances.forEach((mi) => { const m = mi.material.clone();
+        m.useLighting = false; m.diffuse.set(0, 0, 0); m.emissive.set(1, 1, 1); m.emissiveVertexColor = true; m.emissiveVertexColorChannel = 'rgb';
+        m.cull = 1; m.update(); mi.material = m; }));                                          // one-sided: walls between you and the room vanish
+      e.enabled = false; app.root.addChild(e); res(e); }); });
+  const show = async (v) => { if (!ready() || loading || v === on) return; const app = window.viewer.app, st = window.viewer.state;
+    if (v) { if (!ov) { loading = true; btn.classList.add('busy'); try { ov = await load(); } catch (e) { loading = false; btn.classList.remove('busy'); toast('The overview could not load.', false, 3000); return; } loading = false; btn.classList.remove('busy'); }
+      const c = camEnt(), p = c.getPosition(), f = c.forward; before = { mode: st.cameraMode, pose: pose([p.x, p.y, p.z], [p.x + f.x, p.y + f.y, p.z + f.z], 65) };
+      const cx = (box[0] + box[3]) / 2, cz = (box[2] + box[5]) / 2, w = Math.max(box[3] - box[0], box[5] - box[2]);
+      const se = splatEnt(); if (se) se.enabled = false; ov.enabled = true; on = true; document.body.classList.add('nm-ov');
+      const vd = (oj && oj.view) || [0, 1], d = 1.35 * w + 2;                                 // from the side the room was filmed towards, 50° down
+      try { st.cameraMode = 'orbit'; window.nammaOrbit.goto(pose([cx + vd[0] * d * 0.64, 0.4 + d * 0.77, cz + vd[1] * d * 0.64], [cx, 0.4, cz], 50)); } catch (e) {}
+    } else { ov.enabled = false; const se = splatEnt(); if (se) se.enabled = true; on = false; document.body.classList.remove('nm-ov');
+      try { window.nammaOrbit.goto(before.pose); st.cameraMode = before.mode === 'orbit' ? 'orbit' : before.mode; } catch (e) {} }
+    app.renderNextFrame = true; };
+  if (btn && has) { const wait = setInterval(() => { if (!ready()) return; clearInterval(wait); btn.style.display = ''; }, 500);
+    btn.onclick = (e) => { e.stopPropagation(); show(!on); }; back.onclick = () => show(false);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && on) show(false); });
+    api.overview = (v) => show(v !== false); }
+}
+
+// ---- cinematic focus (13 Dec, owner): what is at the centre of the screen stays sharp, nearer and farther things go soft ----
+// The engine's own depth of field (CameraFrame.dof, PlayCanvas 2.23), on the viewer's post-effect frame, which
+// make_tour.patch_js exposes as window.nammaCF; the splats write depth (scene.gsplat.sceneDepthWrite) so the blur knows how far
+// each pixel is. The focus distance follows the solid surface under the screen centre (collision mesh ray), eased so it does
+// not jump. Off by default (Settings > Cinematic focus, or ?focus=1). The post-effect frame exists only when the picture
+// quality is Balanced or High (hpr=1), so on Low the switch says so. Off while the overview shows.
+{ const KEY = 'nammaFocus', q = new URLSearchParams(location.search), coarse = matchMedia('(pointer: coarse)').matches;
+  let on = q.get('focus') === '1'; try { if (!q.has('focus')) on = localStorage.getItem(KEY) === '1'; } catch (e) {}
+  let cur = 2.5, tm = 0;
+  const wb = await getJson('./walls.json'), box = wb && Array.isArray(wb.box) && wb.box.length === 6 ? wb.box : null;
+  const boxHit = (r) => { if (!box) return null; let t = Infinity;                               // no collision attached (fly mode): the room box's wall ahead
+    for (let i = 0; i < 3; i++) { const d = r.d[i]; if (Math.abs(d) < 1e-6) continue; const k = ((d > 0 ? box[i + 3] : box[i]) - r.o[i]) / d; if (k > 0.2 && k < t) t = k; }
+    return Number.isFinite(t) ? t : null; };
+  const app = () => window.viewer && window.viewer.app, cf = () => window.nammaCF;
+  const apply = (want) => { const f = cf(), a = app(); if (!f || !a || !f.dof) return false;
+    const gp = a.scene.gsplat || (a.scene.getGsplatParams && a.scene.getGsplatParams()); if (gp) gp.sceneDepthWrite = !!want;
+    f.dof.enabled = !!want; f.dof.nearBlur = true; f.dof.highQuality = !coarse; f.dof.blurRadius = coarse ? 4 : 6;
+    f.dof.focusDistance = cur; f.dof.focusRange = Math.max(0.35, cur * 0.35); f.update(); a.renderNextFrame = true; return true; };
+  const track = () => { if (!on || document.body.classList.contains('nm-ov')) return;
+    const c = camC(); if (!c) return; const e = c.entity.getPosition(), w = window.innerWidth, h = window.innerHeight;
+    const p = surfaceAt(w / 2, h / 2), r = p ? null : rayAt(w / 2, h / 2);
+    const d = p ? Math.hypot(p[0] - e.x, p[1] - e.y, p[2] - e.z) : r ? boxHit(r) : null; if (!(d > 0.2 && d < 40)) return;
+    const nx = cur + (d - cur) * 0.3; if (Math.abs(nx - cur) < 0.01) return; cur = nx;
+    const f = cf(); if (f && f.dof) { f.dof.focusDistance = cur; f.dof.focusRange = Math.max(0.35, cur * 0.35); f.update(); app().renderNextFrame = true; } };
+  const set = (v, say) => { on = !!v; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) {}
+    const ok = apply(on); clearInterval(tm); if (on && ok) tm = setInterval(track, 120);
+    if (say) toast(on && !ok ? 'Cinematic focus needs Picture quality Balanced or High (Settings).' : on ? 'Cinematic focus on: the centre of the view stays sharp.' : 'Cinematic focus off.', false, 2500);
+    const v2 = document.getElementById('nm-fcv'); if (v2) v2.textContent = on ? 'On' : 'Off';
+    document.querySelectorAll('#nm-fcgrp button').forEach((b) => b.classList.toggle('nm-on', (b.dataset.v === '1') === on)); return ok; };
+  const row = () => { const sp = document.querySelector('.sse-settingsPanel'); if (!sp) return setTimeout(row, 400); if (document.getElementById('nm-fcgrp')) return;
+    const g = document.createElement('div'); g.className = 'sse-settingsGroup'; g.id = 'nm-fcgrp';
+    g.innerHTML = '<div class="sse-settingsRow"><div style="cursor:default">Cinematic focus</div><div id="nm-fcv" style="cursor:default;font-size:12px"></div></div>'
+      + '<div class="sse-settingsRow nm-qrow"><button data-v="0" title="Everything sharp">Off</button><button data-v="1" title="The centre of the view sharp, the rest soft">On</button></div>';
+    g.querySelectorAll('button').forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); set(b.dataset.v === '1', true); }; });
+    const qg = document.getElementById('nm-qgrp'); if (qg && qg.nextSibling) sp.insertBefore(g, qg.nextSibling); else sp.appendChild(g);
+    document.getElementById('nm-fcv').textContent = on ? 'On' : 'Off'; g.querySelectorAll('button').forEach((b) => b.classList.toggle('nm-on', (b.dataset.v === '1') === on)); };
+  row();
+  const wait = setInterval(() => { if (!(window.viewer && window.viewer.state && window.viewer.state.loaded)) return; clearInterval(wait); if (on) set(true, false); }, 500);
+  new MutationObserver(() => { if (!on) return; const ovOn = document.body.classList.contains('nm-ov'); apply(!ovOn); })
+    .observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  api.focus = (v) => set(v !== false, false); }

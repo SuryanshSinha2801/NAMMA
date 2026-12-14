@@ -34,6 +34,8 @@ OVERLAY = """<style>
   .nm-pill:hover,.nm-pill.on{color:var(--nm-light);background:rgba(255,255,255,.1)}
   #nm-plan{position:fixed;left:max(16px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top));width:min(30vw,260px);border-radius:16px;padding:8px;z-index:10}
   #nm-plan .wrap{position:relative;cursor:pointer;border-radius:10px;overflow:hidden}
+  #nm-ovback{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:25;display:none;min-height:44px;padding:0 20px;border-radius:22px;font-size:15px;font-weight:600;background:var(--nm-acc);color:#111;border:0;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+  body.nm-ov #nm-ovback{display:block} body.nm-ov #nm-strip,body.nm-ov #nm-jump{display:none!important}
   #nm-plan .bar{display:flex;justify-content:space-between;align-items:center;padding:4px 2px 0 6px;font-size:12px}
   .nm-svg{display:block;width:100%;height:auto;background:#141414}
   .nm-svg .wall{stroke:var(--nm-wall);stroke-linecap:square;fill:none}
@@ -68,7 +70,8 @@ OVERLAY = """<style>
   #nm-help .sec{padding-top:12px;border-top:1px solid rgba(255,255,255,.06)}
   #nm-help .row{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:28px;font-size:12px}
   #nm-help .keys{display:flex;gap:3px;align-items:center;color:var(--nm-dark);font-size:11px}
-  #nm-help .go{align-self:stretch}
+  #nm-help .go{align-self:stretch} #nm-twin{display:contents} #nm-twin .keys{text-align:right;white-space:normal;justify-content:flex-end} #nm-twin .row span:first-child{flex:none;max-width:46%}
+  #nm-twin details{font-size:12px;color:var(--nm-dark)} #nm-twin summary{cursor:pointer;padding:2px 0 6px} #nm-twin details .row{min-height:22px}
   #nm-find{position:fixed;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 156px);transform:translateX(-50%);width:min(80vw,340px);z-index:11;font:13px Arial,sans-serif;color:var(--nm-text);display:none}
   #nm-q{width:100%;padding:9px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:var(--nm-panel);backdrop-filter:blur(20px);color:#fff;font:inherit;outline:none}
   #nm-hits{display:flex;flex-direction:column-reverse;gap:4px;margin-bottom:6px;max-height:50vh;overflow-y:auto}
@@ -94,6 +97,17 @@ OVERLAY = """<style>
   .nm-pin span{order:-1;padding:2px 7px;border-radius:8px;background:rgba(0,0,0,.6);white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis}
   .nm-pin.far span{display:none} .nm-pin.goal i{animation:nmpulse 1s ease-in-out infinite}
   /* help annotation menu card: anchored over its pin in the 3D view, opened by tapping the help pin */
+  #nm-ms{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:calc(max(16px,env(safe-area-inset-bottom)) + 76px);z-index:10;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%}
+  #nm-ms svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round} #nm-ms.on{color:#1a1208;background:var(--nm-acc)}
+  body:has(.sse-settingsPanel:not(.sse-hidden)) #nm-ms,body:has(#nm-fp[style*="flex"]) #nm-ms,body:not(.namma-show) #nm-ms{display:none}
+  #nm-msv{position:fixed;inset:0;width:100%;height:100%;z-index:9;pointer-events:none} #nm-msv line{stroke:var(--nm-acc);stroke-width:3;stroke-linecap:round;display:none;filter:drop-shadow(0 0 2px rgba(0,0,0,.8))}
+  #nm-msv circle{fill:var(--nm-acc);stroke:#1a1208;stroke-width:2;display:none}
+  #nm-msl{position:fixed;left:0;top:0;z-index:11;display:none;align-items:center;gap:8px;padding:6px 12px;border-radius:14px;pointer-events:auto;white-space:nowrap}
+  #nm-msl b{font:700 16px Arial,sans-serif;color:var(--nm-light)} #nm-msl span{display:flex;gap:6px} body.nm-measuring canvas{cursor:crosshair}
+  #nm-act{position:fixed;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 92px);transform:translateX(-50%);z-index:13;display:none;align-items:center;gap:12px;padding:8px 8px 8px 16px;border-radius:18px;max-width:calc(100vw - 24px);pointer-events:auto}
+  #nm-act span{display:flex;flex-direction:column;min-width:0} #nm-act b{font:700 14px Arial,sans-serif;color:var(--nm-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+  #nm-act small{font:12px Arial,sans-serif;color:var(--nm-dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw} #nm-act small:empty{display:none}
+  #nm-act .nm-pill{height:40px;padding:0 18px;font-size:14px;white-space:nowrap} #nm-actgo,#nm-rlink{background:var(--nm-acc);color:#1a1208;font-weight:700} #nm-actgo:hover,#nm-rlink:hover{background:#f2bd88;color:#1a1208}
   #nm-hcard{position:fixed;left:0;top:0;z-index:12;display:none;flex-direction:column;gap:6px;width:min(300px,86vw);max-height:46vh;padding:12px 14px;pointer-events:auto;transform:translate(-9999px,0)}
   #nm-hcard h2{margin:0;padding-right:22px;font:700 15px Arial,sans-serif;color:var(--nm-text)}
   #nm-hcard .bd{margin:0;overflow:auto;font:13px/1.45 Arial,sans-serif;color:var(--nm-text);white-space:pre-wrap;-webkit-user-select:text;user-select:text}
@@ -113,7 +127,7 @@ OVERLAY = """<style>
   #nm-route{position:fixed;left:50%;top:calc(max(16px,env(safe-area-inset-top)) + 48px);transform:translateX(-50%);z-index:12;display:none;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-radius:16px;font-size:13px;max-width:calc(100vw - 32px)}
   #nm-route .arr{width:26px;height:26px;flex:none;color:var(--nm-acc);transition:transform .2s} #nm-route .arr svg{display:block;width:26px;height:26px;fill:currentColor}
   #nm-route b{display:block;color:var(--nm-light);max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} #nm-route small{color:var(--nm-dark)}
-  #nm-route>span:nth-child(2){min-width:0} #nm-route .nm-pill{height:28px;padding:0 10px;font-size:12px;white-space:nowrap;flex:none}
+  #nm-route>span:nth-child(2){min-width:0} #nm-route .nm-pill{height:28px;padding:0 10px;font-size:12px;white-space:nowrap;flex:none} #nm-rsf.on{background:var(--nm-acc);color:#111} #nm-rsay.on{background:var(--nm-acc);color:#111} #nm-route #nm-rnext{display:block;color:var(--nm-acc);font-weight:600;margin-top:1px} #nm-route #nm-rnext:empty{display:none}
   #nm-toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:35;display:none;padding:14px 20px;border-radius:16px;font-size:15px;color:#fff;text-align:center;width:max-content;max-width:min(88vw,420px);pointer-events:none}
   #nm-toast.ok{border-color:var(--nm-acc);background:rgba(20,20,20,.86)}
   #nm-admin{position:fixed;right:max(16px,env(safe-area-inset-right));top:max(16px,env(safe-area-inset-top));width:min(88vw,300px);max-height:calc(100vh - 150px);overflow-y:auto;z-index:12;border-radius:16px;padding:12px;font-size:12px;display:flex;flex-direction:column;gap:8px}
@@ -126,7 +140,7 @@ OVERLAY = """<style>
   #nm-admin .list button{display:flex;justify-content:space-between;gap:8px;text-align:left;padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:var(--nm-text);font:12px Arial,sans-serif;cursor:pointer}
   #nm-admin .list button.on{border-color:var(--nm-acc);color:#fff} #nm-admin .list small{color:var(--nm-dark)}
   #nm-admin .st{color:var(--nm-dark);line-height:1.35;-webkit-user-select:text;user-select:text} #nm-admin .sec{border-top:1px solid rgba(255,255,255,.08);padding-top:8px;display:flex;flex-direction:column;gap:6px}
-  body.nm-place canvas{cursor:crosshair!important}
+  body.nm-place canvas{cursor:crosshair!important} body.nm-paint canvas{cursor:none!important;touch-action:none}
   @media (max-width:640px),(pointer:coarse){#nm-strip{display:none!important}#nm-plan{width:42vw;padding:6px}body.nm-walk #nm-jump{display:flex}
     /* phones: the walk joystick (bottom left) and jump button (bottom right) own the bottom, and the keyboard would cover a
        box there: search sits top right under "Ask NAMMA", its results drop down (owner's iPhone, 29 Nov) */
@@ -134,8 +148,41 @@ OVERLAY = """<style>
     #nm-hits{position:absolute;top:100%;left:0;right:0;margin:6px 0 0;flex-direction:column;max-height:45vh}
     /* phones: the route bar goes up too, under the floor plan and the search box: at the bottom it covered the joystick
        (measured 29 Nov at 375 x 812: route bar y 630-678, joystick y 620-724) */
-    #nm-route{left:12px;right:12px;top:calc(max(16px,env(safe-area-inset-top)) + 160px);bottom:auto;transform:none;max-width:none} #nm-route>span:nth-child(2){flex:1} #nm-route b{max-width:none}
+    #nm-ms{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 176px)}
+    #nm-act{left:12px;right:12px;top:calc(max(16px,env(safe-area-inset-top)) + 160px);bottom:auto;transform:none;max-width:none} #nm-act span{flex:1} #nm-act b,#nm-act small{max-width:none}
+    #nm-route{left:12px;right:12px;top:calc(max(16px,env(safe-area-inset-top)) + 160px);bottom:auto;transform:none;max-width:none;flex-wrap:wrap;row-gap:6px} #nm-route>span:nth-child(2){flex:1 1 calc(100% - 80px)} #nm-route b{max-width:none}
+    #nm-route>.nm-pill{order:3} #nm-route>.nm-btn{order:2} #nm-route>.nm-pill:not([style*="none"]){margin-left:0}   /* 12 Dec: name, distance and the next turn on the first row, the buttons under them (three pills had crushed the text to nothing) */
     #nm-admin{top:auto;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 170px);max-height:44vh}}
+  /* ---- 10 Dec, UX pass after an independent audit of the trial (laptop 2000x1200, phone 390x844; docs/ROUND3_LOG.md).
+     Measured there: 27 controls visible at rest on a laptop, 19 of them under 44 px; four ways to switch spots; three help
+     buttons, two with the same icon; the search box floating in the scene 10 px above the photo strip; operator tools in
+     every visitor's floor plan. Rules applied: one place per kind of control, the centre of the scene stays empty,
+     targets of 44 px on touch screens, nothing shown that the visitor cannot use, the page says what it is doing. */
+  .sse-annotationNav,.sse-annotationPrev,.sse-annotationNext,.sse-controlsButton{display:none!important}  /* spots: the photo strip and the plan; help: one button, the viewer's "i" */
+  #nm-helpbtn{display:none}
+  #nm-find{top:max(16px,env(safe-area-inset-top));bottom:auto;width:min(420px,36vw);transition:opacity .4s}   /* search: top centre, where the eye starts; results drop down */
+  #nm-q{height:44px;padding:0 14px;border-radius:12px;font-size:15px;border-color:rgba(255,255,255,.22);background:rgba(17,17,17,.78)}
+  #nm-q::placeholder{color:#d2d2d2;opacity:1} #nm-q:focus{border-color:var(--nm-acc)}
+  #nm-hits{position:absolute;top:100%;left:0;right:0;margin:6px 0 0;flex-direction:column;max-height:50vh}
+  #nm-route{top:calc(max(16px,env(safe-area-inset-top)) + 60px);z-index:31}                 /* under the search box; above the open floor plan (phone: "Take me there" was behind it) */
+  #nm-strip,#nm-ms{transition:opacity .4s}
+  body.nm-idle #nm-strip,body.nm-idle #nm-ms,body.nm-idle #nm-find{opacity:0;pointer-events:none}   /* ours leave with the viewer's own bar after a few idle seconds */
+  #nm-help .go{min-height:48px;font-size:15px;font-weight:600;background:var(--nm-acc);color:#111;border-color:transparent}
+  #nm-twind{border-top:1px solid rgba(255,255,255,.1);padding-top:10px} #nm-twind summary{cursor:pointer;color:var(--nm-text);font-size:13px;min-height:28px}
+  #nm-twind:not(:has(#nm-twin>*)){display:none}
+  @media (max-width:640px),(pointer:coarse){
+    #nm-find{left:16px;right:16px;width:auto;transform:none;top:max(12px,env(safe-area-inset-top))}   /* phone: the whole top row, 44 px high, nothing clipped */
+    #nm-plan{top:calc(max(12px,env(safe-area-inset-top)) + 56px)} #nm-ar{top:calc(max(12px,env(safe-area-inset-top)) + 56px)}
+    body.nm-routing #nm-plan,body.nm-routing #nm-ar{top:calc(max(12px,env(safe-area-inset-top)) + 60px + var(--nm-rh,96px) + 8px)}   /* 12 Dec: the route bar covered the plan and the AR button */
+    /* the assistant on a phone (10 Dec): its button sat on the AR button, its open panel left the plan peeking out above it and
+       the loading pill lay across the answer. Button under the AR button; while the panel is open it has the space below the
+       search box to itself and the pill waits at the bottom. (agent_overlay.js adds its styles later: `body` makes these win.) */
+    body #nm-askbtn{top:calc(max(12px,env(safe-area-inset-top)) + 104px);height:44px}
+    body #nm-agent{top:calc(max(12px,env(safe-area-inset-top)) + 116px);left:16px;right:16px;width:auto;max-height:min(52vh,480px)}   /* under the route bar's row: a route the assistant starts must not cover its header and close button */
+    body #nm-agent .ic{width:44px;height:44px} body #nm-agent .mic{min-width:44px;min-height:44px}
+    body.nm-asking #nm-plan,body.nm-asking #nm-ar,body.nm-asking #nm-askbtn{display:none!important}
+    body.nm-asking #nm-sharp{top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 84px);transform:translateX(-50%)}
+    #nm-plan .nm-btn{min-width:44px;min-height:44px} .sse-ui button{min-width:40px;min-height:40px}}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="nmPlanIcon" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm1 2v14h6v-5h2v5h6v-6h-4v-2h4V5h-8v4h-2V5H5z"/></symbol>
@@ -148,24 +195,30 @@ OVERLAY = """<style>
 <svg id="nm-path" aria-hidden="true"><path class="rh"/><path class="ch"/><path class="rv"/><path class="cv"/><path class="qr"/><path class="ob"/></svg><div id="nm-behind">behind this wall</div>
 <div class="nm-ui">
 <div id="nm-pins"></div>
-<div id="nm-route" class="nm-panel"><span class="arr" id="nm-rarr"><svg viewBox="0 0 24 24"><path d="M12 3l7 9h-4.5v9h-5v-9H5z"/></svg></span><span><b id="nm-rname"></b><small id="nm-rdist"></small></span>
-  <button class="nm-pill" id="nm-rgo" style="display:none">Take me there</button><button class="nm-pill" id="nm-rview" style="display:none">View</button><button class="nm-btn" id="nm-rx" title="Stop the route"><svg width="22" height="22"><g class="s"><use href="#nmCloseIcon"/></g><g class="f"><use href="#nmCloseIcon"/></g></svg></button></div>
+<div id="nm-route" class="nm-panel"><span class="arr" id="nm-rarr"><svg viewBox="0 0 24 24"><path d="M12 3l7 9h-4.5v9h-5v-9H5z"/></svg></span><span><b id="nm-rname"></b><small id="nm-rdist"></small><small id="nm-rnext" aria-live="polite"></small></span>
+  <button class="nm-pill" id="nm-rsf" style="display:none" title="Routes without steps or steep ramps" aria-pressed="false">Avoid steps</button><button class="nm-pill" id="nm-rsay" title="Read the turns aloud" aria-pressed="false">Voice</button><button class="nm-pill" id="nm-rgo" style="display:none">Take me there</button><button class="nm-pill on" id="nm-rlink" style="display:none"></button><button class="nm-pill" id="nm-rview" style="display:none">View</button><button class="nm-btn" id="nm-rx" title="Stop the route"><svg width="22" height="22"><g class="s"><use href="#nmCloseIcon"/></g><g class="f"><use href="#nmCloseIcon"/></g></svg></button></div>
 <div id="nm-toast" class="nm-panel" role="status"></div>
-<div id="nm-find"><div id="nm-hits"></div><input id="nm-q" type="search" placeholder="Search the room: sofa, lamp, bag ..." autocomplete="off"></div>
+<div id="nm-find"><div id="nm-hits"></div><input id="nm-q" type="search" placeholder="Search the room: sofa, lamp, bag ..." autocomplete="off" aria-label="Search this place"></div>
 <div id="nm-card" class="nm-panel"></div>
+<button class="nm-btn nm-panel" id="nm-ms" title="Measure a distance" aria-label="Measure a distance" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 16.5L16.5 3 21 7.5 7.5 21zM7 12.5l1.8 1.8M10 9.5l2.6 2.6M13 6.5l1.8 1.8"/></svg></button>
+<svg id="nm-msv"><line/><circle r="6"/><circle r="6"/></svg>
+<div id="nm-msl" class="nm-panel"><b></b><span><button class="nm-pill" id="nm-mss">Set scale</button><button class="nm-pill" id="nm-msc">Add check</button></span></div>
+<div id="nm-act" class="nm-panel" role="dialog" aria-label="At this place"><span><b></b><small></small></span><button class="nm-pill on" id="nm-actgo"></button><button class="nm-btn" id="nm-actx" title="Close"><svg width="22" height="22"><g class="s"><use href="#nmCloseIcon"/></g><g class="f"><use href="#nmCloseIcon"/></g></svg></button></div>
 <div id="nm-hcard" class="nm-panel"><button class="nm-btn x" id="nm-hcx" title="Close"><svg width="20" height="20" viewBox="0 0 24 24"><g class="s"><use href="#nmCloseIcon"/></g><g class="f"><use href="#nmCloseIcon"/></g></svg></button><h2></h2><div class="bd"></div></div>
 <div id="nm-plan" class="nm-panel"><div class="wrap" id="nm-mini"></div><div class="bar"><span>Floor plan</span><span class="nm-group">
   <button class="nm-btn" id="nm-adminbtn" title="Admin: places and collision"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M3 17.2V21h3.8L17.8 9.9l-3.7-3.7L3 17.2zM20.7 7a1 1 0 000-1.4l-2.3-2.3a1 1 0 00-1.4 0l-1.8 1.8 3.7 3.7L20.7 7z"/></svg></button>
   <button class="nm-btn" id="nm-helpbtn" title="Controls (?)"><svg width="24" height="24"><g class="s"><use href="#nmKeysIcon"/></g><g class="f"><use href="#nmKeysIcon"/></g></svg></button>
+  <button class="nm-btn" id="nm-ovw" title="See the whole room from outside" style="display:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg></button>
   <button class="nm-btn" id="nm-exp" title="Open floor plan"><svg width="20" height="20" viewBox="0 0 24 24"><g class="s"><use href="#nmExpandIcon"/></g><g class="f"><use href="#nmExpandIcon"/></g></svg></button></span></div></div>
 <div id="nm-strip" class="nm-panel"></div>
+<button id="nm-ovback">Back inside</button>
 <button class="nm-panel" id="nm-ar" title="AR guide: see the route laid over the real room (Android phone, standing in this room)"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>AR</button>
 <button class="nm-btn nm-panel" id="nm-jump" title="Jump" aria-label="Jump"><svg viewBox="0 0 24 24"><g class="s"><use href="#nmJumpIcon"/></g><g class="f"><use href="#nmJumpIcon"/></g></svg></button>
 <div id="nm-fp"><div class="box nm-panel"><button class="nm-btn x" id="nm-fpx" title="Close"><svg width="24" height="24"><g class="s"><use href="#nmCloseIcon"/></g><g class="f"><use href="#nmCloseIcon"/></g></svg></button>
   <div class="tog"><button class="nm-pill on" data-m="2d">2D</button><button class="nm-pill" data-m="3d">3D</button></div>
-  <div class="v2d" id="nm-fp2d"></div><canvas id="nm-fp3d" style="display:none"></canvas><div class="cap" id="nm-fpcap">Click a point to go there</div></div></div>
+  <div class="v2d" id="nm-fp2d"></div><canvas id="nm-fp3d" style="display:none"></canvas><div class="cap" id="nm-fpcap">Choose a point to go there</div></div></div>
 <div id="nm-help"><div class="card nm-panel"><button class="nm-btn x" id="nm-hx" title="Close"><svg width="24" height="24"><g class="s"><use href="#nmCloseIcon"/></g><g class="f"><use href="#nmCloseIcon"/></g></svg></button>
-  <div class="title">How to explore</div><div class="sub" id="nm-hsub"></div><div id="nm-rows"></div><button class="nm-pill go on" id="nm-hgo">Start exploring</button></div></div>
+  <div class="title">How to explore</div><div class="sub" id="nm-hsub"></div><div id="nm-rows"></div><details id="nm-twind"><summary>About this 3D model</summary><div id="nm-twin"></div></details><button class="nm-pill go on" id="nm-hgo">Start exploring</button></div></div>
 </div>
 <script type="module">
   const o = await (await fetch('./overlay.json')).json(); const f = o.floor;
@@ -178,11 +231,14 @@ OVERLAY = """<style>
   const box = (wj && wj.box) || [f.x0, 0, f.z0, f.x0 + f.w / f.px, H, f.z0 + f.h / f.px];
   const go = (i) => { try { window.viewer.selectAnnotation(i); } catch (e) {} };
   const P = (x, z) => [(x - f.x0) * f.px, (z - f.z0) * f.px];                              // room metres -> floor-plan pixels
+  // nothing that is not needed for the first picture is fetched before it (10 Dec: the 426 kB floor-plan picture and the spot
+  // photos were downloaded ahead of the room itself on a slow line)
+  const whenShown = (fn) => { const k = setInterval(() => { if (document.body.classList.contains('namma-show')) { clearInterval(k); fn(); } }, 200); };
   const NS = 'http://www.w3.org/2000/svg', el = (t, a, p) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
   // 2D plan: the top-down picture (dimmed), solid cream walls, spots; `big` adds labels
   function plan2d(big) {
     const sv = el('svg', { viewBox: `0 0 ${f.w} ${f.h}`, class: 'nm-svg', preserveAspectRatio: 'xMidYMid meet' });
-    el('image', { href: './floorplan.png', x: 0, y: 0, width: f.w, height: f.h, opacity: 0.42 }, sv);
+    { const im = el('image', { x: 0, y: 0, width: f.w, height: f.h, opacity: 0.42 }, sv); whenShown(() => im.setAttribute('href', './floorplan.png')); }
     walls.forEach(w => { const [a, b] = P(w[0], w[1]), [c, d] = P(w[2], w[3]); el('line', { x1: a, y1: b, x2: c, y2: d, class: 'wall', 'stroke-width': Math.max(4, 0.13 * f.px) }, sv); });
     openW.forEach(w => { const [a, b] = P(w[0], w[1]), [c, d] = P(w[2], w[3]), t = Math.max(2, 0.05 * f.px);   // not filmed: a thin dashed side, never a solid wall
       el('line', { x1: a, y1: b, x2: c, y2: d, class: 'wall open', 'stroke-width': t, 'stroke-dasharray': `${3 * t} ${3 * t}` }, sv); });
@@ -222,22 +278,24 @@ OVERLAY = """<style>
     declutter(items, Math.max(2, 0.03 * f.px), f.w, f.h).forEach((a) => { a.c.setAttribute('cx', a.x); a.c.setAttribute('cy', a.y);
       if (a.t) { a.t.setAttribute('x', a.lx); a.t.setAttribute('y', a.ly); a.t.setAttribute('dominant-baseline', 'central'); } }); };
   const mini = plan2d(false); document.getElementById('nm-mini').appendChild(mini.sv); relabel(mini.sv);
-  const camState = () => { const app = window.app; if (!app) return null; const c = app.root.findComponents('camera')[0]; if (!c) return null;
+  const camState = () => { const av = window.nammaAvatar; if (av && av.eye) return av.eye;   // third-person view: where the person stands, not the camera behind them
+    const app = window.app; if (!app) return null; const c = app.root.findComponents('camera')[0]; if (!c) return null;
     const p = c.entity.getPosition(), fw = c.entity.forward; return { x: p.x, y: p.y, z: p.z, fx: fw.x, fz: fw.z }; };
   const putMe = (m) => { const c = camState(); if (!c) return; const [x, y] = P(c.x, c.z), L = 0.9 * f.px, a = Math.atan2(c.fz, c.fx), s = 0.55;
     m.me.setAttribute('cx', x); m.me.setAttribute('cy', y); m.me.style.display = m.cone.style.display = '';
     m.cone.setAttribute('d', `M${x},${y} L${x + L * Math.cos(a - s)},${y + L * Math.sin(a - s)} A${L},${L} 0 0 1 ${x + L * Math.cos(a + s)},${y + L * Math.sin(a + s)} Z`); };
   // spots bar at the bottom (laptops; hidden on phones, where the floor plan is the way to jump)
-  o.spots.forEach((s, i) => { const b = document.createElement('button'); b.title = s.title; b.innerHTML = `<img src="./${s.thumb}" alt=""><span>${s.title}</span>`; b.onclick = () => go(i); document.getElementById('nm-strip').appendChild(b); });
+  o.spots.forEach((s, i) => { const b = document.createElement('button'); b.title = s.title; b.innerHTML = `<img data-src="./${s.thumb}" alt=""><span>${s.title}</span>`; b.onclick = () => go(i); document.getElementById('nm-strip').appendChild(b); });
+  whenShown(() => document.querySelectorAll('#nm-strip img[data-src]').forEach((im) => { im.src = im.dataset.src; }));
   // full floor plan: 2D / 3D (solid walls, drag to rotate), click a point to enter
   const fp = document.getElementById('nm-fp'), v2 = document.getElementById('nm-fp2d'), cv = document.getElementById('nm-fp3d'), cap = document.getElementById('nm-fpcap');
-  const big = plan2d(true); v2.appendChild(big.sv); relabel(big.sv); let mode = '2d', yaw = -0.6, pitch = 0.95, img = new Image(); img.src = './floorplan.png';
+  const big = plan2d(true); v2.appendChild(big.sv); relabel(big.sv); let mode = '2d', yaw = -0.6, pitch = 0.95, img = new Image(); whenShown(() => { img.src = './floorplan.png'; });
   const openFp = () => { fp.style.display = 'flex'; setMode(mode); }; const closeFp = () => { fp.style.display = 'none'; };
   document.getElementById('nm-exp').onclick = (e) => { e.stopPropagation(); openFp(); }; document.getElementById('nm-mini').onclick = openFp; document.getElementById('nm-fpx').onclick = closeFp;
   fp.onclick = (e) => { if (e.target === fp) closeFp(); };
   const setMode = (m) => { mode = m; fp.querySelectorAll('.tog button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
     v2.style.display = m === '2d' ? 'block' : 'none'; cv.style.display = m === '3d' ? 'block' : 'none';
-    cap.textContent = m === '2d' ? 'Click a point to go there' : 'Drag to rotate · click a point to go there'; if (m === '3d') draw3d(); };
+    cap.textContent = m === '2d' ? (matchMedia('(pointer:coarse)').matches ? 'Tap' : 'Click') + ' a point to go there' : 'Drag to rotate · ' + (matchMedia('(pointer:coarse)').matches ? 'Tap' : 'Click').toLowerCase() + ' a point to go there'; if (m === '3d') draw3d(); };
   fp.querySelectorAll('.tog button').forEach(b => b.onclick = () => setMode(b.dataset.m));
   const cx = (box[0] + box[3]) / 2, cz = (box[2] + box[5]) / 2, span = Math.max(box[3] - box[0], box[5] - box[2]), WH = Math.min(H * 0.82, 2.4), T = 0.12;
   let dots3d = [];
@@ -352,9 +410,30 @@ OVERLAY = """<style>
       if (!this._grounded && o.y > 0 && this._velocity.y < 0) { this._velocity.y = 0; this._grounded = true; } }; };
   document.getElementById('nm-jump').onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); const w = window.nammaWalk; if (w && w._pendingMove) w._pendingMove[1] = 1; };
   const walkUi = (m) => { document.body.classList.toggle('nm-walk', m === 'walk' && !!window.nammaWalk);
-    if (m === 'walk') { const w = window.nammaWalk; fixJump(w); setEye(eye); if (w && typeof w.capsuleRadius === 'number' && w.capsuleRadius < 0.35) w.capsuleRadius = 0.35; } };   // 0.35 m from walls: the video was filmed from ~1 m, 20 cm away is a smear; a 0.8 m door still passes
+    if (m === 'walk') { const w = window.nammaWalk; fixJump(w); setEye(eye); if (w && typeof w.capsuleRadius === 'number') w.capsuleRadius = 0.25; } };   // the walker's body: 0.25 m, the same as the route grid (it was 0.35 from 27 Nov to 10 Dec, which with wall boxes 12-16 cm proud of the walls stopped people half a metre from a wall)
   const hookUi = () => { const v = window.viewer; if (!v || !v.events) return setTimeout(hookUi, 300); v.events.on('cameraMode:changed', walkUi); walkUi(v.state.cameraMode); };
   hookUi();
+  // Stopped by something you cannot see (10 Dec; owner: "invisible boundaries when in real life there is nothing there"). Looking
+  // ahead in walk mode nobody sees a knee-high ledge (the switch room has two concrete plinths 0.35 m high in its corners), so
+  // being stopped by one feels like an invisible wall. When the walker is pushed for 0.7 s without getting anywhere and what
+  // it touches is only below hip height, say so once and tip the view down a little so the thing is in the picture.
+  { const held = new Set(), MOVE = /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/; let pushT = -1e9, ref = null, refT = 0, lastSay = -1e9;
+    addEventListener('keydown', (e) => { if (MOVE.test(e.code || '')) held.add(e.code); }, true);
+    addEventListener('keyup', (e) => held.delete(e.code), true); addEventListener('blur', () => held.clear());
+    const touches = (w, y0, y1) => { const c = w._collision || w.collision, p = w._position; if (!c || !p || typeof c.queryCapsule !== 'function') return false;
+      const r = w.capsuleRadius + 0.08, foot = p.y - w.eyeHeight, o = { x: 0, y: 0, z: 0 };
+      try { return !!c.queryCapsule(p.x, foot + (y0 + y1) / 2, p.z, Math.max(0, (y1 - y0) / 2 - r), r, o); } catch (e) { return false; } };
+    const tell = (t) => { const e = document.getElementById('nm-toast'); if (!e) return; e.textContent = t; e.classList.remove('ok'); e.style.display = 'block'; setTimeout(() => { e.style.display = 'none'; }, 5000); };
+    window.nammaBump = { last: null };                                                    // for checks: what was said last, and why
+    const loop = (t) => { requestAnimationFrame(loop); const v = window.viewer, w = window.nammaWalk, st = v && v.state;
+      if (!st || !w || st.cameraMode !== 'walk' || !w._position) { ref = null; return; }
+      const mv = w._pendingMove; if (held.size || (mv && (Math.abs(mv[0]) > 0.2 || Math.abs(mv[2]) > 0.2))) pushT = t;
+      if (t - pushT > 250) { ref = null; return; }                                          // nobody is pushing
+      const p = w._position; if (!ref || Math.hypot(p.x - ref[0], p.z - ref[1]) > 0.06) { ref = [p.x, p.z]; refT = t; return; }   // getting somewhere
+      if (t - refT < 700 || t - lastSay < 8000) return;
+      const low = touches(w, 0.0, 0.6), high = touches(w, 0.75, 1.5); lastSay = t; window.nammaBump.last = { low, high, x: p.x, z: p.z };
+      if (low && !high) { tell('A low ledge is in the way here. Walk around it.'); try { if (w._targetAngles && w._targetAngles.x > -25) w._targetAngles.x = -25; } catch (e) {} } };
+    requestAnimationFrame(loop); }
   addEventListener('keydown', (e) => { const v = window.viewer; if (!v || v.state.cameraMode !== 'walk' || /INPUT|TEXTAREA/.test((e.target || {}).tagName || '')) return;
     if (e.code === 'KeyE') setEye(eye + 0.1); else if (e.code === 'KeyQ') setEye(eye - 0.1); });
   // every visit (owner, 31 Oct), once the room is in: how to move (the viewer's own controls panel is closed for new visitors by the head script, so one card shows)
@@ -365,20 +444,42 @@ OVERLAY = """<style>
   document.getElementById('nm-rows').innerHTML = touch
     ? sec('Walk', [['Move', 'left joystick'], ['Look around', 'drag with one finger'], ['Jump', 'jump button (right), or tap'], ['Eye height', 'gear (Settings)']])
       + sec('Go to a place', [['Rooms and spots', 'tap the floor plan'], ['Walk mode', 'person button (bottom right)']])
-    : sec('Walk', [['Move', K('W', 'A', 'S', 'D')], ['Look around', 'mouse'], ['Jump', K('Space')], ['Eye height', K('Q') + ' / ' + K('E') + ' or gear'], ['Run / slow', K('Shift') + ' / ' + K('Ctrl')], ['Walk to a point', 'click']])
+    : sec('Walk', [['Move', K('W', 'A', 'S', 'D')], ['Look around', 'mouse'], ['Jump', K('Space')], ['Eye height', K('Q') + ' / ' + K('E') + ' or gear'], ['Run / slow', K('Shift') + ' / ' + K('Ctrl')], ['Crouch (third-person view)', K('C')], ['Walk to a point', 'click']])
       + sec('Go to a place', [['Rooms and spots', 'photo bar or floor plan'], ['Walk mode', 'person button (bottom right)'], ['All shortcuts', K('Shift', 'H')]]);
-  const help = document.getElementById('nm-help'), openHelp = () => { help.style.display = 'flex'; },
+  // "This twin" (10 Dec): how it was made, read from build.json (make_tour.build_facts) and the taped accuracy (pois.json): the
+  // minutes from video to tour, the size, the score, the cost. Only lines that were measured are shown.
+  const twin = async () => { let b = null; try { const r = await fetch('./build.json?v=' + Date.now(), { cache: 'no-store' }); if (r.ok) b = await r.json(); } catch (e) {}
+    const A = window.nammaPoi && window.nammaPoi.accuracy ? window.nammaPoi.accuracy() : null, rows = [], hm = (m) => (m >= 60 ? Math.floor(m / 60) + ' h ' + Math.round(m % 60) + ' min' : Math.round(m) + ' min');
+    if (b) { if (b.filmed_seconds) rows.push(['Filmed', (b.filmed_seconds >= 90 ? Math.round(b.filmed_seconds / 60) + ' min' : Math.round(b.filmed_seconds) + ' s') + ' on a phone' + (b.frames ? ', ' + b.frames + ' frames used' : '')]);
+      if (b.build_minutes) rows.push(['Video to 3D model', hm(b.build_minutes)]);
+      if (b.room_m) rows.push(['Size', b.room_m[0] + ' × ' + b.room_m[1] + ' m' + (b.walkable_m2 ? ', ' + b.walkable_m2 + ' m² walkable' : '')]);
+      if (b.psnr_db) rows.push(['Picture match to unseen frames', b.psnr_db + ' dB' + (b.splats ? ', ' + (b.splats / 1e6).toFixed(2) + ' M splats' : '')]);
+      rows.push(['Cost', '₹' + (b.cost_inr || 0) + ' (free GPUs, free hosting)']); }
+    if (A && A.scaled) rows.push(['Scale', 'taped: ' + (A.from.name || 'one length') + ' ' + A.from.taped + ' m']);
+    if (A && A.n) rows.push(['Checked against a tape', A.n + ' length' + (A.n > 1 ? 's' : '') + ': mean ' + A.mean_abs_pct + ' %, worst ' + A.worst_cm + ' cm']);
+    if (!rows.length) return; const el = document.getElementById('nm-twin'); window.nammaTwin = { build: b, accuracy: A };
+    el.innerHTML = sec('This twin', rows) + (b && b.stages && b.stages.length ? '<details><summary>Every stage</summary>' + b.stages.map((s) => `<div class="row"><span>${String(s.name).replace(/[<>&]/g, '')}</span><span class="keys">${(+s.minutes).toFixed(1)} min</span></div>`).join('') + '</details>' : ''); };
+  const help = document.getElementById('nm-help'), openHelp = () => { help.style.display = 'flex'; twin(); },
     closeHelp = () => { help.style.display = 'none'; };
   document.getElementById('nm-hx').onclick = closeHelp; document.getElementById('nm-hgo').onclick = closeHelp; help.onclick = (e) => { if (e.target === help) closeHelp(); };
   document.getElementById('nm-helpbtn').onclick = (e) => { e.stopPropagation(); openHelp(); };
-  // AR guide: the button appears when this tour has its AR map (ar_shape.bin, written with the collision mesh; the AR page is ar.html)
+  // one help button: the viewer's own "i" opens this card (its About panel said nothing about this place)
+  document.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('.sse-info'); if (!b) return;
+    e.stopImmediatePropagation(); e.preventDefault(); openHelp(); }, true);
+  // our controls leave with the viewer's bar when nothing is touched for a few seconds, and come back with it; never while
+  // someone is typing, following a route or measuring
+  setInterval(() => { const v = window.viewer, st = v && v.state, P = window.nammaPoi, r = document.getElementById('nm-route');
+    const busy = document.activeElement === document.getElementById('nm-q') || (r && r.style.display && r.style.display !== 'none') || !!(P && P.measure && P.measure.state().on);
+    document.body.classList.toggle('nm-idle', !!(st && st.controlsHidden) && !busy); }, 300);
+  // AR guide: the button appears when this tour has its AR page (ar.html: the two-tap lock needs only walls, floor grid and places,
+  // 10 Dec; before, only with the shape map ar_shape.bin). A device without AR gets the page's demo walk, labelled as a demo.
   { const ar = document.getElementById('nm-ar');
-    fetch('./ar_shape.bin').then(r => { if (r.ok) { ar.style.display = 'flex'; document.body.classList.add('nm-has-ar'); } }).catch(() => {});
+    // only where it can be used: a phone or tablet (a laptop has no AR; the audit found the button there)
+    if (navigator.maxTouchPoints > 0) fetch('./ar.html', { method: 'HEAD' }).then(r => { if (r.ok) { ar.style.display = 'flex'; document.body.classList.add('nm-has-ar'); } }).catch(() => {});
     ar.onclick = async (e) => { e.stopPropagation();
       const ok = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-ar').catch(() => false);
-      if (ok) { location.href = './ar.html'; return; }
-      const t = document.getElementById('nm-toast'); t.textContent = 'AR needs an Android phone with Chrome, standing in this room. Open this same link there and tap AR.';
-      t.classList.remove('ok'); t.style.display = 'block'; setTimeout(() => { t.style.display = 'none'; }, 7000); }; }
+      const r = window.nammaPoi && window.nammaPoi.route && window.nammaPoi.route(), to = r && r.goal && r.goal.id ? 'to=' + encodeURIComponent(r.goal.id) : '';
+      location.href = './ar.html' + (ok ? (to ? '?' + to : '') : '?demo=1' + (to ? '&' + to : '')); }; }
   { const t0 = Date.now(), k = setInterval(() => { const v = window.viewer; if (window.nammaNoGfx && window.nammaNoGfx()) { clearInterval(k); return; }
       if ((v && v.state && v.state.loaded) || Date.now() - t0 > 120000) { clearInterval(k); openHelp(); } }, 300); }
   addEventListener('keydown', (e) => { const v = window.viewer; if (e.shiftKey && e.code === 'KeyH' && !(v && v.state && v.state.loaded) && !/INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '')) openHelp(); });
@@ -416,7 +517,7 @@ OVERLAY = """<style>
         for (let k = 0; k < 3; k++) { const inv = 1 / (d[k] || 1e-9); let u = (x.lo[k] - 0.02 - o_[k]) * inv, v = (x.hi[k] + 0.02 - o_[k]) * inv;
           if (u > v) [u, v] = [v, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, v); }
         if (t0 <= t1 && t0 < bt) { bt = t0; best = x; } });
-      if (!best) { card.style.display = 'none'; return; }
+      if (!best || (window.nammaPoi && window.nammaPoi.measure && window.nammaPoi.measure.state().on)) { card.style.display = 'none'; return; }   // measuring: a tap is a point, not an object
       card.innerHTML = row(best); card.style.display = 'flex'; card.onclick = () => { go(best.i); card.style.display = 'none'; };
       { const ev = window.viewer && window.viewer.events;                                      // one meaning per tap (27 Nov): a tap on a thing shows what it
         if (ev) [0, 60, 400].forEach((ms) => setTimeout(() => { try { ev.fire('navigateCancel'); } catch (x) {} }, ms)); }   // is; it no longer also walks there
@@ -433,9 +534,15 @@ def _places_js():
     d = os.path.dirname(os.path.abspath(__file__)); rd = lambda f: open(os.path.join(d, f), encoding='utf-8').read()
     try: core, ui = rd('poi_core.js'), rd('poi_overlay.js')
     except OSError: return ''
+    try: guide = rd('guide_overlay.js')      # the guided walk (10 Dec): place to place with captions and voice; no key, no network
+    except OSError: guide = ''
     try: agent = rd('agent_overlay.js')      # the assistant (chat + voice); it stays off unless the tour has an agent.json
     except OSError: agent = ''
-    return '  {\n' + re.sub(r'(?m)^export\s+', '', core) + '\n' + ui + '\n' + agent + '\n  }'
+    try: photo = rd('photo_overlay.js')      # real-photo detail (11 Dec); it stays off unless the tour has a photos.json
+    except OSError: photo = ''
+    try: avatar = rd('avatar_overlay.js')    # walking guide (12 Dec): off until Settings > Walking guide; fetches avatar.glb only then
+    except OSError: avatar = ''
+    return '  {\n' + re.sub(r'(?m)^export\s+', '', core) + '\n' + ui + '\n' + guide + '\n' + agent + '\n' + photo + '\n' + avatar + '\n  }'
 
 OVERLAY = OVERLAY.replace('/*NM_POI*/', _places_js())
 
@@ -550,12 +657,12 @@ def walls_cells(Q, a, lo, hi, h, path=None, res=0.05):
         for i in np.argsort(-prof):
             if prof[i] < 0.8: break
             if all(abs(i - o) * res >= 0.3 for o in out): out.append(int(i))
-        idx = np.flatnonzero(inside.any(1 - axis)); ext = [idx.min(), idx.max() + 1]
+        idx = np.flatnonzero(inside.any(1 - axis)); ext = [int(idx.min()), int(idx.max()) + 1]
         for e in ext:
             if all(abs(e - o) * res >= 0.3 for o in out): out.append(int(e))
         out = sorted(set(o for o in out if ext[0] - r(1.0) <= o <= ext[1] + r(1.0))) or ext   # a wall can be a cupboard's depth behind the seen floor
-        if out[0] > ext[0]: out = [ext[0]] + out[out[0] - ext[0] < r(0.3):]                 # never a sliver next to the extent
-        if out[-1] < ext[1]: out = out[:len(out) - (ext[1] - out[-1] < r(0.3))] + [ext[1]]
+        if out[0] > ext[0]: out = [ext[0]] + out[int(out[0] - ext[0] < r(0.3)):]                 # never a sliver next to the extent
+        if out[-1] < ext[1]: out = out[:len(out) - int(ext[1] - out[-1] < r(0.3))] + [ext[1]]
         out = np.array(sorted(set(out))); return out, prof[np.clip(out, 0, len(prof) - 1)]   # the lines and how much wall each has
     (U, su), (V, sv) = lines(0), lines(1)
     cell = np.zeros((len(U) - 1, len(V) - 1), bool)
@@ -727,6 +834,8 @@ def colmap_cameras(sparse, examples):
                      [2 * z * x - 2 * w * y, 2 * y * z + 2 * w * x, 1 - 2 * x * x - 2 * y * y]]
         C.append(M)
     C = np.linalg.inv(np.stack(C)); P = np.array([p['xyz'] for p in pts.values()], np.float32)
+    import norm_fix; fx = norm_fix.fix_raw(os.path.dirname(os.path.dirname(sparse.rstrip('/'))), C, P)   # a room chain: its stored world
+    if fx is not None: return fx
     T1 = N.similarity_from_cameras(C); C = N.transform_cameras(T1, C); P = N.transform_points(T1, P)
     T2 = N.align_principal_axes(P); C = N.transform_cameras(T2, C); P = N.transform_points(T2, P)
     if np.median(P[:, 2]) > np.mean(P[:, 2]):
@@ -816,13 +925,30 @@ def respot(run, tour, examples):
     return dict(check_m=err, moved_m=moved, smoothing=[r0, r], fov=[fov0, round(fov, 1)])
 
 
+def photos(paths, pos, rot, K, Wd, Hd, tour, long=int(os.environ.get('TOUR_PHOTO_PX', 1280)), q=int(os.environ.get('TOUR_PHOTO_Q', 80))):
+    """Real-photo detail (11 Dec, photo_overlay.js): every filmed frame at <long> px and its camera in room metres, so the page
+    can project the real frames onto the room's surfaces when the visitor stops (the training-free core of Sample&Fuse,
+    arXiv 2612.13496). photos.json: w, h, fx, fy, cx, cy (pixels at w x h) and per frame [x, y, z, R row-major] with R's columns
+    the camera's right, down and forward axes (OpenCV) in room coordinates."""
+    from PIL import Image
+    os.makedirs(f'{tour}/photos', exist_ok=True); k = min(1.0, long / max(Wd, Hd)); w, h = int(round(Wd * k)), int(round(Hd * k))
+    cams, files = [], []
+    for i, f in enumerate(paths):
+        n = f'photos/p{i:04d}.jpg'; Image.open(f).convert('RGB').resize((w, h), Image.LANCZOS).save(f'{tour}/{n}', quality=q)
+        Rn = np.asarray(rot[i], float); Rn = Rn / np.linalg.norm(Rn, axis=0, keepdims=True)
+        cams.append([round(float(x), 5) for x in list(pos[i]) + list(Rn.reshape(-1))]); files.append(n)
+    json.dump(dict(w=w, h=h, fx=float(K[0, 0] * k), fy=float(K[1, 1] * k), cx=float(K[0, 2] * k), cy=float(K[1, 2] * k), files=files, cams=cams),
+              open(f'{tour}/photos.json', 'w'))
+    print('photos:', len(files), 'frames at', w, 'x', h, flush=True)
+
+
 def plan(examples, data, run, tour):
     sys.path.insert(0, examples); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from datasets.colmap import Parser
     from plyfile import PlyData
     import to_splat
     os.makedirs(tour, exist_ok=True)
-    p = Parser(data, factor=1, normalize=True, test_every=8); C = p.camtoworlds; nav = f'{run}/full/nav.json'
+    import norm_fix; p = norm_fix.fix(Parser(data, factor=1, normalize=True, test_every=8), run if os.path.exists(f'{run}/norm.json') else data); C = p.camtoworlds; nav = f'{run}/full/nav.json'   # room chains: norm.json
     if os.path.exists(f'{run}/full/level.json'): M = np.array(json.load(open(f'{run}/full/level.json'))['matrix'])
     else:
         v = PlyData.read(f'{run}/full/model.ply')['vertex'].data; M = to_splat.level_matrix(nav, np.stack([v['x'], v['y'], v['z']], 1).astype(np.float64))
@@ -842,6 +968,13 @@ def plan(examples, data, run, tour):
     room_collision(pts, h, f'{tour}/room_collision.glb')
     # cameras in room coordinates, in walk order (Parser sorts the frame names = video order)
     K = p.Ks_dict[p.camera_ids[0]]; Wd, Hd = p.imsize_dict[p.camera_ids[0]]
+    try:                                       # every filmed camera in room metres (gemini_places.py lifts what it names onto the mesh)
+        np.savez(f'{run}/cams_room.npz', pos=cam, rot=np.einsum('ij,njk->nik', R, C[:, :3, :3]), K=np.asarray(K, float), size=[Wd, Hd],
+                 images=np.array([os.path.abspath(x) for x in p.image_paths]))
+    except Exception as e: print('room cameras not saved:', str(e)[:120], flush=True)
+    if os.environ.get('TOUR_PHOTOS', '0') == '1':           # off by default since 12 Dec (38 MB a tour, no visible gain); real-photo detail (photo_overlay.js): the filmed frames and their cameras
+        try: photos(p.image_paths, cam, np.einsum('ij,njk->nik', R, C[:, :3, :3]), K, Wd, Hd, tour)
+        except Exception as e: print('photos not written:', str(e)[:160], flush=True)
     fov = lens_fov(Wd, K[0, 0])                                                            # HORIZONTAL (27 Nov: the 1 Nov fix was lost in a revert)
     cs, fs = smooth(cam, r), smooth(fwd, r); fs /= np.linalg.norm(fs, axis=1, keepdims=True)
     look = 0.25 * float(np.linalg.norm(hi[[0, 2]] - lo[[0, 2]]))                            # look-at distance ~ quarter of the room
@@ -868,6 +1001,8 @@ def plan(examples, data, run, tour):
     Wp, Hp, px = floorplan(run, tour, M)                                                   # top-down picture for the minimap
     from PIL import Image
     os.makedirs(f'{tour}/thumbs', exist_ok=True)
+    try: im0 = Image.open(p.image_paths[0]).convert('RGB'); im0.thumbnail((960, 960)); im0.save(f'{tour}/poster.jpg', quality=72)   # behind the loading spinner
+    except Exception as e: print('poster not written:', str(e)[:100], flush=True)
     for n, i in enumerate(spots):
         Image.open(p.image_paths[i]).convert('RGB').resize((240, int(240 * Hd / Wd))).save(f'{tour}/thumbs/spot{n + 1}.jpg', quality=82)
     overlay = dict(floor=dict(x0=float(lo[0]), z0=float(lo[2]), px=px, w=Wp, h=Hp),
@@ -907,25 +1042,22 @@ def objects_layer(run, tour, cam, fov, first):
     print('tour objects:', len(items), [x['label'] for x in items], flush=True)
     return ann, items
 
-def collision(run, tour, faces=150000):
-    """Walk-mode collision = the room box (floor slab + 4 walls: never a hole to fall or walk through) + the furniture from the
-    room mesh (mesh_tsdf.py), cut to the room box above the floor and simplified to ~150k faces. Run 4's full mesh was 3M faces
-    / 63 MB with holes in walls (59 % of voxels observed): too big to download and leaky on its own."""
+def collision(run, tour, faces=int(os.environ.get('TOUR_COLLISION_FACES', 80000))):   # 80k since 10 Dec (was 150k: 2.7 MB fetched before the first picture)
+    """Walk-mode collision. Since 10 Dec by the rule of collide.py, "seen means solid" (owner: "invisible boundaries when in
+    real life there is nothing there to stop me"; measured on the live switch room: the plan's wall boxes stood 12-16 cm in
+    front of the real walls, 144 loose specks of mesh hung at body height, and the open sides of a plan were solid too):
+      floor slab + a fence at the edge of the room box (never a hole to fall through);
+      the room mesh (mesh_tsdf.py), cut to the room box above the floor, simplified to ~150k faces, without the specks
+      hanging in the air and without what lies in a body-sized tunnel along the filmed walk;
+      the plan's walls only as boxes where that mesh has a hole a body could pass (the mesh itself is the wall elsewhere),
+      opened where the filmed walk crosses them; open sides of the plan: nothing.
+    TOUR_COLLISION=plan: the old way (a box on every side of the plan, open ones too, the mesh as it comes).
+    Run 4's full mesh was 3M faces / 63 MB with holes in walls (59 % of voxels observed): too big to download and leaky alone."""
     import trimesh
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import collide, navgrid as ng
     pl = json.load(open(f'{tour}/plan.json')); s = pl['scale']; lo, hi = np.array(pl['box'][:3]), np.array(pl['box'][3:])
     wj = json.load(open(f'{tour}/walls.json')) if os.path.exists(f'{tour}/walls.json') else None
-    if wj and wj.get('outline'):                                                          # the plan's own closed outline: a floor slab + its sides.
-        # Not room_collision.glb: its four walls are the SfM points' box along other axes and can stand inside the real room
-        c, e = (lo + hi) / 2, hi - lo + 1.0; T = np.eye(4); T[0, 3], T[1, 3], T[2, 3] = c[0], -0.05, c[2]
-        parts = [trimesh.creation.box(extents=(e[0], 0.1, e[2]), transform=T)]
-    else: parts = [trimesh.load(f'{tour}/room_collision.glb', force='mesh')] if os.path.exists(f'{tour}/room_collision.glb') else []
-    if wj:                                                                                 # walls of the floor plan; a side that was never
-        for x0, z0, x1, z1 in wj['walls'] + wj.get('open', []):                            # filmed still stops the walk (nothing to see there)
-            L = float(np.hypot(x1 - x0, z1 - z0)); hgt = float(wj.get('height', 2.5))
-            if L < 0.3: continue
-            T = np.eye(4); u = np.array([x1 - x0, z1 - z0]) / L; T[[0, 2], 0] = u; T[[0, 2], 2] = [-u[1], u[0]]
-            T[0, 3], T[1, 3], T[2, 3] = (x0 + x1) / 2, hgt / 2, (z0 + z1) / 2
-            parts.append(trimesh.creation.box(extents=(L, hgt, 0.12), transform=T))
+    old = os.environ.get('TOUR_COLLISION') == 'plan'
     mesh_meta = f'{run}/mesh/mesh.json'
     mesh_kind = ''
     if os.path.exists(mesh_meta):
@@ -936,6 +1068,7 @@ def collision(run, tour, faces=150000):
     edited = f'{run}/mesh/mesh-edited.glb'
     source = edited if os.path.exists(edited) else f'{run}/mesh/mesh.glb'
     use_2dgs = os.path.exists(edited) or mesh_kind != '2dgs'
+    m = None
     if os.path.exists(source) and use_2dgs:
         m = trimesh.load(source, force='mesh'); m.apply_scale(s)
         c = m.triangles_center
@@ -946,8 +1079,16 @@ def collision(run, tour, faces=150000):
         if len(m.faces) > faces:
             try: m = m.simplify_quadric_decimation(face_count=faces)
             except Exception as e: print('mesh simplify failed, keeping', len(m.faces), 'faces:', str(e)[:120], flush=True)
-        if len(m.faces): parts.append(m)
-        else: print('WARNING: 2DGS mesh had no faces inside the room box; room and wall boundaries only', flush=True)
+        if not len(m.faces): print('WARNING: 2DGS mesh had no faces inside the room box; room and wall boundaries only', flush=True); m = None
+    if old:                                                                               # every side of the plan is a wall
+        if wj and wj.get('outline'): parts = [collide.slab(lo, hi)]
+        else: parts = [trimesh.load(f'{tour}/room_collision.glb', force='mesh')] if os.path.exists(f'{tour}/room_collision.glb') else []
+        if wj: parts += [collide.wall_box(sg, float(wj.get('height', 2.5))) for sg in wj['walls'] + wj.get('open', []) if np.hypot(sg[2] - sg[0], sg[3] - sg[1]) >= 0.3]
+        if m is not None: parts.append(m)
+    else:
+        parts, rep = collide.assemble(lo, hi, wj, m, ng.camera_path(tour), float((wj or {}).get('height', max(2.5, float(hi[1])))),
+                                      lambda *a: print(*a, flush=True))
+        json.dump(rep, open(f'{tour}/collision.json', 'w'), indent=1)
     if parts:
         trimesh.util.concatenate(parts).export(f'{tour}/collision.glb')
         print('collision:', sum(len(x.faces) for x in parts), 'faces,', round(os.path.getsize(f'{tour}/collision.glb') / 1e6, 1), 'MB', flush=True)
@@ -978,6 +1119,55 @@ def ar_map(run, tour, cap=600000, grid=0.01):
     print('AR map:', len(p), 'points,', round(os.path.getsize(f'{tour}/ar_map.bin') / 1e6, 1), 'MB', flush=True); return len(p)
 
 
+def overview(run, tour, faces=int(os.environ.get('TOUR_OVERVIEW_FACES', 160000)), cell=0.04):
+    """The clean overview ("dollhouse") as a coloured mesh, the way Matterport's and Nukxon's are (13 Dec, read from Nukxon's
+    viewer: a 0.9 MB mesh for the overview, splats only for standing inside). Source: the run's room mesh (mesh_tsdf.py: TSDF
+    fusion of rendered depth, each vertex coloured from the real photos), in room metres like collision.glb, cut to the room
+    box. Seen from above, splats of a walk capture are a haze of large faint blobs never seen from the filmed path; this mesh
+    has none. The floor is where the mesh has most holes (dark mats, shiny floor: no depth), so the floor is laid again as a
+    grid of `cell` squares at y = 0 over the room's outline, each coloured from the nearest floor vertices of the mesh.
+    Simplified to `faces`, colours taken back from the full mesh by nearest vertex. -> <tour>/overview.glb. None without a mesh."""
+    import trimesh
+    from scipy.spatial import cKDTree
+    src = next((f for f in (f'{run}/mesh/mesh-edited.glb', f'{run}/mesh/mesh.glb') if os.path.exists(f)), None)
+    if not src or not os.path.exists(f'{tour}/plan.json'): return None
+    pl = json.load(open(f'{tour}/plan.json')); s = pl['scale']; lo, hi = np.array(pl['box'][:3]), np.array(pl['box'][3:])
+    m = trimesh.load(src, force='mesh'); m.apply_scale(s)
+    if not len(m.faces) or m.visual.kind != 'vertex': return None
+    full_v, full_c = np.asarray(m.vertices), np.asarray(m.visual.vertex_colors)[:, :3]
+    cut = float(hi[1]) - 0.4                                                               # no ceiling: seen from above, the room opens
+    c = m.triangles_center; m.update_faces(np.all((c >= lo - [0.05, 0.02, 0.05]) & (c <= hi + [0.05, 0, 0.05]), 1) & (c[:, 1] > 0.03) & (c[:, 1] < cut))
+    m.remove_unreferenced_vertices()
+    if len(m.faces) > faces:
+        try: m = m.simplify_quadric_decimation(face_count=faces)
+        except Exception as e: print('overview simplify failed:', str(e)[:120], flush=True)
+    tree = cKDTree(full_v); _, k = tree.query(np.asarray(m.vertices)); col = full_c[k]
+    # which side to look from: faces point at the cameras that saw them (mesh_tsdf), so the filmed sides of the walls and
+    # furniture face the side the room is best seen from; seen from the other side they are the unfilmed backs
+    fn, fa = np.asarray(m.face_normals), np.asarray(m.area_faces); wall = np.abs(fn[:, 1]) < 0.3
+    vd = (fn[wall][:, [0, 2]] * fa[wall][:, None]).sum(0); vd = vd / (np.linalg.norm(vd) or 1)
+    parts = [trimesh.Trimesh(m.vertices, m.faces, vertex_colors=np.c_[col, np.full(len(col), 255)].astype(np.uint8), process=False)]
+    fl = full_v[:, 1] < 0.06; wj = json.load(open(f'{tour}/walls.json')) if os.path.exists(f'{tour}/walls.json') else {}
+    if fl.sum() > 100:                                                                     # the floor again, coloured from the mesh's floor
+        xs, zs = np.arange(lo[0], hi[0], cell), np.arange(lo[2], hi[2], cell); X, Z = np.meshgrid(xs, zs, indexing='ij')
+        ctr = np.c_[X.ravel() + cell / 2, Z.ravel() + cell / 2]; ol = wj.get('outline')
+        if ol and len(ol) > 2:
+            P = np.asarray(ol, float); x, y = ctr[:, 0][:, None], ctr[:, 1][:, None]        # even-odd rule (no matplotlib on the publish runner)
+            x1, y1, x2, y2 = P[:, 0], P[:, 1], np.roll(P[:, 0], -1), np.roll(P[:, 1], -1)
+            hit = ((y1 > y) != (y2 > y)) & (x < (x2 - x1) * (y - y1) / np.where(y2 == y1, 1e-12, y2 - y1) + x1)
+            ctr = ctr[hit.sum(1) % 2 == 1]
+        ft = cKDTree(full_v[fl][:, [0, 2]]); _, kk = ft.query(ctr, k=8); fc = np.median(full_c[fl][kk], 1)
+        n = len(ctr); q = np.array([[0, 0], [cell, 0], [cell, cell], [0, cell]]) - cell / 2
+        v = (ctr[:, None, :] + q[None]).reshape(-1, 2); v = np.c_[v[:, 0], np.full(len(v), 0.005), v[:, 1]]
+        f = (np.arange(n)[:, None] * 4 + np.array([[0, 2, 1], [0, 3, 2]]).reshape(1, 6)).reshape(-1, 3)
+        vc = np.repeat(fc, 4, 0); parts.append(trimesh.Trimesh(v, f, vertex_colors=np.c_[vc, np.full(len(vc), 255)].astype(np.uint8), process=False))
+    out = trimesh.util.concatenate(parts); out.export(f'{tour}/overview.glb')
+    info = dict(faces=int(len(out.faces)), mb=round(os.path.getsize(f'{tour}/overview.glb') / 1e6, 2), floor_cells=int(n) if fl.sum() > 100 else 0,
+                view=[round(float(vd[0]), 3), round(float(vd[1]), 3)], cut=round(cut, 2))
+    json.dump(info, open(f'{tour}/overview.json', 'w'))
+    print('overview:', info, flush=True); return info
+
+
 def navgrid(tour):
     """Walkable grid for routes to places: <tour>/collision.glb -> <tour>/nav.json (navgrid.py: what blocks a standing person,
     grown by a body radius, only the part joined to the filmed walk). The browser runs A* on it (poi_core.js). collision.glb is
@@ -990,6 +1180,9 @@ def navgrid(tour):
         print('nav grid failed:', type(e).__name__, str(e)[:160], flush=True)
         if os.path.exists(f'{tour}/nav.json'): os.remove(f'{tour}/nav.json')
     print('nav grid:', info if info else 'none: no routes in this tour', flush=True)
+    try:                                                                                  # a body walked along the filmed path and between
+        import collide; collide.check(tour, lambda *a: print(*a, flush=True))             # all places: where it is stopped (collision_check.json)
+    except Exception as e: print('walk test not run:', type(e).__name__, str(e)[:160], flush=True)
     return info
 
 
@@ -1022,6 +1215,12 @@ def patch_js(js):
     if 'window.nammaFly' not in js:                                   # the drone (fly) camera too: Take me there glides it (30 Nov)
         js, k = re.subn(r'fly\s*:\s*new\s+([\w$]+)\(\)', r'fly: (window.nammaFly = new \1())', js, count=1)
         if not k: print('patch_js: fly controller not found in this viewer build: Take me there walks instead', flush=True)
+    if 'window.nammaCF' not in js:                                    # the post-effect frame: cinematic focus switches its depth of field (13 Dec)
+        js, k = re.subn(r'([\w$]+)(\.rendering\.renderFormats\s*=)', r'(window.nammaCF = \1)\2', js, count=1)
+        if not k: print('patch_js: camera frame not found in this viewer build: cinematic focus stays off', flush=True)
+    if 'window.nammaOrbit' not in js:                                 # the orbit camera: the overview places it outside the room (13 Dec)
+        js, k = re.subn(r'orbit\s*:\s*new\s+([\w$]+)(?:\(\))?(?=[,}\s])', r'orbit: (window.nammaOrbit = new \1())', js, count=1)   # minified builds: orbit:new Zq,
+        if not k: print('patch_js: orbit controller not found in this viewer build: the overview button stays hidden', flush=True)
     return re.sub(r'WALK_MIN_HORIZONTAL_RANGE\s*=\s*5\b', 'WALK_MIN_HORIZONTAL_RANGE = 2', js)
 
 
@@ -1043,7 +1242,7 @@ MODEL_PICK = ('var T=q.get("model")||"";try{if(/^(lite|full)$/.test(T))sessionSt
 GAMEPAD_SHIM = 'try{if(typeof navigator!=="undefined"&&typeof navigator.getGamepads!=="function")navigator.getGamepads=function(){return[];};}catch(e){}'
 
 
-def head(html, fmt, bud=4, levels=False):
+def head(html, fmt, bud=4, levels=False, poster=None):
     """The viewer start options, put first in <head>. Also used to update a published tour's page (tour_publish.py head).
     levels: the viewer has quality levels (1.42: localStorage 'quality' = performance / default / high); older ones (1.37-1.41)
     only have 'performanceMode' (half resolution). viewer_levels(index.js) tells which."""
@@ -1051,10 +1250,16 @@ def head(html, fmt, bud=4, levels=False):
                   html, count=1)                                                         # an earlier version
     # streamed LOD: no fixed budget (the viewer sizes it for the device), but 'fullload': the loading screen stays until full
     # detail is in, so nobody sees a blurry room first (owner, 30 Oct: "load full room at once ... else people think it's bad")
-    pre = 'if(!q.has("fullload"))q.set("fullload","1");' if fmt == 'lod' else 'if(!q.has("budget"))q.set("budget","%d");' % bud
+    # 10 Dec: a streamed tour now shows its coarse level at once and sharpens as the rest arrives (a phone on 4G waited 25.6 s
+    # for the first picture of the live switch room: measured with scripts/site_look/cdp.mjs --mobile --net 4g). The page says
+    # "Sharpening" while detail is still coming, so nobody takes the first seconds for the final quality (the worry of 30 Oct,
+    # when the whole room was held back until everything was in; ?fullload=1 still does that).
+    pre = 'if(q.get("fullload")==="0")q.delete("fullload");' if fmt == 'lod' else 'if(!q.has("budget"))q.set("budget","%d");' % bud
     # Collision geometry overlay is opt-in: leave it off unless a visitor explicitly asks for it.
     # This avoids showing the collision volume on first load across desktop and mobile browsers.
     pre += 'if(!q.has("showcollision"))q.set("showcollision","0");'
+    # 12 Dec, tried and dropped: holding the collision mesh until the first picture gained about 0.4 s on throttled 4G (runs vary
+    # by a second) but made walk mode wait 7-13 s longer, since the mesh then had the line to itself only afterwards.
     # Picture quality by device (owner, 27 Nov: "small devices cant handle this so for them quality can be reduced by default ...
     # by default it should be balanced for all devices"). Until now EVERY device got the lowest setting (performance mode =
     # half resolution; measured on the live switch-room tour: a 3024x1724 screen drew 1512x862). Three levels:
@@ -1085,17 +1290,59 @@ def head(html, fmt, bud=4, levels=False):
              'gap:14px;pointer-events:none;color:#e0dcdd;font:14px Arial,sans-serif;text-align:center;padding:0 24px}'
              'body.namma-ready #nm-load{display:none}body:not(.namma-ready) .sse-loadingWrap{display:none}'
              'body:has(#nm-fp[style*="flex"]) #nm-load,body:has(#nm-help[style*="flex"]) #nm-load{visibility:hidden}'
-             '#nm-load i{width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.12);border-top-color:#e8a96b;'
-             'animation:nmspin .9s linear infinite}#nm-load small{color:#aaa;font-size:12px;max-width:440px;line-height:1.5}'
-             'body.namma-fail #nm-load{display:flex}body.namma-fail #nm-load i{display:none}'
+             # a picture of the room behind the spinner from the first moment (a filmed frame, blurred and dimmed), not a black screen
+             '#nm-load .p{position:absolute;inset:-48px;z-index:-1;background:#111 center/cover no-repeat;filter:blur(18px) brightness(.5)}'
+             # Owner, 10 Dec: "if the model is not loaded, [the] loading full model indication with % should be at the center".
+             # Two phases, one place (the centre), always a number: 1. the cover, "Loading the room NN%", until the first picture;
+             # 2. on a streamed tour, a small pill "Loading full detail NN%" over the live scene until every piece is in. The pill
+             # takes no taps (the room is already usable) and leaves by itself.
+             '#nm-sharp{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:24;display:none;'
+             'align-items:center;gap:10px;height:44px;padding:0 18px 0 12px;border-radius:22px;background:rgba(17,17,17,.72);color:#f3efef;'
+             'font:600 14px Arial,sans-serif;pointer-events:none;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);'
+             'box-shadow:0 4px 18px rgba(0,0,0,.35);white-space:nowrap;transition:opacity .5s}'
+             '#nm-sharp.ok{opacity:0}#nm-sharp b{font-variant-numeric:tabular-nums;min-width:38px;text-align:right;color:#f0b77c}'
+             '#nm-sharp i,#nm-load .r i{--p:0;border-radius:50%;background:conic-gradient(#e8a96b calc(var(--p)*1%),rgba(255,255,255,.2) 0);'
+             '-webkit-mask:radial-gradient(farthest-side,transparent 64%,#000 66%);mask:radial-gradient(farthest-side,transparent 64%,#000 66%)}'
+             '#nm-sharp i{width:22px;height:22px}'
+             '#nm-load .r{position:relative;width:84px;height:84px}#nm-load .r i{position:absolute;inset:0}'
+             '#nm-load .r i.s{background:conic-gradient(#e8a96b 25%,rgba(255,255,255,.14) 0);animation:nmspin .9s linear infinite}'   # no number yet: it spins
+             '#nm-load .r em{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:600 20px Arial,sans-serif;'
+             'font-style:normal;font-variant-numeric:tabular-nums;color:#f3efef}#nm-load b{font-size:16px}'
+             '#nm-load small{color:#bbb;font-size:13px;max-width:440px;line-height:1.5;min-height:1.5em}'
+             'body.namma-fail #nm-load{display:flex}body.namma-fail #nm-load .r{display:none}'
+             '@media (prefers-reduced-motion:reduce){#nm-load .r i.s{animation:none}#nm-sharp{transition:none}}'
              '@keyframes nmspin{to{transform:rotate(360deg)}}</style>'
              # 29 Nov, tester: "stuck on Loading the room" in a browser with no 3D graphics (no WebGL, no WebGPU adapter): the viewer
              # throws "Failed to create a graphics device" and stops; the spinner ran for 2 min. Now: say so, at once, and how to fix it.
-             '<script>(function(){var t0=Date.now(),L=null,bad=false,k=0,R=/graphics device|webgl|webgpu/i,'
+             '<script>(function(){var POSTER=%POSTER%,t0=Date.now(),L=null,bad=false,k=0,R=/graphics device|webgl|webgpu/i,'
+             # streamed tours: "Sharpening" while pieces of the model are still arriving (2.5 s without a new one = done)
+             'lodT=0,lodN=0,F0=0,metaU=null;try{new PerformanceObserver(function(l){l.getEntries().forEach(function(e){if(/\\/lod\\//.test(e.name)){lodT=Date.now();lodN++;'
+             # how many files the finest level has (the model's own index, already in the browser's cache): the percentage can
+             # then move with every file that arrives, not only when a whole piece is switched on
+             'if(!metaU&&/lod-meta\\.json/.test(e.name)){metaU=e.name;fetch(metaU).then(function(r){return r.json();}).then(function(m){var S={},w=function(n){'
+             'if(n.lods&&n.lods["0"])S[n.lods["0"].file]=1;(n.children||[]).forEach(w);};w(m.tree);F0=8*Object.keys(S).length;}).catch(function(){});}'
+             '}});}).observe({type:"resource",buffered:true});}catch(e){}'
+             # The viewer (engine 2.23, GSplatAssetLoader) fetches a streamed model two pieces at a time; measured on the switch room
+             # (10 Dec, laptop, 8 runs): all detail in after 42-81 s with 2, 15-18 s with 8-12, frame rate unchanged. 8 here, 6 on phones.
+             'ld=null,CONC=(navigator.maxTouchPoints>0&&Math.min(screen.width,screen.height)<700)?6:8,'
+             'eng=setInterval(function(){try{var A=window.app,g=A&&A.systems&&A.systems.gsplat,l,i,o;if(!g)return;'
+             'if(ld===null){ld=-1;g.on("frame:ready",function(c,y,r,n){ld=n;});}'          # pieces asked for and not yet shown
+             'l=A.assets.list();for(i=0;i<l.length;i++){o=l[i].resource&&l[i].resource.octree;if(o&&o.assetLoader){o.assetLoader.maxConcurrentLoads=CONC;window.nammaConc=CONC;clearInterval(eng);}}'
+             '}catch(e){}},50);setTimeout(function(){clearInterval(eng);},120000);'
+             'var sharp=function(d){if(!lodN)return;var s=document.createElement("div"),ts=Date.now(),pk=0,z=0,j,n0=lodN;s.id="nm-sharp";s.setAttribute("role","status");'
+             's.innerHTML="<i></i><span>Loading full detail</span><b>0%</b>";d.appendChild(s);s.style.display="flex";window.nammaSharp={done:null,pct:0};'
+             'var fin=function(){clearInterval(j);s.lastChild.textContent="100%";s.firstChild.style.setProperty("--p",100);window.nammaSharp.pct=100;'
+             'window.nammaSharp.done=Date.now()-t0;setTimeout(function(){s.classList.add("ok");},500);setTimeout(function(){s.remove();},1100);};'
+             'j=setInterval(function(){if(ld===null||ld<0){if(Date.now()-lodT>2500&&Date.now()-ts>4000)fin();return;}'   # no engine signal: the old rule
+             'pk=Math.max(pk,ld);var p=pk?Math.round(100*(1-ld/pk)):0;if(F0)p=Math.max(p,Math.min(96,Math.round(100*(lodN-n0)/F0)));'
+             'p=Math.max(window.nammaSharp.pct,Math.min(99,p));window.nammaSharp.pct=p;'
+             's.lastChild.textContent=p+"%";s.firstChild.style.setProperty("--p",p);'
+             'if(ld===0&&(pk>0||Date.now()-ts>3000)){if(++z>=4)fin();}else z=0;},250);};var k9=0,'
              'mk=function(d){L=document.createElement("div");L.id="nm-load";L.setAttribute("role","status");d.appendChild(L);'
-             'L.innerHTML="<i></i><b>Loading the room</b><small>Getting everything ready…</small>";},'
+             'L.innerHTML="<div class=p></div><div class=r><i class=s></i><em></em></div><b>Loading the room</b><small></small>";'
+             'if(POSTER)L.firstChild.style.backgroundImage="url("+POSTER+")";},'
              'fail=function(){if(bad)return;bad=true;clearInterval(k);var go=function(){var d=document.body;if(!d)return setTimeout(go,100);if(!L)mk(d);'
-             'L.innerHTML="<i></i><b>This browser cannot show the 3D room</b><small>3D graphics (WebGL) are switched off or not available here. '
+             'L.innerHTML="<b>This browser cannot show the 3D room</b><small>3D graphics (WebGL) are switched off or not available here. '
              'Turn on hardware acceleration (Chrome or Edge: Settings, System, Use graphics acceleration), update the browser, '
              'or open this link on another device.</small>";d.classList.add("namma-fail");};go();};'
              'window.nammaNoGfx=function(){return bad;};'
@@ -1108,17 +1355,125 @@ def head(html, fmt, bud=4, levels=False):
              'var t=document.querySelector(".sse-loadingText"),p=t&&/(\\d+)\\s*%/.exec(t.textContent||""),m=L.querySelector("small");'
              'var st=v&&v.state,q=new URLSearchParams(location.search);'
              'if(st&&st.hasCollisionOverlay&&q.get("showcollision")!=="0"&&!st.collisionOverlayEnabled)st.collisionOverlayEnabled=true;'
-             'if(p)m.textContent=p[1]+"%";else if(s>90&&!(st&&st.loaded))m.textContent="Taking longer than usual. Check your connection and reload.";'
-             'if((st&&st.loaded)||s>120){d.classList.add("namma-ready","namma-show");clearInterval(k);}},200);})();</script>')
+             'var pc=p?+p[1]:(st&&typeof st.progress==="number"?st.progress:null),ri=L.querySelector(".r i"),re=L.querySelector(".r em");'
+             'if(pc!==null&&pc>0&&ri){ri.className="";ri.style.setProperty("--p",pc);re.textContent=pc+"%";window.nammaLoadPct=pc;}'
+             'if(s>90&&!(st&&st.loaded))m.textContent="Taking longer than usual. Check your connection and reload.";'
+             'if((st&&st.loaded)||s>120){d.classList.add("namma-ready","namma-show");clearInterval(k);window.nammaShown=Date.now()-t0;sharp(d);}},200);})();</script>')
+    cover = cover.replace('%POSTER%', json.dumps('./' + poster) if poster else 'null')
     # Stable tour URLs can leave old assets in browser cache; version all changed files on each publish.
     cache = os.urandom(6).hex()
     html = re.sub(r'href="\./index\.css(?:\?[^"]*)?"', lambda _: f'href="./index.css?v={cache}"', html, count=1)
+    # 12 Dec: the static Space sends files uncompressed, so the 2.35 MB viewer script went over the line as it is (2 s of a
+    # phone's 4G before anything starts). The tour now also carries index.js.gzb (gzip, 0.63 MB); the page fetches that, unpacks
+    # it with the browser's own DecompressionStream and imports it. Any failure (old browser, file missing) imports index.js.
+    loader = JS_LOADER.replace('%V%', cache)
+    html = re.sub(r"import \{ createViewer \} from '\./index\.js(?:\?v=[0-9a-f]*)?';", lambda _: loader, html, count=1)
+    html = re.sub(r"const \{ createViewer \} = await \(async \(\) => \{ const v = '[0-9a-f]*'.*?return await import\(p\); \} \}\)\(\);",
+                  lambda _: loader, html, count=1)                                  # a page built before: the loader renewed
     html = html.replace("from './index.js';", f"from './index.js?v={cache}';", 1)
     html = re.sub(r'("collisionUrl"\s*:\s*")\./collision\.glb(?:\?[^"]*)?(")',
                   lambda m: m.group(1) + f'./collision.glb?v={cache}' + m.group(2), html, count=1)
+    if 'name="robots"' not in html:                                                 # 14 Dec owner: no indexing, no AI use (LICENSE)
+        html = html.replace('<head>', '<head>\n    <meta name="robots" content="noindex, nofollow, noarchive, noai, noimageai">', 1)
     return html.replace('<head>', '<head>\n    <script>(function(){var q=new URLSearchParams(location.search);' + pre +
                         'history.replaceState(null,"",location.pathname+"?"+q.toString()+location.hash);})();</script>' +
                         cover, 1)
+
+
+STAGE_WORDS = {'frames': 'Frames picked from the video', 'cameras': 'Camera positions solved', 'dense start': 'Dense starting points',
+               'speed checks': 'Speed checks', 'plan': 'Training plan chosen', 'mesh': 'Solid mesh for walking', 'objects': 'Objects and search index'}
+
+
+def build_facts(info, budget=None, metrics=None, now=None):
+    """What the tour says about how it was made (build.json, shown under "This twin" in the page): each stage's minutes from the
+    run's budget.json, the size of the place, the quality score, the cost. Only what was measured: a missing source leaves its
+    lines out. 10 Dec, Round 3: the judges read turnaround off the tour itself."""
+    import datetime
+    info, budget, metrics = info or {}, budget or {}, metrics or {}; out = {}
+    stages = []
+    for s in budget.get('stages') or []:
+        if not isinstance(s, dict) or not isinstance(s.get('minutes'), (int, float)): continue
+        n = str(s.get('stage', '')); w = STAGE_WORDS.get(n) or ('Training the 3D model' + (f" ({n[6:]})" if n[6:] not in ('', 'full') else '') if n.startswith('train ') else n.capitalize())
+        stages.append(dict(name=w, minutes=round(float(s['minutes']), 1)))
+    if stages: out['stages'] = stages
+    if isinstance(budget.get('minutes'), (int, float)): out['build_minutes'] = int(budget['minutes'])       # the whole Kaggle session
+    elif stages: out['build_minutes'] = int(round(sum(s['minutes'] for s in stages)))
+    for k_out, k_in, src in (('frames', 'frames', info), ('filmed_seconds', 'walk_seconds', info), ('spots', 'spots', info), ('objects', 'objects', info), ('scene_mb', 'scene_mb', info)):
+        if isinstance(src.get(k_in), (int, float)): out[k_out] = src[k_in]
+    nav = info.get('nav') if isinstance(info.get('nav'), dict) else {}
+    if isinstance(nav.get('walkable_m2'), (int, float)): out['walkable_m2'] = nav['walkable_m2']
+    rb = info.get('room_box')
+    if rb and len(rb) == 2: out['room_m'] = [round(float(rb[1][i] - rb[0][i]), 1) for i in (0, 2, 1)]            # length, width, height
+    p = metrics.get('heldout_psnr_exposure_fair') or metrics.get('heldout_psnr')
+    if isinstance(p, (int, float)): out['psnr_db'] = round(float(p), 2)
+    if isinstance(metrics.get('heldout_ssim_exposure_fair') or metrics.get('heldout_ssim'), (int, float)): out['ssim'] = round(float(metrics.get('heldout_ssim_exposure_fair') or metrics['heldout_ssim']), 3)
+    if isinstance(metrics.get('splats'), (int, float)): out['splats'] = int(metrics['splats'])
+    out.update(cost_inr=0, where='Free cloud GPUs (Kaggle, 2 x T4), started from GitHub Actions; hosted free on Hugging Face',
+               published=(now or datetime.datetime.now(datetime.timezone.utc)).strftime('%Y-%m-%dT%H:%M:%SZ'))
+    return out
+
+
+def write_build_log(tour, budget=None, metrics=None):
+    """build.json in the tour folder (build_facts). A build.json already there keeps its measured lines when this call has no
+    source for them (a page-only update must not wipe the stage minutes)."""
+    try: info = json.load(open(f'{tour}/tour.json'))
+    except (OSError, ValueError): info = {}
+    try: old = json.load(open(f'{tour}/build.json'))
+    except (OSError, ValueError): old = {}
+    new = build_facts(info, budget, metrics); out = dict({k: v for k, v in old.items() if k not in new}, **new)
+    json.dump(out, open(f'{tour}/build.json', 'w'), indent=1); return out
+
+
+JS_LOADER = ("const { createViewer } = await (async () => { const v = '%V%', p = new URL('./index.js?v=' + v, location.href).href;"
+             " try { if (typeof DecompressionStream !== 'function') throw 0; const r = await fetch('./index.js.gzb?v=' + v); if (!r.ok) throw 0;"
+             " const t = (await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text()).replace(/import\\.meta\\.url/g, JSON.stringify(p));"
+             " if (t.length < 100000) throw 0; const m = await import(URL.createObjectURL(new Blob([t], { type: 'text/javascript' })));"
+             " window.nammaJsGz = 1; return m; } catch (e) { window.nammaJsGz = 0; return await import(p); } })();")
+
+
+def copy_avatar(tour):
+    """avatar.glb (the walking guide's character, scripts/avatar/build_avatar.py) into the tour, if the repo has it."""
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'avatar', 'avatar.glb')
+    if os.path.exists(src): shutil.copy(src, os.path.join(tour, 'avatar.glb')); return os.path.getsize(src)
+    return None
+
+
+def gzip_js(tour):
+    """index.js.gzb beside index.js: the same script gzipped, for JS_LOADER. Returns its size in bytes, or None."""
+    import gzip
+    src = os.path.join(tour, 'index.js')
+    if not os.path.exists(src): return None
+    data = open(src, 'rb').read(); out = os.path.join(tour, 'index.js.gzb')
+    with open(out, 'wb') as f: f.write(gzip.compress(data, 9, mtime=0))
+    print(f'viewer script packed: {len(data) / 1e6:.2f} MB -> {os.path.getsize(out) / 1e6:.2f} MB', flush=True)
+    return os.path.getsize(out)
+
+
+def minify_js(path):
+    """The viewer script made smaller, in place (esbuild, MIT, through npx; names of object fields are kept, so the page's hooks
+    into the walk controller still work). 10 Dec: the static Space sends index.js as it is, 3.9 MB with no compression, which
+    is 3.5 s of a phone's 4G line before anything can start. Skipped when it is already small, when TOUR_MINIFY=0, or when
+    esbuild cannot run (the file is then left as it was). Returns (bytes before, bytes after) or None."""
+    if os.environ.get('TOUR_MINIFY') == '0' or not os.path.exists(path): return None
+    n0 = os.path.getsize(path); src = open(path, encoding='utf-8').read()
+    if src.count('\n') < 500: return None                                                # one long line already
+    tmp = path + '.min.js'
+    try:
+        r = subprocess.run(f'npx --yes esbuild@0.25.0 "{path}" --minify --format=esm --log-level=error --outfile="{tmp}"', shell=True, capture_output=True, text=True, timeout=300)
+        out = open(tmp, encoding='utf-8').read() if r.returncode == 0 and os.path.exists(tmp) else ''
+        ok = len(out) > 300000 and ('nammaWalk' in out) == ('nammaWalk' in src) and 'createViewer' in out
+        if ok: open(path, 'w', encoding='utf-8', newline='').write(out); print(f'viewer script: {n0 / 1e6:.2f} MB -> {len(out.encode()) / 1e6:.2f} MB', flush=True)
+        else: print('viewer script not made smaller:', (r.stderr or r.stdout or 'output looks wrong')[-200:], flush=True)
+        return (n0, os.path.getsize(path)) if ok else None
+    except Exception as e: print('viewer script not made smaller:', type(e).__name__, str(e)[:120], flush=True); return None
+    finally:
+        if os.path.exists(tmp): os.remove(tmp)
+
+
+def poster_of(tour):
+    """The picture shown blurred behind the loading spinner: poster.jpg (plan() writes it: the first frame of the walk), else the
+    first spot's photo, else none."""
+    return next((x for x in ('poster.jpg', 'thumbs/spot1.jpg') if os.path.exists(os.path.join(tour, x))), None)
 
 
 def viewer_levels(js):
@@ -1141,6 +1496,18 @@ def build(run, tour, public, st='npx --no-install splat-transform'):
     v = PlyData.read(f"{run}/{os.environ.get('TOUR_MODEL', 'full/model.ply')}")['vertex'].data   # TOUR_MODEL=solid/clean.ply: cleaned
     bad = smear_mask(v, b, s) if os.environ.get('TOUR_SMEAR') == '1' else np.zeros(len(v), bool)
     PlyData([PlyElement.describe(v[~bad], 'vertex')]).write(f'{tour}/clean.ply'); print(f'smears removed: {bad.sum()} of {len(v)}', flush=True)
+    # TOUR_FLOATERS=1: splat-transform's voxel floater filter (-F) as its own pass. It voxelises on a graphics device (11 Dec: with
+    # `-g cpu` it stops with "filterFloaters requires a createDevice function"), so it is tried with the runner's software Vulkan
+    # driver; where no device answers, the tour is built without it and the log says so.
+    if os.environ.get('TOUR_FLOATERS') == '1':
+        n0, done = int((~bad).sum()), False
+        for g in ([os.environ['TOUR_GPU']] if os.environ.get('TOUR_GPU') else ['', '-g 0', '-g 1']):
+            r = subprocess.run(f'{st} -w {g} {tour}/clean.ply -F {tour}/clean_f.ply', shell=True, capture_output=True, text=True)
+            print(f'floater filter [{g or "default device"}]: exit {r.returncode}\n' + '\n'.join((r.stdout + r.stderr).strip().splitlines()[-12:]), flush=True)
+            if r.returncode == 0 and os.path.exists(f'{tour}/clean_f.ply'):
+                n1 = len(PlyData.read(f'{tour}/clean_f.ply')['vertex'].data); os.replace(f'{tour}/clean_f.ply', f'{tour}/clean.ply')
+                print(f'floater filter: {n0 - n1} of {n0} splats removed ({100 * (n0 - n1) / max(n0, 1):.2f} %)', flush=True); done = True; break
+        if not done: print('floater filter: no graphics device here, the tour is built WITHOUT it', flush=True)
     # colour: SOG's spherical-harmonics clustering takes hours on a CPU (150k splats: SH1 208 s, SH3 > 300 s, SH0 2 s), so the
     # tour is PlayCanvas compressed PLY with SH band 1 (view-dependent colour). Measured on run 4's held-out frames
     # (final/tour_fidelity.py, fidelity/20261027-0745) all 3 bands scored 2 dB higher, but the owner rejected that tour
@@ -1155,10 +1522,10 @@ def build(run, tour, public, st='npx --no-install splat-transform'):
         shutil.rmtree(f'{tour}/lod', ignore_errors=True); os.makedirs(f'{tour}/lod')   # streams full detail near the camera
     cmd = (f'{st} -w -g cpu {tour}/clean.ply -H {sh} -r {E[0]:.6f},{E[1]:.6f},{E[2]:.6f} -t {t[0]:.6f},{t[1]:.6f},{t[2]:.6f} -s {s:.6f} '
            + (f'-B {",".join(f"{x:.4f}" for x in b)} ' if os.environ.get('TOUR_CROP') == '1' else '')
-           + ('-F ' if os.environ.get('TOUR_FLOATERS') == '1' else '') + f'-N {tour}/full_t.ply' if fmt == 'lod' else
+           + f'-N {tour}/full_t.ply' if fmt == 'lod' else
            f'{st} -w -g cpu {tour}/clean.ply -H {sh} -r {E[0]:.6f},{E[1]:.6f},{E[2]:.6f} -t {t[0]:.6f},{t[1]:.6f},{t[2]:.6f} -s {s:.6f} '
            + (f'-B {",".join(f"{x:.4f}" for x in b)} ' if os.environ.get('TOUR_CROP') == '1' else '')
-           + ('-F ' if os.environ.get('TOUR_FLOATERS') == '1' else '') + f'-N {out}')
+           + f'-N {out}')
     print(cmd, flush=True); subprocess.run(cmd, shell=True, check=True); os.remove(f'{tour}/clean.ply')
     if fmt == 'lod':                                                       # levels: 100 % (LOD 0), then decimated copies
         lv = [x for x in os.environ.get('TOUR_LOD_LEVELS', '30,10,3').split(',') if x]; parts = [f'{tour}/full_t.ply -l 0']
@@ -1176,14 +1543,16 @@ def build(run, tour, public, st='npx --no-install splat-transform'):
     try: ar_map(run, tour)                                                                  # never fail a tour build for this
     except Exception as e: print('AR map skipped:', type(e).__name__, str(e)[:120], flush=True)
     if os.path.exists(f'{tour}/collision.glb'): boot['collisionUrl'] = './collision.glb'
+    try: overview(run, tour)                                                               # the overview: room as a coloured mesh (13 Dec)
+    except Exception as e: print('overview skipped:', type(e).__name__, str(e)[:120], flush=True)
     nav = navgrid(tour)                                                                    # walkable grid for routes to places
     shutil.copy(f'{public}/index.css', tour)
     js = open(f'{public}/index.js').read()
-    assert 'WALK_MIN_HORIZONTAL_RANGE = 5' in js; open(f'{tour}/index.js', 'w').write(patch_js(js))
+    assert 'WALK_MIN_HORIZONTAL_RANGE = 5' in js; open(f'{tour}/index.js', 'w').write(patch_js(js)); minify_js(f'{tour}/index.js'); gzip_js(tour); copy_avatar(tour)
     html = open(f'{public}/index.html').read(); a = html.index('id="sse-bootstrap">') + len('id="sse-bootstrap">'); c = html.index('</script>', a)
     html = (html[:a] + '\n' + json.dumps(boot) + '\n        ' + html[c:]).replace('<title>SuperSplat Viewer</title>', '<title>NAMMA 3D tour</title>')
     nsp = len(v) - int(bad.sum()); bud = max(4, int(np.ceil(nsp / 1e6)) + 1)                 # the viewer's splat budget, millions
-    html = head(html, fmt, bud, viewer_levels(js))
+    html = head(html, fmt, bud, viewer_levels(js), poster_of(tour))
     html = html.replace("createViewer({ container: document.body, settings, ...options });",
                         "window.viewer = await createViewer({ container: document.body, settings, ...options });")
     if os.path.exists(f'{tour}/overlay.json'): html = overlay(html)

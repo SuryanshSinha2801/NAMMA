@@ -26,9 +26,18 @@ class Runner:
 
             if cfg.pose_noise:
                 pass
+            if cfg.use_bilateral_grid:
+                grid_y, grid_x = torch.meshgrid(
+                    (torch.arange(height, device=self.device) + 0.5) / height,
+                    (torch.arange(width, device=self.device) + 0.5) / width,
+                    indexing="ij",
+                )
     def eval(self):
         for i in range(3):
+            masks = data["mask"].to(device) if "mask" in data else None
             height, width = pixels.shape[1:3]
+
+            torch.cuda.synchronize()
 def main(local_rank, world_rank, world_size, cfg):
     runner = Runner(local_rank, world_rank, world_size, cfg)
 '''
@@ -38,10 +47,13 @@ def test_patch_applies_once_and_compiles(tmp_path):
     f = tmp_path / 'simple_trainer.py'; f.write_text(TRAINER)
     assert fast_patch.patch(str(f)) is True
     s = f.read_text(); compile(s, 'simple_trainer.py', 'exec')
-    assert s.count('fast_patch.thin(self.trainset)') == 1 and s.count('fast_patch.shrink(') == 1 and s.count('fast_patch.dense_points(') == 1
+    assert s.count('fast_patch.thin(self.trainset)') == 1 and s.count('fast_patch.shrink(') == 2 and s.count('fast_patch.dense_points(') == 1
     assert 'global BilateralGrid, color_correct, slice, total_variation_loss' in s      # the two-GPU import fix
     assert s.index('fast_patch.shrink(') < s.index('if cfg.pose_noise') and s.index('fast_patch.shrink(') < s.index('def eval')   # training loop only
     assert fast_patch.patch(str(f)) is True and f.read_text() == s                     # a second call changes nothing
+    tr, ev = s.index('def train'), s.index('def eval')                                  # crops: hook + colour grid in training,
+    assert tr < s.index('fast_patch.crop_step(') < s.index('if cfg.pose_noise') < s.index('_nm_off[0] if _nm_off') < ev   # whole frames
+    assert s.index('fast_patch.base_scale(') > ev                                        # at L px for the held-out scores
 
 
 def test_patch_leaves_an_unknown_trainer_alone(tmp_path):
@@ -169,3 +181,66 @@ def test_mesh_cameras_are_spread_over_the_whole_walk():
     got = mesh_tsdf.pick_cameras(items, 100); idx = [g[0] for g in got]
     assert len(got) == 100 and idx == sorted(idx) and idx[0] == 0 and idx[-1] == 923
     assert max(np.diff(idx)) <= 10                                                        # no stretch of the walk is left out
+
+
+def test_ppisp_kind_swaps_the_colour_grid_only_when_ppisp_is_installed():
+    """11 Dec: kind 'ppisp' turns the colour grid off and PPISP on; without the package the run keeps the colour grid."""
+    import fast_patch
+    old = fast_patch.PPISP_OK
+    try:
+        fast_patch.PPISP_OK = True; r = fast_patch.recipe('ppisp+dense', 15000, True, None)
+        assert r['grid'] == '' and 'NM_PPISP=1' in r['env']
+        fast_patch.PPISP_OK = False; r = fast_patch.recipe('ppisp+dense', 15000, True, None)
+        assert r['grid'] == '--use-fused-bilagrid' and 'NM_PPISP' not in r['env'] and any('PPISP' in n for n in r['notes'])
+    finally: fast_patch.PPISP_OK = old
+
+
+def test_ppisp_patch_fits_the_trainer_lines_it_names(tmp_path):
+    """Every edit of ppisp_patch names lines of gsplat 1.5.3's trainer; a made-up trainer with exactly those lines is patched
+    once, and a second call changes nothing."""
+    import ppisp_patch
+    t = tmp_path / 'simple_trainer.py'; t.write_text('\n'.join(a for a, _ in ppisp_patch.EDITS))
+    assert ppisp_patch.patch(str(t)) is True; one = t.read_text()
+    assert ppisp_patch.patch(str(t)) is True and t.read_text() == one and one.count('NM_PPISP') == 1
+    (tmp_path / 'other.py').write_text('print(1)\n'); assert ppisp_patch.patch(str(tmp_path / 'other.py')) is False
+
+
+# ---- full-size crops (11 Dec)
+def test_crop_token_needs_full_size_frames():
+    r = fast_patch.recipe('fbg+dense+prior+crop1024_0.5', 28000, dense='/x/d.npz', full='/w/data_full')
+    assert 'NM_CROP=1024:0.5:' in r['env'] and r['data'] == '/w/data_full' and r['notes'] == []
+    r = fast_patch.recipe('fbg+crop1024_0.5', 28000, full=None)                         # no full-size frames: trains as before
+    assert 'NM_CROP' not in r['env'] and r['data'] is None and len(r['notes']) == 1
+    r = fast_patch.recipe('ppisp+crop1024_0.5', 28000, full='/w/data_full')               # not wired into PPISP: says so
+    assert 'NM_CROP' not in r['env'] and r['data'] is None
+    r = fast_patch.recipe('fbg+res0.5_0.6+crop1024_0.5', 28000, full='/w/data_full')      # one size schedule only
+    assert 'NM_CROP' in r['env'] and 'NM_RES' not in r['env']
+    assert fast_patch.recipe('fbg+dense', 28000, full='/w/data_full')['data'] is None    # other variants keep the 1,440 px frames
+
+
+def test_crop_plan():
+    assert fast_patch.crop_plan(28000, '') is None
+    assert fast_patch.crop_plan(28000, '1024:0.5:1440') == (1024, 14000, 1440)
+    assert fast_patch.base_scale((2160, 3840), 1440) == 0.375 and fast_patch.base_scale((808, 1440), 1440) == 1.0
+
+
+def test_crop_step_moves_camera_depths_and_colour_grid_with_the_window():
+    torch = pytest.importorskip('torch')
+    H, W = 2160, 3840; px = torch.rand(1, H, W, 3); K = torch.tensor([[[2900.0, 0, 1920.0], [0, 2900.0, 1080.0], [0, 0, 1]]])
+    g = torch.stack(torch.meshgrid(torch.arange(50.0, W, 300.0), torch.arange(50.0, H, 300.0), indexing='xy'), -1).reshape(-1, 2)
+    pts = g[None]; dep = torch.arange(1.0, len(g) + 1.0)[None]                           # SfM samples every 300 px: any window holds some
+    plan = (1024, 100, 1440)
+    a, Ka, qa, off = fast_patch.crop_step(px, K, 99, plan, (pts, dep))                    # before the start: whole frame at 1440 px
+    assert a.shape == (1, 810, 1440, 3) and off is None and torch.allclose(Ka[0, 0, 0], K[0, 0, 0] * 0.375) and torch.equal(qa[1], dep)
+    b, Kb, qb, off = fast_patch.crop_step(px, K, 100, plan, (pts, dep), rng=np.random.RandomState(0))
+    y, x, h, w = off; assert b.shape == (1, 1024, 1024, 3) and (h, w) == (H, W)
+    assert torch.equal(b, px[:, y:y + 1024, x:x + 1024]) and Kb[0, 0, 2] == 1920 - x and Kb[0, 1, 2] == 1080 - y and K[0, 0, 2] == 1920   # input unchanged
+    assert qb[0].shape[1] == qb[1].shape[1] and qb[1].shape[1] >= 1                     # depth samples: only the ones inside, moved
+    assert (qb[0] >= 0).all() and (qb[0] <= 1023).all()
+    back = qb[0][0] + torch.tensor([float(x), float(y)]); idx = (qb[1][0] - 1).long()       # each kept sample: its own depth, moved
+    assert torch.allclose(back, g[idx]) and len(idx) == int(((g[:, 0] >= x) & (g[:, 0] <= x + 1023) & (g[:, 1] >= y) & (g[:, 1] <= y + 1023)).sum())
+    none = (torch.tensor([[[5.0, 5.0]]]), torch.tensor([[1.0]]))                          # a frame whose windows hold no sample:
+    c, Kc, qc, off = fast_patch.crop_step(px, K, 100, (64, 100, 1440), none, rng=np.random.RandomState(1))
+    assert off is None or qc[1].shape[1] == 1                                            # whole at 1440 px (or a lucky window)
+    small = torch.rand(1, 808, 1440, 3); d, Kd, _, off = fast_patch.crop_step(small, K, 100, (2048, 100, 1440))
+    assert off is None and d is small                                                    # frames smaller than the window: whole

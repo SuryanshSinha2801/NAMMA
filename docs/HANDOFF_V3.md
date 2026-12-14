@@ -13,7 +13,7 @@ Repo `github.com/RazyAnas/NAMMA` (public), branch **`claude/wonderful-cori-i3fn4
   One command: video in, best possible 3D model out. Owner wants "extreme photorealism" (like Marble / Tencent HY-World) and
   quick proofs. The YouTube method (Mickmumpitz / Matrix-3D: geometry → drone views → re-project real pixels → video model fills
   only the rest → retrain) is planned as step 6 (below).
-- **Owner**: Raiyan Razi (they/them), GitHub `RazyAnas`, Kaggle `anasrazy`, Hugging Face `anasrazy`. Time zone IST.
+- **Owner**: Anas Razy (they/them), GitHub `RazyAnas`, Kaggle `anasrazy`, Hugging Face `anasrazy`. Time zone IST.
 - **Rules** (keep them):
   - Don't ask questions, act. Short answers, plain words.
   - **Focus is 3D quality** (owner, 27 Oct: "i never asked u for object detection"): the object layer (objects3d.py,

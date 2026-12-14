@@ -1,0 +1,89 @@
+# BIGRUN.json "backend": "kaggle" (11 Dec, the owner chose free Kaggle over a rented card): a run on the second Kaggle account.
+# Otherwise: a run on a rented card (Modal) instead of Kaggle's free T4 (11 Dec): the same v3/run.py, at full frame size and with more
+# splats than 16 GB can hold. Only on round3/finale. Start: change "n" in colab/real_scenes/v3/BIGRUN.json and push.
+# The Kaggle and Hugging Face tokens stay on this runner; Modal gets the video, the settings and run.py (v3/big_gpu.py).
+# The tour is built and published here exactly as after a Kaggle job (link: tour_url.txt in the private results dataset).
+name: big
+on:
+  push:
+    branches: [round3/finale]
+    paths: [colab/real_scenes/v3/BIGRUN.json]
+concurrency:
+  group: big-gpu
+  cancel-in-progress: false
+env:
+  # the second Kaggle account (11 Dec): a Kaggle run started here goes beside fast.yml's, which uses the first account
+  KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_TOKEN_BACKUP || secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN }}
+  KAGGLE_FROM_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN }}   # the first account: patch runs fetch its run and clip (BIGRUN from_user)
+  HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+  HF_SPACE_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}
+  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}            # places named by Gemini (final/gemini_places.py); none: skipped
+  MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+  MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+  RUN_JSON: colab/real_scenes/v3/BIGRUN.json
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    env:
+      COLLECT: ""
+    outputs:
+      still_running: ${{ steps.go.outputs.still_running }}
+      kernel: ${{ steps.go.outputs.kernel }}
+    steps: &steps
+      - name: Room on the runner's disk (a 4K video is staged here before it goes to the card)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup && df -h / | tail -1
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/v3
+            colab/real_scenes/final
+            tests/v3
+            scripts
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q kaggle==2.2.5 six huggingface_hub pandas pillow numpy pytest modal
+      - name: Tests of the rented-card path and of the fast recipe
+        run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q trimesh && python -m pytest -q --confcutdir=tests/v3 tests/v3/test_big_gpu.py tests/v3/test_gemini_places.py tests/v3/test_fast.py -p no:cacheprovider
+      - name: Job on Kaggle (second account) or the rented card (stage -> run -> outputs -> tour)
+        id: go
+        run: python colab/real_scenes/v3/gh_run.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: big-out
+          path: |
+            out/*.json
+            out/*.log
+            out/*/metrics.json
+            out/*/qa_sheet.jpg
+            out/*/qa_detail.jpg
+            out/*/qa_detail_full.jpg
+            out/*/train.log
+            out/tour/tour.json
+          if-no-files-found: ignore
+  # Kaggle backend: a job still on Kaggle, or back after 4 hours, is collected here with a fresh 6 hours (as in fast.yml)
+  collect1:
+    needs: run
+    if: needs.run.outputs.still_running == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    env:
+      COLLECT: "1"
+      COLLECT_KERNEL: ${{ needs.run.outputs.kernel }}
+    outputs:
+      still_running: ${{ steps.go.outputs.still_running }}
+      kernel: ${{ steps.go.outputs.kernel }}
+    steps: *steps
+  collect2:
+    needs: collect1
+    if: needs.collect1.outputs.still_running == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    env:
+      COLLECT: "1"
+      COLLECT_KERNEL: ${{ needs.collect1.outputs.kernel }}
+    steps: *steps

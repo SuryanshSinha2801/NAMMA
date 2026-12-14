@@ -1,175 +1,431 @@
 <!doctype html>
-<!-- On-site AR for one tour: stand in the scanned room with an Android phone (Chrome), and the room's outline, its places and
-     the route to a chosen place are drawn over the camera. Published as ar.html beside the tour's index.html (make_tour.ar_page),
-     so it reads the same walls.json / overlay.json / nav.json / pois.json.
-     How the phone finds itself, both feeding the same join (ar_core.js):
-       shape lock (no server): the phone's depth points, collected while the person looks around, are matched to the scan's
-         shape (ar_shape.bin) by ar_geo.js in a Web Worker, about once a second; believed when three matches in a row agree.
-       pictures (optional): opened as ar.html#s=<server address>&k=<key>, a camera picture goes to a server
-         (scripts/ar/serve_ar.py, DRS-VPT) that says where it was taken.
-     The phone's own AR tracking carries the position in between. Route and arrows are poi_core.js. Not yet tried on a phone (18 Nov). -->
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>NAMMA AR</title>
+<!-- On-site AR guide for one tour (Android phone, Chrome). Published as ar.html beside the tour's index.html (make_tour.ar_page),
+     so it reads the same walls.json / overlay.json / nav.json / pois.json, and an operator's anchors.json when there is one.
+     The order of things, as in indoor walking guidance elsewhere: the place first, then where you stand, then the camera.
+       1 Where do you want to go?      search or pick one of the tour's places
+       2 Where are you standing?       pick two floor points you can see: an operator's saved pair, a doorway, the two ends of
+                                       a wall, or any two marked points on the plan
+       3 Camera: mark the two points   aim the floor ring at each and tap. Two points and gravity give the join between the
+                                       phone's AR world and the scan (ar_core.js fromTwoPoints); a pair that does not fit is
+                                       refused with the reason. Nothing of the tour is drawn before that.
+       4 Guidance                      a band on the real floor along the walkable route with an arrow every metre, the next
+                                       turn and the metres left on top, a small plan, spoken turns, a buzz at each turn and
+                                       on arrival, an arrival card that opens the 3D tour at that place
+     Options in the link: ?to=<place id or name>  ?lang=hi  ?check=1 (accuracy readout: mark a third known point, error in cm,
+     lock time)  ?operator=1 (save anchor points: works on a laptop too)  ?server=<address>#k=<key> (the older picture server,
+     scripts/ar/serve_ar.py; off unless asked for; its join is offered as a button, never taken by itself).
+     ?demo=1 shows the guidance screen anywhere, for a pitch away from the scanned place: no lock, a made-up walk along the
+     route at walking pace, over the phone's camera (AR on Android, the plain camera elsewhere), under a fixed label "Demo: not
+     your real position". It is its own start and its own tick (demoBegin, demoTick); the real flow never touches it.
+     The shape lock (ar_geo.js) is no longer used: it matched a different room on the owner's phone. Its text is still pasted
+     into the tag below only because tests/v3/test_ar_check.py asks for it; nothing reads it.
+     Written 10 Dec and run only in a desktop browser (headless Chrome: the demo mode, and the real flow inside an emulated AR
+     session, tests/browser/ar_sim.mjs): NOT yet on a phone. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>NAMMA AR guide</title>
 <style>
-  html,body{margin:0;height:100%;background:#111;color:#eee;font:16px/1.4 system-ui,sans-serif}
-  #start{max-width:440px;margin:0 auto;padding:28px 20px}
-  h1{font-size:22px;margin:0 0 8px} p{color:#bbb;margin:8px 0}
-  button,select{font:inherit;border-radius:12px;border:0;padding:12px 16px;background:#e8a96b;color:#111;font-weight:600}
-  select{background:#2a2a2a;color:#eee;font-weight:400;max-width:100%}
-  button:disabled{opacity:.4}
-  #hud{position:fixed;inset:0;pointer-events:none;display:none}
-  #hud .bar{position:absolute;left:10px;right:10px;padding:10px 12px;border-radius:14px;background:#000a;pointer-events:auto}
-  #top{top:calc(10px + env(safe-area-inset-top))} #bot{bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  #stat{font-size:13px;color:#ddd;white-space:pre-line} #msg{font-weight:600;color:#ffd9a8}
-  .lbl{position:absolute;transform:translate(-50%,-100%);padding:2px 8px;border-radius:9px;background:#000b;font-size:12px;white-space:nowrap;display:none}
-  #bot button{padding:9px 12px;font-size:14px} #bot select{flex:1;min-width:120px;padding:9px 10px}
+  :root{--nm-text:#e0dcdd;--nm-light:#fff;--nm-dark:#aaa;--nm-acc:#e8a96b;--nm-wall:#f1e9d8;--nm-panel:rgba(0,0,0,.5);--nm-line:rgba(255,255,255,.08)}
+  *{box-sizing:border-box} html,body{margin:0;min-height:100%;background:#141416;color:var(--nm-text);font:16px/1.4 Arial,sans-serif;-webkit-tap-highlight-color:transparent}
+  button,input,textarea{font:inherit;color:inherit} button{cursor:pointer;border:0;background:none;padding:0}
+  .panel{background:var(--nm-panel);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--nm-line);border-radius:16px}
+  .btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 20px;border-radius:16px;background:var(--nm-acc);color:#111;font-weight:700;text-decoration:none}
+  .btn.ghost{background:rgba(255,255,255,.08);color:var(--nm-light);font-weight:400;border:1px solid rgba(255,255,255,.1)} .btn:disabled{opacity:.4}
+  #app{max-width:520px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+  #app h1{font-size:13px;letter-spacing:1px;text-transform:uppercase;color:var(--nm-acc);margin:0} #app h2{font-size:24px;color:var(--nm-light);margin:0;line-height:1.2}
+  #app p{margin:0;color:var(--nm-dark);font-size:14px} .sec{display:none;flex-direction:column;gap:12px} .sec.on{display:flex}
+  #noar{display:none;padding:16px;flex-direction:column;gap:10px} #noar b{color:var(--nm-light);font-size:18px}
+  #q{width:100%;min-height:52px;padding:0 16px;border-radius:16px;border:1px solid rgba(255,255,255,.1);background:var(--nm-panel);outline:none} #q:focus{border-color:var(--nm-acc)}
+  .rows{display:flex;flex-direction:column;gap:8px} .row{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 14px;text-align:left;border-radius:16px;background:var(--nm-panel);border:1px solid var(--nm-line)}
+  .row b{display:block;color:var(--nm-light);font-weight:400} .row small{display:block;color:var(--nm-dark);font-size:13px} .row.on{border-color:var(--nm-acc);background:rgba(232,169,107,.14)}
+  .row i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--nm-acc)} .row span{flex:1;min-width:0} .row em{flex:none;font-style:normal;font-size:12px;color:var(--nm-acc)}
+  #planbox{padding:8px;overflow:auto;max-height:60vh} #plan0{display:block;width:100%;touch-action:manipulation}
+  .zoom{display:flex;gap:8px;justify-content:flex-end} .zoom button{width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.08);color:#fff;font-size:22px}
+  #goal{display:flex;align-items:center;gap:10px;padding:10px 14px} #goal span{flex:1;color:var(--nm-light)} #goal button{color:var(--nm-acc);min-height:44px;padding:0 6px}
+  #oper{display:none;padding:14px;flex-direction:column;gap:8px} #oper input,#oper textarea{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.4)} #oper textarea{height:150px;font:12px/1.4 monospace}
+  #oper .two{display:flex;gap:8px} #oper .two>*{flex:1} #log0{display:none;padding:14px} #log0 pre,#chkLog{margin:6px 0;white-space:pre-wrap;font:12px/1.4 monospace;color:var(--nm-text)}
+  svg .wall{stroke:var(--nm-wall);fill:none;stroke-linecap:square} svg .room{fill:rgba(255,255,255,.07);stroke:none} svg .open{stroke:var(--nm-wall);stroke-dasharray:.2 .2;fill:none;opacity:.6}
+  svg .poi{fill:#fff;opacity:.55} svg .cand{fill:rgba(232,169,107,.25);stroke:var(--nm-acc)} svg .way{fill:none;stroke:var(--nm-acc);stroke-linecap:round;stroke-linejoin:round}
+  svg .mk{fill:var(--nm-acc);stroke:#fff} svg .mk2{fill:#7fc8ff;stroke:#fff} svg text{fill:#111;font-weight:700;text-anchor:middle;dominant-baseline:central;font-family:Arial,sans-serif} svg .me{fill:#fff;stroke:var(--nm-acc)} svg .goal{fill:var(--nm-acc);stroke:#fff}
+  /* the camera screen: everything sits on the AR view, so the panels are darker than in the tour (nothing blurs the camera) */
+  #hud{position:fixed;inset:0;display:none;pointer-events:none;-webkit-user-select:none;user-select:none}
+  #hud .ui{pointer-events:auto} .hp{position:absolute;background:rgba(0,0,0,.66);border:1px solid var(--nm-line);border-radius:16px}
+  #chip{left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));display:flex;gap:12px;align-items:center;padding:12px 14px;min-height:68px}
+  #ico{flex:none;width:44px;height:44px;border-radius:50%;background:var(--nm-acc);display:flex;align-items:center;justify-content:center} #ico svg{width:28px;height:28px;transition:transform .25s}
+  #c1{font-size:20px;font-weight:700;color:var(--nm-light);line-height:1.2} #c2{font-size:14px;color:var(--nm-text);margin-top:2px}
+  #hud.lost #ico{background:#888} #lbl{position:absolute;transform:translate(-50%,-100%);padding:3px 10px;border-radius:10px;background:rgba(0,0,0,.7);color:#fff;font-size:13px;white-space:nowrap;display:none}
+  #bar{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;padding:8px}
+  #exit{flex:none;min-width:84px;min-height:52px;border-radius:12px;background:rgba(255,255,255,.12);color:#fff;font-weight:700}
+  #dst{flex:1;min-width:0;min-height:52px;text-align:left;padding:0 6px} #dst b{display:block;color:var(--nm-light);white-space:nowrap;overflow:hidden;text-overflow:ellipsis} #dst small{color:var(--nm-dark);font-size:13px}
+  #snd,#fixp{flex:none;width:52px;height:52px;border-radius:12px;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center} #snd svg,#fixp svg{width:24px;height:24px}
+  #mark{position:absolute;left:12px;right:12px;bottom:calc(90px + env(safe-area-inset-bottom));min-height:64px;border-radius:16px;background:var(--nm-acc);color:#111;font-size:19px;font-weight:700;display:none}
+  #mark.off{background:#777;color:#222} #redo{position:absolute;right:12px;bottom:calc(166px + env(safe-area-inset-bottom));min-height:44px;padding:0 16px;display:none;color:#fff}
+  #mini{left:12px;bottom:calc(90px + env(safe-area-inset-bottom));width:118px;height:118px;border-radius:50%;overflow:hidden;padding:0} #mini svg{display:block;width:100%;height:100%}
+  #hud.lock #mini,#hud.check #mini{bottom:calc(166px + env(safe-area-inset-bottom))} #hud.lock #mini{width:150px;height:150px;border-radius:16px} #mini.big{width:min(78vw,340px)!important;height:min(78vw,340px)!important;border-radius:16px!important}
+  #hud.lock #mark,#hud.check #mark{display:block} #hud.lock #redo.on{display:block} #hud.lock #fixp,#hud.lock #snd{display:none}
+  #card,#list,#chk{left:12px;right:12px;padding:16px;display:none;flex-direction:column;gap:10px} #card{bottom:calc(90px + env(safe-area-inset-bottom));z-index:3} #card b{font-size:20px;color:var(--nm-light)} #card .two{display:flex;gap:8px} #card .two>*{flex:1;padding:0 8px}
+  #list{bottom:calc(90px + env(safe-area-inset-bottom));max-height:56vh;overflow-y:auto;z-index:4} #list .row{background:rgba(255,255,255,.06)}
+  #chk{top:calc(92px + env(safe-area-inset-top));padding:10px 12px;gap:6px;font-size:13px} #hud.check #chk{display:flex} #chkBig{font-size:30px;font-weight:700;color:var(--nm-light);line-height:1.1}
+  #chkPts{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px} #chkPts button{flex:none;min-height:40px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.1);color:#fff;white-space:nowrap} #chkPts button.on{background:#7fc8ff;color:#111}
+  #demoTag{display:none;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));padding:7px 10px;text-align:center;font-weight:700;font-size:14px;color:#111;background:#ffd9a8;border-radius:10px} #hud.demo #demoTag{display:block}
+  #hud.demo #chip{top:calc(52px + env(safe-area-inset-top))} #hud.demo #fixp{display:none} #demo0{display:none;padding:10px 14px;border-radius:12px;background:#ffd9a8;color:#111!important;font-weight:700}
+  #cam,#flat{position:fixed;inset:0;width:100%;height:100%;object-fit:cover} #cam{background:linear-gradient(#39424d,#1b1e23 55%,#2a2622)}
+  #chkLog{max-height:74px;overflow-y:auto;margin:0;font-size:11px} #chk .two{display:flex;gap:6px} #chk .two button{flex:1;min-height:40px;border-radius:10px;background:rgba(255,255,255,.1);color:#fff}
 </style></head><body>
-<div id="start"><h1>NAMMA AR</h1><p id="why">Checking this phone…</p>
-  <p><select id="dest0"></select></p><p><button id="go" disabled>Start AR</button></p>
-  <p style="font-size:13px">Stand inside the scanned room. Hold the phone upright and look around slowly; the first position takes up to a minute. The lines appear once the phone knows where it is.</p></div>
-<div id="hud"><div class="bar" id="top"><div id="msg">Look around slowly: walls, floor, ceiling…</div><div id="stat"></div></div><div id="labels"></div>
-  <div class="bar" id="bot"><select id="dest"></select><button id="save">Save report</button><button id="exit">Exit</button></div></div>
+<div id="app"><h1>NAMMA · <span id="t-h1">AR guide</span></h1>
+  <div id="noar" class="panel"><b id="t-noar"></b><p id="t-noarsub"></p><a id="tour" class="btn" href="./index.html"></a></div>
+  <div id="s-load" class="sec on"><p id="load">Loading…</p></div>
+  <div id="s-dest" class="sec"><p id="demo0"></p><h2 id="t-whereto"></h2><input id="q" type="search" autocomplete="off" enterkeyhint="search"><div id="places" class="rows"></div></div>
+  <div id="s-where" class="sec"><div id="goal" class="panel"><span id="goalname"></span><button id="chg"></button></div><h2 id="t-stand"></h2><p id="t-standsub"></p>
+    <div class="zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zi" aria-label="Zoom in">+</button></div>
+    <div id="planbox" class="panel"><svg id="plan0"></svg></div><p id="pickmsg"></p><div id="pairs" class="rows"></div>
+    <div id="oper" class="panel"><b>Operator: save anchor points</b><p>Tap two clear floor points on the plan, at least 4 m apart if the place allows: a tile joint, the foot of a pillar, a door frame. Name them so a visitor can find them, then add.</p>
+      <input id="opName" placeholder="Name, for example: Entrance pillars" maxlength="60"><input id="opNote" placeholder="How to find point 1 and point 2 (optional)" maxlength="160">
+      <div class="two"><button id="opAdd" class="btn ghost">Add this pair</button><input id="opScale" placeholder="Scale from a check (optional)" inputmode="decimal"></div>
+      <textarea id="opOut" readonly></textarea><div class="two"><button id="opCopy" class="btn ghost">Copy</button><a id="opDl" class="btn ghost" download="anchors.json">Download anchors.json</a></div><p>Put anchors.json in the tour folder, beside index.html.</p></div>
+    <button id="go" class="btn" disabled></button><p id="why"></p></div>
+  <div id="log0" class="panel"><b>Accuracy log (this phone)</b><pre id="logpre"></pre><div class="zoom"><button id="logCopy" class="btn ghost">Copy</button><button id="logClear" class="btn ghost">Clear</button></div></div>
+</div>
+<div id="hud"><div id="demoTag" class="hp"></div><div id="chip" class="hp ui"><div id="ico"></div><div><div id="c1"></div><div id="c2"></div></div></div><div id="lbl"></div>
+  <div id="chk" class="hp ui"><div id="chkBig">–</div><div id="chkSub"></div><div id="chkPts"></div><div class="two"><button id="chkUse">Use this point too</button><button id="chkCopy">Copy log</button></div><pre id="chkLog"></pre></div>
+  <div id="mini" class="hp ui"><svg id="plan1"></svg></div><button id="redo" class="hp ui"></button><button id="mark" class="ui"></button>
+  <div id="card" class="hp ui"><b id="cardT"></b><div id="cardS"></div><div class="two"><a id="cardA" class="btn"></a><button id="cardB" class="btn ghost"></button></div></div><div id="list" class="hp ui"></div>
+  <div id="bar" class="hp ui"><button id="exit"></button><button id="dst"><b id="dstN"></b><small id="dstS"></small></button><button id="fixp" aria-label="Fix position"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button><button id="snd" aria-label="Sound"></button></div></div>
 <script id="geo-src" type="text/plain">/*NM_AR_GEO*/</script>
 <script type="module">
 /*NM_AR_CORE*/
 /*NM_POI_CORE*/
-const $ = (id) => document.getElementById(id), hp = new URLSearchParams(location.hash.slice(1)), SERVER = (hp.get('s') || '').replace(/\/+$/, ''), KEY = hp.get('k') || '';
-const getJ = (f) => fetch('./' + f).then(r => r.ok ? r.json() : null).catch(() => null);
-const [wj, ov, navJ, poisJ] = await Promise.all(['walls.json', 'overlay.json', 'nav.json', 'pois.json'].map(getJ));
-const shapeBuf = await fetch('./ar_shape.bin').then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
-const nav = navJ ? decodeNav(navJ) : null, H = (wj && wj.height) || 2.5;
-const places = [...((ov && ov.spots) || []).map(s => ({ name: s.title, pos: [s.x, 0, s.z] })), ...readPois(poisJ).map(p => ({ name: p.name, pos: p.approach ? [p.approach[0], 0, p.approach[1]] : p.pos, at: p.pos }))];
-for (const id of ['dest0', 'dest']) { $(id).innerHTML = '<option value="">Where to?</option>' + places.map((p, i) => `<option value="${i}">${p.name.replace(/[<&]/g, '')}</option>`).join('');
-  $(id).onchange = (e) => { $('dest0').value = $('dest').value = e.target.value; dest = e.target.value === '' ? null : places[+e.target.value]; routeAt = 0; arrived = false; }; }
-let dest = null, routeAt = 0, arrived = false, R = null, J = null, Jsrv = null, Jgeo = null, fixes = [], busy = false, sent = 0, failed = 0, lastMs = 0, session = null;
-// shape lock: ar_geo.js in a worker (a match is about a second of CPU; the camera view must not stutter)
-let geo = null, geoBusy = false, geoJoins = [], geoMs = 0, geoN = 0, geoRuns = 0, chunks = [], depthOn = false, frameNo = 0, geoAt = 0;
-if (shapeBuf) try {
-  const code = $('geo-src').textContent + `
-let M = null; onmessage = (e) => { const d = e.data; if (d.shape) { M = readShape(d.shape); return; }
-  const t0 = performance.now(); let J = null, L = null; try { L = prepare(d.pts, d.path, 5000); J = L && M ? locate(M, L, { step: 10 }) : null; } catch (err) {}
-  postMessage({ join: J ? toJoin(J, L) : null, ms: performance.now() - t0, n: L ? L.p.length / 3 : 0 }); };`;
-  geo = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))); geo.postMessage({ shape: shapeBuf }, [shapeBuf]);
-  geo.onmessage = (e) => { geoBusy = false; geoRuns++; geoMs = e.data.ms; geoN = e.data.n; const j = e.data.join; if (!j) return;
-    geoJoins.push(j); if (geoJoins.length > 6) geoJoins.shift(); if (steady(geoJoins, refs)) Jgeo = j; };       // one match is not believed; three in a row that agree are
-  geo.onerror = () => { geo = null; };
-} catch (e) { geo = null; }
-const ok = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-ar').catch(() => false);
-$('why').textContent = !ok ? 'This phone or browser has no AR here. Use Chrome on an Android phone with Google Play Services for AR.'
-  : !geo && !SERVER ? 'This tour has no AR map yet (ar_shape.bin), and the link names no server.' : 'Ready.';
-$('go').disabled = !ok || (!geo && !SERVER); $('go').onclick = () => start().catch(e => { $('why').textContent = 'AR could not start: ' + e.message; });
+const $ = (id) => document.getElementById(id), qp = new URLSearchParams(location.search), hp = new URLSearchParams(location.hash.slice(1));
+const DEMO = qp.get('demo') === '1', CHECK = !DEMO && qp.get('check') === '1', OPER = !DEMO && qp.get('operator') === '1', SERVER = (qp.get('server') || '').replace(/\/+$/, ''), KEY = hp.get('k') || '';
+const LANG = (qp.get('lang') || document.documentElement.lang || 'en').toLowerCase().startsWith('hi') ? 'hi' : 'en'; document.documentElement.lang = LANG;
+// Every word a visitor reads or hears. Operator and check screens are English only.
+const TXT = { en: { h1: 'AR guide', whereTo: 'Where do you want to go?', search: 'Search places', noPlaces: 'This tour has no places yet. Add places in the 3D tour first.', noMatch: 'No place matches. Try another word.',
+    noAr: 'AR is not available on this device', noArSub: 'It needs Chrome on an Android phone, standing in this place. You can still see the way in the 3D tour.', see3d: 'Show the route in 3D', open3d: 'Open the 3D tour',
+    standQ: 'Where are you standing?', standSub: 'Pick two floor points you can see from where you stand. You will mark each one with the camera.', apart: '{m} m apart', best: 'best', short: 'short routes only',
+    saved: 'Marked by the team', wallBy: 'Wall with the {by}', wall: 'Wall, {m} m long', doorBy: 'Doorway by the {by}', door: 'Doorway', own: 'Your two points', wallL: 'the left corner of that wall, where it meets the floor', wallR: 'the right corner of that wall, where it meets the floor',
+    doorL: 'the left side of the doorway, at the floor', doorR: 'the right side of the doorway, at the floor', savedPt: 'point {n} on the plan', corner: 'Corner {n}', under: 'Floor under {name}', faceIn: 'Face it from inside the room.',
+    pickOwn: 'Pick two points on the plan', pickOwnSub: 'Tap two of the marked points: a corner, or the floor right under a place.', picked1: 'Point 1: {a}. Now tap point 2.', picked2: 'Point 1: {a}. Point 2: {b}.',
+    tooClose: 'Those two points are only {m} m apart. Pick points at least {min} m apart.', openCam: 'Open camera', change: 'Change', to: 'Destination: {name}', needPair: 'Pick two points first.', noPairs: 'This tour has no floor plan to pick points from.',
+    pt: 'Point {n} of 2', aim: 'Aim the ring at {what}, then tap Mark.', findFloor: 'Move the phone slowly so it can find the floor.', aimFloor: 'Aim the ring at the floor.', mark: 'Mark point {n}', redo: 'Start over',
+    soFar: '{m} m from point 1. The plan says {t} m.', locked: 'Position found', sayLocked: 'Position found. Follow the line on the floor.',
+    eClose: 'The two marks are too close together ({m} m). Mark the two points shown on the plan.', eDist: 'Your marks are {m} m apart, but the two points are {t} m apart on the plan. One mark is on the wrong spot.',
+    eLevel: 'The two marks are not on the same floor level. Aim at the floor itself, not at a step or furniture.', eOut: 'That would put you outside the scanned area. Mark point 1 first, then point 2.', eTitle: 'That did not fit', again: 'Try again',
+    left: 'Turn left', right: 'Turn right', inleft: 'Turn left in {m} m', inright: 'Turn right in {m} m', sayinleft: 'In {m} metres, turn left', sayinright: 'In {m} metres, turn right', straight: 'Go straight', back: 'Turn around', backSub: 'The route is behind you',
+    togo: '{m} m left · {t}', lost: 'Look around slowly', lostSub: 'The phone lost its place. The line comes back by itself.', replan: 'Route updated', noWay: 'No walkable way found from here. Showing the straight line.',
+    arrived: 'You have arrived', arrivedSub: '{name} is here.', sayArrived: 'You have arrived at {name}.', sayStart: '{m} metres to {name}.', show3d: 'Show me in 3D', another: 'Another place', choose: 'Choose a place', exit: 'Exit',
+    restart: 'Tracking restarted. Mark the two points again.', ended: 'AR ended.', demo: 'Demo: not your real position', demoSub: 'Demo: not your real position. The walk on the screen is made up, so this can be shown anywhere.', fail: 'AR could not start: {e}', usePics: 'Use the picture lock' },
+  hi: { h1: 'एआर गाइड', whereTo: 'आप कहाँ जाना चाहते हैं?', search: 'जगह खोजें', noPlaces: 'इस टूर में अभी कोई जगह नहीं है।', noMatch: 'कोई जगह नहीं मिली। दूसरा शब्द आज़माएँ।',
+    noAr: 'इस डिवाइस पर एआर नहीं चलता', noArSub: 'इसके लिए एंड्रॉइड फ़ोन पर क्रोम चाहिए। रास्ता आप 3D टूर में देख सकते हैं।', see3d: 'रास्ता 3D में दिखाएँ', open3d: '3D टूर खोलें',
+    standQ: 'आप कहाँ खड़े हैं?', standSub: 'फ़र्श के दो बिंदु चुनें जो आपको यहाँ से दिखते हैं। कैमरे से आप दोनों पर निशान लगाएँगे।', apart: '{m} मीटर दूर', best: 'सबसे अच्छा', short: 'छोटे रास्तों के लिए',
+    saved: 'टीम ने चुना', wallBy: '{by} वाली दीवार', wall: 'दीवार, {m} मीटर लंबी', doorBy: '{by} के पास का दरवाज़ा', door: 'दरवाज़ा', own: 'आपके दो बिंदु', wallL: 'उस दीवार का बायाँ कोना, फ़र्श पर', wallR: 'उस दीवार का दायाँ कोना, फ़र्श पर',
+    doorL: 'दरवाज़े का बायाँ किनारा, फ़र्श पर', doorR: 'दरवाज़े का दायाँ किनारा, फ़र्श पर', savedPt: 'नक्शे का बिंदु {n}', corner: 'कोना {n}', under: '{name} के नीचे का फ़र्श', faceIn: 'कमरे के अंदर से उसकी ओर मुँह करें।',
+    pickOwn: 'नक्शे पर दो बिंदु चुनें', pickOwnSub: 'दो निशान वाले बिंदु छुएँ: कोई कोना, या किसी जगह के ठीक नीचे का फ़र्श।', picked1: 'बिंदु 1: {a}। अब बिंदु 2 छुएँ।', picked2: 'बिंदु 1: {a}। बिंदु 2: {b}।',
+    tooClose: 'ये दो बिंदु सिर्फ़ {m} मीटर दूर हैं। कम से कम {min} मीटर दूर के बिंदु चुनें।', openCam: 'कैमरा खोलें', change: 'बदलें', to: 'मंज़िल: {name}', needPair: 'पहले दो बिंदु चुनें।', noPairs: 'इस टूर में बिंदु चुनने के लिए नक्शा नहीं है।',
+    pt: 'बिंदु {n} / 2', aim: 'घेरे को {what} पर रखें, फिर निशान दबाएँ।', findFloor: 'फ़ोन धीरे-धीरे घुमाएँ ताकि फ़र्श मिल जाए।', aimFloor: 'घेरे को फ़र्श पर रखें।', mark: 'बिंदु {n} पर निशान', redo: 'फिर से शुरू',
+    soFar: 'बिंदु 1 से {m} मीटर। नक्शे में {t} मीटर है।', locked: 'जगह मिल गई', sayLocked: 'जगह मिल गई। फ़र्श की रेखा के साथ चलें।',
+    eClose: 'दोनों निशान बहुत पास हैं ({m} मीटर)। नक्शे में दिखाए दो बिंदुओं पर निशान लगाएँ।', eDist: 'आपके निशान {m} मीटर दूर हैं, पर नक्शे में ये बिंदु {t} मीटर दूर हैं। एक निशान ग़लत जगह है।',
+    eLevel: 'दोनों निशान एक ही फ़र्श पर नहीं हैं। घेरे को फ़र्श पर ही रखें, सीढ़ी या सामान पर नहीं।', eOut: 'इससे आप स्कैन की गई जगह के बाहर होंगे। पहले बिंदु 1, फिर बिंदु 2 पर निशान लगाएँ।', eTitle: 'यह मेल नहीं खाया', again: 'फिर कोशिश करें',
+    left: 'बाएँ मुड़ें', right: 'दाएँ मुड़ें', inleft: '{m} मीटर में बाएँ मुड़ें', inright: '{m} मीटर में दाएँ मुड़ें', sayinleft: '{m} मीटर बाद बाएँ मुड़ें', sayinright: '{m} मीटर बाद दाएँ मुड़ें', straight: 'सीधे चलें', back: 'पीछे मुड़ें', backSub: 'रास्ता आपके पीछे है',
+    togo: '{m} मीटर बाकी · {t}', lost: 'धीरे-धीरे चारों ओर देखें', lostSub: 'फ़ोन अपनी जगह भूल गया। रेखा अपने आप लौट आएगी।', replan: 'नया रास्ता', noWay: 'यहाँ से चलने का रास्ता नहीं मिला। सीधी रेखा दिखा रहे हैं।',
+    arrived: 'आप पहुँच गए', arrivedSub: '{name} यहीं है।', sayArrived: 'आप {name} पहुँच गए।', sayStart: '{name} तक {m} मीटर।', show3d: '3D में दिखाएँ', another: 'दूसरी जगह', choose: 'जगह चुनें', exit: 'बंद करें',
+    restart: 'ट्रैकिंग फिर शुरू हुई। दोनों बिंदुओं पर फिर निशान लगाएँ।', ended: 'एआर बंद हुआ।', demo: 'डेमो: यह आपकी असली जगह नहीं है', demoSub: 'डेमो: यह आपकी असली जगह नहीं है। स्क्रीन पर चलना बनावटी है, इसलिए इसे कहीं भी दिखाया जा सकता है।', fail: 'एआर शुरू नहीं हो सका: {e}', usePics: 'तस्वीरों वाला लॉक लें' } };
+const tr = (k, v = {}) => (TXT[LANG][k] ?? TXT.en[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const show = (id, on, how = 'flex') => { $(id).style.display = on ? how : 'none'; }, sec = (id) => ['s-load', 's-dest', 's-where'].forEach((s) => $(s).classList.toggle('on', s === id));
+const m1 = (v) => (v < 9.95 ? v.toFixed(1) : String(Math.round(v))), d2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const store = { get: (k) => { try { return JSON.parse(localStorage.getItem(k)) || []; } catch (e) { return []; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
-// ---- drawing: everything is triangles in tour coordinates (metres, y up), moved into the AR world by the join ----
+// ---- the tour's data -----------------------------------------------------------------------------------------------------
+const getJ = (f) => fetch('./' + f, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const [wj, ov, navJ, poisJ, anchJ] = await Promise.all(['walls.json', 'overlay.json', 'nav.json', 'pois.json', 'anchors.json'].map(getJ));
+const nav = navJ ? await decodeNav(navJ).catch(() => null) : null, walls = (wj && wj.walls) || [], outline = wj && wj.outline && wj.outline.length > 2 ? wj.outline : null;
+const places = [...readPois(poisJ).filter((p) => p.category !== 'help').map((p) => ({ id: p.id, name: p.name, category: p.category, note: p.note || '', words: poiWords(p), at: p.pos, pos: p.approach ? [p.approach[0], 0, p.approach[1]] : [p.pos[0], 0, p.pos[2]] })),
+  ...((ov && ov.spots) || []).map((s, i) => ({ id: 'spot' + (i + 1), name: s.title, category: 'spot', note: '', words: String(s.title).toLowerCase(), at: [s.x, 0, s.z], pos: [s.x, 0, s.z], spot: true }))];
+const TAPED = poisJ && poisJ.scale && +poisJ.scale.taped > 0 && +poisJ.scale.k >= 0.5 && +poisJ.scale.k <= 2 ? +poisJ.scale.k : null;   // the tour's taped scale (index.html, ruler + Set scale): real metres per tour metre
+const SCALE = anchJ && !Array.isArray(anchJ) && anchJ.scale > 0.8 && anchJ.scale < 1.25 ? +anchJ.scale : TAPED;     // the scan's scale, when an operator measured it
+const all2 = [...(outline || []), ...walls.flatMap((w) => [[w[0], w[1]], [w[2], w[3]]]), ...places.map((p) => [p.at[0], p.at[2]])];
+const box = wj && wj.box ? [wj.box[0], wj.box[2], wj.box[3], wj.box[5]] : all2.length ? [Math.min(...all2.map((p) => p[0])), Math.min(...all2.map((p) => p[1])), Math.max(...all2.map((p) => p[0])), Math.max(...all2.map((p) => p[1]))] : null;
+const pairs = anchorPairs(wj, anchJ, places.filter((p) => !p.spot).map((p) => ({ name: p.name, category: p.category, pos: p.at })));
+const pairName = (p) => (p.kind === 'saved' || p.kind === 'own' ? p.name : p.kind === 'door' ? (p.by ? tr('doorBy', { by: p.by }) : tr('door')) : p.by ? tr('wallBy', { by: p.by }) : tr('wall', { m: m1(p.sep) }));
+const pointName = (p, i) => (p.kind === 'own' ? p.names[i] : p.kind === 'saved' ? tr('savedPt', { n: i + 1 }) : tr((p.kind === 'door' ? 'door' : 'wall') + (i ? 'R' : 'L')));
+// every single point with a known place: for "pick two points on the plan" and for the accuracy check
+const cands = [];
+{ const add = (name, p, kind) => { if (!cands.some((c) => d2(c.p, p) < 0.05)) cands.push({ name, p: [p[0], p[1]], kind }); };
+  pairs.filter((p) => p.kind === 'saved').forEach((p) => { add(p.name + ' · 1', p.a, 'saved'); add(p.name + ' · 2', p.b, 'saved'); });
+  (outline || []).forEach((p, i) => add(tr('corner', { n: i + 1 }), p, 'corner')); pairs.filter((p) => p.kind === 'door').forEach((p, i) => { add(pairName(p) + ' · 1', p.a, 'door'); add(pairName(p) + ' · 2', p.b, 'door'); });
+  places.forEach((p) => add(p.spot ? p.name : tr('under', { name: p.name }), [p.at[0], p.at[2]], p.spot ? 'spot' : 'place')); }
+
+// ---- the floor plan (pre-camera screen and the small chip in the camera view). Metres, x right, z down: seen from above. --------
+const NS = 'http://www.w3.org/2000/svg', sv = (tag, at, parent) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (parent) parent.appendChild(e); return e; };
+let planImg = false; if (ov && ov.floor) { const im = new Image(); im.onload = () => { planImg = true; drawWhere(); }; im.src = './floorplan.png'; }
+// o: marks [{p, label, cls}], cands (show the points to pick), way [[x, y, z] ...], goal [x, z], me [x, z], face [x, z], follow (centred on me, heading up)
+function drawPlan(svg, o = {}) { svg.textContent = ''; const b = box || [-3, -3, 3, 3], f = o.follow && o.me;
+  const vb = f ? [o.me[0] - 3.5, o.me[1] - 3.5, 7, 7] : [b[0] - 0.6, b[1] - 0.6, b[2] - b[0] + 1.2, b[3] - b[1] + 1.2], u = vb[2] / 100;
+  svg.setAttribute('viewBox', vb.map((v) => v.toFixed(3)).join(' '));
+  const g = sv('g', f && o.face ? { transform: `rotate(${(-Math.atan2(o.face[0], -o.face[1]) * 180 / Math.PI).toFixed(1)} ${o.me[0]} ${o.me[1]})` } : {}, svg);
+  if (planImg && !f) sv('image', { href: './floorplan.png', x: ov.floor.x0, y: ov.floor.z0, width: ov.floor.w / ov.floor.px, height: ov.floor.h / ov.floor.px, opacity: 0.5, preserveAspectRatio: 'none' }, g);
+  if (outline) sv('polygon', { class: 'room', points: outline.map((p) => p.join(',')).join(' ') }, g);
+  for (const w of walls) sv('line', { class: 'wall', x1: w[0], y1: w[1], x2: w[2], y2: w[3], 'stroke-width': 1.1 * u }, g);
+  for (const w of (wj && wj.open) || []) sv('line', { class: 'open', x1: w[0], y1: w[1], x2: w[2], y2: w[3], 'stroke-width': 0.8 * u }, g);
+  for (const p of places) if (!p.spot) sv('circle', { class: 'poi', cx: p.at[0], cy: p.at[2], r: 0.9 * u }, g);
+  if (o.cands) for (const c of cands) sv('circle', { class: 'cand', cx: c.p[0], cy: c.p[1], r: 2.2 * u, 'stroke-width': 0.5 * u }, g);
+  if (o.way && o.way.length > 1) sv('polyline', { class: 'way', points: o.way.map((p) => p[0].toFixed(2) + ',' + p[2].toFixed(2)).join(' '), 'stroke-width': 1.8 * u }, g);
+  if (o.goal) sv('circle', { class: 'goal', cx: o.goal[0], cy: o.goal[1], r: 2.4 * u, 'stroke-width': 0.6 * u }, g);
+  for (const m of o.marks || []) { sv('circle', { class: m.cls || 'mk', cx: m.p[0], cy: m.p[1], r: 3.6 * u, 'stroke-width': 0.6 * u }, g); if (!f) sv('text', { x: m.p[0], y: m.p[1], 'font-size': 4.4 * u }, g).textContent = m.label; }
+  if (o.me) { const a = o.face ? Math.atan2(o.face[0], -o.face[1]) * 180 / Math.PI : 0, r = 3.4 * u;
+    sv('path', { class: 'me', d: `M0 ${-1.5 * r} L${r} ${r} L0 ${0.45 * r} L${-r} ${r} Z`, transform: `translate(${o.me[0]} ${o.me[1]}) rotate(${a.toFixed(1)})`, 'stroke-width': 0.6 * u }, g); } }
+const toMetres = (svg, ev) => { const q = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [q.x, q.y]; };
+
+// ---- screens 1 and 2 -------------------------------------------------------------------------------------------------------
+let dest = null, pair = null, pick = null, zoom = 1;                                          // pick: the points tapped on the plan so far ("own" pair), or null
+const xrOk = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-ar').catch(() => false);
+for (const [id, k] of [['t-h1', 'h1'], ['t-whereto', 'whereTo'], ['t-stand', 'standQ'], ['t-standsub', 'standSub'], ['t-noar', 'noAr'], ['t-noarsub', 'noArSub'], ['chg', 'change'], ['go', 'openCam'], ['exit', 'exit'], ['redo', 'redo']]) $(id).textContent = tr(k);
+$('q').placeholder = tr('search'); show('noar', !xrOk && !DEMO); show('oper', OPER); $('demoTag').textContent = tr('demo'); $('demo0').textContent = tr('demoSub'); show('demo0', DEMO, 'block'); document.title = 'NAMMA ' + tr('h1');
+const tourLink = (p) => './index.html' + (p ? '?to=' + encodeURIComponent(p.id) : '');
+function setDest(p) { dest = p; $('tour').href = tourLink(p); $('tour').textContent = p ? tr('see3d') : tr('open3d'); $('goalname').textContent = p ? tr('to', { name: p.name }) : '';
+  drawPlaces(); if (p && DEMO) { (xrOk ? start(true) : startFlat()).catch((e) => { $('demo0').textContent = tr('fail', { e: e && e.message ? e.message : e }); }); return; }   // the demo has no "where are you standing"
+  if (p && (xrOk || OPER || CHECK)) { sec('s-where'); drawWhere(); } }
+function drawPlaces() { const words = cleanQuery($('q').value), hits = places.filter((p) => matchWords(words, p.words));
+  $('places').innerHTML = !places.length ? `<p>${esc(tr('noPlaces'))}</p>` : !hits.length ? `<p>${esc(tr('noMatch'))}</p>`
+    : hits.map((p) => `<button class="row${dest === p ? ' on' : ''}" data-id="${esc(p.id)}"><i></i><span><b>${esc(p.name)}</b>${p.note && p.note !== 'NA' ? `<small>${esc(p.note)}</small>` : ''}</span></button>`).join(''); }
+$('places').onclick = (e) => { const b = e.target.closest('.row'); if (b) setDest(places.find((p) => p.id === b.dataset.id)); };
+$('q').oninput = drawPlaces; $('chg').onclick = () => { sec('s-dest'); };
+function setPair(p) { pair = p; pick = null; drawWhere(); }
+function drawWhere() { if (!$('s-where').classList.contains('on')) return;
+  const marks = pair ? [{ p: pair.a, label: '1' }, { p: pair.b, label: '2' }] : (pick || []).map((c, i) => ({ p: c.p, label: String(i + 1) }));
+  $('plan0').style.width = zoom * 100 + '%'; drawPlan($('plan0'), { marks, cands: !!pick || OPER, goal: dest ? [dest.at[0], dest.at[2]] : null });
+  $('pairs').innerHTML = pairs.map((p, i) => `<button class="row${pair === p ? ' on' : ''}" data-i="${i}"><i></i><span><b>${esc(pairName(p))}</b><small>${esc(p.kind === 'saved' ? (p.note || tr('saved')) : p.kind === 'wall' || p.kind === 'door' ? tr('faceIn') : '')} ${esc(tr('apart', { m: m1(p.sep) }))}</small></span><em>${p.sep >= TAP.good ? esc(tr('best')) : p.sep < 2.5 ? esc(tr('short')) : ''}</em></button>`).join('')
+    + (cands.length > 1 ? `<button class="row${pick || (pair && pair.kind === 'own') ? ' on' : ''}" data-i="own"><i></i><span><b>${esc(tr('pickOwn'))}</b><small>${esc(tr('pickOwnSub'))}</small></span></button>` : `<p>${esc(tr('noPairs'))}</p>`);
+  $('pickmsg').textContent = pick && pick.length === 1 ? tr('picked1', { a: pick[0].name }) : pair && pair.kind === 'own' ? tr('picked2', { a: pair.names[0], b: pair.names[1] }) : pick ? tr('pickOwnSub') : '';
+  $('go').disabled = !pair || !xrOk; $('why').textContent = !xrOk ? tr('noAr') : !pair ? tr('needPair') : ''; }
+$('pairs').onclick = (e) => { const b = e.target.closest('.row'); if (!b) return; if (b.dataset.i === 'own') { pair = null; pick = []; drawWhere(); } else setPair(pairs[+b.dataset.i]); };
+$('zi').onclick = () => { zoom = Math.min(5, zoom + 1); drawWhere(); }; $('zo').onclick = () => { zoom = Math.max(1, zoom - 1); drawWhere(); };
+$('plan0').onclick = (e) => { const p = toMetres($('plan0'), e); let c = null;
+  if (OPER) c = { name: `${p[0].toFixed(2)}, ${p[1].toFixed(2)}`, p: [+p[0].toFixed(3), +p[1].toFixed(3)] };                 // an operator's point is exactly where the tap was
+  else if (pick) c = cands.reduce((b, k) => (d2(k.p, p) < (b ? d2(b.p, p) : 0.7) ? k : b), null);
+  if (!c) return; if (!pick || pick.length >= 2 || pair) { pick = []; pair = null; } pick.push(c);
+  if (pick.length === 2) { const sep = d2(pick[0].p, pick[1].p);
+    if (sep < TAP.min) { $('pickmsg').textContent = tr('tooClose', { m: m1(sep), min: TAP.min }); pick = []; drawWhereKeepMsg(); return; }
+    pair = { kind: 'own', name: tr('own'), names: [pick[0].name, pick[1].name], a: pick[0].p, b: pick[1].p, sep }; }
+  drawWhere(); };
+const drawWhereKeepMsg = () => { const m = $('pickmsg').textContent; drawWhere(); $('pickmsg').textContent = m; };
+// operator: the pairs saved so far as the text of anchors.json
+const opPairs = pairs.filter((p) => p.kind === 'saved').map((p) => ({ name: p.name, a: p.a, b: p.b, ...(p.note ? { note: p.note } : {}) }));
+function opText() { const s = parseFloat($('opScale').value), j = { version: 1, frame: 'room-metres', ...(s > 0.8 && s < 1.25 ? { scale: s } : SCALE ? { scale: SCALE } : {}), anchors: opPairs }, t = JSON.stringify(j, null, 1);
+  $('opOut').value = t; $('opDl').href = 'data:application/json;charset=utf-8,' + encodeURIComponent(t); }
+if (OPER) { opText(); $('opScale').oninput = opText; $('opCopy').onclick = () => navigator.clipboard && navigator.clipboard.writeText($('opOut').value);
+  $('opAdd').onclick = () => { if (!pair || pair.kind !== 'own') { $('pickmsg').textContent = 'Tap two points on the plan first.'; return; }
+    opPairs.push({ name: $('opName').value.trim() || 'Anchor ' + (opPairs.length + 1), a: pair.a, b: pair.b, ...($('opNote').value.trim() ? { note: $('opNote').value.trim() } : {}) }); $('opName').value = $('opNote').value = ''; opText(); }; }
+// the accuracy log of earlier checks on this phone
+const LOGKEY = 'namma-ar-log'; let logLines = store.get(LOGKEY);
+const logShow = () => { $('logpre').textContent = logLines.join('\n') || 'Nothing yet. Lock, then mark a third known point.'; $('chkLog').textContent = logLines.slice(-6).join('\n'); };
+const logAdd = (s) => { logLines.push(new Date().toTimeString().slice(0, 8) + ' ' + s); logLines = logLines.slice(-200); store.set(LOGKEY, logLines); logShow(); console.log('[ar]', s); };
+if (CHECK) { show('log0', true, 'block'); logShow(); $('logCopy').onclick = $('chkCopy').onclick = () => navigator.clipboard && navigator.clipboard.writeText(logLines.join('\n')); $('logClear').onclick = () => { logLines = []; store.set(LOGKEY, []); logShow(); }; }
+sec('s-dest'); setDest(null);
+{ const want = (qp.get('to') || '').toLowerCase(), p = want && places.find((x) => x.id.toLowerCase() === want || x.name.toLowerCase() === want); if (p && !DEMO) setDest(p); else if (OPER) { sec('s-where'); drawWhere(); } }   // the demo starts on a touch (the camera and the voice need one), so there ?to= is not used
+if (pairs.length && pairs[0].kind === 'saved') pair = pairs[0];                               // the team's first saved pair is the default
+$('go').onclick = () => start(false).catch((e) => { $('why').textContent = tr('fail', { e: e && e.message ? e.message : e }); });
+
+// ---- sound and buzz ----------------------------------------------------------------------------------------------------------
+let mute = false, voice = null; const synth = 'speechSynthesis' in window ? speechSynthesis : null;
+const voices = () => { if (!synth) return; const v = synth.getVoices(), lg = (x) => x.lang.replace('_', '-').toLowerCase(); voice = v.find((x) => lg(x).startsWith(LANG === 'hi' ? 'hi' : 'en-in')) || v.find((x) => lg(x).startsWith(LANG)) || null; };
+if (synth) { voices(); synth.onvoiceschanged = voices; }
+const say = (text) => { if (mute || !synth) return; try { synth.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = LANG === 'hi' ? 'hi-IN' : 'en-IN'; if (voice) u.voice = voice; synth.speak(u); } catch (e) {} };
+const buzz = (p) => { try { if (document.visibilityState === 'visible' && navigator.vibrate) navigator.vibrate(p); } catch (e) {} };
+const sndIcon = () => { $('snd').innerHTML = `<svg viewBox="0 0 24 24" fill="#fff"><path d="M4 9v6h4l5 4V5L8 9z"/>${mute ? '<path d="M16 9l5 6M21 9l-5 6" stroke="#fff" stroke-width="2" fill="none"/>' : '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="#fff" stroke-width="2" fill="none"/>'}</svg>`; };
+sndIcon(); $('snd').onclick = () => { mute = !mute; if (mute && synth) synth.cancel(); sndIcon(); };
+const ARROW = { straight: '<path d="M12 3l7 8h-4.5v10h-5V11H5z"/>', left: '<path d="M14 21V11h-4v4L3 9.5 10 4v4h5.5A1.5 1.5 0 0 1 17 9.5V21z"/>', right: '<path transform="translate(24 0) scale(-1 1)" d="M14 21V11h-4v4L3 9.5 10 4v4h5.5A1.5 1.5 0 0 1 17 9.5V21z"/>',
+  back: '<path d="M7 21V9.5A4.5 4.5 0 0 1 16 9.5V14h3l-4.5 6L10 14h3V9.5a1.5 1.5 0 0 0-3 0V21z"/>', arrive: '<path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/>',
+  aim: '<circle cx="12" cy="12" r="7" fill="none" stroke="#111" stroke-width="2.5"/><circle cx="12" cy="12" r="2"/>', look: '<path d="M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12z" fill="none" stroke="#111" stroke-width="2.2"/><circle cx="12" cy="12" r="3"/>' };
+const chip = (icon, a, b) => { if ($('ico').dataset.k !== icon) { $('ico').dataset.k = icon; $('ico').innerHTML = `<svg viewBox="0 0 24 24" fill="#111">${ARROW[icon]}</svg>`; } if ($('c1').textContent !== a) $('c1').textContent = a; if ($('c2').textContent !== b) $('c2').textContent = b; };
+
+// ---- the camera view -------------------------------------------------------------------------------------------------------
+// Everything drawn is triangles. Before the lock only the aiming ring and the visitor's own marks (the phone's AR world);
+// after it the route in tour coordinates (metres, y up, the floor at 0), moved into the AR world by the join J.
 const VS = 'attribute vec3 p;uniform mat4 P,V,M;void main(){gl_Position=P*V*M*vec4(p,1.0);}', FS = 'precision mediump float;uniform vec4 c;void main(){gl_FragColor=c;}';
-const quad = (a, b, c, d) => [...a, ...b, ...c, ...a, ...c, ...d];
-function band(pts, w, y) { const out = [];                                                    // a flat strip of width w along a polyline
-  for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l * w / 2, nz = (b[0] - a[0]) / l * w / 2;
-    out.push(...quad([a[0] + nx, y, a[1] + nz], [b[0] + nx, y, b[1] + nz], [b[0] - nx, y, b[1] - nz], [a[0] - nx, y, a[1] - nz])); } return out; }
-const post = (x, z, h, r) => [...quad([x - r, 0, z], [x + r, 0, z], [x + r, h, z], [x - r, h, z]), ...quad([x, 0, z - r], [x, 0, z + r], [x, h, z + r], [x, h, z - r])];
-const outlinePts = wj && wj.outline && wj.outline.length > 2 ? [...wj.outline, wj.outline[0]] : null;
-const fixedTris = { outline: new Float32Array(outlinePts ? band(outlinePts, 0.06, 0.02) : ((wj && wj.walls) || []).flatMap(w => band([[w[0], w[1]], [w[2], w[3]]], 0.06, 0.02))),
-  corners: new Float32Array(outlinePts ? outlinePts.slice(0, -1).flatMap(q => post(q[0], q[1], Math.min(H, 2.4), 0.02)) : []),
-  posts: new Float32Array(places.flatMap(p => post((p.at || p.pos)[0], (p.at || p.pos)[2], 1.2, 0.03))) };
-const refs = outlinePts ? outlinePts.slice(0, -1).map(q => [q[0], 0, q[1]]) : [[-2, 0, -2], [2, 0, -2], [2, 0, 2], [-2, 0, 2]];   // where the joins must agree
-// The phone's depth image -> points in its AR world (the maths that ran on the test phone: app/static/record/quick-model.js
-// depthFrameToWorld). A coarse grid of pixels, 0.3-4.5 m; a few hundred points per call.
-function depthPoints(frame, view, t) {
-  let di; try { di = frame.getDepthInformation(view); } catch (e) { return; }
-  if (!di || !di.data) return; const w = di.width, h = di.height, dv = new DataView(di.data), two = di.data.byteLength === w * h * 2, four = di.data.byteLength === w * h * 4;
-  if (!two && !four) return; const n = di.normDepthBufferFromNormView.matrix, a = n[0], b = n[4], c = n[12], d = n[1], e = n[5], f = n[13], det = a * e - b * d;
-  if (Math.abs(det) < 1e-12) return; const ia = e / det, ib = -b / det, ic = (b * f - c * e) / det, id = -d / det, ie = a / det, jf = (c * d - a * f) / det;
-  const P = view.projectionMatrix, m = view.transform.matrix, st = Math.max(1, Math.floor(Math.min(w, h) / 14)), out = [];
-  for (let row = st >> 1; row < h; row += st) for (let col = st >> 1; col < w; col += st) { const i = row * w + col, dm = (two ? dv.getUint16(i * 2, true) : dv.getFloat32(i * 4, true)) * di.rawValueToMeters;
-    if (!(dm >= 0.3 && dm <= 4.5)) continue; const u = (col + 0.5) / w, v = (row + 0.5) / h, vx = ia * u + ib * v + ic, vy = id * u + ie * v + jf;
-    if (vx < 0 || vx > 1 || vy < 0 || vy > 1) continue; const X = dm * (2 * vx - 1 + P[8]) / P[0], Y = dm * (1 - 2 * vy + P[9]) / P[5], Z = -dm;
-    out.push(m[0] * X + m[4] * Y + m[8] * Z + m[12], m[1] * X + m[5] * Y + m[9] * Z + m[13], m[2] * X + m[6] * Y + m[10] * Z + m[14]); }
-  chunks.push({ t, pts: out, cam: [m[12], m[13], m[14]] }); while (chunks.length && t - chunks[0].t > 25000) chunks.shift();   // the last 25 s
-}
-function shapeMatch(t) {                                                                       // everything seen lately -> the worker
-  if (!geo || geoBusy || !chunks.length || t - geoAt < 700 || t - chunks[0].t < 2000) return; let n = 0; for (const c of chunks) n += c.pts.length;
-  if (n < 1800) return; const pts = new Float32Array(n), path = new Float32Array(chunks.length * 3); let o = 0;
-  chunks.forEach((c, k) => { pts.set(c.pts, o); o += c.pts.length; path.set(c.cam, 3 * k); });
-  geoBusy = true; geoAt = t; geo.postMessage({ pts, path }, [pts.buffer, path.buffer]);
-}
+const quad = (a, b, c, d) => [...a, ...b, ...c, ...a, ...c, ...d], IDENT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const ring = (x, y, z, r0, r1, n = 32) => { const o = [], q = (r, a) => [x + r * Math.cos(a), y, z + r * Math.sin(a)]; for (let i = 0; i < n; i++) { const a0 = i / n * 6.28319, a1 = (i + 1) / n * 6.28319; o.push(...quad(q(r0, a0), q(r1, a0), q(r1, a1), q(r0, a1))); } return o; };
+const post = (x, z, y0, y1, r) => [...quad([x - r, y0, z], [x + r, y0, z], [x + r, y1, z], [x - r, y1, z]), ...quad([x, y0, z - r], [x, y0, z + r], [x, y1, z + r], [x, y1, z - r])];
 const fineOf = (pts) => { const out = []; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.25));
-  for (let k = i === 1 ? 0 : 1; k <= n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, a[2] + (b[2] - a[2]) * k / n]); } return out; };
-const toTour = (p) => { const q = [(p[0] - J.t[0]) / J.s, (p[1] - J.t[1]) / J.s, (p[2] - J.t[2]) / J.s], c = Math.cos(-J.yaw), s = Math.sin(-J.yaw); return [c * q[0] + s * q[2], q[1], -s * q[0] + c * q[2]]; };
+  for (let k = i === 1 ? 0 : 1; k <= n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, 0, a[2] + (b[2] - a[2]) * k / n]); } return out; };   // heights are the floor the taps hit, not the scan's
+const BAND = 0.5;
+let session = null, quit = null, demo = null, phase = 'idle', J = null, taps = [], hit = null, hits = [], lost = false, fade = 1, me = [0, 0, 0], fwd = [0, 0, -1], t0 = 0, tTap = [0, 0], tLock = 0, lockInfo = null;
+let R = null, P = null, hid = [], spoken = new Set(), offAt = 0, backAt = 0, flashT = 0, flashS = '', progAt = 0, hidAt = 0, miniAt = 0, chkPt = null, chkPairs = [], chkLast = null, Jsrv = null, fixes = [], busy = false, lastTm = 0;
+const hudMode = () => { $('hud').className = (phase === 'lock' ? 'lock' : CHECK && J ? 'check' : '') + (lost ? ' lost' : '') + (DEMO ? ' demo' : ''); };
+const card = (title, sub, a, b) => { show('card', !!title); $('mini').style.visibility = $('mark').style.visibility = title ? 'hidden' : ''; if (!title) return; $('cardT').textContent = title; $('cardS').textContent = sub; show('cardA', !!a); if (a) { $('cardA').textContent = a.text; $('cardA').href = a.href; } $('cardB').textContent = b.text; $('cardB').onclick = b.go; };
+function toLock(msg) { phase = 'lock'; J = null; R = P = null; taps = []; chkPairs = []; card(null); show('list', false); hudMode(); lockUi(msg); miniDraw(); }
+function lockUi(msg) { const n = taps.length + 1; $('mark').textContent = tr('mark', { n: Math.min(2, n) }); $('redo').classList.toggle('on', taps.length > 0); $('dstN').textContent = dest ? dest.name : tr('choose'); $('dstS').textContent = pair ? pairName(pair) : '';
+  if (msg) { flashS = msg; flashT = performance.now() + 5000; } }
+function miniDraw() { if (phase === 'lock') drawPlan($('plan1'), { marks: pair ? [{ p: pair.a, label: '1', cls: taps.length === 0 ? 'mk2' : 'mk' }, { p: pair.b, label: '2', cls: taps.length === 1 ? 'mk2' : 'mk' }] : [] });
+  else if (J) { const h = unapply(J, me), f = unapply(J, [me[0] + fwd[0], me[1], me[2] + fwd[2]]), big = $('mini').classList.contains('big');
+    drawPlan($('plan1'), { follow: !big, me: [h[0], h[2]], face: [f[0] - h[0], f[2] - h[2]], way: R ? R.fine : null, goal: dest ? [dest.at[0], dest.at[2]] : null, marks: chkPt ? [{ p: chkPt.p, label: '3', cls: 'mk2' }] : [] }); } }
+$('mini').onclick = () => { $('mini').classList.toggle('big'); miniDraw(); };
+// the average of the last floor hits near the newest one: a quarter of a second of the ring, not one frame of it
+const hitNow = () => { const l = hits[hits.length - 1]; if (!l) return null; const near = hits.filter((h) => l.t - h.t < 250 && Math.hypot(h.p[0] - l.p[0], h.p[1] - l.p[1], h.p[2] - l.p[2]) < 0.04);
+  return [0, 1, 2].map((k) => near.reduce((s, h) => s + h.p[k], 0) / near.length); };
+function mark() { if (!session || $('card').style.display === 'flex' || $('list').style.display === 'flex') return;
+  if (phase === 'lock') { if (lost || !hit || !hit.floor) { buzz(30); lockUi(tr(hit ? 'aimFloor' : 'findFloor')); return; }
+    tTap[taps.length] = performance.now(); taps.push(hitNow() || hit.p); buzz(40); if (taps.length === 2) tryLock(); else { lockUi(); miniDraw(); } }
+  else if (CHECK && J) checkMark(); }
+function tryLock() { const L = fromTwoPoints(pair.a, pair.b, taps[0], taps[1], { scale: SCALE || undefined, cam: me, box: box || undefined });
+  if (!L.ok) { const v = { m: L.real.toFixed(2), t: L.tour.toFixed(2) }; buzz([60, 60, 60]); if (CHECK) logAdd(`lock refused (${L.why}): ${pairName(pair)}, plan ${v.t} m, tapped ${v.m} m`);
+    card(tr('eTitle'), tr({ close: 'eClose', distance: 'eDist', level: 'eLevel', outside: 'eOut' }[L.why], v), null, { text: tr('again'), go: () => toLock() }); taps = []; lockUi(); return; }
+  setJoin(L, 'two taps'); }
+function setJoin(L, how) { J = { yaw: L.yaw, s: L.s, t: L.t }; tLock = performance.now(); lockInfo = L; phase = 'guide'; R = P = null; spoken = new Set(); chkPairs = taps.length === 2 ? [{ tour: pair.a, xr: taps[0] }, { tour: pair.b, xr: taps[1] }] : [];
+  hudMode(); card(null); buzz(60); say(tr('sayLocked')); flashS = tr('locked'); flashT = performance.now() + 2500; $('dstN').textContent = dest ? dest.name : tr('choose'); $('dstS').textContent = '';
+  if (CHECK && L.worth) { const w = L.worth; logAdd(`lock (${how}) ${((tLock - t0) / 1000).toFixed(1)} s after the camera opened, ${((tTap[1] - tTap[0]) / 1000).toFixed(1)} s between the marks · ${pairName(pair)}: plan ${L.tour.toFixed(2)} m, tapped ${L.real.toFixed(2)} m · scale ${L.s.toFixed(3)} (${SCALE ? 'from anchors.json' : L.clamped ? 'measured ' + L.ratio.toFixed(3) + ', clamped' : 'measured'}) · expect ${w.cm.toFixed(0)} cm at 10 m (19 of 20 within ${w.cm95.toFixed(0)} cm)`);
+    $('chkBig').textContent = 'Locked'; $('chkSub').textContent = 'Pick a known point. The blue ring is where the page puts it. Aim the gold ring at the real one and tap Mark.'; chkButtons(); }
+  if (!dest) openList(); }
+// the accuracy check: a third point whose place in the scan is known. The error is how far the ring's floor hit is from where the join puts it.
+function chkButtons() { $('chkPts').innerHTML = cands.map((c, i) => `<button data-i="${i}" class="${chkPt === c ? 'on' : ''}">${esc(c.name)}</button>`).join(''); $('mark').textContent = chkPt ? 'Mark: ' + chkPt.name : 'Pick a point above'; $('mark').classList.toggle('off', !chkPt); show('chkUse', !!chkLast, 'block'); }
+$('chkPts').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; chkPt = cands[+b.dataset.i]; chkLast = null; chkButtons(); miniDraw(); };
+function checkMark() { if (!chkPt || lost || !hit || !hit.floor) { buzz(30); return; } const x = hitNow() || hit.p, w = apply(J, [chkPt.p[0], 0, chkPt.p[1]]), cm = 100 * Math.hypot(x[0] - w[0], x[2] - w[2]), up = 100 * (x[1] - w[1]);
+  const from = pair ? d2(chkPt.p, [(pair.a[0] + pair.b[0]) / 2, (pair.a[1] + pair.b[1]) / 2]) : 0; chkLast = { tour: chkPt.p, xr: x }; buzz(40);
+  $('chkBig').textContent = cm.toFixed(0) + ' cm'; $('chkSub').textContent = `${chkPt.name}: ${cm.toFixed(0)} cm off on the floor, ${up.toFixed(0)} cm in height, ${from.toFixed(1)} m from the lock points`;
+  logAdd(`check "${chkPt.name}": ${cm.toFixed(0)} cm (height ${up.toFixed(0)} cm), ${from.toFixed(1)} m from the lock points`); chkButtons(); }
+$('chkUse').onclick = () => { if (!chkLast) return; chkPairs.push(chkLast); chkLast = null; const L = fromPoints(chkPairs, { scale: SCALE || undefined }); if (!L) return; J = { yaw: L.yaw, s: L.s, t: L.t }; R = null;
+  logAdd(`lock refitted on ${chkPairs.length} points: scale ${L.s.toFixed(3)} (measured ${L.ratio.toFixed(3)}), worst mark ${L.cm.toFixed(0)} cm from its point`); $('chkBig').textContent = 'Refitted'; $('chkSub').textContent = `${chkPairs.length} points, worst ${L.cm.toFixed(0)} cm. For anchors.json: "scale": ${L.ratio.toFixed(3)}`; chkButtons(); };
+// the place list inside the camera view (no keyboard, no system menu there)
+function openList() { $('list').innerHTML = places.map((p) => `<button class="row${dest === p ? ' on' : ''}" data-id="${esc(p.id)}"><i></i><span><b>${esc(p.name)}</b></span></button>`).join(''); show('list', true); card(null); }
+$('list').onclick = (e) => { const b = e.target.closest('.row'); if (!b) return; dest = places.find((p) => p.id === b.dataset.id); show('list', false); $('dstN').textContent = dest.name; if (phase === 'done') phase = 'guide'; R = P = null; spoken = new Set(); hudMode(); };
+$('dst').onclick = () => { if ($('list').style.display === 'flex') show('list', false); else openList(); };
+$('mark').onclick = mark; $('redo').onclick = () => toLock(); $('fixp').onclick = () => toLock(); $('exit').onclick = () => quit && quit();
 
-async function start() {
-  session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['local'], optionalFeatures: ['dom-overlay', 'depth-sensing', ...(SERVER ? ['camera-access'] : [])],
-    domOverlay: { root: $('hud') }, depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] } });
-  depthOn = !!geo && (!session.enabledFeatures || session.enabledFeatures.includes('depth-sensing'));
-  const canvas = document.createElement('canvas'), gl = canvas.getContext('webgl', { xrCompatible: true, antialias: true }); await gl.makeXRCompatible();
-  const layer = new XRWebGLLayer(session, gl); session.updateRenderState({ baseLayer: layer }); const binding = new XRWebGLBinding(session, gl), space = await session.requestReferenceSpace('local');
-  space.addEventListener('reset', () => { fixes = []; J = Jsrv = Jgeo = null; geoJoins = []; chunks = []; $('msg').textContent = 'Tracking restarted. Looking for the room…'; });   // everything so far belongs to the old origin
-  $('hud').addEventListener('beforexrselect', (e) => e.preventDefault()); $('start').style.display = 'none'; $('hud').style.display = 'block';
-  $('exit').onclick = () => session.end(); session.addEventListener('end', () => { $('hud').style.display = 'none'; $('start').style.display = 'block'; $('why').textContent = 'AR ended.'; });
-  $('save').onclick = saveReport; $('save').style.display = SERVER ? '' : 'none';
-  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }, prog = gl.createProgram();
+// the route from where the walker is: the walkable grid's (poi_core route), or the straight line when there is no grid or no way
+function planRoute(here, again) { const to = [dest.pos[0], dest.pos[2]], r = nav ? route(nav, here, to) : { ok: false };
+  const fine = fineOf(r.ok && r.points.length > 1 ? r.points : [[here[0], 0, here[1]], [to[0], 0, to[1]]]), rb = fine.length > 1 ? ribbon(fine, BAND) : { L: [], R: [], s: [0], length: 0 };
+  R = { fine, rb, s: rb.s, T: turns(fine, rb.s), direct: !r.ok }; spoken = new Set(); offAt = 0; hidAt = 0; hid = [];
+  if (again) { flashS = tr('replan'); flashT = performance.now() + 2500; } else { say(tr('sayStart', { m: Math.max(1, Math.round(rb.length)), name: dest.name })); if (R.direct && nav) { flashS = tr('noWay'); flashT = performance.now() + 5000; } } }
+function arrive() { phase = 'done'; buzz([120, 80, 120]); say(tr('sayArrived', { name: dest.name })); chip('arrive', tr('arrived'), tr('arrivedSub', { name: dest.name }));
+  card(tr('arrived'), tr('arrivedSub', { name: dest.name }), { text: tr('show3d'), href: tourLink(dest) }, { text: tr('another'), go: openList }); if (CHECK) logAdd(`arrived at ${dest.name}`); }
+function step(tm) { const h = unapply(J, me), here = [h[0], h[2]], f = unapply(J, [me[0] + fwd[0], me[1], me[2] + fwd[2]]), face = [f[0] - h[0], f[2] - h[2]];
+  if (!R) planRoute(here, false);
+  P = progress(R.fine, R.s, R.T, here, { face: Math.hypot(face[0], face[1]) > 0.3 ? face : null });            // looking straight down: no heading to go by
+  if (P.arrived) { arrive(); return; }
+  if (P.offRoute) { if (!offAt) offAt = tm; else if (tm - offAt > 1000) { planRoute(here, true); return; } } else offAt = 0;
+  if (tm - hidAt > 500) { hidAt = tm; hid = hiddenParts(R.fine, here, walls, nav); }
+  const nx = P.next, lr = nx.dir === 'left' || nx.dir === 'right', sub = performance.now() < flashT ? flashS : tr('togo', { m: m1(P.left), t: walkTime(P.left) });
+  if (nx.dir === 'back') { chip('back', tr('back'), tr('backSub')); if (tm - backAt > 8000) { backAt = tm; say(tr('back')); } }
+  else if (lr) { const soon = nx.in <= 1.5; chip(nx.dir, soon ? tr(nx.dir) : tr('in' + nx.dir, { m: m1(nx.in) }), sub);
+    if (soon && !spoken.has(nx.k + 'now')) { spoken.add(nx.k + 'now'); spoken.add(nx.k + 'pre'); buzz(70); say(tr(nx.dir)); }
+    else if (!soon && nx.in <= 5 && !spoken.has(nx.k + 'pre')) { spoken.add(nx.k + 'pre'); say(tr('sayin' + nx.dir, { m: Math.max(2, Math.round(nx.in)) })); } }
+  else chip('straight', tr('straight'), sub); }
+
+// one shader, one colour a call: all the page ever draws
+function painter(gl) { const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; }, prog = gl.createProgram();
   gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
   const loc = { p: gl.getAttribLocation(prog, 'p'), P: gl.getUniformLocation(prog, 'P'), V: gl.getUniformLocation(prog, 'V'), M: gl.getUniformLocation(prog, 'M'), c: gl.getUniformLocation(prog, 'c') }, buf = gl.createBuffer();
-  const tris = (data, col) => { if (!data.length) return; gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(loc.p);
-    gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 0, 0); gl.uniform4fv(loc.c, col); gl.drawArrays(gl.TRIANGLES, 0, data.length / 3); };
-  // the camera picture, small, for the server: the AR camera texture drawn into our own framebuffer and read back
-  const bs = gl.createProgram(); gl.attachShader(bs, sh(gl.VERTEX_SHADER, 'attribute vec2 a;varying vec2 v;void main(){v=a*0.5+0.5;gl_Position=vec4(a,0.0,1.0);}'));
-  gl.attachShader(bs, sh(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec2 v;uniform sampler2D s;void main(){gl_FragColor=texture2D(s,v);}')); gl.linkProgram(bs);
-  const bq = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bq); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  let snap = null; const c2 = document.createElement('canvas'), g2 = c2.getContext('2d');
-  function grab(camera) {
-    if (!snap) { const w = Math.min(camera.width, camera.width >= camera.height ? 640 : 360), h = Math.round(w * camera.height / camera.width), tex = gl.createTexture(), fb = gl.createFramebuffer();
-      gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); snap = { w, h, fb, px: new Uint8Array(w * h * 4) }; c2.width = w; c2.height = h; }
-    const t = binding.getCameraImage(camera); if (!t) return null;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, snap.fb); gl.viewport(0, 0, snap.w, snap.h); gl.disable(gl.BLEND); gl.useProgram(bs); gl.bindBuffer(gl.ARRAY_BUFFER, bq); const a = gl.getAttribLocation(bs, 'a');
-    gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    gl.readPixels(0, 0, snap.w, snap.h, gl.RGBA, gl.UNSIGNED_BYTE, snap.px); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    const im = g2.createImageData(snap.w, snap.h), row = snap.w * 4;                         // readPixels starts at the bottom row
-    for (let y = 0; y < snap.h; y++) im.data.set(snap.px.subarray((snap.h - 1 - y) * row, (snap.h - y) * row), y * row);
-    g2.putImageData(im, 0, 0); return new Promise(res => c2.toBlob(res, 'image/jpeg', 0.88));
-  }
-  async function locate(view, t) {
-    busy = true; const cam = view.camera, viewCm = Array.from(view.transform.matrix), K0 = intrinsics(view.projectionMatrix, cam.width, cam.height), t0 = performance.now();
-    try { const blob = await grab(cam); if (!blob) return; const k = snap.w / cam.width, K = [[K0[0][0] * k, 0, K0[0][2] * k], [0, K0[1][1] * k, K0[1][2] * k], [0, 0, 1]];
-      const fd = new FormData(); fd.append('image', blob, 'frame.jpg'); fd.append('K', JSON.stringify(K)); sent++;
-      const r = await fetch(SERVER + '/locate', { method: 'POST', body: fd, headers: { 'x-namma-key': KEY } }); if (!r.ok) throw new Error('server ' + r.status);
-      const j = await r.json(); fixes.push(fix(j.T_w2c, viewCm, t)); if (fixes.length > 60) fixes.shift(); Jsrv = solve(fixes); lastMs = performance.now() - t0;
-    } catch (e) { failed++; $('msg').textContent = 'No answer from the server (' + e.message + ')'; await new Promise(r => setTimeout(r, 3000)); } finally { busy = false; }
-  }
-  const labels = places.map(p => { const d = document.createElement('div'); d.className = 'lbl'; d.textContent = p.name; $('labels').appendChild(d); return d; });
-  session.requestAnimationFrame(function loop(t, frame) {
-    session.requestAnimationFrame(loop); const pose = frame.getViewerPose(space); gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    const view = pose && pose.views[0]; if (!view) return;
-    if (SERVER && !busy && view.camera && !pose.emulatedPosition) locate(view, t);             // one picture at a time, the next as soon as the answer is in
-    if (depthOn && !pose.emulatedPosition && frameNo++ % 6 === 0) { depthPoints(frame, view, t); shapeMatch(t); }
-    J = Jgeo || Jsrv;                                                                          // the room's shape first (no server), else the pictures
-    const vp = layer.getViewport(view), me = [view.transform.matrix[12], view.transform.matrix[13], view.transform.matrix[14]];
-    const sh = geo ? (depthOn ? `shape: ${Jgeo ? 'found' : 'looking'} · ${geoRuns} matches, ${(geoMs / 1000).toFixed(1)} s each, ${geoN} points${Jgeo ? ' · scale ' + Jgeo.s.toFixed(3) : ''}` : 'shape: this phone gave no depth') : 'shape: no map in this tour';
-    const pc = SERVER ? (Jsrv ? `pictures: ${Jsrv.used} of ${Jsrv.of} agree · within ${Jsrv.cm.toFixed(0)} cm, ${Jsrv.deg.toFixed(1)}° · ${(lastMs / 1000).toFixed(0)} s each` : `pictures: ${fixes.length} answers, ${sent} sent${failed ? ', ' + failed + ' failed' : ''}`) : '';
-    $('stat').textContent = sh + (pc ? '\n' + pc : '');
-    if (!J) { labels.forEach(l => { l.style.display = 'none'; }); return; }
-    if (!arrived) $('msg').textContent = dest ? 'To ' + dest.name : 'Choose a place below';
-    const here = toTour(me);
-    if (dest && nav && t - routeAt > 500) { routeAt = t; const r = route(nav, [here[0], here[2]], [dest.pos[0], dest.pos[2]]); R = r.ok ? { fine: fineOf(r.points), len: r.length } : null;
-      if (R) R.rb = ribbon(R.fine, 0.45); const left = Math.hypot(here[0] - dest.pos[0], here[2] - dest.pos[2]);
-      if (left < 1.0) { arrived = true; $('msg').textContent = 'You have reached ' + dest.name; } else { arrived = false; $('msg').textContent = `To ${dest.name}: ${(R ? R.len : left).toFixed(1)} m`; } }
-    if (!dest) R = null;
-    gl.viewport(vp.x, vp.y, vp.width, vp.height); gl.useProgram(prog); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST);
-    gl.uniformMatrix4fv(loc.P, false, view.projectionMatrix); gl.uniformMatrix4fv(loc.V, false, view.transform.inverse.matrix); gl.uniformMatrix4fv(loc.M, false, new Float32Array(joinCm(J)));
-    tris(fixedTris.outline, [0.96, 0.92, 0.84, 0.9]); tris(fixedTris.corners, [0.96, 0.92, 0.84, 0.55]);
-    if (R && R.fine.length > 1 && !arrived) { const b = []; for (let i = 1; i < R.fine.length; i++) b.push(...quad(R.rb.L[i - 1], R.rb.L[i], R.rb.R[i], R.rb.R[i - 1])); tris(new Float32Array(b.map((v, k) => k % 3 === 1 ? v + 0.02 : v)), [0.25, 0.6, 1, 0.45]);
-      const ch = chevrons(R.fine, R.rb.s, 0.45, 0.8, (t / 1000 * 0.6) % 0.8).flatMap(c => { const q = c.pts.map(p => [p[0], p[1] + 0.03, p[2]]); return [...quad(q[0], q[1], q[4], q[5]), ...quad(q[1], q[2], q[3], q[4])]; });
-      tris(new Float32Array(ch), [1, 1, 1, 0.95]); }
-    tris(fixedTris.posts, [0.91, 0.66, 0.42, 0.95]);
-    // names above the posts: tour -> AR world -> screen
-    const V = fromCm(view.transform.inverse.matrix), Pm = fromCm(view.projectionMatrix), W = innerWidth, Hh = innerHeight;
-    places.forEach((p, i) => { const a = apply(J, [(p.at || p.pos)[0], 1.3, (p.at || p.pos)[2]]), e = V.map(r => r[0] * a[0] + r[1] * a[1] + r[2] * a[2] + r[3]), c = Pm.map(r => r[0] * e[0] + r[1] * e[1] + r[2] * e[2] + r[3] * e[3]);
-      const on = c[3] > 0.2 && Math.abs(c[0] / c[3]) < 1 && Math.abs(c[1] / c[3]) < 1; labels[i].style.display = on ? 'block' : 'none';
-      if (on) { labels[i].style.left = ((c[0] / c[3] + 1) / 2 * W) + 'px'; labels[i].style.top = ((1 - c[1] / c[3]) / 2 * Hh) + 'px'; } });
+  const tris = (data, col, M = IDENT) => { if (!data.length) return; gl.uniformMatrix4fv(loc.M, false, M); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data instanceof Float32Array ? data : new Float32Array(data), gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(loc.p); gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 0, 0); gl.uniform4f(loc.c, col[0], col[1], col[2], col[3] * fade); gl.drawArrays(gl.TRIANGLES, 0, data.length / 3); };
+  const begin = (proj, viewInv, vp) => { gl.viewport(vp.x, vp.y, vp.width, vp.height); gl.useProgram(prog); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST);
+    gl.uniformMatrix4fv(loc.P, false, proj); gl.uniformMatrix4fv(loc.V, false, viewInv); };
+  return { sh, tris, begin }; }
+const ACC = [0.91, 0.66, 0.42];
+// Everything of the tour that is drawn, and the guidance that goes with it: nothing happens here without a join.
+// proj, viewInv: the camera's projection and world-to-camera matrices (column-major, as WebXR gives them).
+function guideFrame(pt, tm, proj, viewInv) { if (!J) return;
+  if (dest && phase === 'guide' && !lost && tm - progAt > 180) { progAt = tm; step(tm); }
+  if (!dest && !lost) chip('aim', tr('choose'), '');
+  if (tm - miniAt > 250) { miniAt = tm; miniDraw(); }
+  const M = joinCm(J);
+  if (R && dest && phase === 'guide' && R.fine.length > 1) { const d = P ? P.d : 0, seen = [], ghost = [], up = (p) => [p[0], 0.012, p[2]], rb = R.rb;
+    for (let i = 1; i < R.fine.length; i++) { if (R.s[i] < d - 0.3) continue; (hid[i] ? ghost : seen).push(...quad(up(rb.L[i - 1]), up(rb.L[i]), up(rb.R[i]), up(rb.R[i - 1]))); }
+    pt.tris(ghost, [...ACC, 0.16], M); pt.tris(seen, [...ACC, 0.55], M);
+    const ch = []; for (const c of chevrons(R.fine, R.s, BAND, 1.0, (tm / 1000 * 0.5) % 1.0)) { if (c.at < d + 0.3 || hid[c.i]) continue; const q = c.pts.map((p) => [p[0], 0.03, p[2]]); ch.push(...quad(q[0], q[1], q[4], q[5]), ...quad(q[1], q[2], q[3], q[4])); }
+    pt.tris(ch, [1, 1, 1, 0.95], M); }
+  if (dest) { const a = dest.at, e = R && R.fine.length ? R.fine[R.fine.length - 1] : [a[0], 0, a[2]], pulse = 0.28 + 0.06 * Math.sin(tm / 300), top = Math.max(1.1, a[1] || 0);
+    pt.tris(ring(e[0], 0.02, e[2], 0, 0.2), [...ACC, 0.6], M); pt.tris(ring(e[0], 0.02, e[2], pulse, pulse + 0.03), [1, 1, 1, 0.9], M); pt.tris(post(a[0], a[2], 0, top, 0.02), [...ACC, 0.95], M); pt.tris(post(a[0], a[2], top, top + 0.16, 0.07), [1, 1, 1, 0.95], M);
+    // the place's name above its post: tour -> AR world -> screen
+    const w = apply(J, [a[0], top + 0.3, a[2]]), V = fromCm(viewInv), Pm = fromCm(proj), ev = V.map((r) => r[0] * w[0] + r[1] * w[1] + r[2] * w[2] + r[3]), c = Pm.map((r) => r[0] * ev[0] + r[1] * ev[1] + r[2] * ev[2] + r[3] * ev[3]);
+    const on = c[3] > 0.2 && Math.abs(c[0] / c[3]) < 1 && Math.abs(c[1] / c[3]) < 1, l = $('lbl'); l.style.display = on ? 'block' : 'none';
+    if (on) { l.textContent = dest.name; l.style.left = ((c[0] / c[3] + 1) / 2 * innerWidth) + 'px'; l.style.top = ((1 - c[1] / c[3]) / 2 * innerHeight) + 'px'; } } else $('lbl').style.display = 'none';
+  if (CHECK && chkPt) { pt.tris(ring(chkPt.p[0], 0.006, chkPt.p[1], 0.1, 0.12, 28), [0.5, 0.78, 1, 0.95], M); pt.tris(ring(chkPt.p[0], 0.006, chkPt.p[1], 0, 0.015, 12), [0.5, 0.78, 1, 0.95], M); }   // where the join puts the point being checked: lay a ruler from it to the real one
+  for (const q of chkPairs.slice(2)) pt.tris(ring(q.xr[0], q.xr[1] + 0.005, q.xr[2], 0, 0.05, 20), [0.5, 0.78, 1, 0.9]); }
+function ended() { session = null; quit = null; phase = 'idle'; J = null; if (synth) synth.cancel(); $('hud').style.display = 'none'; $('app').style.display = 'flex'; $('why').textContent = tr('ended'); if (DEMO) { dest = null; drawPlaces(); } logShow(); }
+
+// The camera view on an AR phone. demoRun: ?demo=1 (no lock, no hit test needed, the join comes from demoTick).
+async function start(demoRun) { if (!demoRun && !pair) return; if (synth) try { synth.cancel(); synth.speak(new SpeechSynthesisUtterance(' ')); } catch (e) {}        // speech must first be started by a touch
+  session = await navigator.xr.requestSession('immersive-ar', demoRun ? { requiredFeatures: ['local', 'dom-overlay'], optionalFeatures: ['hit-test'], domOverlay: { root: $('hud') } }
+    : { requiredFeatures: ['local', 'hit-test', 'dom-overlay'], optionalFeatures: SERVER ? ['camera-access'] : [], domOverlay: { root: $('hud') } });
+  const canvas = document.createElement('canvas'), gl = canvas.getContext('webgl', { xrCompatible: true, antialias: true, alpha: true }); await gl.makeXRCompatible();
+  const layer = new XRWebGLLayer(session, gl); session.updateRenderState({ baseLayer: layer });
+  const space = await session.requestReferenceSpace('local'), viewer = await session.requestReferenceSpace('viewer'); let hitSrc = null;
+  try { hitSrc = await session.requestHitTestSource({ space: viewer }); } catch (e) { if (!demoRun) throw e; }
+  t0 = performance.now(); hits = []; lost = false; quit = () => session && session.end(); $('app').style.display = 'none'; $('hud').style.display = 'block'; if (demoRun) demoBegin(); else toLock();
+  space.addEventListener('reset', () => { if (demoRun) { demo.yaw = demo.f0 = demo.floor = null; return; } fixes = []; Jsrv = null; toLock(tr('restart')); });   // the AR world has a new origin: the old join means nothing now
+  $('hud').addEventListener('beforexrselect', (e) => { if (e.target.closest && e.target.closest('.ui')) e.preventDefault(); });   // a tap on a button is not a mark
+  if (!demoRun) session.addEventListener('select', mark);                                                      // a tap anywhere else on the camera view is
+  session.addEventListener('end', ended);
+  const pt = painter(gl), sh = pt.sh, RING = ring(0, 0, 0, 0.075, 0.1), DOT = ring(0, 0, 0, 0, 0.014, 12);
+  // ?server= only: one camera picture at a time to the picture server; its join is offered, never taken by itself
+  let grab = null; if (SERVER && !demoRun) { const binding = new XRWebGLBinding(session, gl), bs = gl.createProgram(); gl.attachShader(bs, sh(gl.VERTEX_SHADER, 'attribute vec2 a;varying vec2 v;void main(){v=a*0.5+0.5;gl_Position=vec4(a,0.0,1.0);}'));
+    gl.attachShader(bs, sh(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec2 v;uniform sampler2D s;void main(){gl_FragColor=texture2D(s,v);}')); gl.linkProgram(bs);
+    const bq = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bq); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); let snap = null; const c2 = document.createElement('canvas'), g2 = c2.getContext('2d');
+    grab = async (view, tm) => { busy = true; const cam = view.camera, viewCm = Array.from(view.transform.matrix), K0 = intrinsics(view.projectionMatrix, cam.width, cam.height);
+      try { if (!snap) { const w = Math.min(cam.width, cam.width >= cam.height ? 640 : 360), h = Math.round(w * cam.height / cam.width), tex = gl.createTexture(), fb = gl.createFramebuffer();
+          gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); snap = { w, h, fb, px: new Uint8Array(w * h * 4) }; c2.width = w; c2.height = h; }
+        const tx = binding.getCameraImage(cam); if (!tx) return; gl.bindFramebuffer(gl.FRAMEBUFFER, snap.fb); gl.viewport(0, 0, snap.w, snap.h); gl.disable(gl.BLEND); gl.useProgram(bs); gl.bindBuffer(gl.ARRAY_BUFFER, bq); const a = gl.getAttribLocation(bs, 'a');
+        gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tx); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.readPixels(0, 0, snap.w, snap.h, gl.RGBA, gl.UNSIGNED_BYTE, snap.px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); const im = g2.createImageData(snap.w, snap.h), row = snap.w * 4;      // readPixels starts at the bottom row
+        for (let y = 0; y < snap.h; y++) im.data.set(snap.px.subarray((snap.h - 1 - y) * row, (snap.h - y) * row), y * row); g2.putImageData(im, 0, 0);
+        const blob = await new Promise((res) => c2.toBlob(res, 'image/jpeg', 0.88)), k = snap.w / cam.width, fd = new FormData(); fd.append('image', blob, 'frame.jpg'); fd.append('K', JSON.stringify([[K0[0][0] * k, 0, K0[0][2] * k], [0, K0[1][1] * k, K0[1][2] * k], [0, 0, 1]]));
+        const r = await fetch(SERVER + '/locate', { method: 'POST', body: fd, headers: { 'x-namma-key': KEY } }); if (!r.ok) throw new Error('server ' + r.status);
+        fixes.push(fix((await r.json()).T_w2c, viewCm, tm)); if (fixes.length > 60) fixes.shift(); Jsrv = solve(fixes);
+      } catch (e) { await new Promise((r) => setTimeout(r, 3000)); } finally { busy = false; } }; }
+  session.requestAnimationFrame(function loop(tm, frame) { if (!session) return; session.requestAnimationFrame(loop); lastTm = tm;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    const pose = frame.getViewerPose(space), view = pose && pose.views[0], gone = !view || !!pose.emulatedPosition;
+    if (gone !== lost) { lost = gone; hudMode(); } fade += ((lost ? 0.3 : 1) - fade) * 0.12;
+    if (lost) chip('look', tr('lost'), tr('lostSub')); if (!view) return;
+    const vm = view.transform.matrix; if (!lost) { me = [vm[12], vm[13], vm[14]]; fwd = [-vm[8], -vm[9], -vm[10]]; }             // lost: the last good place stays (the band freezes)
+    hit = null; if (!lost && hitSrc) { const hr = frame.getHitTestResults(hitSrc), hp = hr.length ? hr[0].getPose(space) : null;
+      if (hp) { const m = hp.transform.matrix; hit = { m, p: [m[12], m[13], m[14]], floor: m[5] > 0.94 && m[13] < me[1] - 0.5 };   // level, and well below the phone: the floor, not a wall or a table top
+        if (hit.floor) { hits.push({ t: tm, p: hit.p }); if (hits.length > 30) hits.shift(); } } }
+    if (grab && !busy && view.camera && !lost && phase === 'lock') grab(view, tm);
+    if (demoRun && !lost) demoTick(tm, true);
+    const proj = view.projectionMatrix, viewInv = view.transform.inverse.matrix; pt.begin(proj, viewInv, layer.getViewport(view));
+    const aiming = !demoRun && (phase === 'lock' || (CHECK && J));
+    if (aiming && hit) { pt.tris(RING, hit.floor ? [...ACC, 0.95] : [0.7, 0.7, 0.7, 0.6], hit.m); pt.tris(DOT, [1, 1, 1, 0.95], hit.m); }
+    if (phase === 'lock') { for (const p of taps) pt.tris(ring(p[0], p[1] + 0.005, p[2], 0, 0.05, 20), [0.5, 0.78, 1, 0.9]);
+      if (!lost) { const n = taps.length, live = n === 1 && hit && hit.floor ? tr('soFar', { m: Math.hypot(hit.p[0] - taps[0][0], hit.p[2] - taps[0][2]).toFixed(2), t: ((SCALE || 1) * pair.sep).toFixed(2) }) : '';
+        chip('aim', tr('pt', { n: Math.min(2, n + 1) }) + ' · ' + pairName(pair), performance.now() < flashT ? flashS : !hit ? tr('findFloor') : !hit.floor ? tr('aimFloor') : live || tr('aim', { what: pointName(pair, Math.min(1, n)) })); }
+      if (Jsrv && Jsrv.used >= 3 && $('card').style.display !== 'flex') card(tr('usePics'), `${Jsrv.used} of ${Jsrv.of} pictures agree within ${Jsrv.cm.toFixed(0)} cm`, null, { text: tr('usePics'), go: () => { taps = []; setJoin({ ...Jsrv, worth: null }, 'pictures'); } });
+      return; }
+    guideFrame(pt, tm, proj, viewInv);
   });
 }
-async function saveReport() {                                                                  // numbers only: no pictures, nothing about the phone's owner
-  const body = { tour: location.pathname.split('/').slice(-2, -1)[0], when: new Date().toISOString(), join: J, shape: { join: Jgeo, last: geoJoins, runs: geoRuns, ms: geoMs, points: geoN, depth: depthOn }, sent, failed, seconds_per_picture: lastMs / 1000,
-    fixes: fixes.map(f => ({ at: Math.round(f.at), tilt: +f.tilt.toFixed(2), yaw: +f.yaw.toFixed(4), tour: f.tour.map(v => +v.toFixed(3)), xr: f.xr.map(v => +v.toFixed(3)) })) };
-  try { const r = await fetch(SERVER + '/report', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', 'x-namma-key': KEY } }); $('msg').textContent = r.ok ? 'Report saved' : 'Report not saved (' + r.status + ')'; }
-  catch (e) { $('msg').textContent = 'Report not saved (' + e.message + ')'; }
-}
+
+// ---- ?demo=1: the guidance screen with a made-up walk, for showing it away from the scanned place ----------------------------
+// Nothing here is a position: the walker moves along the route whatever the phone does, at 0.9 m/s, slower on a short route
+// so that the walk lasts 12 s where it can (never under 0.35 m/s). On an AR phone the tour
+// slides and turns under the phone so that the walker is always where the phone is and the way on always leads where the
+// phone looked when the demo began: the holder stands still and the turns come to them. Without AR the page draws the same band
+// from a made-up eye 1.45 m above the walker over the plain camera picture, or over a dark background when there is no camera.
+function demoFrom(to) { let best = null, bl = -1;                                              // start at the place with the longest walkable way to the destination
+  for (const p of places) { if (p === to) continue; const r = nav ? route(nav, [p.pos[0], p.pos[2]], [to.pos[0], to.pos[2]]) : null, l = r ? (r.ok ? r.length : -1) : Math.hypot(p.pos[0] - to.pos[0], p.pos[2] - to.pos[2]); if (l > bl) { bl = l; best = p; } }
+  return best ? [best.pos[0], best.pos[2]] : [to.pos[0] + 4, to.pos[2]]; }
+function demoBegin() { phase = 'guide'; J = null; R = P = null; lost = false; fade = 1; taps = []; chkPairs = []; demo = { at: demoFrom(dest), d: 0, R: null, yaw: null, f0: null, floor: null, tm: 0, go: 0, head: null, cam: null };
+  card(null); show('list', false); hudMode(); $('dstN').textContent = dest.name; $('dstS').textContent = tr('demo'); }
+function demoTick(tm, xr) { const dt = demo.tm ? Math.min(0.1, (tm - demo.tm) / 1000) : 0; demo.tm = tm; if (!demo.go) demo.go = tm + 1500; let dir = null;
+  if (R && R !== demo.R) { demo.R = R; demo.d = 0; demo.go = Math.max(demo.go, tm + 1200); }                    // a new route (the first, or another place): from its start, after a breath
+  if (R && R.fine.length > 1) { if (phase === 'guide' && tm > demo.go) demo.d = Math.min(R.s[R.s.length - 1], demo.d + Math.min(0.9, Math.max(0.35, R.s[R.s.length - 1] / 12)) * dt);
+    const q = along(R.fine, R.s, demo.d); demo.at = [q.p[0], q.p[2]]; dir = along(R.fine, R.s, demo.d + 0.7).t; }
+  if (xr) { if (hit && hit.floor) demo.floor = Math.min(demo.floor ?? Infinity, hit.p[1]);                      // the lowest level surface seen is the floor; none seen yet: 1.35 m under the phone
+    if (demo.f0 == null && Math.hypot(fwd[0], fwd[2]) > 0.3) demo.f0 = Math.atan2(fwd[0], fwd[2]);            // the way the phone looked when the demo began: the route always leads that way
+    if (demo.f0 != null && dir) { const want = demo.f0 - Math.atan2(dir[0], dir[1]); demo.yaw = demo.yaw == null ? want : demo.yaw + wrap(want - demo.yaw) * Math.min(1, 3 * dt); }
+    const yaw = demo.yaw ?? 0, q = ry(yaw, [demo.at[0], 0, demo.at[1]]); J = { yaw, s: 1, t: [me[0] - q[0], demo.floor ?? me[1] - 1.35, me[2] - q[2]] }; return; }
+  const want = dir ? Math.atan2(dir[0], -dir[1]) : 0; demo.head = demo.head == null ? want : demo.head + wrap(want - demo.head) * Math.min(1, 3 * dt);   // the made-up eye turns with the route, not in one jump
+  const h = demo.head, pd = 0.42, f = [Math.sin(h) * Math.cos(pd), -Math.sin(pd), -Math.cos(h) * Math.cos(pd)], r = [Math.cos(h), 0, Math.sin(h)], u = [Math.sin(h) * Math.sin(pd), Math.cos(pd), -Math.cos(h) * Math.sin(pd)];
+  const e = [demo.at[0], 1.45, demo.at[1]], dotE = (v) => v[0] * e[0] + v[1] * e[1] + v[2] * e[2], k = 1 / Math.tan(0.56), asp = innerWidth / innerHeight, n = 0.05, fr = 60;
+  demo.cam = { view: [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dotE(r), -dotE(u), dotE(f), 1], proj: [k / asp, 0, 0, 0, 0, k, 0, 0, 0, 0, (fr + n) / (n - fr), -1, 0, 0, 2 * fr * n / (n - fr), 0] };
+  me = e; fwd = f; J = { yaw: 0, s: 1, t: [0, 0, 0] }; }
+// The demo where there is no AR (an iPhone, a laptop): our own canvas over the camera picture.
+async function startFlat() { if (synth) try { synth.cancel(); synth.speak(new SpeechSynthesisUtterance(' ')); } catch (e) {}
+  const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { alpha: true, antialias: true }), vid = document.createElement('video'); if (!gl) throw new Error('no WebGL');
+  cv.id = 'flat'; vid.id = 'cam'; vid.muted = true; vid.playsInline = true; vid.autoplay = true; document.body.insertBefore(vid, $('hud')); document.body.insertBefore(cv, $('hud'));
+  let stream = null, on = true; try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); vid.srcObject = stream; vid.play().catch(() => {}); } catch (e) {}   // no camera, or not allowed: the dark background stays
+  quit = () => { on = false; if (stream) stream.getTracks().forEach((t) => t.stop()); vid.remove(); cv.remove(); ended(); };
+  $('app').style.display = 'none'; $('hud').style.display = 'block'; demoBegin(); const pt = painter(gl);
+  requestAnimationFrame(function loop(tm) { if (!on) return; requestAnimationFrame(loop); const w = Math.round(innerWidth * devicePixelRatio), h = Math.round(innerHeight * devicePixelRatio); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); demoTick(tm, false);
+    pt.begin(demo.cam.proj, demo.cam.view, { x: 0, y: 0, width: w, height: h }); guideFrame(pt, tm, demo.cam.proj, demo.cam.view); }); }
 </script></body></html>

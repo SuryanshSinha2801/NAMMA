@@ -1,0 +1,39 @@
+# A run's coloured room mesh: its report (mesh_tsdf.py: mesh.json, mesh_sheet.jpg) and the tour overview built from it
+# (make_tour.overview -> overview.glb), from the private results dataset, as a GitHub artifact to look at. Only these files.
+name: mesh-look
+on:
+  push:
+    branches: [round3/finale]
+    paths: [.github/workflows/mesh-look.yml]
+  workflow_dispatch:
+    inputs:
+      run: {description: "run folder in the results dataset", default: "20261211-1840"}
+jobs:
+  get:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q huggingface_hub numpy scipy trimesh fast-simplification matplotlib
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          RUN: ${{ inputs.run || '20261211-1840' }}
+        run: |
+          python - <<'E'
+          import os, sys, json
+          sys.path.insert(0, 'colab/real_scenes/final')
+          from huggingface_hub import HfApi, snapshot_download
+          api = HfApi(); repo = api.whoami()['name'] + '/namma-v3-out'; run = os.environ['RUN']
+          d = snapshot_download(repo, repo_type='dataset', local_dir='res',
+                                allow_patterns=[f'{run}/mesh/*', f'{run}/tour/plan.json', f'{run}/tour/walls.json'])
+          os.makedirs('got', exist_ok=True)
+          for f in ('mesh.json', 'mesh_sheet.jpg'):
+              if os.path.exists(f'res/{run}/mesh/{f}'): os.system(f'cp res/{run}/mesh/{f} got/')
+          import make_tour
+          info = make_tour.overview(f'res/{run}', f'res/{run}/tour')
+          print('overview', info)
+          if info: os.system(f'cp res/{run}/tour/overview.glb res/{run}/tour/overview.json got/')
+          E
+          ls -la got
+      - uses: actions/upload-artifact@v4
+        with: {name: mesh-files, path: got, retention-days: 3}

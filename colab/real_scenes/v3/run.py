@@ -31,6 +31,7 @@ CAP_FULL, CAP_PREVIEW = 1_500_000, 1_000_000                                    
 VARIANTS = json.loads(os.environ.get('VARIANTS', json.dumps([['preview', PREVIEW, CAP_PREVIEW], ['full', FULL, CAP_FULL]])))
 RUN = time.strftime('%Y%m%d-%H%M')
 D = f'{W}/data'                                                                            # COLMAP layout: images/ + sparse/0
+DFULL = f'{W}/data_full'                                                                  # FULL_RES=1: the same frames at the video's size (crop training)
 
 def sh(c, check=False):
     print(f'\n[{time.time()-T0:5.0f}s] $ {c[:160]}', flush=True); r = subprocess.call(c, shell=True, executable='/bin/bash')
@@ -44,17 +45,38 @@ _g = subprocess.run('nvidia-smi --query-gpu=name,memory.total --format=csv,nohea
 say('GPUs:', _g.stdout.strip().replace('\n', ' | ') or 'none')
 if _g.returncode or not _g.stdout.strip():
     raise SystemExit('NO GPU in this Kaggle session (account not phone-verified, or no GPU quota left): stopping before any work')
+# inputs: attached by Kaggle under /kaggle/input, or (12 Dec, the default) fetched here from the links gh_run.py put in
+# NAMMA_FETCH (a line in front of this script), because jobs with attachments sat queued for hours. /kaggle/input is read-only, so fetched inputs go to
+# /kaggle/temp/input with the same layout (<dataset or job name>/...); every reader uses NAMMA_INPUT.
+if globals().get('NAMMA_FETCH'):
+    from concurrent.futures import ThreadPoolExecutor
+    INP = '/kaggle/temp/input'; os.environ['NAMMA_INPUT'] = INP; _t = time.time(); _n = 0
+    def _get(url, dst):
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        r = subprocess.run(['curl', '-fsSL', '--retry', '5', '--retry-delay', '10', '-o', dst, url])
+        if r.returncode: raise RuntimeError(f'input download failed ({r.returncode}): {dst[len(INP):]}')
+    for _x in json.loads(NAMMA_FETCH):
+        _d = f"{INP}/{_x['dir']}"
+        if 'zip' in _x:
+            _get(_x['zip'], f'{_d}.zip'); shutil.unpack_archive(f'{_d}.zip', _d); os.remove(f'{_d}.zip'); _n += 1
+        else:
+            with ThreadPoolExecutor(16) as _p: list(_p.map(lambda f: _get(f[1], f"{_d}/{f[0]}"), _x['files']))
+            _n += len(_x['files'])
+    say(f'inputs fetched: {_n} files, {sum(os.path.getsize(os.path.join(a, f)) for a, _, fs in os.walk(INP) for f in fs) / 1e9:.2f} GB in {time.time() - _t:.0f} s')
+INP = os.environ.get('NAMMA_INPUT', '/kaggle/input')
 REF = os.environ.get('NAMMA_REF', 'claude/wonderful-cori-i3fn41')                           # a test run can take the code of another branch
 sh(f'git clone -q --depth 1 -b {REF} https://github.com/RazyAnas/NAMMA {W}/repo', check=True)
 F = f'{W}/repo/colab/real_scenes/final'; sys.path.insert(0, F)
 import budget
 CLK = budget.Clock(T0, path=f'{O}/budget.json'); say(f'session budget: done by {CLK.deadline_h:.2f} h (Kaggle stops at {budget.HARD_H:.0f} h)')
 MESH = os.environ.get('NO_MESH') != '1'
-sh('ls /kaggle/input /kaggle/input/* | head -30')
+sh(f'ls {INP} {INP}/* | head -30')
 EX = f'{W}/gsplat/examples'
 
 # training dependencies install in the background while the cameras are solved (system Python; the SfM venv is separate because
 # simple_trainer needs a pycolmap fork that clashes with the official pycolmap hloc uses)
+ARCH = os.environ.get('CUDA_ARCH') or '7.5'     # the CUDA kernels compiled here are built for this GPU: 7.5 = Kaggle's T4; a rented
+                                                # card sets its own (v3/modal_app.py: 8.0 for an A100, 8.9 for an L40S, 9.0 for an H100)
 PKGS = 'ninja gsplat==1.5.3 viser tyro "torchmetrics[image]" tensorboard tensorly scikit-learn "imageio[ffmpeg]" pyyaml matplotlib splines plyfile scikit-image trimesh'
 deps = (f'git clone -q --depth 1 -b v1.5.3 https://github.com/nerfstudio-project/gsplat {W}/gsplat; '
         # a regular package, else Kaggle's preinstalled Hugging Face `datasets` hides examples/datasets (run 1 died on this)
@@ -66,12 +88,12 @@ deps = (f'git clone -q --depth 1 -b v1.5.3 https://github.com/nerfstudio-project
         # the fork predates numpy 2: np.uint64(-1) overflows there
         # (located without importing it, since the import itself is what overflows)
         'sed -i "s/np.uint64(-1)/np.uint64(np.iinfo(np.uint64).max)/" $(python -c "import importlib.util as u; print(u.find_spec(\'pycolmap\').submodule_search_locations[0])")/scene_manager.py; '
-        'TORCH_CUDA_ARCH_LIST=7.5 pip install -q --no-build-isolation "git+https://github.com/rahul-goel/fused-ssim@328dc9836f513d00c4b5bc38fe30478b4435cbb5" '
+        f'TORCH_CUDA_ARCH_LIST={ARCH} pip install -q --no-build-isolation "git+https://github.com/rahul-goel/fused-ssim@328dc9836f513d00c4b5bc38fe30478b4435cbb5" '
         '|| echo "fused-ssim did not build"')
 if os.environ.get('FAST_DEPS') == '1':      # fast recipe (26 Nov): the fused colour grid (MIT; the plain grid's maths in one CUDA kernel)
-    deps += ('; TORCH_CUDA_ARCH_LIST=7.5 pip install -q --no-build-isolation '
+    deps += (f'; TORCH_CUDA_ARCH_LIST={ARCH} pip install -q --no-build-isolation '
              '"git+https://github.com/harry7557558/fused-bilagrid@3bd774b644c3194225a5a0ddf46157092511ba3d" || echo "fused-bilagrid did not build"')
-if os.environ.get('FAST') == '1' and not glob.glob('/kaggle/input/**/gsplat_ext.tgz', recursive=True):
+if os.environ.get('FAST') == '1' and not glob.glob(f'{INP}/**/gsplat_ext.tgz', recursive=True):
     # no stored build of gsplat's CUDA code (speed run 1: 322 s of compiling AFTER the camera solve): compile it here, behind the
     # installs, while the frames are read and the cameras solved. The same call further down then takes seconds.
     deps += f'; python {F}/gsplat_warm.py'
@@ -116,6 +138,14 @@ def push(path, name):
 sys.path.insert(0, f'{W}/repo/colab/real_scenes/v3'); import dl3dv
 
 def source():
+    """The input, then (VIDEO_FROM / VIDEO_TO, seconds; 13 Dec, add a room) only that stretch of a video: one room of a longer walk."""
+    v = _source(); a_, b_ = os.environ.get('VIDEO_FROM'), os.environ.get('VIDEO_TO')
+    if not (a_ or b_) or not os.path.isfile(v): return v
+    out = f'{W}/window.mp4'; rng = (f'-ss {float(a_)} ' if a_ else '') + (f'-to {float(b_)} ' if b_ else '')
+    subprocess.run(f'ffmpeg -v error -y {rng}-i "{v}" -an -c copy {out}', shell=True, check=True)   # keyframe cut: frames are re-picked anyway
+    say(f'video window {a_ or 0}-{b_ or "end"} s ->', out); return out
+
+def _source():
     if SOURCE.startswith('dl3dv:'):
         tok = hf_token()
         assert tok, ('DL3DV needs a Hugging Face token: on huggingface.co open datasets/DL3DV/DL3DV-Benchmark and click Agree, create a token '
@@ -130,19 +160,27 @@ def source():
         m = inbox.assemble(rp, man, f'{W}/video.tmp', tok); v = f"{W}/video{os.path.splitext(str(m.get('name') or 'v.mp4'))[1].lower() or '.mp4'}"
         os.replace(f'{W}/video.tmp', v); json.dump(dict(source=SOURCE), open(f'{O}/source.json', 'w')); return v
     if SOURCE == 'kaggle':
-        v = sorted(glob.glob('/kaggle/input/**/*.mp4', recursive=True) + glob.glob('/kaggle/input/**/*.mov', recursive=True)
-                   + glob.glob('/kaggle/input/**/*.MOV', recursive=True))
+        v = sorted(glob.glob(f'{INP}/**/*.mp4', recursive=True) + glob.glob(f'{INP}/**/*.mov', recursive=True)
+                   + glob.glob(f'{INP}/**/*.MOV', recursive=True))
         assert v, 'SOURCE=kaggle but no .mp4/.mov under /kaggle/input: attach the video as a dataset'
-        json.dump(dict(source=v[0]), open(f'{O}/source.json', 'w')); return v[0]
+        if len(v) == 1: json.dump(dict(source=v[0]), open(f'{O}/source.json', 'w'))
+        return joined(v)
     return SOURCE
+
+def joined(vids):
+    """One video as it is; several (one per wing, 12 Dec) joined in name order into one walk (frames.join_videos)."""
+    if len(vids) == 1: return vids[0]
+    import frames as fr_; say('videos:', [os.path.basename(v) for v in vids])
+    j = fr_.join_videos(vids, f'{W}/joined.mp4', int(os.environ.get('LONG', 1440)), say=say)
+    json.dump(dict(source=[os.path.basename(v) for v in vids], parts=j['parts'], copied=j['copied']), open(f'{O}/source.json', 'w')); return j['video']
 
 def attached(name):
     """Video, frame folder or .zip of frames inside the attached Kaggle dataset `name` (its mount path differs between Kaggle layouts)."""
-    roots = [d for d in glob.glob('/kaggle/input/**/', recursive=True) if os.path.basename(d.rstrip('/')) == name]
+    roots = [d for d in glob.glob(f'{INP}/**/', recursive=True) if os.path.basename(d.rstrip('/')) == name]
     assert roots, f'dataset {name} is not attached (see ls /kaggle/input above)'
     root = roots[0]; files = glob.glob(f'{root}/**/*', recursive=True)
     vid = sorted(f for f in files if f.lower().endswith(('.mp4', '.mov')))
-    if vid: return vid[0]
+    if vid: return joined(vid)
     for z in [f for f in files if f.lower().endswith('.zip')]: shutil.unpack_archive(z, f'{W}/unzipped')
     if os.path.exists(f'{W}/unzipped'): files = glob.glob(f'{W}/unzipped/**/*', recursive=True)
     count = {}
@@ -150,6 +188,10 @@ def attached(name):
         if f.lower().endswith(('.jpg', '.jpeg', '.png')): count[os.path.dirname(f)] = count.get(os.path.dirname(f), 0) + 1
     assert count, f'no video or frames in dataset {name}'
     return max(count, key=count.get)                                                       # the folder with the most frames
+
+# fix one spot from a re-filmed clip (final/patch_job.py, 12 Dec): an earlier run's model + cameras, only the clip's region retrained
+if os.environ.get('PATCH') == '1':
+    import patch_job; patch_job.run(globals()); raise SystemExit(0)
 
 # 1 frames
 import frames
@@ -169,7 +211,7 @@ def take(k):
     json.dump(rep_, open(f'{W}/sfm/sfm_report.json', 'w')); say('reused cameras, every', k, 'th frame:', rep_); return rep_
 
 if REUSE:
-    hits = glob.glob('/kaggle/input/**/sparse/0/images.bin', recursive=True); assert hits, 'REUSE: no sparse/0/images.bin under /kaggle/input'
+    hits = glob.glob(f'{INP}/**/sparse/0/images.bin', recursive=True); assert hits, 'REUSE: no sparse/0/images.bin under /kaggle/input'
     R0 = os.path.dirname(os.path.dirname(os.path.dirname(hits[0]))); assert os.path.isdir(f'{R0}/images'), f'REUSE: no images/ in {R0}'
     t_fr = t_sfm = time.time(); VTOT = 0; frames_min = sfm_min = 0.0; n = take(int(os.environ.get('THIN', '1')))['frames']
 else:
@@ -239,7 +281,7 @@ else:
         say(f'camera solve gave no model in its time: again with {n} frames, limit {lim:.0f} min'); ok = solve(lim); sfm_tries.append(dict(frames=n, ok=ok))
     assert ok, 'camera solve failed: no COLMAP model (see the hloc log above)'
     r1 = json.load(open(f'{W}/sfm/sfm_report.json'))
-    if (PICK and (r1['registered'] < 0.85 * r1['frames'] or r1['models'] > 1) and os.path.isdir(CAND)
+    if (PICK and budget.refill_needed(r1) and os.path.isdir(CAND)                               # (was: any split; 11 Dec)
             and budget.sfm_minutes(n * 1.3) * 2.2 < CLK.left_h() * 60 * 0.25):                   # broke apart, and there is time:
         import numpy as np                                                                       # more frames where it lost the video
         reg = set(str(x) for x in np.load(f'{W}/sfm/sfm.npz', allow_pickle=True)['names'])
@@ -258,6 +300,14 @@ else:
                 for x in ('sfm_report.json', 'sfm.npz'): shutil.copy(f'{W}/sfm_first_{x}', f'{W}/sfm/{x}')
                 for a in added: os.remove(f'{D}/images/{a}')
             n = count()
+    if os.environ.get('FULL_RES') == '1' and PICK and not os.path.isdir(src):              # full-size frames for crop training
+        t_fs = time.time(); k = fw = fh = 0                                                  # (fast_patch NM_CROP; 11 Dec), before the
+        try:                                                                                 # candidates' frame numbers are deleted
+            k, fw, fh = frames.full_size(src, CAND, f'{D}/images', f'{DFULL}/images')
+            if max(fw, fh) <= LONG * 1.1: say(f'the video is {fw}x{fh}: no larger than the training frames, no full-size frames'); shutil.rmtree(DFULL, ignore_errors=True)
+            else: os.symlink(f'{D}/sparse', f'{DFULL}/sparse'); say(f'full-size frames for crop training: {k} at {fw}x{fh} in {(time.time() - t_fs) / 60:.1f} min')
+        except Exception as e: say('full-size frames failed, crops are off:', str(e)[:200]); shutil.rmtree(DFULL, ignore_errors=True)
+        CLK.mark('full-size frames', t_fs, frames=k, size=f'{fw}x{fh}')
     shutil.rmtree(CAND, ignore_errors=True)
     sfm_min = round((time.time() - t_sfm) / 60, 1); CLK.mark('cameras', t_sfm, tries=sfm_tries, predicted_min=round(budget.sfm_minutes(n), 1))
     try: shutil.copytree(f'{W}/sfm', f'{O}/sfm_work', dirs_exist_ok=True); shutil.copy(f'{W}/sfm.log', O)   # a retry continues from here
@@ -278,7 +328,7 @@ if not REUSE: R0 = O                                                            
 
 # 3 splats: wait for the dependencies, reuse namma-prep's compiled gsplat if it matches (else it compiles, ~5 min)
 dep_proc.wait(); sh(f'grep -v "^\\s*$" {W}/deps.log | tail -8')
-tgz = glob.glob('/kaggle/input/**/gsplat_ext.tgz', recursive=True)
+tgz = glob.glob(f'{INP}/**/gsplat_ext.tgz', recursive=True)
 if tgz:
     sh(f'mkdir -p ~/.cache && tar xzf {tgz[0]} -C ~/.cache')
     sh('find $(python -c "import importlib.util, os; print(os.path.dirname(importlib.util.find_spec(\'gsplat\').origin))") -exec touch -d "2000-01-01" {} +')
@@ -304,15 +354,30 @@ import fast_patch                                                               
 FASTP = fast_patch.patch(f'{EX}/simple_trainer.py'); say('fast training patched in:', FASTP)
 FBG = os.environ.get('FAST_DEPS') == '1' and sh('python -c "from fused_bilagrid import BilateralGrid, color_correct, slice, total_variation_loss"') == 0
 if os.environ.get('FAST_DEPS') == '1': say('fused colour grid:', 'installed' if FBG else 'NOT installed (the plain grid is used)')
+import ppisp_patch                                                                      # kind 'ppisp' (11 Dec): PPISP instead of the colour grid
+PPISP_ON = False
+if 'ppisp' in (os.environ.get('VARIANTS') or '') + (os.environ.get('FAST_KIND') or '') + (os.environ.get('BENCH') or ''):
+    sh(f'TORCH_CUDA_ARCH_LIST={ARCH} pip install -q --no-build-isolation "{ppisp_patch.PIP}" 2>&1 | tail -3')   # compiles one CUDA kernel
+    PPISP_ON = sh('python -c "from ppisp import PPISP, PPISPConfig"') == 0 and bool(ppisp_patch.patch(f'{EX}/simple_trainer.py'))
+    say('PPISP (camera model instead of the colour grid):', 'installed and patched in' if PPISP_ON else 'NOT available (the colour grid is used)')
+fast_patch.PPISP_OK = PPISP_ON
 SPEED = os.environ.get('SPEED') == '1'; DENSE_NPZ = None; BENCH_OUT = {}; TIMES = {}      # SPEED: the speed check (v3/SPEED.json)
 if FAST and 'VARIANTS' not in os.environ:        # the fast recipe as the only model: it is done before a preview would be
     VARIANTS = [['full', int(os.environ.get('FAST_STEPS', 15000)), int(os.environ.get('FAST_CAP', 1_000_000)), os.environ.get('FAST_KIND', 'fbg+res0.5_0.6+dense')]]
+if FAST and os.environ.get('FAST_SPV'):          # 11 Dec: steps per training view, not one number for every size (judge 3: 28,000
+    _views = rep['registered'] - rep['registered'] // 8   # steps gave the switch room 77 per view, the house only 35.6). Every 8th is held out
+    VARIANTS = [[v[0], max(v[1], int(float(os.environ['FAST_SPV']) * _views))] + list(v[2:]) if v[0] in ('full', 'challenger', 'base') else v for v in VARIANTS]
+    say('steps per training view', os.environ['FAST_SPV'], 'x', _views, 'views ->', [v[:2] for v in VARIANTS])
 if any(len(v) > 3 and 'geo' in v[3] for v in VARIANTS):                                  # DA3 depth per frame, before training
     sh(f'cd {EX} && PYTHONPATH={EX}:{F}:$PYTHONPATH python {F}/geo_prior.py {D} {W}/geo 2>&1 | grep -v "it/s" | tail -15')
     if os.path.exists(f'{W}/geo/geo_report.json'): shutil.copy(f'{W}/geo/geo_report.json', O); push(f'{O}/geo_report.json', 'geo_report.json')
     sh('nvidia-smi --query-gpu=memory.used --format=csv')
 import torch
 NGPU = torch.cuda.device_count(); say('GPUs:', NGPU)
+
+if os.environ.get('PERFGS'):                     # 12 Dec: EA's PERF-GS on the same frames and cameras (final/perfgs_run.py)
+    import perfgs_run; _pr = perfgs_run.run(D, O, W, say, push)
+    if os.environ.get('PERFGS_ONLY', '1') == '1': say('PERF-GS test done:', _pr.get('result')); raise SystemExit(0)
 
 if PREP_ONLY:                                    # plan of 30 Oct: prove a whole-house run fits before any splat training (final/precheck.py)
     tim = dict(frames=n, frames_planned=NFRAMES, video_frames=VTOT, frames_min=frames_min, sfm_min=sfm_min,
@@ -409,13 +474,13 @@ def start(name, steps, cap, gpu, kind='gs'):
         # MCMC refreshes splats until step 25k whatever the length: keep run 4's share (25k of 30k) on longer runs (the house's
         # 71.8k steps ran 47k without a refresh). Shorter runs keep the stock setting they were measured with.
         rs = f' --strategy.refine-stop-iter {budget.refine_stop(steps)}' if steps > 30000 else ''
-        fr = fast_patch.recipe(kind, steps, FBG, DENSE_NPZ) if FASTP else None
+        fr = fast_patch.recipe(kind, steps, FBG, DENSE_NPZ, DFULL if os.path.isdir(f'{DFULL}/images') else None) if FASTP else None
         cmd = (f'cd {EX} && NM_DEADLINE={TRAIN_END:.0f} CUDA_VISIBLE_DEVICES={gpu} {pr}{PP}:$PYTHONPATH python simple_trainer.py mcmc --data-dir {D} '
                f'--data-factor 1 --result-dir {res} --max-steps {steps} --eval-steps {steps} --save-steps {ss} --ply-steps {steps} --save-ply '
                f'--disable-viewer --use-bilateral-grid {DEPTH} --strategy.cap-max {cap}{po}{rs}')
         if fr:                                 # fast recipe: gsplat's 30k-step schedules (colour detail, splat refresh, eval, save)
             N = fast_patch.NOMINAL             # shrunk together to `steps` by --steps-scaler; one save at the end (short runs)
-            cmd = (f'cd {EX} && NM_DEADLINE={TRAIN_END:.0f} {fr["env"]} CUDA_VISIBLE_DEVICES={gpu} {pr}{PP}:$PYTHONPATH python simple_trainer.py mcmc --data-dir {D} '
+            cmd = (f'cd {EX} && NM_DEADLINE={TRAIN_END:.0f} {fr["env"]} CUDA_VISIBLE_DEVICES={gpu} {pr}{PP}:$PYTHONPATH python simple_trainer.py mcmc --data-dir {fr.get("data") or D} '
                    f'--data-factor 1 --result-dir {res} --max-steps {N} --eval-steps {N} --save-steps {N} --ply-steps {N} --save-ply '
                    f'--steps-scaler {fr["scaler"]:.8f} --disable-viewer {fr["grid"]} {DEPTH} --strategy.cap-max {cap}{po} {fr["flags"]}' + (' --disable-video' if SPEED or FAST else ''))   # no fly-through video
             if fr['notes']: say(name, 'recipe notes:', fr['notes'])
@@ -480,7 +545,7 @@ def finish(j):
     if j['kind'] == '2dgs':                                                              # its mesh is made at the end (needs full's level)
         st = sorted(glob.glob(f"{j['res']}/stats/val_step*.json"))
         if st: m = json.load(open(st[-1])); json.dump({k: round(v, 3) for k, v in m.items() if isinstance(v, float)}, open(f'{out}/metrics.json', 'w'))
-    else: sh(f"cd {EX} && CUDA_VISIBLE_DEVICES={j['gpu']} python {F}/v3_qa.py {EX} {D} {j['res']} {out}")
+    else: sh(f"cd {EX} && {('QA_FULL=' + DFULL + ' ') if os.path.isdir(DFULL + '/images') else ''}CUDA_VISIBLE_DEVICES={j['gpu']} python {F}/v3_qa.py {EX} {D} {j['res']} {out}")
     st_ = sorted(glob.glob(f"{j['res']}/stats/train_step*_rank0.json"))                     # the trainer's own clock: training only,
     try: tr = json.load(open(st_[-1])) if st_ else {}                                       # without loading, eval and the fly-through
     except Exception: tr = {}
@@ -506,21 +571,38 @@ while running:
     if time.time() - last > 300: last = time.time(); [say(j['name'], progress(j), f'| {CLK.left_h():.1f} h left') for j in running]
 
 S = {n: json.load(open(f'{O}/{n}/metrics.json')) for n in [v[0] for v in VARIANTS] if os.path.exists(f'{O}/{n}/metrics.json')}
+for n_ in list(S):                               # 11 Dec: how many splats the trainer threw away and re-placed at its last refresh.
+    try:                                         # Healthy runs: under 1 % (run 4's preview 0.7 %). Run 4's 2 M splat model: 42 %,
+        import re                                # and it scored 2.3 dB below the preview: more splats than the pictures could hold.
+        moved = re.findall(r'Relocated (\d+) GSs', open(f'{O}/{n_}/train.log', errors='ignore').read())
+        if moved and S[n_].get('splats'):
+            S[n_]['churn'] = round(int(moved[-1]) / S[n_]['splats'], 3)
+            if S[n_]['churn'] > 0.05: say(f"WARNING {n_}: {S[n_]['churn']:.0%} of the splats were re-placed at the last refresh: the splat cap is too high for these frames")
+    except Exception as e: say('churn not read:', type(e).__name__, str(e)[:100])
 if TIMES:                                        # minutes of pure training per model, beside its held-out scores
-    keys = ('heldout_psnr_exposure_fair', 'heldout_ssim_exposure_fair', 'heldout_psnr', 'heldout_ssim', 'heldout_lpips', 'needle_fraction', 'pass')
+    keys = ('heldout_psnr_exposure_fair', 'heldout_ssim_exposure_fair', 'heldout_psnr', 'heldout_ssim', 'heldout_lpips', 'needle_fraction', 'pass',
+            'fullsize_psnr_raw', 'fullsize_detail_psnr_raw', 'heldout_psnr_1280_raw')
     runs = {n: dict(t, **{k: S.get(n, {}).get(k) for k in keys}) for n, t in TIMES.items()}
     json.dump(dict(frames=len(os.listdir(f'{D}/images')), fused_grid=FBG, dense=bool(DENSE_NPZ), bench=BENCH_OUT, runs=runs,
                    reference=os.environ.get('SPEED_REF', '')), open(f'{O}/speed_report.json', 'w'), indent=1)
     push(f'{O}/speed_report.json', 'speed_report.json'); say('SPEED REPORT', json.dumps(runs))
 BEST = 'full'                                    # CHALLENGER: the alternative replaces full only if it is clearly better on the
-if 'challenger' in S and 'full' in S:            # held-out frames (exposure-fair PSNR + 0.2 dB, LPIPS not worse); both stay on HF
-    q = lambda m: (m.get('heldout_psnr_exposure_fair') or m.get('heldout_psnr') or 0, -(m.get('heldout_lpips') or 9))
-    a, b = q(S['full']), q(S['challenger']); win = b[0] >= a[0] + 0.2 and b[1] >= a[1]
-    say(f"challenger ({os.environ.get('CHALLENGER')}): {b[0]} dB vs full {a[0]} dB ->", 'it replaces full' if win else 'full stays')
-    S['challenger_won'] = bool(win)
+q = lambda m: (m.get('heldout_psnr') or 0, -(m.get('heldout_lpips') or 9))   # 11 Dec: the plain score, the picture the tour shows
+# (the exposure-fair score ranked a PPISP model at 27.28 dB that shows 20.76 dB in the tour)
+for alt in ('challenger', 'preview'):            # held-out frames (exposure-fair PSNR + 0.2 dB, LPIPS not worse); both stay on HF.
+    if alt not in S or 'full' not in S or BEST != 'full': continue     # 11 Dec: the preview too. Timing run 4's 2 M splat model
+    a, b = q(S['full']), q(S[alt]); win = b[0] >= a[0] + 0.2 and b[1] >= a[1]   # scored 23.73 dB, its 1 M splat preview 26.02, and
+    say(f"{alt}: {b[0]} dB vs full {a[0]} dB ->", 'it replaces full' if win else 'full stays')   # the tour was built from the worse one
+    S[alt + '_won'] = bool(win)
     if win:
-        os.rename(f'{O}/full', f'{O}/full_base'); os.rename(f'{O}/challenger', f'{O}/full'); BEST = 'challenger'
-        S['full_base'], S['full'] = S['full'], S.pop('challenger')
+        os.rename(f'{O}/full', f'{O}/full_base'); os.rename(f'{O}/{alt}', f'{O}/full'); BEST = alt
+        S['full_base'], S['full'] = S['full'], S.pop(alt)
+# the world the splats were trained in (13 Dec, add a room): raw COLMAP -> splat world, from the frames + cameras actually
+# trained on (D, maybe thinned); a later room of this building keeps it (final/norm_fix.py), whatever cameras it adds
+try:
+    sys.path.insert(0, EX); from datasets.colmap import Parser as _P; import norm_fix
+    if not os.path.exists(f'{O}/norm.json'): norm_fix.save(O, _P(D, factor=1, normalize=True, test_every=8).transform); say('norm.json written')
+except Exception as e: say('norm.json not written:', str(e)[:150])
 # what still fits before the deadline: QA is done; the mesh on the finest grid its predicted time allows (budget.mesh_minutes),
 # after the object layer's share if that was asked for (else the tour walks on the room box, make_tour.room_collision)
 NIMG = len(os.listdir(f'{D}/images'))

@@ -1,0 +1,8 @@
+{
+ "n": 1,
+ "a": "20261213-121",
+ "b": "20261213-1112",
+ "inits": "robust,features",
+ "how": "join two runs' models (final/join_pieces.py, splatreg): a = piece A's run folder (or a prefix naming exactly one), b = piece B's; change n and push. Then rebuild the tour from <a>/join/fused.ply (PUBLISH.json).",
+ "scene": "two station videos (13 Dec): a = IMG_5012 alone (piece 1b, 50/50 frames, 26.06 dB), b = IMG_5013 alone (piece 2, 120/120, 24.3 dB)"
+}

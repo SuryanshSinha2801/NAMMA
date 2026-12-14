@@ -33,13 +33,16 @@ def update_page(tour):
     h = rd(f'{tour}/index.html'); b = re.search(r'q\.set\("budget","(\d+)"\)', h)
     js = rd(f'{tour}/index.js'); assert len(js) > 100000, f'viewer index.js looks wrong ({len(js)} bytes)'
     fmt = 'lod' if os.path.isdir(f'{tour}/lod') else 'sog'
-    h = make_tour.head(h, fmt, int(b.group(1)) if b else 4, make_tour.viewer_levels(js))
+    h = make_tour.head(h, fmt, int(b.group(1)) if b else 4, make_tour.viewer_levels(js), make_tour.poster_of(tour))
     if os.path.exists(f'{tour}/overlay.json'): h = make_tour.overlay(h)
     assert 'nm-hcard' in h, 'the new page code (help cards) did not go in'
     wr(f'{tour}/index.js', make_tour.patch_js(js)); assert os.path.getsize(f'{tour}/index.js') > 100000
+    if os.environ.get('TOUR_MINIFY', '1') != '0' and not os.environ.get('NAMMA_LOCAL'): make_tour.minify_js(f'{tour}/index.js')
+    make_tour.gzip_js(tour)
+    make_tour.copy_avatar(tour)
     wr(f'{tour}/index.html', h)
     arp = make_tour.ar_page()
-    if arp and os.path.exists(f'{tour}/ar_map.bin'): wr(f'{tour}/ar.html', arp)
+    if arp: wr(f'{tour}/ar.html', arp)                                # the two-tap page needs no AR map (10 Dec)
     return dict(format=fmt, budget=int(b.group(1)) if b else 4, files=len(os.listdir(tour)))
 
 

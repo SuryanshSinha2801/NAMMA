@@ -245,3 +245,10 @@ def test_checkpoint_to_ply_and_splat(tmp_path):
     a = np.fromfile(str(tmp_path / 'm.splat'), dtype=to_splat.REC); to_splat.convert(str(tmp_path / 'm.ply'), str(tmp_path / 'ref.splat'))
     b = np.fromfile(str(tmp_path / 'ref.splat'), dtype=to_splat.REC)                           # the same bytes as the .ply route
     assert len(a) == n and np.array_equal(a['c'], b['c']) and np.allclose(a['p'], b['p']) and np.allclose(a['s'], b['s'], rtol=1e-5) and np.array_equal(a['r'], b['r'])
+
+
+def test_refill_only_when_the_largest_model_misses_over_5_percent():
+    assert not budget.refill_needed(dict(frames=300, registered=298, models=2))   # 26 Nov switch room: 6.3 min for 6 frames
+    assert budget.refill_needed(dict(frames=1000, registered=900, models=2))      # run 4, house: 10 % lost, solve again
+    assert budget.refill_needed(dict(frames=300, registered=284, models=1)) and not budget.refill_needed(dict(frames=300, registered=285))
+    assert budget.refill_needed({})

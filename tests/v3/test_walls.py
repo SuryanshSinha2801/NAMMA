@@ -110,7 +110,8 @@ def test_too_little_to_go_on():
 
 
 def test_collision_uses_the_outline(tmp_path):
-    """With an outline the walk collision is a floor slab plus the plan's sides (open ones too), not the SfM box's four walls."""
+    """With an outline the walk collision is a floor slab, a fence at the edge of the room box and the plan's walls; an open
+    side of the plan is NOT a wall (10 Dec: it was, an invisible one). No room mesh here, so the walls stand as drawn."""
     import json, trimesh
     tour = tmp_path / 'tour'; tour.mkdir()
     json.dump(dict(scale=1.0, box=[-1, -0.1, -1, 7, 3, 5]), open(tour / 'plan.json', 'w'))
@@ -118,5 +119,9 @@ def test_collision_uses_the_outline(tmp_path):
     json.dump(dict(walls=[[0, 0, 6, 0], [6, 0, 6, 4], [6, 4, 0, 4]], open=[[0, 4, 0, 0]], outline=[[0, 0], [6, 0], [6, 4], [0, 4]], height=2.8),
               open(tour / 'walls.json', 'w'))
     make_tour.collision(str(tmp_path), str(tour)); m = trimesh.load(tour / 'collision.glb', force='mesh')
-    assert len(m.faces) == 12 * 5                                                           # slab + 3 walls + the open side
+    assert len(m.faces) == 12 * (1 + 4 + 3)                                                 # slab + fence + 3 walls; the open side free
     assert m.bounds[0][0] < -1 and m.bounds[1][0] > 7 and abs(m.bounds[1][1] - 2.8) < 0.01
+    assert json.load(open(tour / 'collision.json'))['open_freed_m'] == 4.0
+    os.environ['TOUR_COLLISION'] = 'plan'                                                   # the old way is still there
+    try: make_tour.collision(str(tmp_path), str(tour)); assert len(trimesh.load(tour / 'collision.glb', force='mesh').faces) == 12 * 5
+    finally: del os.environ['TOUR_COLLISION']

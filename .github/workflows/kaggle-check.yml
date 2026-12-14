@@ -1,0 +1,53 @@
+# Why the second Kaggle account (secret KAGGLE_TOKEN_BACKUP) never starts a GPU job (12 Dec: the 4K test sat "queued" 17 h).
+# 1) its kernels and their status; 2) a 1-minute GPU kernel pushed over the stuck namma-4k (a new version replaces a queued one);
+# 3) if that stays queued, the same script without a GPU. GPU queued but CPU runs: the account has no GPU (hours used up, or
+# phone verification); both queued: the account itself. Manual start only (or a push of this file). Costs a minute of GPU.
+name: kaggle-check
+on:
+  workflow_dispatch:
+  push:
+    branches: [round3/finale]
+    paths: [.github/workflows/kaggle-check.yml]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_TOKEN_BACKUP }}
+    steps:
+      - run: pip install -q kaggle==2.2.5
+      - name: Account, its kernels, and a GPU then a CPU test
+        run: |
+          python - <<'PY'
+          import json, os, subprocess, time
+          def kg(*a):
+              r = subprocess.run(['kaggle', *a], capture_output=True, text=True); return (r.stdout + r.stderr).strip()
+          from kaggle.api.kaggle_api_extended import KaggleApi
+          A = KaggleApi(); A.authenticate(); u = A.config_values['username']
+          print('kernels of the account:'); print(kg('kernels', 'list', '--mine', '--page-size', '20', '--csv')[-1500:])
+          print('namma-4k:', kg('kernels', 'status', f'{u}/namma-4k')[-200:])
+          def trial(slug, gpu, minutes):
+              os.makedirs(slug, exist_ok=True)
+              open(f'{slug}/check.py', 'w').write('import subprocess, torch\nprint("cuda", torch.cuda.is_available(), torch.cuda.device_count())\n'
+                                                  'print(subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True).stdout)\n')
+              meta = dict(id=f'{u}/{slug}', title=slug, code_file='check.py', language='python', kernel_type='script', is_private=True,
+                          enable_gpu=gpu, enable_internet=False)
+              if gpu: meta['machine_shape'] = 'NvidiaTeslaT4'
+              json.dump(meta, open(f'{slug}/kernel-metadata.json', 'w'))
+              print(('GPU' if gpu else 'CPU'), 'push:', kg('kernels', 'push', '-p', slug)[-300:])
+              t0, st = time.time(), ''
+              while time.time() - t0 < minutes * 60:
+                  time.sleep(30); s = kg('kernels', 'status', f'{u}/{slug}').lower()
+                  if s != st: print(f'[{(time.time() - t0) / 60:4.1f} min]', s[-120:]); st = s
+                  if 'complete' in s or 'error' in s or 'cancel' in s: break
+              if 'complete' in st:
+                  os.makedirs(f'{slug}_out', exist_ok=True); kg('kernels', 'output', f'{u}/{slug}', '-p', f'{slug}_out', '-o')
+                  for f in os.listdir(f'{slug}_out'):
+                      if f.endswith('.log'): print(open(f'{slug}_out/{f}').read()[-800:])
+              return st
+          g = trial('namma-4k', True, 15)
+          print('RESULT GPU:', 'runs' if 'complete' in g else g[-80:])
+          if 'complete' not in g:
+              c = trial('namma-check', False, 10)
+              print('RESULT CPU:', 'runs' if 'complete' in c else c[-80:])
+          PY

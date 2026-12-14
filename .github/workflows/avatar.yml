@@ -1,0 +1,53 @@
+# The tour's optional walking avatar (12 Dec): one Microsoft Rocketbox character (MIT) with idle + walk, converted by Blender
+# into one GLB (scripts/avatar/build_avatar.py). Output: the 'avatar' artifact (GLB, preview, log). Nothing is published.
+name: avatar
+on:
+  push:
+    branches: [round3/finale]
+    paths: [scripts/avatar/**, .github/workflows/avatar.yml]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CHAR: Male_Adult_01
+      IDLE: m_idle_breathe_01
+      WALK: m_walk_neutral_01
+      RUN: m_run_neutral_01
+      CROUCH: m_crouch_idle
+      RB: https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/avatar
+      - name: Blender 4.2 LTS
+        run: |
+          curl -sSfL https://download.blender.org/release/Blender4.2/blender-4.2.5-linux-x64.tar.xz | tar -xJ -C $HOME
+          sudo apt-get update -qq >/dev/null 2>&1; sudo apt-get install -y -q libxi6 libxkbcommon0 libsm6 libgl1 libegl1 libegl-mesa0 >/dev/null 2>&1 || true
+          $HOME/blender-4.2.5-linux-x64/blender --version | head -1
+      - name: Rocketbox files (character, textures, four clips)
+        run: |
+          set -e; d=work/$CHAR; mkdir -p $d/Export $d/Textures work/anim
+          curl -sSfL "$RB/Avatars/Adults/$CHAR/Export/$CHAR.fbx" -o $d/Export/$CHAR.fbx
+          for t in m002_body_color.tga m002_body_normal.tga m002_body_specular.tga m002_head_color.tga m002_head_normal.tga m002_head_specular.tga m002_opacity_color.tga; do
+            curl -sSfL "$RB/Avatars/Adults/$CHAR/Textures/$t" -o $d/Textures/$t; cp $d/Textures/$t $d/Export/$t; done
+          curl -sSfL "$RB/Animations/all_animations_max_motextr_static/$IDLE.max.fbx" -o work/anim/idle.fbx
+          curl -sSfL "$RB/Animations/all_animations_max_motextr_xy/$WALK.max.fbx" -o work/anim/walk.fbx
+          curl -sSfL "$RB/Animations/all_animations_max_motextr_xy/$RUN.max.fbx" -o work/anim/run.fbx
+          curl -sSfL "$RB/Animations/all_animations_max_motextr_static/$CROUCH.max.fbx" -o work/anim/crouch.fbx
+          ls -la $d/Export $d/Textures work/anim
+      - name: Convert
+        run: |
+          mkdir -p out
+          $HOME/blender-4.2.5-linux-x64/blender -b -P scripts/avatar/build_avatar.py -- work/$CHAR/Export/$CHAR.fbx out/avatar.glb out/preview.png idle=work/anim/idle.fbx walk=work/anim/walk.fbx run=work/anim/run.fbx crouch=work/anim/crouch.fbx 2>&1 | grep -v "^Fra:" | tee out/build.log | tail -60
+          ls -la out; test -s out/avatar.glb; test $(stat -c %s out/avatar.glb) -gt 2000000   # textures in
+      - name: Textures to WebP, unused ones dropped (gltf-transform, MIT)
+        run: |
+          npx --yes @gltf-transform/cli@4 optimize out/avatar.glb out/avatar_web.glb --compress false --texture-compress webp --texture-size 1024 --simplify false 2>&1 | tail -8
+          npx --yes @gltf-transform/cli@4 inspect out/avatar_web.glb 2>&1 | head -60
+          mv out/avatar_web.glb out/avatar.glb; ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: avatar
+          path: out/

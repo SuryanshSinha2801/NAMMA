@@ -114,6 +114,25 @@ def test_stairs_are_walkable_where_filmed_and_levels_follow_the_camera():
     assert navgrid.reachable(nav, navgrid.cell_of(nav, 0.6, 2.45), navgrid.cell_of(nav, 6.0, 4.5)), 'joined through the filmed stairs'
 
 
+def hall():
+    """A lecture hall in a mesh: five tiers 1 m deep, each 0.17 m higher than the one before (solid from the floor up), walls."""
+    tiers = [box([1.0 * i, 0, 0.0], [1.0 * (i + 1), 0.17 * i, 4.0]) for i in range(1, 5)]
+    walls = [box([-0.1, 0, -0.1], [0.0, 2.6, 4.1]), box([5.0, 0, -0.1], [5.1, 3.4, 4.1]), box([-0.1, 0, -0.1], [5.1, 3.4, 0.0]), box([-0.1, 0, 4.0], [5.1, 3.4, 4.1])]
+    return np.asarray(trimesh.util.concatenate([box([-0.5, -0.1, -0.5], [5.5, 0.0, 4.5])] + tiers + walls).triangles, float)
+
+
+def test_lecture_hall_tiers_join_without_being_filmed_at_a_step_of_20_cm():
+    """10 Dec: with what can be stepped on at 0.15 m, a 0.17 m riser blocked a strip of every tread and the tiers joined only
+    along the filmed walk. The walk here stays on the bottom tier; every tier must still be floor, at its own height."""
+    walk = np.array([[0.5, 1.35, 0.5], [0.5, 1.35, 3.5]]); nav = navgrid.build(hall(), [0.0, -0.1, 0.0, 5.0, 3.4, 4.0], walk); f = nav['floor']
+    for i in range(5):
+        ix, iz = navgrid.cell_of(nav, i + 0.5, 2.0); assert nav['grid'][iz, ix], f'tier {i} is floor'
+        assert f[iz, ix] == pytest.approx(0.17 * i, abs=0.06), f'tier {i} at its own height'
+    assert navgrid.reachable(nav, navgrid.cell_of(nav, 0.5, 0.5), navgrid.cell_of(nav, 4.5, 3.5)), 'the top tier is joined to the walk'
+    old = navgrid.build(hall(), [0.0, -0.1, 0.0, 5.0, 3.4, 4.0], walk, y_lo=0.15)            # as it was
+    ix, iz = navgrid.cell_of(old, 4.5, 2.0); assert not old['grid'][iz, ix], 'at 0.15 m the upper tiers were cut off'
+
+
 def test_nav_json_round_trip_and_browser_reads_it(nav, tmp_path):
     d = navgrid.encode(nav); back = navgrid.decode(json.loads(json.dumps(d)))
     assert np.array_equal(back['grid'], nav['grid']) and back['w'] == nav['w'] and back['cell'] == 0.1

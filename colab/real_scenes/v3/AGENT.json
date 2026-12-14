@@ -1,0 +1,4 @@
+{
+ "url": "https://namma-agent.suryanshsinha28.workers.dev",
+ "note": "The assistant's relay (agent_worker/, Cloudflare, holds the Gemini key; docs/HANDOFF_V3.md, 28 Nov). Every tour published from this repo gets agent.json with this address, so Ask NAMMA and voice are on. Empty url: published without the assistant."
+}

@@ -1,19 +1,27 @@
 {
- "n": 2,
- "source": "kaggle:namma-in-20261116-132659-2f21",
- "kernel": "namma-speed",
+ "n": 16,
+ "backend": "kaggle",
+ "source": "patch:namma-room1c",
+ "kernel": "namma-room2b",
  "only_if_idle": true,
  "env": {
-  "NAMMA_REF": "claude/fast-train",
+  "NAMMA_REF": "round3/finale",
   "FAST": "1",
   "FAST_DEPS": "1",
-  "NFRAMES": "auto",
   "LONG": "1440",
-  "OBJECTS": "1",
-  "FAST_FRAMES": "420",
-  "VARIANTS": "[[\"full\", 28000, 1500000, \"fbg+dense+prior\"], [\"plain\", 28000, 1500000, \"fbg+dense\"]]"
+  "PATCH_KIND": "room",
+  "ROOM_ID": "r2",
+  "ROOM_FRAMES": "400",
+  "VIDEO_FROM": "778",
+  "VIDEO_TO": "930",
+  "PATCH_STEPS": "15000",
+  "PATCH_GROW_EVERY": "200",
+  "PATCH_HOLD": "8",
+  "PATCH_MAX_NEW": "1000000",
+  "ROOM_DENSE": "1",
+  "DENSE_EVERY": "2"
  },
- "scene": "the switch room's own video (app job 20261116-132659-2f21, already on Kaggle as a private dataset), video to tour",
- "how": "change n and push to claude/fast-train: .github/workflows/fast.yml -> gh_run.py (RUN_JSON) -> v3/run.py with preset fast's settings. The tour goes to a new folder; the old tours stay.",
- "note": "run 2 (27 Nov): preset quality end to end on the same video. 'full' is the preset's model (needle guard on) and makes the tour; 'plain' is the same recipe without the guard on the second T4 at the same time, so the guard's effect is measured, not assumed. The tour is built with viewer 1.42, horizontal field of view and quality by device. Run 1 (26 Nov): preset fast, 55 min, 29.12 dB (final/NOTES.md, 'Fast training')."
+ "scene": "add-a-room proof, room 2 again (14 Dec): the family room onto the kitchen (run 20261213-1555) with a dense start from the new room's own frames and a normal budget (15k steps, up to 1 M new splats). First try: 22.51 dB (kitchen as a normal run 27.50)",
+ "note": "piece 1 again (13 Dec): with 150 frames IMG_5012 alone placed only 4 frames (camera solve; focal came out 134 px, clearly wrong). The joint run with 68 frames for both videos placed all 68, so wider spacing between frames is what solved; now 50 frames for 14 s. | one video, one model (owner, 13 Dec); piece 2 is BIGRUN n 9 (IMG_5013 alone); then splatreg joins them (join.yml). | run 11 (12 Dec): the spot fix again, changed after run 10 (which healed the hole but retrained 94 % of the room and made the old walk's views of the spot 3.9 dB worse). Now: a short clip (the 8 % of the video around the spot, about 22 s, PATCH_CLIP_PAD 0.01), the region limited to t",
+ "clip": "kaggle:namma-dl3dv-d961728dc5-video"
 }

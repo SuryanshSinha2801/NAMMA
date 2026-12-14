@@ -1,0 +1,26 @@
+# Delete one stuck, queued Kaggle push (manual start only). Used when a job sits in Kaggle's queue and its GitHub run was
+# cancelled, so nothing would collect it. Deletes only the named job of the chosen account.
+# A push of this file deletes the default below (last: the painted fix's stuck third push, 13 Dec).
+name: kaggle-delete
+on:
+  push:
+    branches: [round3/finale]
+    paths: [.github/workflows/kaggle-delete.yml]
+  workflow_dispatch:
+    inputs:
+      account: {description: "first or second", default: second}
+      kernel: {description: "Kaggle job name to delete", required: true}
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: pip install -q kaggle==2.2.5
+      - env:
+          KAGGLE_API_TOKEN: ${{ inputs.account == 'first' && secrets.KAGGLE_TOKEN || secrets.KAGGLE_TOKEN_BACKUP }}
+          KERNEL: ${{ inputs.kernel || 'namma-room1b-r3' }}
+        run: |
+          u=$(python -c "from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values['username'])")
+          kaggle kernels status "$u/$KERNEL" | tail -1
+          kaggle kernels delete "$u/$KERNEL" -y | tail -2
+          kaggle kernels status "$u/$KERNEL" 2>&1 | tail -1

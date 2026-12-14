@@ -1,0 +1,63 @@
+name: AR look-around lock (hloc location server)
+# Push colab/real_scenes/v3/ARHLOC.json. test: localise held-out map frames and print the accuracy. serve: run the location
+# server for the AR page behind a cloudflared tunnel; its address goes only into the tour folder's ar_server.json (never this log).
+on:
+  push:
+    branches: [round3/finale]
+    paths: ['colab/real_scenes/v3/ARHLOC.json']
+jobs:
+  hloc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+      HF_SPACE_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.10' }
+      - name: Install hloc (CPU)
+        run: |
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          git clone -q --recursive https://github.com/cvg/Hierarchical-Localization hloc
+          pip install -q "numpy<2" -e hloc "lightglue @ git+https://github.com/cvg/LightGlue" huggingface_hub fastapi uvicorn python-multipart pillow
+          python -c "import hloc, lightglue, pycolmap; print('hloc ok, pycolmap', pycolmap.__version__)"
+          mkdir -p ex/datasets && curl -sL https://raw.githubusercontent.com/nerfstudio-project/gsplat/v1.5.3/examples/datasets/normalize.py -o ex/datasets/normalize.py
+      - name: Fetch the run's map (private results)
+        run: |
+          python - <<'P'
+          import json
+          from huggingface_hub import snapshot_download
+          c = json.load(open('colab/real_scenes/v3/ARHLOC.json')); r = c['run']
+          snapshot_download('anasrazy/namma-v3-out', repo_type='dataset', local_dir='res', allow_patterns=[
+              f'{r}/sparse/0/*', f'{r}/sfm_work/feats-aliked-n16.h5', f'{r}/sfm_work/global-feats-*.h5', f'{r}/full/level.json', f'{r}/norm.json', f'{r}/images/*'])
+          P
+          du -sh res/*/sfm_work res/*/images 2>/dev/null
+      - name: NetVLAD weights (hloc's own download)
+        run: mkdir -p ~/.cache/torch/hub/netvlad && curl -sL https://cvg-data.inf.ethz.ch/hloc/netvlad/Pitts30K_struct.mat -o ~/.cache/torch/hub/netvlad/VGG16-NetVLAD-Pitts30K.mat && ls -la ~/.cache/torch/hub/netvlad
+      - name: Held-out test
+        if: ${{ !contains(github.event.head_commit.message, 'skip-test') }}
+        run: |
+          R=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json'))['run'])"); N=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json')).get('test_frames',40))")
+          cd scripts/ar && python hloc_locate.py ../../res/$R ../../ex --test $N --out ../../hloc_test.json 2>&1 | grep -v "^\[" | tail -30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: hloc_test, path: hloc_test.json, if-no-files-found: ignore }
+      - name: Serve (mode serve)
+        run: |
+          MODE=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json'))['mode'])"); [ "$MODE" = serve ] || exit 0
+          curl -sL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared && chmod +x /usr/local/bin/cloudflared
+          R=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json'))['run'])"); MIN=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json'))['minutes'])")
+          cd scripts/ar && (timeout ${MIN}m python serve_ar.py --run ../../res/$R --examples ../../ex --tunnel --url-file ../../ar_server.json &) 
+          for i in $(seq 1 120); do [ -s ../../ar_server.json ] && break; sleep 5; done; [ -s ../../ar_server.json ] || { echo 'server did not start'; exit 1; }
+          cd ../.. && python - <<'P'
+          import json, os
+          from huggingface_hub import HfApi
+          c = json.load(open('colab/real_scenes/v3/ARHLOC.json')); t = c.get('tour', '').strip().strip('/')
+          if '/' not in t: print('no tour folder given: address not published'); raise SystemExit
+          sp, folder = t.rsplit('/', 1)
+          for tok in (os.environ.get('HF_SPACE_TOKEN'), os.environ.get('HF_TOKEN')):
+              try: HfApi(token=tok).upload_file(path_or_fileobj='ar_server.json', path_in_repo=f'{folder}/ar_server.json', repo_id=sp, repo_type='space', commit_message='AR location server address'); print('address published to the tour folder'); break
+              except Exception as e: print('upload try failed:', type(e).__name__)
+          P
+          sleep $((MIN * 60))

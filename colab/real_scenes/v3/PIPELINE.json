@@ -58,9 +58,22 @@
     "FAST_FRAMES": "420",
     "FAST_STEPS": "28000",
     "FAST_CAP": "1500000",
-    "FAST_KIND": "fbg+dense+prior"
+    "FAST_KIND": "fbg+dense+prior",
+    "FAST_SPV": "77"
    },
-   "note": "a room in about an hour and a half, for the picture (27 Nov, branch claude/fast-train; not the default): run 4's numbers (about 420 frames for a 5-minute walk, 1.5 M splats, 28,000 steps at full size all the way) with the fast recipe's fused colour grid and dense start, and the needle guard on (final/room_prior.py: run 5 took needles from 13 % to 0 % for -0.07 dB; needles grew with steps in speed run 1). No half-size start: it cost 0.2 dB to save 3 minutes. Estimate before the first run: about 50 min of training (0.102 s per step at 1.5 M). Unmeasured until v3/FASTRUN.json run 2 reports."
+   "note": "a room in about an hour and a half, for the picture (27 Nov, branch claude/fast-train; not the default): run 4's numbers (about 420 frames for a 5-minute walk, 1.5 M splats, 28,000 steps at full size all the way) with the fast recipe's fused colour grid and dense start, and the needle guard on (final/room_prior.py: run 5 took needles from 13 % to 0 % for -0.07 dB; needles grew with steps in speed run 1). No half-size start: it cost 0.2 dB to save 3 minutes. Estimate before the first run: about 50 min of training (0.102 s per step at 1.5 M). Unmeasured until v3/FASTRUN.json run 2 reports. 11 Dec: FAST_SPV 77 (the switch room's 77 steps per training view) so a bigger capture gets more steps; FAST_STEPS is the floor."
+  },
+  "venue": {
+   "env": {
+    "FAST": "1",
+    "FAST_DEPS": "1",
+    "NFRAMES": "auto",
+    "LONG": "1440",
+    "OBJECTS": "1",
+    "FAST_FRAMES": "300",
+    "VARIANTS": "[[\"full\", 15000, 2000000, \"fbg+res0.5_0.6+dense\"], [\"preview\", 7000, 1000000, \"fbg+res0.5_0.6+dense\"]]"
+   },
+   "note": "NOT READY (11 Dec). Timing run 4 measured this candidate on the 17-minute whole-house test video: queue 115 min, frames 41, cameras 68 (900 of 1,000 frames), preview 11.5 (26.02 dB), full 40.7 (23.73 dB: its 2 M splats fell apart, 42 % re-placed at every refresh), objects 7, mesh 22; 175 min on Kaggle. Do not use the 2 M splat 'full' of this preset. Run 5 measures the switch room's quality recipe (1.5 M, full size, needle guard, 28,000 steps) on the same frames; the preset is rewritten from its numbers. docs/ROUND3_LOG.md, 11 Dec."
   }
  }
 }

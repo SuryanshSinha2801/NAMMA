@@ -28,6 +28,13 @@ SFM_MAX = 1000                                 # frames: runs 4 / 6 / house solv
 
 
 # ---- frames and cameras
+def refill_needed(rep, share=0.95):
+    """Solve again with extra frames around the lost ones only when the largest camera model misses more than 5 % of the
+    frames. 26 Nov, switch room: the first solve came out in 2 pieces with 298 of 300 frames in the larger one; the second
+    solve took 6.3 of the stage's 21.2 minutes and added 6 frames. Run 4 (house): 900 of 1,000 placed, still solved again."""
+    return rep.get('registered', 0) < share * max(1, rep.get('frames', 0))
+
+
 def sfm_minutes(n):
     """Camera solve (hloc ALIKED + LightGlue, incremental mapper) for n frames on a T4, minutes. Measured: 200 -> 5.3, 411 -> ~9,
     600 -> 15, 3,470 -> 456 (30-31 Oct): a fixed part + one that grows with the square of the frames (pairs and bundle adjustment)."""

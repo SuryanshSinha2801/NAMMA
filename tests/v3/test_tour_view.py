@@ -136,3 +136,60 @@ def test_a_browser_without_the_gamepad_api_gets_an_empty_one(tmp_path):
     r = tmp_path / 'g_run.js'; r.write_text(run)
     out = subprocess.run(['node', str(r), str(js)], capture_output=True, text=True)
     assert out.returncode == 0 and out.stdout.strip() == '[]', out.stderr[-400:]
+
+
+def test_build_log_says_only_what_was_measured(tmp_path):
+    """build.json ("This twin" in the page): stage minutes from the run's budget, size and score; a page-only update keeps them."""
+    import json, make_tour
+    info = dict(frames=416, walk_seconds=69.3, spots=6, objects=6, scene_mb=77.9, room_box=[[-3.9, -0.1, -2.6], [3.1, 2.9, 1.3]], nav=dict(walkable_m2=11.8))
+    budget = dict(minutes=93, stages=[dict(stage='frames', minutes=2.1), dict(stage='cameras', minutes=21.5), dict(stage='train full', minutes=44.0),
+                                      dict(stage='train preview', minutes=6.2), dict(stage='mesh', minutes=12.4), dict(stage='odd', minutes='x'), 'junk'])
+    f = make_tour.build_facts(info, budget, dict(heldout_psnr_exposure_fair=30.019, heldout_psnr=29.1, splats=1500000))
+    assert f['build_minutes'] == 93 and f['psnr_db'] == 30.02 and f['splats'] == 1500000 and f['cost_inr'] == 0
+    assert f['room_m'] == [7.0, 3.9, 3.0] and f['walkable_m2'] == 11.8 and f['frames'] == 416 and f['filmed_seconds'] == 69.3
+    assert [s['name'] for s in f['stages']] == ['Frames picked from the video', 'Camera positions solved', 'Training the 3D model', 'Training the 3D model (preview)', 'Solid mesh for walking']
+    bare = make_tour.build_facts({}, None, None); assert 'stages' not in bare and 'psnr_db' not in bare and 'build_minutes' not in bare and bare['cost_inr'] == 0
+    assert make_tour.build_facts({}, dict(stages=[dict(stage='frames', minutes=2.2), dict(stage='cameras', minutes=3.4)]))['build_minutes'] == 6
+    t = tmp_path / 'tour'; t.mkdir(); json.dump(info, open(t / 'tour.json', 'w'))
+    make_tour.write_build_log(str(t), budget, dict(heldout_psnr=29.5)); again = make_tour.write_build_log(str(t))        # a page-only update: no sources
+    assert again['build_minutes'] == 93 and again['psnr_db'] == 29.5 and len(again['stages']) == 5 and json.load(open(t / 'build.json')) == again
+
+
+def test_a_scale_kept_in_the_repo_reaches_a_tour_without_one():
+    sys.path.insert(0, os.path.abspath(os.path.join(FIN, '..', 'v3')))
+    import tour_publish as tp
+    live = dict(pois=[dict(id='a')], removed=['x'])
+    built = dict(pois=[dict(id='a'), dict(id='b'), dict(id='x')], scale=dict(k=1.1, taped=1.76, raw=1.6), checks=[dict(name='door', taped=0.9, raw=0.82)])
+    m = tp.merge_pois(live, built)
+    assert [p['id'] for p in m['pois']] == ['a', 'b'] and m['scale']['k'] == 1.1 and m['checks'][0]['name'] == 'door'
+    live2 = dict(live, scale=dict(k=1.2, taped=2.0, raw=1.6667))                          # a scale set in the page wins
+    assert tp.merge_pois(live2, built)['scale']['k'] == 1.2
+    assert tp.merge_pois(None, built)['scale']['k'] == 1.1
+
+
+def test_a_published_tour_gets_the_assistant_switch(tmp_path):
+    """10 Dec: tours from tour_publish had no agent.json, so the assistant and voice were off on every new copy."""
+    import json, os, sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'colab', 'real_scenes', 'v3'))
+    import tour_publish
+    cfg = tmp_path / 'AGENT.json'; cfg.write_text(json.dumps({'url': 'https://relay.example.workers.dev/'}))
+    t = tmp_path / 'tour'; t.mkdir()
+    assert tour_publish.switch_on(str(t), str(cfg)) == 'on'
+    assert json.load(open(t / 'agent.json')) == {'url': 'https://relay.example.workers.dev'}
+    assert json.load(open(t / 'pois_ai.json'))['pois'] == []
+    (t / 'agent.json').write_text(json.dumps({'url': 'https://own.example'}))
+    assert tour_publish.switch_on(str(t), str(cfg)) == 'kept' and json.load(open(t / 'agent.json'))['url'] == 'https://own.example'
+    u = tmp_path / 'u'; u.mkdir(); cfg.write_text(json.dumps({'url': 'javascript:alert(1)'}))
+    assert tour_publish.switch_on(str(u), str(cfg)) is None and not (u / 'agent.json').exists()
+    assert json.load(open(os.path.join(os.path.dirname(tour_publish.__file__), 'AGENT.json')))['url'].startswith('https://')
+
+
+def test_the_page_has_the_guided_walk_and_the_assistants_tools():
+    """11 Dec: the guided walk (guide_overlay.js) is part of every page, before the assistant, and the assistant can walk, turn
+    the view, give distances, open the ruler and start the tour."""
+    import make_tour
+    page = make_tour.OVERLAY
+    assert 'window.nammaGuide' in page and 'nm-hgo2' in page
+    assert page.index('window.nammaGuide = ') < page.index("const AG = await getJson('./agent.json')")
+    for tool in ('go_to_place', 'look_at', 'turn_view', 'distance', 'open_ruler', 'start_tour', 'show_spot', 'open_help', 'mark_point'):
+        assert "name: '%s'" % tool in page

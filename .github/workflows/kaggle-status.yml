@@ -1,0 +1,32 @@
+# Read-only: the status of the Kaggle jobs on both accounts (a running GitHub job cannot show it until it ends).
+# Pushes nothing to Kaggle. Manual start, or a push of this file (last: room 1 kitchen, first account, 13 Dec).
+name: kaggle-status
+on:
+  workflow_dispatch:
+  push:
+    branches: [round3/finale]
+    paths: [.github/workflows/kaggle-status.yml]
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        account: [first, second]
+    steps:
+      - run: pip install -q kaggle==2.2.5
+      - name: Kaggle job status
+        env:
+          KAGGLE_API_TOKEN: ${{ matrix.account == 'first' && secrets.KAGGLE_TOKEN || secrets.KAGGLE_TOKEN_BACKUP }}
+        run: |
+          python - <<'PY'
+          import subprocess
+          from kaggle.api.kaggle_api_extended import KaggleApi
+          A = KaggleApi(); A.authenticate(); u = A.config_values['username']
+          def kg(*a):
+              r = subprocess.run(['kaggle', *a], capture_output=True, text=True); return (r.stdout + r.stderr).strip()
+          print('account', u)
+          print(kg('kernels', 'list', '--mine', '--sort-by', 'dateRun', '--page-size', '6', '--csv')[-1200:])
+          for k in ("namma-room1c", "namma-room1c-r2"):
+              print(k, '->', kg('kernels', 'status', f'{u}/{k}')[-160:])
+          PY

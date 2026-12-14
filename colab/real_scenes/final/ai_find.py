@@ -17,7 +17,7 @@ import numpy as np
 
 CLIP = 'openai/clip-vit-base-patch32'            # the same model in the browser (Xenova/clip-vit-base-patch32, text half)
 DINO = 'IDEA-Research/grounding-dino-tiny'       # Apache 2.0
-QWEN = 'Qwen/Qwen2.5-VL-3B-Instruct'             # Apache 2.0 (objects3d names objects with it)
+QWEN = 'Qwen/Qwen2.5-VL-3B-Instruct'             # Qwen Research licence, NOT commercial use (checked 10 Dec; the 7B is Apache 2.0): see CREDITS.md
 T0 = time.time()
 
 

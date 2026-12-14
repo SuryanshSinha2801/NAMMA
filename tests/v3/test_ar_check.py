@@ -111,7 +111,8 @@ def test_tour_page_has_an_ar_button():
     import re, shutil, subprocess, tempfile
     import pytest
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'colab', 'real_scenes', 'final')); import make_tour
-    o = make_tour.OVERLAY; assert 'id="nm-ar"' in o and "fetch('./ar_shape.bin')" in o and "location.href = './ar.html'" in o
+    o = make_tour.OVERLAY; assert 'id="nm-ar"' in o and "fetch('./ar.html', { method: 'HEAD' })" in o and "location.href = './ar.html'" in o   # 10 Dec: shown with the AR page itself (two-tap lock), no shape map needed
+    assert "'?demo=1'" in o                                              # a device without AR gets the demo walk, not a dead end
     assert re.search(r'#nm-ar\{[^}]*display:none', o) and 'body.nm-has-ar .sse-viewer .sse-arMode{display:none!important}' in o
     if not shutil.which('node'): pytest.skip('node not installed')
     scripts = re.findall(r'<script([^>]*)>(.*?)</script>', o, re.S); assert scripts

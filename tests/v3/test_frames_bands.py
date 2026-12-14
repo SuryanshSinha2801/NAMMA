@@ -66,3 +66,15 @@ def test_a_squeezed_video_through_both_readers(tmp_path):
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-framerate', '30', '-i', str(tmp_path / '%03d.png'), '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', clean], check=True)
         assert frames.find_bands(clean, k=10) is None and frames.BANDS is None
     finally: frames.BANDS = None
+
+
+def test_full_size_rereads_the_picked_frames_at_their_size(tmp_path):
+    """frames.full_size (11 Dec): the frames chosen at 1,440 px again at the video's size, by their video frame numbers."""
+    import json
+    cand, small, full = tmp_path / 'cand', tmp_path / 'images', tmp_path / 'full'; cand.mkdir(); small.mkdir()
+    json.dump(dict(at=[4, 13, 22, 31]), open(cand / 'pick.json', 'w'))                   # candidate j = video frame at[j]
+    for j in (1, 3): (small / f'{j:05d}.jpg').write_bytes(b'x')                          # the solve kept candidates 1 and 3
+    w, h = 64, 36; vid = [np.full((h, w, 3), i, np.uint8).tobytes() for i in range(40)]; it = iter(vid)
+    k, W, H = frames.full_size('v.mp4', str(cand), str(small), str(full), read=lambda n: next(it, b''), wh=(w, h))
+    assert (k, W, H) == (2, 64, 36) and sorted(os.listdir(full)) == ['00001.jpg', '00003.jpg']
+    assert abs(float(cv2.imread(str(full / '00001.jpg')).mean()) - 13) < 2 and abs(float(cv2.imread(str(full / '00003.jpg')).mean()) - 31) < 2

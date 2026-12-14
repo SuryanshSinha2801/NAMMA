@@ -23,6 +23,37 @@ def restore_js(api, repo, path, dst):
     raise SystemExit(f'no non-empty {path} in the history of {repo}')
 
 
+_SECOND = {}
+
+
+def second(api):
+    """(api, user) of the second Hugging Face account (env HF_SPACE_TOKEN, 10 Dec: the first account's Spaces are nearly full), or
+    (None, None). It holds only tour Spaces; the results dataset and the link files stay with the first account."""
+    tok = os.environ.get('HF_SPACE_TOKEN')
+    if not tok: return None, None
+    if 'api' not in _SECOND:
+        from huggingface_hub import HfApi
+        a = HfApi(token=tok); _SECOND.update(api=a, user=a.whoami()['name'])
+    return _SECOND['api'], _SECOND['user']
+
+
+def api_for(api, sp):
+    """The API that may write the Space `sp`: the second account's for its own Spaces, else the first."""
+    a2, u2 = second(api)
+    return a2 if a2 and sp.split('/')[0].lower() == u2.lower() else api
+
+
+def root_files(api, sp, say=print):
+    """14 Dec owner: no crawler or AI may use the tours. robots.txt (every crawler and the named AI bots: Disallow /), ai.txt,
+    /.well-known/tdmrep.json (W3C TDM reservation) and LICENSE.txt at the Space's root, where crawlers look; the tour
+    folders themselves are not touched. Files: v3/space_root."""
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'space_root')
+    for f in ('robots.txt', 'ai.txt', 'LICENSE.txt', '.well-known/tdmrep.json'):
+        if os.path.isfile(os.path.join(d, f)):
+            try: api.upload_file(path_or_fileobj=os.path.join(d, f), path_in_repo=f, repo_id=sp, repo_type='space', commit_message='No crawling, no AI use')
+            except Exception as e: say('root file', f, 'not uploaded:', type(e).__name__, str(e)[:100])
+
+
 def prune(api, sp, results_repo, url_path, say=print):
     """The free Space holds 1 GB (30 Oct: full, publish refused). Keep only the folders some tour*_url.txt in the results dataset
     still points to (the links handed out), except the one about to be replaced, then squash the history so the space is freed."""
@@ -32,6 +63,7 @@ def prune(api, sp, results_repo, url_path, say=print):
         if re.fullmatch(r'(\d{8}-\d{4}|world/\d{8}-\d{4})/tour\d*_url\.txt', f) and f != url_path:
             try: keep.add(open(hf_hub_download(results_repo, f, repo_type='dataset', token=api.token, local_dir='urls')).read().strip().split('/')[-2])
             except Exception: pass
+    rapi, api = api, api_for(api, sp)                                                     # from here on: the Space's own account
     folders = {x.split('/')[0] for x in api.list_repo_files(sp, repo_type='space') if '/' in x}
     drop = sorted(folders - keep)
     if drop:
@@ -54,9 +86,10 @@ def lfs_rules(api, sp, kinds=('ply', 'sog', 'spz', 'splat', 'glb', 'bin', 'png',
 
 def remember(api, sp, folder, results_repo, url_path):
     """What is live before this publish (Space commit, whether the folder and the link file existed): --verify can put it back."""
-    try: prev = api.list_repo_commits(sp, repo_type='space')[0].commit_id
+    sa = api_for(api, sp)
+    try: prev = sa.list_repo_commits(sp, repo_type='space')[0].commit_id
     except Exception: prev = None
-    had = bool(prev) and any(f.startswith(folder + '/') for f in api.list_repo_files(sp, repo_type='space'))
+    had = bool(prev) and any(f.startswith(folder + '/') for f in sa.list_repo_files(sp, repo_type='space'))
     url_had = api.file_exists(results_repo, url_path, repo_type='dataset')
     json.dump(dict(space=sp, folder=folder, prev=prev, had_folder=had, results=results_repo, url_path=url_path, url_had=url_had),
               open('publish_state.json', 'w'), indent=1)
@@ -73,15 +106,15 @@ def verify(api, say=print, state='publish_state.json', check='out/assert.json'):
         if a.get('warnings') and os.environ.get('GITHUB_STEP_SUMMARY'):
             open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write('Live check warnings:\n' + '\n'.join(f'- {w}' for w in a['warnings']) + '\n')
         return True
-    say('LIVE CHECK FAILED:', a.get('fails')); sp, folder = st['space'], st['folder']
+    say('LIVE CHECK FAILED:', a.get('fails')); sp, folder = st['space'], st['folder']; sa = api_for(api, sp)
     from huggingface_hub import snapshot_download
     if st.get('had_folder') and st.get('prev'):                                            # the previous version of this link, exactly
-        d = snapshot_download(sp, repo_type='space', revision=st['prev'], allow_patterns=[f'{folder}/*', f'{folder}/**'], local_dir='rollback', token=api.token)
-        api.upload_folder(folder_path=os.path.join(d, folder), path_in_repo=folder, repo_id=sp, repo_type='space', delete_patterns='*',
+        d = snapshot_download(sp, repo_type='space', revision=st['prev'], allow_patterns=[f'{folder}/*', f'{folder}/**'], local_dir='rollback', token=sa.token)
+        sa.upload_folder(folder_path=os.path.join(d, folder), path_in_repo=folder, repo_id=sp, repo_type='space', delete_patterns='*',
                           commit_message='roll back: the live check failed')
         say('ROLLED BACK', folder, 'to', st['prev'][:8])
     else:                                                                                  # a new link: take it down again
-        api.delete_folder(folder, repo_id=sp, repo_type='space', commit_message='remove: the live check failed')
+        sa.delete_folder(folder, repo_id=sp, repo_type='space', commit_message='remove: the live check failed')
         if not st.get('url_had'):
             try: api.delete_file(st['url_path'], repo_id=st['results'], repo_type='dataset')
             except Exception: pass
@@ -98,7 +131,10 @@ def merge_pois(live, built):
     if not ok(live): return built if ok(built) else None
     if not ok(built): return live
     have = {p.get('id') for p in live['pois'] if isinstance(p, dict)} | set(live.get('removed') or [])
-    return dict(live, pois=live['pois'] + [p for p in built['pois'] if isinstance(p, dict) and p.get('id') not in have])
+    out = dict(live, pois=live['pois'] + [p for p in built['pois'] if isinstance(p, dict) and p.get('id') not in have])
+    for k in ('scale', 'checks'):                                                         # a taped scale kept in the repo reaches a tour whose
+        if not out.get(k) and built.get(k): out[k] = built[k]                              # live file has none (the live one still wins)
+    return out
 
 
 def _live_pois(api, sp, path):
@@ -126,46 +162,71 @@ def keep_pois(api, sp, folder, tour_dir, say=print, fetch=_live_pois, repo_file=
     return len(m['pois'])
 
 
+def switch_on(tour_dir, cfg=None):
+    """The assistant (chat + voice, final/agent_overlay.js) is in every page but stays off without agent.json beside it. Until
+    10 Dec only deploy-tour.yml wrote that file, so every tour this publish made had no assistant and the owner found it
+    "removed". Now: v3/AGENT.json's relay address goes into the folder (a folder that has its own agent.json keeps it), and an
+    empty pois_ai.json where there is none (its 404 showed as an error in the browser console). -> 'on' / 'kept' / None."""
+    ai = os.path.join(tour_dir, 'pois_ai.json'); p = os.path.join(tour_dir, 'agent.json')
+    if not os.path.exists(ai): json.dump({'version': 1, 'pois': []}, open(ai, 'w'))
+    if os.path.exists(p): return 'kept'
+    try: url = str(json.load(open(cfg or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'AGENT.json'))).get('url') or '').rstrip('/')
+    except (OSError, ValueError): url = ''
+    if not re.fullmatch(r'https://[a-z0-9.-]+(?:/[\w./-]*)?', url): return None
+    json.dump({'url': url}, open(p, 'w')); return 'on'
+
+
 def previous(api, user, results_repo, url_path):
     """(space, folder) the run's link points to now, or None: a publish to a new random folder takes its places from there."""
     try:
         from huggingface_hub import hf_hub_download
         u = open(hf_hub_download(results_repo, url_path, repo_type='dataset', token=api.token, force_download=True, local_dir='url_prev')).read().strip()
         host, folder = u.split('/')[2].split('.')[0], u.split('/')[-2]
-        return (f'{user}/{host[len(user) + 1:]}', folder) if host.lower().startswith(user.lower() + '-') else None
+        for u_ in (user, second(api)[1]):                                                 # the link may be in either account's Space
+            if u_ and host.lower().startswith(u_.lower() + '-'): return (f'{u_}/{host[len(u_) + 1:]}', folder)
+        return None
     except Exception: return None
 
 
 def publish(api, user, results_repo, run, tour_dir, say=print, url_path=None):
-    sp = f'{user}/namma-tour'; api.create_repo(sp, repo_type='space', space_sdk='static', private=False, exist_ok=True)
+    rapi = api; sp = f'{second(api)[1] or user}/namma-tour'                                # new tours: the second account when it is set
+    api = api_for(rapi, sp); api.create_repo(sp, repo_type='space', space_sdk='static', private=False, exist_ok=True)
     if os.environ.get('TOUR_SAME') and not os.environ.get('TOUR_FOLDER'):                 # PUBLISH.json "same": update the tour the link
-        cur = previous(api, user, results_repo, url_path or f'{run}/tour_url.txt')        # (url_name) points to now, where it is (a tour
+        cur = previous(rapi, user, results_repo, url_path or f'{run}/tour_url.txt')       # (url_name) points to now, where it is (a tour
         assert cur, 'same: this link does not exist yet'                                  # that spilled over lives in namma-tour-2, -3, ...)
-        sp, os.environ['TOUR_FOLDER'] = cur
+        sp, os.environ['TOUR_FOLDER'] = cur; api = api_for(rapi, sp)
     if os.environ.get('TOUR_PRUNE') == '1':                                               # deletes old tours: only with the owner's OK
-        prune(api, sp, results_repo, url_path or f'{run}/tour_url.txt', say)
+        prune(rapi, sp, results_repo, url_path or f'{run}/tour_url.txt', say)
     for f in ({x.split('/')[0] for x in api.list_repo_files(sp, repo_type='space') if '/' in x}      # old guessable folders out
               if os.environ.get('TOUR_KEEP_OTHER') != '1' else ()):   # (never in somebody else's Space: site_tail.py, their splat files live there)
         if not re.fullmatch(r'\d{8}-\d{4}(-[a-z0-9]+)?-[0-9a-f]{20}', f): api.delete_folder(f, repo_id=sp, repo_type='space')   # (digits: 'world1')
     folder = os.environ.get('TOUR_FOLDER') or f'{run}-{secrets.token_hex(10)}'          # TOUR_FOLDER: update a published tour in place (same link)
     # places the admin saved in the published page live only in the Space: take them along (same folder, or the folder the
     # run's link pointed to until now), never upload over them blind
-    was = (sp, folder) if os.environ.get('TOUR_FOLDER') else previous(api, user, results_repo, url_path or f'{run}/tour_url.txt')
+    was = (sp, folder) if os.environ.get('TOUR_FOLDER') else previous(rapi, user, results_repo, url_path or f'{run}/tour_url.txt')
     repo_pois = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pois', run.replace('/', '_') + '.json')
     try:                                           # the page's admin panel opens the collision editor on THIS tour: its run and its copy
         ov = os.path.join(tour_dir, 'overlay.json'); o = json.load(open(ov)); o['src'] = dict(run=run, dst=os.environ.get('TOUR_DST', 'tour')); json.dump(o, open(ov, 'w'))
     except (OSError, ValueError): pass             # (a generated world has no overlay.json)
-    kept = keep_pois(api, was[0], was[1], tour_dir, say, repo_file=repo_pois) if was else keep_pois(api, sp, folder, tour_dir, say, repo_file=repo_pois)
+    kept = keep_pois(api_for(rapi, was[0]), was[0], was[1], tour_dir, say, repo_file=repo_pois) if was else keep_pois(api, sp, folder, tour_dir, say, repo_file=repo_pois)
+    say('assistant (Ask NAMMA, voice):', switch_on(tour_dir) or 'off: no relay address in v3/AGENT.json')
+    if os.environ.get('TOUR_OBJECTS') != '1':       # automatic object labels stay out unless PUBLISH.json "env" asks for them: the
+        try:                                         # owner had them removed on 29 Nov ("i want it back to six"; 5 of 6 labels wrong)
+            here = os.path.dirname(os.path.abspath(__file__))     # and tours from this publish brought them back until 10 Dec
+            for d in (os.path.join(here, '..', 'final'), os.path.join(here, '..', '..', '..', 'scripts')): sys.path.insert(0, d)
+            import copy_tour; say('automatic object labels:', copy_tour.drop_objects(tour_dir))
+        except Exception as e: say('automatic object labels left as they were:', type(e).__name__, str(e)[:120])
     skip = ['plan.json'] + (['pois.json'] if kept is None else [])
     for k in range(1, 10):                         # a full free Space (1 GB) spills over to namma-tour-2, -3, ... (old links stay)
         try:
-            lfs_rules(api, sp); remember(api, sp, folder, results_repo, url_path or f'{run}/tour_url.txt')     # for --verify / roll back
+            lfs_rules(api, sp); remember(rapi, sp, folder, results_repo, url_path or f'{run}/tour_url.txt')    # for --verify / roll back
             api.upload_folder(folder_path=tour_dir, path_in_repo=folder, repo_id=sp, repo_type='space', ignore_patterns=skip, delete_patterns=['walkpath.json']); break
         except Exception as e:
             if 'Storage limit' not in str(e) or k == 9: raise
-            sp = f'{user}/namma-tour-{k + 1}'; say('Space full, publishing to', sp)
+            sp = f"{sp.split('/')[0]}/namma-tour-{k + 1}"; say('Space full, publishing to the next Space, number', k + 1)
             api.create_repo(sp, repo_type='space', space_sdk='static', private=False, exist_ok=True)
-    page = '<!doctype html><meta charset="utf-8"><title>NAMMA</title><body style="font:16px sans-serif;padding:24px;background:#111;color:#ddd"><h1>NAMMA 3D tours</h1><p>Open a tour with its link.</p>'
+    root_files(api, sp, say)
+    page = '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex, nofollow, noarchive, noai, noimageai"><title>NAMMA</title><body style="font:16px sans-serif;padding:24px;background:#111;color:#ddd"><h1>NAMMA 3D tours</h1><p>Open a tour with its link.</p>'
     open('tours_index.html', 'w').write(page); api.upload_file(path_or_fileobj='tours_index.html', path_in_repo='index.html', repo_id=sp, repo_type='space')
     open('space_readme.md', 'w').write('---\ntitle: NAMMA tour\nemoji: 🏠\ncolorFrom: gray\ncolorTo: gray\nsdk: static\npinned: false\nhf_oauth: true\nhf_oauth_expiration_minutes: 480\nhf_oauth_scopes:\n- read-repos\n- write-repos\n---\n')
     api.upload_file(path_or_fileobj='space_readme.md', path_in_repo='README.md', repo_id=sp, repo_type='space')
@@ -175,9 +236,9 @@ def publish(api, user, results_repo, run, tour_dir, say=print, url_path=None):
     if os.path.isfile(editor_file):
         api.upload_file(path_or_fileobj=editor_file, path_in_repo='editor/index.html', repo_id=sp, repo_type='space',
                         commit_message='Deploy NAMMA live collision editor')
-        say('collision editor deployed at', f'https://{sp.replace("/", "-")}.static.hf.space/editor/index.html')
+        say('collision editor deployed (editor/index.html of the tour Space)')        # no Space name here: these logs are public
     open('tour_url.txt', 'w').write(f"https://{sp.replace('/', '-')}.static.hf.space/{folder}/index.html\n")
-    api.upload_file(path_or_fileobj='tour_url.txt', path_in_repo=url_path or f'{run}/tour_url.txt', repo_id=results_repo, repo_type='dataset')
+    rapi.upload_file(path_or_fileobj='tour_url.txt', path_in_repo=url_path or f'{run}/tour_url.txt', repo_id=results_repo, repo_type='dataset')
     say('tour published (public Space, random folder; link in the private results dataset: tour_url.txt)')
 
 
@@ -201,7 +262,7 @@ if __name__ == '__main__':
                           'head' in sys.argv[2:], 'respot' in sys.argv[2:])
     co = co or fp                                                   # new walls are also what walk mode bumps into and routes go around
     rs = rs or ((hd or rb) and 'norespot' not in sys.argv[2:])      # every page update repairs spots + field of view itself (checked, safe)
-    extra = ([f'{run}/full/{x}' for x in ('model.ply', 'level.json', 'nav.json')] if fp or rb else []) + ([f'{run}/mesh/{x}' for x in ('mesh.glb', 'mesh.json', 'mesh-edited.glb')] if co or rb else [])
+    extra = ([f'{run}/full/{x}' for x in ('model.ply', 'level.json', 'nav.json')] if fp or rb else []) + ([f'{run}/mesh/{x}' for x in ('mesh.glb', 'mesh.json', 'mesh-edited.glb')] if co or rb or hd else [])
     if rb and os.environ.get('TOUR_MODEL'): extra.append(f"{run}/{os.environ['TOUR_MODEL']}")
     if rs: extra += [f'{run}/sparse/**', f'{run}/full/level.json']
     if rb and os.environ.get('TOUR_MODEL'):                                               # model still being made by another job: wait (max 90 min)
@@ -237,8 +298,10 @@ if __name__ == '__main__':
         if make_tour.navgrid(tour): api.upload_file(path_or_fileobj=f'{tour}/nav.json', path_in_repo=f'{run}/{src}/nav.json', repo_id=repo, repo_type='dataset')
     if rb:                                                                                # scene file again from the model (current settings)
         import subprocess; W = os.path.abspath('st')
-        subprocess.run(f'mkdir -p {W} && cd {W} && npm init -y >/dev/null && npm i -s --no-audit --no-fund playcanvas@2.23.3 '
-                       '@playcanvas/supersplat-viewer@1.42.0 @playcanvas/splat-transform@3.10.3', shell=True, check=True)   # 1.42: latest viewer release; streamed LOD
+        ver = lambda k, d: (re.fullmatch(r'[0-9A-Za-z.\-]{1,24}', os.environ.get(k, d)) or [d])[0]   # a trial can name newer releases
+        pk = (f"playcanvas@{ver('TOUR_ENGINE', '2.23.3')} @playcanvas/supersplat-viewer@{ver('TOUR_VIEWER', '1.42.0')} "    # (PUBLISH.json "env"); the defaults are
+              f"@playcanvas/splat-transform@{ver('TOUR_ST', '3.10.3')}"); print('rebuild with', pk, flush=True)                 # what every published tour was built with
+        subprocess.run(f'mkdir -p {W} && cd {W} && npm init -y >/dev/null && npm i -s --no-audit --no-fund {pk}', shell=True, check=True)
         for f in ('scene.compressed.ply', 'scene.sog'):
             if os.path.exists(f'{tour}/{f}'): os.remove(f'{tour}/{f}')
         shutil.rmtree(f'{tour}/lod', ignore_errors=True)
@@ -248,23 +311,39 @@ if __name__ == '__main__':
     if hd and not rb:                                                                     # page only: current viewer start options
         h = open(f'{tour}/index.html').read(); b = re.search(r'q\.set\("budget","(\d+)"\)', h)
         jsl = open(f'{tour}/index.js').read() if os.path.exists(f'{tour}/index.js') else ''   # which quality settings this tour's viewer has
-        h = make_tour.head(h, 'lod' if os.path.isdir(f'{tour}/lod') else 'sog', int(b.group(1)) if b else 4, make_tour.viewer_levels(jsl))
+        h = make_tour.head(h, 'lod' if os.path.isdir(f'{tour}/lod') else 'sog', int(b.group(1)) if b else 4, make_tour.viewer_levels(jsl), make_tour.poster_of(tour))
         if os.path.exists(f'{tour}/overlay.json'): h = make_tour.overlay(h)                # current floor plan / spots / controls UI
         js_path = f'{tour}/index.js'
         if not os.path.exists(js_path) or os.path.getsize(js_path) == 0:                 # emptied by the 31 Oct publish bug: take it back
             js_path = restore_js(api, repo, f'{run}/{src}/index.js', js_path)               # from the newest commit where it wasn't empty
         js = open(js_path).read(); assert len(js) > 100000, f'viewer index.js looks wrong ({len(js)} bytes)'
         open(f'{tour}/index.js', 'w').write(make_tour.patch_js(js))                       # read first, then write (never truncate before reading)
+        make_tour.minify_js(f'{tour}/index.js')
         assert os.path.getsize(f'{tour}/index.js') > 100000
+        make_tour.gzip_js(tour)                                                             # packed copy the page loads first (12 Dec)
+        make_tour.copy_avatar(tour)                                                         # walking guide's character (12 Dec)
         open(f'{tour}/index.html', 'w').write(h)
         arp = make_tour.ar_page()                                                           # the on-site AR page beside it
         if arp: open(f'{tour}/ar.html', 'w').write(arp)
         print('page start options updated', flush=True)
-        for x in ('index.html', 'ar.html', 'index.js', 'settings.json', 'overlay.json', 'tour.json'):     # page + repaired spots / fov kept with the run
+        for x in ('index.html', 'ar.html', 'index.js', 'index.js.gzb', 'avatar.glb', 'settings.json', 'overlay.json', 'tour.json'):     # page + repaired spots / fov kept with the run
             if os.path.exists(f'{tour}/{x}'): api.upload_file(path_or_fileobj=f'{tour}/{x}', path_in_repo=f'{run}/{src}/{x}', repo_id=repo, repo_type='dataset')
+    if not os.path.exists(f'{tour}/overview.json'):                                       # the overview: room as a coloured mesh (13 Dec)
+        try:
+            if make_tour.overview(os.path.join(d, run), tour):
+                for x in ('overview.glb', 'overview.json'): api.upload_file(path_or_fileobj=f'{tour}/{x}', path_in_repo=f'{run}/{src}/{x}', repo_id=repo, repo_type='dataset')
+        except Exception as e: print('overview skipped:', type(e).__name__, str(e)[:120], flush=True)
     if get != src:                                                                        # the copy, whole, so it can be updated again later
         api.upload_folder(folder_path=tour, path_in_repo=f'{run}/{src}', repo_id=repo, repo_type='dataset')   # with plan.json: the collision editor reads it
         print(f'copy of {get} kept as {src}', flush=True)
+    try:                                                                                  # "This twin" in the page: stage minutes, size, score (10 Dec)
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'final')); import make_tour as _mt
+        from huggingface_hub import hf_hub_download
+        def _j(path):
+            try: return json.load(open(hf_hub_download(repo, f'{run}/{path}', repo_type='dataset', token=tok, local_dir='buildlog')))
+            except Exception: return None
+        print('build log:', {k: v for k, v in _mt.write_build_log(tour, _j('budget.json'), _j('full/metrics.json')).items() if k != 'stages'}, flush=True)
+    except Exception as e: print('build log skipped:', type(e).__name__, str(e)[:120], flush=True)
     publish(api, user, repo, run, tour, url_path=f"{run}/{os.environ.get('TOUR_URL_NAME', 'tour_url.txt')}")   # a new name keeps the old link
     if os.environ.get('INBOX_JOB'):                                                       # finish an app job whose publish failed
         import inbox; inbox.set_status(os.environ['INBOX_JOB'], 'done', run=run, link=open('tour_url.txt').read().strip())

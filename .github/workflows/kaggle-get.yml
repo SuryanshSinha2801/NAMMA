@@ -1,0 +1,28 @@
+# Fetch a few small result files (pictures, reports) from a Kaggle job's output, as a GitHub artifact to look at.
+# Never tour links or tokens: only the files matched by the pattern.
+name: kaggle-get
+on:
+  push:
+    branches: [round3/finale]
+    paths: [.github/workflows/kaggle-get.yml]
+  workflow_dispatch:
+    inputs:
+      account: {description: "first or second", default: second}
+      kernel: {description: "Kaggle job name", default: namma-patch4}
+      pattern: {description: "regex of files to fetch", default: 'patch/(compare\.jpg|patch_report\.json)$'}
+jobs:
+  get:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: pip install -q kaggle==2.2.5
+      - env:
+          KAGGLE_API_TOKEN: ${{ (inputs.account || 'first') == 'first' && secrets.KAGGLE_TOKEN || secrets.KAGGLE_TOKEN_BACKUP }}
+          KERNEL: ${{ inputs.kernel || 'namma-venue' }}
+          PAT: ${{ inputs.pattern || 'images/[0-9]*[02468]0[.]jpg$' }}
+        run: |
+          u=$(python -c "from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values['username'])")
+          mkdir -p got && kaggle kernels output "$u/$KERNEL" -p got --file-pattern "$PAT" -o | tail -3
+          find got -type f -exec ls -la {} \;
+      - uses: actions/upload-artifact@v4
+        with: {name: kaggle-files, path: got, retention-days: 3}

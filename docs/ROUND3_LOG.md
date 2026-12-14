@@ -1,0 +1,1495 @@
+# Round 3 log (final at IIT Bombay, 15–17 Dec 2026)
+
+One place for what we must achieve, what the product has, what is done and proven, and what is not. Branch `round3/finale`.
+**Read section 0 first and update it with every piece of work.** Nothing counts as done without a line under "Proof".
+The dated entries under "Done" are the evidence; section 0 is the summary that must always be true.
+
+## 0. Master register (kept current; last updated 11 Dec, evening)
+
+### 0.1 What we must achieve
+- **Win the final of Techfest IIT Bombay "Namma Space" (sponsor Juspay).** Scoring: field capture 20 %, reconstruction quality
+  20 %, web viewer and UX 20 %, spatial search and paths 20 %, pitch and Q&A 20 %, on-site AR bonus 10 % (and the Juspay job
+  consideration needs the full pipeline with AR). Rule 4: original work; third-party tools with licence compliance and credit.
+- **Dates:** 13 Dec (Sun, end of day): every team member fills the details form himself, with the Team ID exactly as on the
+  portal (TM-XXXXXXXXXXX). 15 Dec: one member films the venue ("you can expect a floor"; place to be told). 17 Dec (Thu):
+  10 min presentation + 5 min jury questions in the Lecture Hall Complex; a live demo of the reconstructed area is expected.
+- **The jury's own list (official message, 10 Dec). Each must be explained in depth; this is a MUST of the plan:**
+  1. SOP of image capturing: the step-by-step procedure and how difficult areas are handled.
+  2. 3D reconstruction: the full pipeline, the choices made, the quality of the result.
+  3. POI: how they are detected, labelled and placed.
+  4. Navigation: how the walkable map is built and routes are planned.
+  5. Scalability: a full building, a campus or larger, and what real-world deployment takes.
+- **Speakers (owner, 10 Dec):** Faraz opens; Anas runs the demonstration and some technical parts; Suryansh explains
+  technical parts, use case, data and graphs; Raj explains one part. Guides: `docs/pitch/` (one file per person).
+- **The owner's bar:** very high quality, real-looking, fast on phones, the best demo in the room, "follow the path of
+  Namma Yatri" (open numbers shown first, open source, proof anyone can check).
+
+### 0.2 The owner's standing rules
+1. **Nothing the product already has is removed, hidden or left switched off without the owner's word.** Before a link is
+   handed over, `scripts/site_look/features.js` is run on it and compared with the team's reference tour (0.3).
+2. Earlier tours are never changed. New work goes to a new copy with its own link.
+3. No experiments and nothing from scratch: take the best existing, proven work (open source first), adapt it, credit it in
+   `CREDITS.md`, keep to its licence (Rule 4 of the brief). Changed by the owner on 11 Dec: research-only and non-commercial
+   models, paid services and APIs may be used in the competition entry, credited and labelled (see 11 Dec, licences).
+4. UX principles first on every screen; loading in the centre with a percentage.
+5. No printed markers. Nothing from Niantic's binaries. No other product's logos, icons or wording.
+6. No downloads on the owner's laptop; Kaggle only through GitHub Actions, one job per account; no tokens in git, chat or logs.
+7. Check every result yourself before handing it over; end with lists for approval and for the owner to check.
+8. This log is updated with every piece of work: what was asked, what was done, the proof, what is not done.
+
+### 0.3 What the product has (so nothing is dropped again)
+Checked with `scripts/site_look/features.js` on 10 Dec. "Team tour" = `SuryanshSinha2801/NAMMA`'s live tour of the switch
+room (run `20261127-1605`); "new copy" = `tour_r3team`, the copy built on `round3/finale`.
+
+| Feature | Where it lives | Team tour | New copy |
+|---|---|---|---|
+| Walk mode with collision, jump onto furniture | viewer + `collision.glb` (`final/make_tour.py`, `collide.py`) | on | on (rebuilt 10 Dec: flush walls, no hanging specks) |
+| Floor plan, click a point to route there | `make_tour.py` OVERLAY | on | on |
+| Six filmed spots with photos | `settings.json`, `overlay.json` | on | on |
+| Places with pins, categories, notes | `pois.json` (saved in the page's admin mode) | 12 | 12 (carried over 10 Dec; were 0) |
+| Help cards ("Panel safety", "Using this tour") | `pois.json`, category `help` | 2 | 2 (carried over 10 Dec; were 0) |
+| Search: places, "near me", "nearest exit", "within 2 m of ...", "panels near Spot 3" | `poi_core.js`, `poi_overlay.js` | on | on |
+| Routes: A* on the walkable grid, length and time, "Take me there" | `poi_core.js`, `nav.json` | on | on |
+| Routes on stepped floors, "Avoid steps" | `poi_core.js` (10 Dec) | no | on |
+| **Ask NAMMA assistant** (Gemini through the team's relay; sees the current view; tools: route, show a spot, open a help card, pin a thing) | `agent_overlay.js`, `agent_worker/`, switch file `agent.json` | on | **on (was OFF until 10 Dec, see the entry below)** |
+| **Voice**: talk to it (browser speech recognition), it speaks the answer | `agent_overlay.js` | on | **on (was OFF)** |
+| **11 answer languages** (auto + English + 9 Indian languages) | `agent_overlay.js` | on | **on (was OFF)** |
+| "Find ... with AI" (in-browser model, 65 MB on first use) | `poi_overlay.js` | on | on |
+| Admin mode `?admin=1`: add places and help cards, obstacles, walkable area, collision editor | `poi_overlay.js`, `v3/collision_editor.html` | on | on (tools shown only in admin mode since the UX pass) |
+| On-site AR page, two-tap lock, guidance, demo mode | `ar_page.html`, `ar_core.js` | older AR page | on (10 Dec version; not run on a phone) |
+| Ruler, taped scale, accuracy sheet | `poi_overlay.js` (10 Dec) | no | on (scale 1.107, provisional) |
+| "About this 3D model" build log (minutes, frames, dB, cost) | `make_tour.py`, `tour.json` (10 Dec) | no | on |
+| Picture quality Auto / Low / Balanced / High, slow-device governor | `make_tour.py` | on | on |
+| Thin (40 %) and lite (25 %) models for phones | `scripts/copy_tour.py` | on | replaced by streamed levels of detail |
+| Streamed levels of detail, loading in the centre with % | `make_tour.py` `head()` (10 Dec) | no | on |
+| Automatic object labels in the scene | `final/objects_job.py` -> `settings.json` | removed on that tour | on (4 labels) |
+| **Guided tour**: walks from place to place on the real routes, faces each thing, shows and reads its note; captions in the assistant's language | `guide_overlay.js` (11 Dec) | no | on in `tour_r3guide` |
+| Assistant that acts: walks you there, turns and looks, measures distances, opens the ruler, starts the tour | `agent_overlay.js` (11 Dec) | older tools | on in `tour_r3guide` |
+
+Outside the tour page, in the repo and not touched in round 3: the website (public works, library, create, sign in with
+Hugging Face, own keys), the Android capture app, the phone studio, the inbox pipeline, panorama-to-3D, generated worlds.
+
+### 0.4 Plan and status
+**Must**
+| # | Item | Status (10 Dec, night) |
+|---|---|---|
+| 0 | **Feature parity: every copy has everything the team tour has** | **done for `tour_r3team` (assistant, voice, places, help cards back on); feature check written** |
+| 1 | Hall or floor scale on 15 Dec: `venue` preset from a timed run; second run on the other Kaggle account as insurance | **run 4 measured the stages (11 Dec entry): 2.9 h on Kaggle + 1.9 h queue. Its 2 M splat model fell apart (23.7 dB) and its tour was cut off at 6 h; both causes fixed in code. Run 5 (proven recipe and PPISP at that scale) on Kaggle. No floor-scale tour yet** |
+| 2 | Routes that respect tiers; step-free; nearest exit | code done, tested on synthetic halls; no real stepped scan |
+| 3a | Collision you can trust + walk test | built, published, measured; owner's check pending; low ledges still stop the walker (now it says so) |
+| 3 | First picture on a phone in under 3 s | streamed format live: 26 s -> 7.2 s at phone size on throttled 4G, 3.8-4.0 s on the laptop's line. **3 s not met**; not run on a real phone |
+| 4 | AR the judge walks: two-tap lock | built and merged; **not run on a phone** |
+| 5 | Accuracy sheet, ruler, one-tape scale | built; provisional scale from the owner's window (1.76 m taped, 1.59 m in the model); exact length still to be entered |
+| 6 | Build log on the tour; `CREDITS.md` | built. Licence problem open: Qwen2.5-VL-3B is research-only |
+| 7 | **The jury's five topics + the demo: one run-of-show, four speaker guides, question bank, glossary** (`docs/pitch/`) | **written 10 Dec from researched sources; the team has not rehearsed** |
+| 7b | Pitch rehearsed five times, timed; backup screen recording; details form by 13 Dec | team |
+| 10 | Several videos, one floor (moved up: "you can expect a floor") | not built |
+
+**Should, only when the Musts are green:** 8 camera positioning as an upgrade to the two taps · 9 event mode with pay/book
+links · 11 assistant sees beyond the current view · 12 presence as dots · 13 holes filled from the good angles (owner's idea,
+10 Dec; shortlist of existing methods in the entry below) · 14 an open-numbers page per tour, in the way of nammayatri.in/open.
+
+**Never built and set aside by the three reviews (nothing existing was removed by this list):** AR avatars, a voice *call*
+between two visitors, see-through walls, screen-off mode, 8th Wall, closure sync, map-format export, more interface languages
+than the assistant's 11, build-time place suggestions, capture-app changes, new trainers.
+
+**Quality of the model itself (owner, 11 Dec):** PPISP built in as a training kind; first measured in run 5. Floater filter
+tried: 0.06 % removed, no visible change. Deblurring and generative repair: nothing usable on our GPUs and licences (table in
+the 11 Dec entry).
+
+### 0.5 Waiting on the owner or the team
+See the newest "For your approval" and "For you to check" lists at the end of this file.
+
+## Done
+
+### 10 Dec: branch and baseline
+- `round3/finale` created from GitHub `main` (cb40425) and pushed. Local repo was 940 commits behind; `main` on
+  `RazyAnas/NAMMA` and `SuryanshSinha2801/NAMMA` are the same commit, so there was nothing to merge.
+- **Proof:** `pytest tests/v3`: 136 passed, 5 skipped on the fresh branch.
+
+### 10 Dec: item 3a, collision (owner: "invisible boundaries when in real life there is nothing there to stop me")
+**What was measured first, on the live switch-room tour's own files** (`20261127-1605`, collision.glb 150,072 faces):
+| Finding | Number |
+|---|---|
+| Plan wall boxes stand in front of the real wall surface in the mesh | east wall 12 cm, inner wall 16 cm |
+| Walker's body radius in the page | 0.35 m (raised from 0.2 on 27 Nov) |
+| So a visitor was stopped this far from a wall they could see | about 0.5 m |
+| Loose pieces of mesh in the air | 189 pieces, 58 at body height, 144 small and hanging (1,340 faces) |
+| Open sides of this tour's plan | 0 (so that cause does not apply to this tour; it does to others) |
+| Walk test on the tour as published | filmed walk 48.7 m: 0 blocked; 190 routes between 20 places: 0 blocked, 3 tight spots |
+
+So on this tour nothing was *blocked*; what was wrong is the stand-off from walls and the specks. I first wrote the rule as
+"a plan wall is solid only where the mesh has it" and the measurement showed that was backwards: it dropped the south wall,
+which the mesh does not have because switch panels stand in front of it, and the walkable floor jumped from 11.8 to 20.2 m²
+(through a wall a visitor can see). The rule as built:
+
+- The plan's walls are drawn from the splats, so they are what a visitor sees: they stay solid. Where the room mesh itself
+  has the wall, the mesh is the collision and no box is added. A box is kept only where the mesh has a hole 0.4 m or longer.
+- Open sides of a plan: no box. A fence at the edge of the room box stops anyone leaving the floor slab.
+- A body-sized tunnel along the filmed walk is cut out of mesh and wall boxes (someone walked there).
+- Small pieces hanging in the air are removed (under 0.3 m or 0.05 m², lowest point more than 0.25 m above the floor).
+- Walker back to 0.25 m, the same as the route grid.
+- Walk test (`collide.check`, runs in every tour build, writes `collision_check.json`): a body moved along the filmed walk and
+  along the shortest route between every two places; "blocked" and "tight" spots listed. Pass = nothing blocked.
+
+Files: `colab/real_scenes/final/collide.py` (new), `make_tour.py` (`collision()`, `navgrid()`, walker radius),
+`tests/v3/test_collide.py` (new, 9 tests), `tests/v3/test_walls.py` (one test updated). `TOUR_COLLISION=plan` gives the old way.
+
+**Proof**
+- `pytest tests/v3`: 145 passed, 5 skipped. `node --test tests/browser/poi_e2e.mjs`: 16 passed.
+- The live tour's collision file rebuilt by the new rules on the laptop (`collide.rebuild`): walls 8.55 m boxed (mesh
+  holes) and 10.8 m left to the mesh; 1,340 speck faces and 73 tunnel faces removed; walkable floor 11.8 → 12.0 m²; walk
+  test 0 blocked, 2 tight.
+
+**Not proven**
+- Nobody has walked the rebuilt tour yet: a trial copy has to be published and tried by hand, and the owner has to say
+  whether the boundaries they felt are gone. The walk test found no blocked spot before the fix either, so it does not
+  by itself show the annoyance is fixed.
+- The rule that removes "a surface the picture does not show" (render the splat, compare) is not built; it needs a GPU.
+- Open sides and the tunnel are proven on synthetic rooms only: the live tour has no open side.
+
+### 10 Dec: item 2, routes on stepped floors
+- **What was wrong (read in the code):** the route grid stores the floor height under every cell, but the browser's search
+  (`poi_core.js` `astar`, `sight`) never looked at it, so a route could be drawn straight across the edge of a tier. And in
+  `navgrid.py` "what can be stepped on" was 0.15 m: a 0.17 m riser blocked a strip of every tread, so tiers joined only
+  where the camera had walked.
+- **Built:**
+  - `astar`: a move to a neighbour more than 0.21 m up or down is not a move; a step costs 3 flat moves; `sight` stops at
+    a step, so smoothing never straightens a route over an edge.
+  - `route(nav, a, b, maxSnap, {stepFree})`: with step-free, no step at all and no rise over 0.11 m in 0.6 m (a ramp passes,
+    stairs and tiers do not); it answers `steps-only` when the only way has steps. Every route reports its number of steps.
+  - "Avoid steps" switch in the route bar (`make_tour.py`, `poi_overlay.js`), shown only on tours whose floor has more than
+    one level; the choice is kept in the browser; the bar shows "4 steps" or "no steps".
+  - `navgrid.py`: step height 0.20 m (`NAV_STEP` to change it).
+  - "Nearest exit" already existed as a search ("nearest exit", Round 2): nothing to build.
+- **Proof:** `tests/browser/poi_e2e.mjs`: 19 passed (3 new: tiers climbed and counted; step-free takes the ramp or says
+  steps-only; a 0.3 m edge is never crossed and the route goes by the ramp, where the old search went straight over it).
+  `tests/v3/test_navgrid.py`: 14 passed (1 new: a five-tier hall with 0.17 m risers is one floor at 0.20 m and was cut
+  off at 0.15 m). All of `tests/v3`: 146 passed.
+- **Not proven:** no real stepped room has gone through the pipeline. Whether the viewer's walk mode climbs a 0.17 m riser
+  on the collision mesh is unknown (the route can be right and the walker still stick). That needs the rehearsal video.
+
+### 10 Dec: item 3a continued, measured in the real viewer
+- **New tool:** `scripts/site_look/cdp.mjs` drives the laptop's own Chrome headless (no install; real GPU) and prints first-
+  picture and loaded times, quality level, console errors, and can run a script and save a screenshot. `wall_probe.js`
+  pushes the walker into the walls in eight directions.
+- **Trial tour published** from `round3/finale` (run `20261127-1605`, copy `tour_r3`, GitHub run 48520820283). Its build
+  on the runner gave the same numbers as the laptop rebuild (8.55 m of wall boxed, 10.8 m left to the mesh, 1,340 speck
+  faces and 73 tunnel faces removed; 196 loose pieces -> 54). Live check passed: six spots match their photos 0.93-0.97,
+  zoom 1.0, direction 0.0 deg; walk test 0 blocked, 0 tight.
+- **Walker pushed into the walls, live tour (the team's, walker 0.35 m) against the trial (0.25 m, new walls):** the trial
+  gets 10 to 30 cm closer in every one of the eight directions (east 1.83 -> 1.99, west -3.02 -> -3.12, south -2.15 -> -2.25,
+  north 0.37 -> 0.47, north-west corner 0.3 m further).
+- **What the top-down picture showed** (`collide.solid_map`, now written into every tour as `collision_map.jpg`): two large
+  solid blocks in the east corners sit over what looks like plain pale floor from above. They are the room's raised concrete
+  plinths (about 0.35 m high, visible in the spot views). A visitor looking ahead does not see a knee-high ledge, so being
+  stopped there feels like an invisible wall. This is probably what the owner felt; it is NOT fixed by the rules above.
+
+**Open, next step for 3a:** when the walker is pushed and does not move, show for a moment what is stopping it (the viewer
+can draw its collision surface), so nothing that blocks is ever invisible; and decide whether ledges up to about 0.4 m
+should be climbable. Then the owner walks the trial tour and says whether the boundaries they felt are gone.
+
+### 10 Dec: item 3a, the low ledge now says so
+- Walk mode: when the walker is pushed for 0.7 s without moving 6 cm and only something below 0.6 m is touching it, the page
+  says "A low ledge is in the way here. Walk around it." and tips the view down 25 degrees so the ledge is on screen.
+- **Proof** (local copy of the trial, real viewer, `scripts/site_look/local_tour.py` + `cdp.mjs`): pushing east from
+  (1.0, 0.0) stops at x = 1.98 with low contact only -> message shown, view tipped; pushing into a full wall -> no message;
+  open floor -> nothing.
+- **Not done:** ledges are not climbable; scanned floor patches that poke through the walking surface are still there; the
+  owner has not walked the trial.
+
+### 10 Dec: item 3, first picture sooner
+How it was measured: `cdp.mjs --mobile --net 4g` (the laptop's Chrome at a phone's window size, with Chrome's 4G throttle).
+It is not a real phone: a mid-range Android will be slower at starting the 3D view.
+
+| Tour | First 3D picture, phone size on 4G | Same, no throttle | Whole model in |
+|---|---|---|---|
+| Live tour (thinned single file, 27 Nov page) | 25.6 to 26.0 s | 4.3 s | at the first picture |
+| Streamed trial (this branch) | **7.1 to 7.7 s** | 3.4 to 3.6 s | more than 60 s on 4G, 38 s unthrottled ("Sharpening" shown meanwhile) |
+
+- **What changed:** a streamed tour now shows its coarse level at once and sharpens (before, everything was held back
+  until the last piece: 61.9 s on 4G); a filmed frame, blurred, sits behind the spinner from the first moment; the viewer
+  script is made smaller at build time (3.88 -> 2.35 MB; the Space sends it uncompressed); the collision file is 80k faces
+  (2.7 -> 1.5 MB); the floor-plan picture and spot photos are fetched after the room.
+- **Trial:** `https://anasrazy-namma-tour-2.static.hf.space/20261127-1605-0a5a5a237a03c940d10c/index.html` (GitHub run
+  48543685830). Live check passed: six spots match 0.926 to 0.967, zoom 1.0, direction 0.0 deg; walk test 0 blocked, 0 tight.
+- **Not met:** under 3 s. What is left is the 2.35 MB script (about 2 s of a 4G line) and the viewer's start-up.
+- **Not proven:** a real phone; whether the picture 8 s in is good enough to start walking (it is soft: see the log's
+  screenshot test); the sharp picture against the single file side by side.
+- **Found on the way:** the Space `anasrazy/namma-tour` is full (1 GB); new tours go to `namma-tour-2`, as before.
+
+### 10 Dec: ready for any venue (owner: "we should be ready for any case that can be our moat")
+- **Places can carry a link** (`poi_core.safeLink`): to another area's tour (stairs to Floor 2, the door to the next hall:
+  a relative address), or to act there (pay by UPI, book, call). The button shows in the route bar and on arrival.
+  `?at=<place>` on a tour puts the visitor beside that place in walk mode. So a venue of several floors or halls is
+  several tours joined at their stairs and doors; a one-floor venue needs none of it.
+- **Proof:** tests (good and bad addresses; a script address gets no button); local copy in the real viewer at phone and
+  laptop size: button in the route bar, arrival bar, `?at=` arrival.
+- **Not proven:** two real tours joined; nothing published with a link yet.
+- **Pitch outside the venue / unknown time limit:** nothing new built here. The AR demo mode is with the AR session.
+
+### 10 Dec: item 5, measure tool and taped scale
+- **Measure:** the ruler button; two taps on a wall, the floor or an object; the distance is drawn. Taps land on the
+  collision mesh, so a length is as good as that mesh (a few centimetres).
+- **Scale from one tape** (admin, `?admin=1`): "Set scale" on a measurement, type the taped length; every length the page
+  shows is multiplied by taped / measured. "Add check" for further taped lengths: the accuracy sheet (each error, mean,
+  worst), shown in the admin panel and under "This twin" in the help card. Saved in `pois.json` with the places.
+- **Proof:** tests; local copy in the real viewer: line and label drawn, a made-up 2.00 m set the scale, a check showed its
+  error, a number more than 2x out was refused, route distances followed the scale.
+- **Not proven:** no real taped length has been entered, so the tour's true accuracy is still unknown. The model itself is
+  not rescaled (walk height and speed keep the assumed scale); a tap on a window lands on whatever is behind the glass.
+
+### 10 Dec: item 6, build log and credits
+- **"This twin"** in the help card, from `build.json` (written at publish from the run's `budget.json` and scores):
+  filmed seconds and frames, minutes from video to model, size, score, cost, every stage's minutes, and the taped accuracy.
+- **Proof:** test; local copy with sample numbers at phone size. **Not proven:** no published tour carries a real
+  `build.json` yet (the next publish writes it).
+- **`CREDITS.md`:** every tool and model in the pipeline with its licence, checked against GitHub and Hugging Face.
+- **Licence problem found:** `Qwen/Qwen2.5-VL-3B-Instruct` (names objects, checks AI-found places) is under the Qwen
+  Research licence, not a commercial-use one; the code comment said Apache-2.0. Not replaced. The 7B model is Apache-2.0
+  but does not fit one T4 at full precision. `plyfile` is GPL-3.0, used at build time only.
+
+### 10 Dec: item 4, two-tap AR merged
+- The AR session's branch (`claude/youthful-rhodes-cabef0`, three commits) is merged into `round3/finale`. Its own notes,
+  with the operator's steps and the 20-minute phone test, are `docs/AR_TWO_TAP.md`.
+- **Checked here before merging:** the lock maths read through (`ar_core.fromTwoPoints`: turn, shift and scale from two
+  floor marks, refused when the marks are under 1.5 m apart, differ from the plan by over 15 %, are not on one floor, or
+  put the phone over 2 m outside the scan); its 17 tests pass with all the others; `ar.html?demo=1` opened at phone size
+  on a local copy, a place picked, the guidance screen ran (band, turn chip, "Demo: not your real position").
+- **Joined to the tour:** the AR page takes the tour's taped scale (`pois.json` `scale.k`) when `anchors.json` has none;
+  the tour's AR button now shows whenever the tour has `ar.html` (before: only with the old shape map) and sends a device
+  without AR to the demo walk; `index.html?to=<place>` opens the route (the AR page's "Show me in 3D").
+- **Not proven:** anything on a real phone: the floor hit test, how well a person aims, drift, camera permission, voice,
+  vibration. The phone test in `docs/AR_TWO_TAP.md` is the next step and needs three Android phones in a scanned room.
+- **Known limit that matters for the pitch:** a single door (0.9 m) is too narrow to lock on; pairs 4 m or more apart give
+  19 locks of 20 within 30 cm at 10 m (computed with a 3 cm tap error, which is an assumption until the phone test).
+
+### 10 Dec: item 1, timing run 3 started
+- **Candidate preset `venue`** (`v3/PIPELINE.json`): the fast recipe, 'full' = 15,000 steps and 2 M splats on one T4,
+  'preview' = 7,000 steps and 1 M splats on the other at the same time, 300 frames per 5 minutes of walking, at most 1,000.
+- **Run:** `v3/FASTRUN.json` n = 3, GitHub run 48551934536, Kaggle job `namma-speed`, on the 17-minute whole-house test
+  video (the largest scene the project has; non-commercial test data, for timing only). Wanted: minutes of the camera solve
+  at about 1,000 frames, training, preview, mesh, objects.
+- **Not done:** no result yet. A preview tour published while the full model still trains is not built. No stepped hall.
+
+### 10 Dec: the streamed trial with today's page, checked on its link
+- Page-only publish onto the same link (GitHub run 48550609294): live check passed (six spots 0.93 to 0.97, zoom 1.0,
+  direction 0.0 deg). Its build log is real: 1 h 33 min from video to model (the Kaggle session of 27 Nov), 416 frames,
+  30.02 dB, 1.5 M splats.
+- Opened at phone size with `cdp.mjs`: "This twin" shows those lines; the ruler measured 57 cm between two floor taps and
+  drew it; "Sharpening" sits above the bottom bar; no script errors; first picture 4.1 s without a throttle.
+- **Trade-off the owner should look at before this becomes the live tour:** the first seconds of a streamed tour are soft
+  (the coarse level), and it stays soft in places until the stream ends: 38 s here without a throttle, over 60 s on 4G.
+  The live tour shows nothing for 26 s on 4G and is then complete. Nothing about the live tour has been changed.
+
+### 10 Dec, 5:38 pm: the organisers' answers, and what they change
+Their words (WhatsApp, sent on by the owner): capture is on **15 Dec** by **one member**; the presentation is on **17 Dec in a room
+of the Lecture Hall Complex**; "till then you can train your model"; the Day 1 place is different and not decided, "you can expect
+a floor".
+- **Time is no longer the tight part.** About 40 hours lie between filming and the pitch. So: a `fast` run first as insurance
+  (a tour within the hour), then the `quality` recipe, and a second independent run on the other Kaggle account. The 30-minute
+  preview (item 1) drops from Must to nice-to-have.
+- **"A floor" means several rooms and a corridor**, not one hall. Item 10 (several videos, one venue) moves up to Must; the
+  whole-house test video (982 frames, 17 min) is the right stand-in and timing run 3 uses it.
+- **The pitch room is not the filmed place.** AR on the filmed floor can only be shown as a video, filmed there once the twin
+  exists (needs a second visit on 15 or 16 Dec: ask if that is allowed). For AR live in front of the judges, the pitch room or
+  the corridor outside it is scanned with `fast` on 16 or 17 Dec morning (55 minutes on the switch room). Both are prepared.
+- **One member films.** The capture guide is written for one person: the order of rooms, each doorway walked in and out,
+  one slow loop with the floor in frame, one tape measurement per room for the scale.
+
+### 10 Dec: owner's review of the streamed trial, and the answers
+Owner: streaming is fine but must be faster and smoother on phones; the UX is "very bad again", every change must follow UX
+principles; loading must show in the centre with a percentage until the full model is in; the taped window is about 1.76 m
+against 1.56-1.59 m in the tour; a second Hugging Face account is there for storage (secret `HUGGINGFACE_FINE_TOKEN`); earlier
+tours are not to be touched, new work goes on a new copy of the switch room; lists for approval with a short guide; nothing
+from scratch, adapt open-source code.
+- **Why "full detail" took so long: measured.** The viewer fetches a streamed model two pieces at a time
+  (`GSplatAssetLoader.maxConcurrentLoads = 2`, engine 2.23). On the trial link, laptop, 11 runs: 42, 48, 81 s and one over
+  90 s with 2; 26 s with 4; 16 and 18 s with 8; 15, 18, 25 s with 12; frame rate 48-58 in all. The page now sets 8 (6 on
+  phones). One run with 16 took 77 s while other tests shared the line, so 16 is not used.
+- **Loading in the centre with a number.** Before the first picture: the cover with a ring and "NN%". After it, on a streamed
+  tour: a pill in the centre, "Loading full detail NN%", which takes no taps and leaves when every piece is in. The number
+  moves with each arriving file (the model's index says how many the finest level has) and with the engine's own count of
+  pieces not yet shown. Local copy, laptop size: first picture 2.8 s, 0 -> 34 -> 81 -> 100 %, done at 12.3 s.
+- **Scale.** `v3/pois/20261127-1605.json` holds the taped window (1.76 m against 1.59 m read in the owner's screenshot,
+  k = 1.107): lengths were 10 % short, as the plan expected from a guessed phone height. Provisional: "about 1.76 m", and
+  the tap points are a guess; set exactly in the page (admin mode, ruler, Set scale). `merge_pois` now carries a repo scale
+  into a tour whose live file has none (test added).
+- **Second Hugging Face account.** A check that prints only yes/no (GitHub run 48561140841): another account, fine-grained
+  token, creates a static Space and writes files; it cannot read the first account's results store. So `tour_publish.py`
+  now uses two: results and link files stay with the first account, a new tour's Space is the second account's
+  (`HF_SPACE_TOKEN`); a tour published earlier is updated where it is. Not yet proven by a publish.
+- **Newer releases (research, links in the plan file):** viewer 1.44.0 / engine 2.24.3 (GPU time per frame down 35 % on an
+  iPhone 14 Pro, 17-21 % on an iPhone 12 Pro Max, no change on a Pixel 8 Pro, on the engine's own test scene), encoder
+  splat-transform 3.13.1 (smaller colour tables for the coarse levels). A publish can now name them (`PUBLISH.json` "env":
+  `TOUR_VIEWER`, `TOUR_ENGINE`, `TOUR_ST`). Not tried yet; our page code patches the viewer, so it needs its own trial copy.
+
+### 10 Dec: UX pass on the tour page, from an independent audit
+An audit by a separate agent that had not seen the code's history (24 screenshots, every control measured, at 2000x1200 and
+390x844) ranked 12 problems. Fixed in this pass, each checked on a local copy at both sizes:
+- **One place per control.** The viewer's own spot switcher and edge arrows are hidden (spots: the photo strip and the plan).
+  One help button: the viewer's "i" opens our card; the two keyboard buttons are gone.
+- **Search at the top** (centre on a laptop, the whole top row on a phone), 44 px high, lighter placeholder, results drop
+  down. Before: 340x35 floating 10 px above the photo strip; on a phone 186 px wide with the placeholder cut off.
+- **Fewer controls at rest:** 27 -> 18 on a laptop, 19 -> 13 on a phone. The strip, search and ruler fade with the viewer's
+  bar after a few idle seconds, never while typing, following a route or measuring.
+- **Nothing a visitor cannot use:** "Walkable area" and "Add obstacle" only with `?admin=1`; the AR button only on phones and
+  tablets; "Find with AI" says it downloads 65 MB before the first use.
+- **Bugs:** a measuring tap no longer opens the object card; on a phone the route bar is no longer behind the open floor
+  plan; the plan says "Tap" on touch screens.
+- **Welcome card:** "Start exploring" is a 48 px accent button; the build numbers sit behind "About this 3D model".
+- **Left for the next pass (owner's call where marked):** the tour still opens in the automatic fly-through with a timeline
+  (owner: keep or start still?); the viewer's 34 px buttons on laptops; our quality row beside the viewer's own in Settings;
+  the photo strip has no "you are here" mark; the 12 numbered hotspots have no labels.
+- **Not checked:** a real phone (notch, on-screen keyboard over the search box, landscape).
+
+### 10 Dec: two new copies of the switch room, both in the second account's Space
+Earlier tours were not touched. Both passed the live check (six spots 0.92-0.97, zoom 1.0, direction 0.0 deg) and both carry
+the scale (k = 1.107) and the build log. Measured with `cdp.mjs` on this laptop, not on a phone.
+- **`tour_r3ux` (folder ending `f0bc0`, GitHub run 48565577196):** the streamed model of trial 2 with today's page: loading
+  in the centre with a percentage, 8 pieces at once, the UX pass. Warm cache, laptop size: first picture 3.8-4.0 s, all detail
+  in after 15.5-19.1 s (trial 2 with the viewer's own limit: 42-81 s), 60 frames a second. The very first visits after
+  publishing were slower (6.7 s and 39-55 s): the files were not in the host's cache yet.
+- **`tour_r3v144` (folder ending `7b4ba`, run 48563075503):** the same model rebuilt with viewer 1.44.0 / engine 2.24.4 /
+  splat-transform 3.13.1. It builds, our page code works on it with no script error, the live check passes. Scene 81.7 MB
+  against 82.3 MB; viewer script 2.48 MB against 2.35 MB; first picture 4.8 s, all detail 23.8 s in the one warm run that
+  finished (one run returned nothing). No gain shows on this laptop, which is what the release notes predict: the gain
+  they report is on older iPhones. It has the page before the UX pass. **Not decided:** whether Day 1 uses 1.44; that needs a
+  real iPhone and a real Android phone side by side.
+- **Throttled 4G, phone size, `tour_r3ux`:** first picture 7.2 s (trial 2: 7.1-7.7 s, so no change there, as expected: the
+  first picture waits for the viewer script and the coarse level, not for the pieces). The time to full detail from that run
+  is not usable: the page stalled for half an hour with 0 frames a second, most likely the laptop sleeping. Not measured.
+- **Proves the two-account publish:** results and link files in the first account, tour folders in the second.
+- **Left behind by the token check:** an empty Space `namma-tour-b` in the second account (one small page). Deleting it
+  needs the owner's word.
+
+### 10 Dec: timing run 3 failed, and what it showed
+GitHub run 48551934536, Kaggle job `namma-speed`, the 17-minute whole-house video (62,458 video frames at 60 a second).
+- **Queue:** 112 minutes before Kaggle started the job. On 15 Dec the job must be started the moment the video is uploaded,
+  and the second account's run started at the same time.
+- **Frames:** 1,000 frames read from the video in 23 minutes (with the install of the camera-solve tools beside it).
+- **Stopped at the camera solve:** hloc fetches NetVLAD's weights from one university server
+  (`cvg-data.inf.ethz.ch`), which answered "429 Too Many Requests". No model, no tour. Earlier runs passed because the
+  same server answered. This would have cost the day on 15 Dec.
+- **Fix (`final/sfm_hloc.py`, `v3/gh_run.py`):** a private copy of the weights is kept as a Kaggle dataset and attached to
+  every job; else the download is tried five times over seven minutes; else MegaLoc (MIT, part of hloc, weights on GitHub)
+  finds the look-alike frames; else walk-order pairs only. The report says which was used (`look_alike_by`).
+- **Not proven yet:** run 4 (the same settings) is started to prove the fix and to get the stage minutes run 3 did not reach.
+- **Same kind of risk, not yet removed:** ALIKED and LightGlue weights come from GitHub, the object models from Hugging Face.
+  They have not failed, but each is a download inside the job.
+
+### 10 Dec, night: the owner found the assistant, voice and "other stuff" gone from the new copy
+**Owner:** "Who asked u to remove gemini ai and voice talk and other stuffs from it? add everuthing to log otherwise u will
+forget waht we have to acheive and what we have done."
+
+**What was actually missing on `tour_r3ux` (and on every copy made on this branch), measured against the team's tour:**
+| Missing | Cause |
+|---|---|
+| Ask NAMMA (Gemini), voice in and out, 11 languages | The code is in every page, but it stays off without a file `agent.json` beside the tour. Only `deploy-tour.yml` wrote that file; `v3/tour_publish.py` never did. Nobody removed anything; the switch was never set, and I did not compare the copy with the team's tour before handing it over |
+| 12 places and 2 help cards | They were saved on the team's Space only. My copies were built from the raw run, which has none; the repo file I added for the taped scale had an empty list |
+| Six spots only | My copies showed 4 automatic object labels the owner had had removed on 29 Nov ("i want it back to six"; 5 of 6 were wrong) |
+
+**Fixes**
+- `v3/AGENT.json` holds the relay's address; `tour_publish.switch_on` writes `agent.json` (and an empty `pois_ai.json`) into
+  every tour it publishes. Test: `test_a_published_tour_gets_the_assistant_switch`.
+- `v3/pois/20261127-1605.json` now holds the team's 14 entries (same room frame: floor, spots and route-grid origin are
+  identical on both tours) plus the taped scale.
+- `tour_publish.publish` leaves the automatic object labels out unless `PUBLISH.json` `"env": {"TOUR_OBJECTS": "1"}`.
+- Assistant on a phone: its button sat on the AR button, the loading pill lay across the answer, a route it started covered
+  its header and close button. Now: button under the AR button; the open panel sits under the route bar's row, the plan
+  and AR button step aside, the pill waits at the bottom; 44 px buttons.
+- `scripts/site_look/features.js`: lists what is switched on in any tour. Rule 1 of section 0.2 is to run it before a link
+  is handed over.
+- Section 0 of this file: goals, rules, the feature inventory, status.
+
+**Proof** (new copy `tour_r3team`, second account's Space, folder `20261127-1605-f2b1...`; earlier tours untouched)
+- Publish log: "places: 14", "assistant (Ask NAMMA, voice): on".
+- `features.js` on the link: assistant on, relay ok, microphone and speak buttons, 11 languages, 12 places, 2 help cards,
+  6 spots, ruler, scale 1.107, build log, AR page, streamed levels, collision; no page errors.
+- A real question on the link at phone size ("What is this room and where is the main door?"): answered in 12.5 s
+  ("an electrical panel room ...") and started the route to Main door.
+- `pytest tests/v3`: 149 passed, 5 skipped. Browser tests: 44 passed.
+- Two page updates of the same new copy the same night (labels out: publish log "markers 12 -> 6", live check ok, spot 1
+  0.96; assistant panel under the route bar). On the link at phone size after them: search box 16,12; route bar 12,76;
+  panel 16,128; close button 44 x 44; no overlaps at laptop size; no page errors.
+- **Not proven:** the microphone on a real phone (speech recognition needs a person talking); saving a new place from the
+  page with the second account's sign-in.
+- **Known and left:** while the search list is open during loading, the centre loading pill lies over one row of it.
+
+### 10 Dec, night: the official message, the demo guides, and where they are
+- Official message (10 Dec) recorded in section 0.1: form by Sun 13 Dec; 10 + 5 minutes on Thu 17 Dec; the five topics.
+- **The speaker guides are not in git.** Both repositories are public, and we read other finalists' runbooks in theirs.
+  They are in `docs/pitch/` of the working copy (ignored through `.git/info/exclude`): `README.md` (run of show, the path of
+  Namma Yatri, slides, fallback ladder, calendar, sources), one guide per speaker, `QA_BANK.md`, `GLOSSARY.md`. The owner
+  decides whether they go anywhere else.
+- Built from three research passes of 10 Dec: Namma Yatri and Juspay from their own pages and talks, and demo practice
+  from judges' and organisers' write-ups; a fact sheet of what our code does per jury topic, with file references and
+  tags measured / built / not built; every source linked in the guides.
+- Speaking parts are counted: 576 seconds at 135 words a minute, inside the 10 minutes with the handoffs.
+- **Not done:** no slides yet; nobody has rehearsed; venue numbers are blanks until 16 Dec.
+- **Found while writing them (stale text in the code, do not repeat on stage):** `sfm_hloc.py` docstring says SuperPoint and
+  PINHOLE (the code runs ALIKED and one radial-distortion camera); `navgrid.py` docstrings say 0.15 m (code: 0.20 m);
+  `objects3d.py:14` says Qwen2.5-VL-3B is Apache (it is research-only); the capture guide says the walker stays 0.35 m from
+  walls (code: 0.25 m).
+
+### 10 Dec, night: "fill the holes from the good angle" (owner's idea), what exists
+Research pass with licences (links in the pass's table; summary):
+- Methods that repair a bad view from a good reference view exist (Difix3D+, GSFix3D, Binocular3DGS's warp loss), but their
+  code is non-commercial or needs far more than a T4. NVIDIA Fixer is commercially usable but takes no reference image,
+  lists Ampere-class GPUs only, and NVIDIA's own sample gains 0.03 dB. Our own Fixer trial (30 Oct, NOTES.md) made flat
+  walls blotchy off the filmed path (+55 % mottling) and was dropped.
+- Nothing found meets all three of: commercial licence, runs on a T4, ready script for gsplat.
+- What does meet them: the needle guard we already have (27 Nov: ceiling and tray clean), the tilted filming loops now in
+  the capture guide, gsplat's own flags (`--antialiased`, `--random_bkgd`, opacity floor), and splat-transform's
+  `--filter-floaters` / `--filter-cluster` (MIT; they only remove splats; they need a GPU, not checked on a runner).
+- **Decision needed from the owner:** one check of `--filter-floaters` on a copy of the switch room (plan item 13).
+  A self-consistency loss can firm up what was filmed; it cannot invent a floor that was never filmed.
+
+### 10 Dec, night: what a paid GPU would change (owner's question)
+- Budget named by the owner: ₹100 to ₹1,000 in total for three days; wants to see a result before paying.
+- Prices seen 10 Dec: RTX 4090 about ₹24-45 an hour (Vast.ai), ₹31 (RunPod community); L4 ₹41 and A100 40 GB ₹84 an hour at
+  Jarvislabs (Indian cards, ₹500 minimum). Minimum top-ups: about ₹450 (Vast), ₹500 (Jarvislabs), ₹900 (RunPod). So ₹100
+  buys nothing; ₹500 is 6-12 hours; ₹1,000 is 12-32 hours.
+- Speed: no measured T4-against-4090 number for splat training was found. gsplat's docs give 2 M MCMC splats in 21.8 min on
+  an A100; our T4 runs took 17.6 min for 15,000 steps and about 3.4 h for 67,500. The 4-8 times figure is an inference.
+- The COLMAP step is CPU-bound: Kaggle gives 4 cores, rented machines 12-60.
+- Memory is not our limit (2 M splats use about 3.4 GB in gsplat's table).
+- Free trial: Modal gives 30 dollars of credit a month (about 13 h of A100). The pipeline is written for Kaggle; running it
+  on Modal or a rented machine is not built.
+- So a paid GPU buys time, no queue and more attempts inside the 40 hours; it does not change the picture of a given recipe.
+  The existing preview of that difference: the 5.8 h build against the 55 min build of the same room.
+
+### Things found that the team should know
+- The tour Spaces: `anasrazy/namma-tour` is full (1 GB); `namma-tour-2` holds about 700 MB of its 1 GB, about 270 MB of it
+  trial copies from 26 Nov to 10 Dec. A hall tour on Day 1 may spill to a new Space (the code does that by itself, the link
+  then starts with `anasrazy-namma-tour-3`). Deleting old trial folders needs the owner's word.
+- `tour publish` does not start by itself on a push to `round3/finale`; it is started by hand (`gh workflow run`).
+
+
+### 11 Dec, early: "no wow yet ... even the space agentic ai is bad" (owner), what was measured and built
+**Owner (10 Dec, late):** "i dont see any woww yet in the new copy. even the space agentic ai is bad." Then: "its not just
+about the chat ... improving the full project for the round 3", and: the model itself must stand out (latest splat methods,
+generative, no floaters, no motion blur); research and bring the world's best.
+
+**Measured first (seven real questions, old assistant, local copy):**
+| Question | What it did | Seconds |
+|---|---|---|
+| Give me a quick tour | Talked only; nobody was walked anywhere | 5.0 |
+| How wide is the window? | "cannot tell from the picture" | 7.4 |
+| What is behind me right now? | Did not look; routed to the main door | 6.2 |
+| Which switch feeds PDB-1? show me | Five failed route calls, then "Done." | 13.4 |
+| I need to get out fast | Drew a route, said "I have taken you" (it had not) | 7.0 |
+Cause of the five failures: `startRoute` returns false when the visitor is already at the place, and the assistant read that
+as "could not route" and asked again.
+
+**Built (no new model, no new key; all from parts the tour already had):**
+- `final/guide_overlay.js`, **the guided walk**: one tap ("Guided tour · 13 places · about 2 min" on the welcome card, or the
+  assistant, or `?tour=1`) walks the visitor from place to place along the A* routes, turns to each thing, shows its name and
+  note, and the device's voice reads it. The place being shown stands out (other pins fade). Back / Pause / Next / Voice /
+  Close, 44 px; any drag or key pauses it; Esc ends it. Works with the network off. On a phone the card is under the search
+  box so the stick stays free.
+- `final/agent_overlay.js`, **the assistant acts**: new tools `look_at`, `turn_view` (it turns the view and gets the new
+  picture back), `distance` (real metres, straight and on foot, with the taped scale), `open_ruler`, `start_tour`;
+  `go_to_place` now walks the visitor (glide) when they ask to be taken, and "already there" is a success. Every place in
+  its notes now carries metres and ahead / left / right / behind from the visitor. The same call is never made twice in one
+  answer. Common requests finish in ONE round trip (the sentence travels with the action). Four starter buttons; the wait
+  line says what it is doing; the tour's captions are translated once into the chosen language (one call).
+
+**Proof**
+| Question (new assistant) | What it did | Seconds |
+|---|---|---|
+| Take me to the rubber mat | Walked there (2.1 m) | 4.2 |
+| Where is the exit? | Route drawn, "behind and to your right" | 4.2 |
+| What is behind me right now? | Turned the view, answered from the new picture | 11-17 |
+| Which switch feeds PDB-1? show me | Route to it, 3.7 m | 7.4 |
+| How far is the window from the main door? | 6.1 m | 11.8 |
+| How wide is the window? | Switched the ruler on | 6.6 |
+| मुझे खिड़की तक ले चलो | Walked to the window, answered in Hindi | 6.6 |
+| Show me around / Give me a tour | Started the guided walk | 6-10 |
+- Guided walk, headless, laptop and phone size: door, light switch, plinth, incomer in 34 s; at the fourth stop the camera
+  stood 1.1-1.2 m from the thing and faced it (cosine 1.0). (Headless speech never reports its end, so stops take the
+  fallback time; on a real device they follow the voice.)
+- New copy `tour_r3guide` (second account's Space, folder `20261127-1605-b678...`; `tour_r3team` untouched). On the link:
+  feature check complete (assistant, 12 places, 2 cards, 6 spots, ruler, scale, AR page), first picture 4.7 s, guided walk
+  ran, two questions at phone size answered, no page errors.
+- `pytest tests/v3`: 150 passed, 5 skipped (new: the page has the guided walk and the nine tools). Browser tests: 44 passed.
+- **Not proven:** the voice on a real phone; the tour in another language (the translation call was not run); the guided
+  walk on a tour with steps or several rooms.
+
+### 11 Dec, early: "stand out in gaussian splat terms" (owner): what the world has, checked 11 Dec
+**Owner:** the model itself must stand out: latest developments, generative, more realistic, far fewer floaters, motion blur
+gone; "research the problems and solutions and get the world's best solution".
+
+Two research passes (every row opened on its own page; nothing below was run by them). Full tables are in the session; the
+decisions they lead to:
+
+| Problem | Best that exists | Fits us in 4 days? | Decision |
+|---|---|---|---|
+| Exposure / colour flicker, blotchy flat walls | **PPISP** (NVIDIA, CVPR 2026, Apache-2.0, https://github.com/nv-tlabs/ppisp): a camera model in place of the colour grid. Published with gsplat as backend, PSNR vs the bilateral grid: 25.39 vs 23.06 (BilaRF), 27.97 vs 25.46 (Mip-NeRF 360), 24.36 vs 20.58 (Tanks and Temples) | Yes: a patch to our trainer | **Built** (`final/ppisp_patch.py`, kind `ppisp`); challenger run next |
+| Motion blur | BAD-Gaussians, 3dgs-deblur (both Apache) | No: both need an old nerfstudio stack and a different trainer; nothing plugs into gsplat. Per-frame deblur models score below the unprocessed input on real blur (arXiv 2612.10878, 7 Dec 2026) | Not taken. Blur is handled at capture (slow walk, light) and by frame choice |
+| Which frames to keep | Curation benchmark (SIGGRAPH Asia 2026 poster, gsplat 1.5.3, https://github.com/UpHash-Network/curation-3dgs-benchmark): choosing by sharpness LOWERED PSNR by 0.70 dB; "temporal coverage, not frame sharpness, predicts quality" | n/a | Our picker (sharpest of each time window, coverage kept) stays; it is not made stricter |
+| Floaters | splat-transform 3.13 `--filter-floaters` / `--filter-cluster` (MIT) | Yes, in the tour build | Trial 7 / 7b below |
+| Shimmer at a distance | `--antialiased` (in our gsplat) + the viewer's anti-aliasing (viewer 1.43+) | Yes, but the viewer must draw it the same way | Next, after PPISP is judged (one change at a time) |
+| Holes, unseen areas (generative) | Difix3D+ (takes a reference view; NVIDIA non-commercial), Fixer (commercial OK; our 30 Oct trial made walls blotchy), ArtiFixer (Jun 2026; research-only weights, 80 GB cards), GSFixer (no licence) | No: licence or memory | Not taken. Holes are closed at capture (tilted loops in the guide) |
+| World models | World Labs: Marble closes 8 Jan 2027; **Atlas API** (opened 12 Nov 2026): at most 64 still photos, 10 dollars free credit, its docs say it "invents areas outside the original images"; weights planned early 2027. Niantic Vega: general availability Jan 2027 | Not as our model: it is not a faithful copy of a real place | Could be one labelled comparison slide; needs the owner's account |
+| Other trainers | Faster-GS (Apache, CVPR 2026: 28.00 dB in 6 min on a 4090 with MCMC), LichtFeld Studio (GPL-3), Brush | Not in 4 days: other software stacks, no T4 numbers | Not taken |
+| Paid services | Polycam 30 dollars a month, Teleport from 30 dollars, Postshot (no export when free), KIRI 80 dollars a year; Scaniverse free with PLY export | Over the owner's budget, except Scaniverse | Scaniverse is a benchmark to beat, by the team's phone |
+| gsplat itself | No release after 1.5.3; `main` (1.6.0) has PPISP with MCMC, needs PyTorch 2.7+ and renamed flags | Risky in 4 days | Stay on 1.5.3 with PPISP patched in |
+
+**PPISP, how it was put in.** Copied from gsplat main's own trainer (commit 512d366: construction, optimizers, schedulers, the
+call with pixel centres, the loss), fitted to 1.5.3 as `final/ppisp_patch.py`, controller off, one camera. Off unless the
+variant kind has `ppisp`; without the package the run keeps the colour grid. Evaluation keeps `psnr` as the plain render (what
+the tour's viewer draws) and adds `isp_psnr` and the colour-corrected `cc_psnr`, so it can be compared like for like with the
+colour-grid twin. Tested here only as text: the patch applies once on top of our other patches and the result compiles;
+152 tests pass. **Not proven:** that it builds on Kaggle's T4 image, and what it does to our picture. The honest risk: the
+tour's viewer shows the splats without any camera model, so a learned tone curve could shift the tour's colours; `psnr`
+against `isp_psnr` in the run will show it.
+
+**Floater filter, trial 7 and 7b.** Trial 7 stopped at once: "filterFloaters requires a createDevice function (GPU
+voxelization)"; no copy was made. 7b runs the filter as its own pass on the runner's software Vulkan driver
+(`mesa-vulkan-drivers`), with splat-transform 3.13.1, and builds without the filter if no device answers.
+- **7b result (GitHub run 48621712138):** the filter RAN on the software driver. It removed **718 of 1,271,612 splats
+  (0.06 %)**: levels 1,270,894 / 381,268 / 127,089 / 38,127 against 1,271,612 / 381,484 / 127,161 / 38,148 before. The build
+  step took 53 minutes instead of about 4. New copy `tour_r3clean` (folder `20261127-1605-5379...`), not handed to the owner:
+  nothing visible changes.
+- **What it shows:** this model has almost no loose floaters left (it is already our cleaned `solid/clean.ply`). What still
+  looks wrong in it is smear and softness off the filmed path, which a floater filter does not touch. The switch
+  `TOUR_FLOATERS=1` now works and stays off by default; on a new venue it is worth one look only if the raw model shows specks.
+
+**Waiting:** the PPISP challenger run (switch room, quality recipe, colour-grid twin on the second T4) starts when the
+hall-scale run frees the Kaggle account: one job at a time, and the switch-room video is a private dataset of that account.
+Its settings: `FAST_FRAMES` 420, variants `full` = `fbg+dense+prior` and `ppisp` = `ppisp+dense+prior`, both 28,000 steps,
+1.5 M splats (run 2's recipe, which gave 30.02 dB, so only the camera model differs).
+
+### 11 Dec: timing run 4, the first floor-scale numbers, and what broke
+**Run:** GitHub run 48579949491, Kaggle kernel `namma-speed`, results `20261210-1525` (private). The 17-minute whole-house test
+video (non-commercial data, testing only), candidate preset `venue`.
+
+| Stage | Minutes | Note |
+|---|---|---|
+| Kaggle queue | 115 | 112 on run 3 too: at this hour the account waits about two hours for a GPU |
+| Frames | 41.3 | 1,000 picked from 62,458 video frames |
+| Cameras | 67.9 (predicted 41) | 900 of 1,000 frames placed, in 2 separate pieces: the larger piece was used, so 10 % of the walk is not in the model. NetVLAD weights came from the kept copy on Kaggle (the fix for run 3 worked) |
+| Dense start | 1.6 | |
+| Preview: 7,000 steps, 1 M splats | 11.5 | 26.02 dB / SSIM 0.906, needles 2.7 % |
+| Full: 15,000 steps, 2 M splats | 40.7 | **23.73 dB / SSIM 0.876, needles 24 %, flat 47 %** |
+| Objects | 6.9 | 1 object found |
+| Mesh | 22.0 (predicted 9) | |
+| **Kaggle total** | **175** | 2.9 h, plus the queue: 4.8 h from push to results |
+| Tour build on GitHub | cut off | the pruning pass needed 19 s a view (263 views, 2 M splats); the job hit GitHub's 6-hour limit at view 120 |
+
+**No tour was published from this run.**
+
+**Why the bigger model was worse (from its training log).** The trainer re-places splats that have faded to nothing. In the
+preview about 7 thousand of 1 million were re-placed at each refresh (0.7 %). In the 2 M model the number climbed all run and
+ended at **840 thousand of 2 million every 50 steps (42 %)**: far more splats than these pictures could hold, so the model
+never settled. The switch room's `quality` recipe (1.5 M, full size, needle guard) is the only large recipe with a good
+measured result (30.02 dB), and it had never been tried at this scale.
+
+**Changed because of it (all on `round3/finale`, 152 tests pass; none has run on Kaggle or a runner yet):**
+1. `v3/run.py`: each model's report gets `churn`, the share of splats re-placed at the last refresh, with a warning above 5 %.
+2. `v3/run.py`: the preview takes the full model's place when it is clearly better on the held-back frames (+0.2 dB and LPIPS
+   not worse; the rule the `challenger` variant already had). Run 4 would have shipped the 26.02 dB model.
+3. `final/solidify.py`: splats with opacity under 1/255 are dropped first (never drawn by the trainer or the viewer, so no
+   pixel changes); the view pass gets a time limit and, if it cannot fit, is skipped with a note instead of losing the tour.
+4. `v3/gh_run.py` + `.github/workflows/fast.yml`: a job that comes back from Kaggle after 4 hours hands results and tour to a
+   follow-up job with a fresh 6 hours (the production workflow already had follow-up jobs; the fast one did not).
+
+**For Day 1 this means:** start the run the minute the video is uploaded (two hours of queue), and expect about five hours to
+a first floor-scale tour with this recipe; the 40 hours until the pitch leave room for about three more attempts per account.
+**Open:** 10 % of the frames were lost at the camera solve; the capture guide's rule (walk through every doorway in and
+out, close the loop) is what prevents it, and it has not been tested by us on a real floor.
+
+### 11 Dec: run 5, the proven recipe and PPISP at floor scale (started 13:17 UTC)
+GitHub run 48790468996, kernel `namma-venue`. Run 4's 900 frames and cameras reused (no decode, no solve), the same 113
+frames held back, so the scores compare directly with run 4's 26.02 dB (preview) and 23.73 dB (full).
+- `full`: `fbg+dense+prior`, 28,000 steps, 1.5 M splats, full size: the switch room's `quality` recipe unchanged.
+- `ppisp`: the same with PPISP in place of the colour grid (`final/ppisp_patch.py`): its first run on a GPU.
+- **Result: not in yet.** To read: `psnr` (what the viewer draws), `cc_psnr` (colour-corrected, like for like), `isp_psnr`
+  for PPISP, `churn`, needles, and the two quality sheets by eye.
+
+### 11 Dec: the study guide for the four speakers (one PDF)
+Owner's words: "we dont need only script script can be put on last ... we need material to study so that we can say and
+dont get stuck due to script forgetting ... i dont want .md file it will be pdf and 1 pdf we can scroll for our part. we
+have to know everything.. how we made why how it improves why we did that". Also: the owner is **Anas**, not "Raiyan";
+the name was wrong in `CLAUDE.md`, `docs/HANDOFF_V3.md`, this log and the old guides, and is corrected.
+- **Made:** `docs/pitch/NAMMA_Final_Study_Guide.pdf`, 79 pages (not in git, like the rest of `docs/pitch/`). Source in
+  `docs/pitch/_src/` (nine HTML parts); `python3 docs/pitch/_src/build.py` rebuilds it with the laptop's Chrome and says
+  how many yellow "fill on 16 Dec" marks are left (52 now).
+- **Order:** how to use it (know it, do not recite it; three drills; the days we have; who masters what) → Part 1 the
+  whole system in four chapters (what it is, the pipeline as a chain of "because", the dated failures and lessons, the
+  numbers sheet) → Part 2 fifteen chapters, one per pipeline piece, each with: in one line, how it works, why this way
+  and what we rejected, what it improved (measured), where it stops, explain-it-aloud prompts, likely questions with a
+  measured / built / not built tag → Part 3 one section per speaker (spine of key words, the three sentences to
+  memorise, numbers owned, what to do when something fails) → Part 4 the craft of the demo (eight rules, run of show,
+  the live demo as one story, the fallback ladder, the five minutes of questions) → Part 5 the twelve hardest
+  questions, the weak spots as of 11 Dec, 40 terms → Part 6 the scripts, last → sources with links.
+- **Research behind it:** two passes, every page opened: 21 sources on demos and pitches (Cohan, Duarte, Gallo,
+  Kawasaki, Raskin, Sequoia, Y Combinator, Hanselman, Okta, MLH, TED, Abrahams, Toastmasters and published accounts by
+  SIH, Inter IIT and Imagine Cup teams) and the research on learning and on answering hard questions (Dunlosky 2013,
+  Roediger and Karpicke 2006, Nestojko 2014, Brooks 2014, viva guides from Edinburgh and UNSW, Wharton on team
+  presentations). Not found: a first-person account by a past Techfest winner.
+- **Checked:** every page rendered to pictures and looked at (layout, tables, the Hindi line, page breaks); all
+  chapter links resolve; no "Raiyan" left. Numbers are the ones in this log and in `NOTES.md`; two that were loose were
+  tightened (storage "about 40 to 85 MB a room"; the held-out sets are 116 frames for the best build and 38 for the fast).
+- **Not checked:** nobody on the team has read it yet; the 52 yellow marks wait for the venue's numbers and the phone
+  tests. The six old `.md` guides are still in `docs/pitch/`; the PDF replaces them.
+
+### 11 Dec: what the other finalists' public code has, checked today
+Owner: "whatever we have did i dont find something extra ordinary what others might not have done". Checked with GitHub
+code search across 13 finalists' public repositories (the search is the legacy one and can miss files, so "0" means
+"none found", not "none exists").
+- **Found in none of the 13:** an assistant that calls tools (`functionDeclarations`, `tool_calls`, `openai`: 0; one repo
+  mentions Groq, one Gemini), a guided tour (0), an open interface for other apps or AI agents (`modelcontextprotocol`: 0).
+- **Found in one each:** speech output (ADarcside), speech input (atharv-namdeo), Hindi voice (ADarcside).
+- **Found in most:** WebXR AR (9 of 13), a measure tool (9 of 13), sharing (2), offline cache (2).
+- **This week:** StarDust added on 11 Dec AR directions on phones, automatic place detection with an editor, Hinglish
+  search and place photos; on 9 Dec a finale venue pipeline. Team Matrix added AR for a hallway and an opening reveal on
+  8 Dec. Ply's last commits are 7 Dec (printed anchor sheets, coverage map in the capture app).
+- **Reading (mine):** our only items no rival shows are the acting voice assistant and the guided tour, and rivals close
+  such gaps in days. No floor-scale tour of ours exists yet (run 4 failed, run 5 running), and that is 40 % of the score.
+
+### 11 Dec: licences and the quality baseline (owner's words)
+- Owner: "i dont think license will be an issue please check these details to verify ... we can credit if needed or we can
+  use some apis". Checked in the brief (text extracted from the PDF): under Scope, "teams are free to utilize any technology
+  currently available in the market"; Rule 4: build on open-source libraries and third-party tools "provided they comply
+  with the relevant licences and credit them in the technical abstract". So paid services and APIs are allowed outright.
+- Non-commercial models: NVIDIA's licence for Difix3D+ (read today, section 3.3) allows use "non-commercially", defined as
+  "for research or evaluation purposes only". Reading (mine, not legal advice): a student competition entry fits; a product
+  that is sold would not, so any such part is named in `CREDITS.md` as research-only and kept separable.
+- Owner: for every quality question the finalists' message is the floor (capture SOP, reconstruction, POI, navigation,
+  scalability, a live demo), and on top they want a wild-card jump in quality "to next level". Not speed, not cost.
+- Found while answering: the pipeline trains at 1,280 to 1,440 px on the long side (`LONG`, `budget.R4`), while the capture
+  guide asks for 4K (3,840 px). The switch room's video was 1,920 px. A free T4 cannot hold full 4K with more splats (run 6:
+  1,920 px with 3 M splats took three times as long and looked worse). A 40 to 80 GB card can; that run is not built yet.
+- Research started (two passes): quality methods with the licence filter off, and services / APIs / rented-card prices.
+
+### 11 Dec: quality research with the licence filter off (two passes, pages opened today)
+**Finding:** nothing released in 2026 beats training at higher resolution with more splats. Every generative fixer opened
+works at about 1024x576 or lower, so none can sharpen close-ups; they only clean or fill views off the filmed path.
+
+| # | Option | What the sources state | Needs | Status |
+|---|---|---|---|---|
+| 1 | Train at 2,160 to 2,880 px with a 4 to 6 M splat cap | gsplat docs (Mip-NeRF 360): 1 M to 3 M splats = PSNR 29.18 to 29.65, LPIPS 0.14 to 0.12; Mip-Splatting: rendering at 2x the training size takes LPIPS 0.108 to 0.205, so detail missing from training does not come back; gsplat issue #1040: 2 to 6 M ran on 24 GB with 4K sources, MCMC relocation crashes at 8 M | a 24 to 80 GB card; settings only | **Not built** (our runs are Kaggle T4 at 1,440 px) |
+| 2 | Difix3D progressive update (`difix_ref`), NVIDIA non-commercial | trained on DL3DV (indoor and outdoor), unlike Fixer (driving only). On ScanNet++ (GSFix3D paper): LPIPS 0.308 to 0.184 but PSNR 24.58 to 23.83: cleaner, less faithful. Four users report no gain on dense captures (issue #40) | 4 to 6 h of work, a rented card | Not built; only for off-path views, at low weight |
+| 3 | ArtiFixer 1.3B (weights 21 Jul 2026, research-only) | about 16 GB, 1024x576 frames; sparse-view evidence only | 8 to 12 h | Not taken yet |
+| 4 | Normal prior (MoGe-2, non-commercial weights) | DN-Splatter: +0.1 to +0.6 dB; cleans walls, modest in the picture | 4 to 8 h | Not taken |
+| 5 | Places by API: Gemini boxes and masks (`box_2d`, 0 to 1000), free tier | documented; sign reading not stated, to test on a few frames; free-tier content is used by Google to improve products | no GPU | Not built |
+| 6 | Teleport by Varjo, from 30 dollars | video up to 15 min, exports a splat; the only multi-room evidence is Varjo's own test | payment | A labelled comparison at most: it would replace our own reconstruction |
+
+- Corrections to earlier notes: `--antialiased` in gsplat is the 2D filter that helps zoom-out, not close-ups; ArtiFixer's
+  "80 GB" is its 14B model, the 1.3B model fits about 16 GB.
+- Rejected: Fixer (driving data), FixAnything (60 GB base, 832x480), GSFixer and 3DGS-Enhancer (no licence, 60 GB), GeoFix
+  (no code), rolling-shutter modelling (no trainer flag), a deblur pre-pass (no evidence for modern restorers).
+- World Labs: Marble closes 8 Jan 2027 and takes no new accounts; Atlas takes posed frames up to 1280x720 and its docs say it
+  invents what was not seen.
+- Card prices opened today (per hour): Jarvislabs A100 40 GB ₹84, A100 80 GB ₹141, H100 ₹330, minimum ₹500, Indian cards;
+  Modal A100 80 GB 2.69 dollars, L40S 1.99, 30 dollars free a month, card on file; RunPod A100 80 GB from 1.19 dollars,
+  4090 from 0.34, minimum 10 dollars.
+- Not verified: an indoor side-by-side of 1.4K against 4K training (none published); whether Modal takes Indian cards.
+
+### 11 Dec: rented card (Modal) and places by Gemini, built and tested without accounts
+Owner: "we will do modal first ... pipeline will be ours ... i can spend atmost 2k-3k ... use more apis gemini".
+- **Rented card** (`v3/modal_app.py`, `v3/big_gpu.py`, `gh_run.py` backend `modal`, workflow `big.yml`, settings
+  `v3/BIGRUN.json`, n = 0 so nothing starts). The same `run.py` runs on Modal in a container made to look like a Kaggle
+  session. The GitHub runner fetches the inputs from Kaggle and sends only the video, the settings and `run.py`; the Kaggle
+  and Hugging Face tokens never leave GitHub. The tour is built and published on the runner as after a Kaggle job.
+  `run.py` now compiles its CUDA parts for the card it is on (it was fixed to the T4), and its own clock ends 0.3 h before
+  Modal's limit. Tests: `tests/v3/test_big_gpu.py` (7, including gh_run.py end to end with stand-in `kaggle` and `modal`).
+  **Not proven:** that Modal builds the image (Kaggle's own image is the default), gets the card, or that 2,880 px with
+  4 M splats fits and finishes in 4 h. The first real run shows it. The draft settings wait for the recipe research.
+- **Places by Gemini** (`final/gemini_places.py`): about 40 filmed frames go to Gemini, which names what a visitor might
+  look for and reads sign text; each box is placed by casting rays from the filmed camera onto the collision mesh; a place
+  needs two frames that agree within 0.6 m. Output: `pois_ai.json`, which the page already shows as places "found by AI",
+  removable in admin mode. `make_tour.plan` now saves the filmed cameras in room metres (`cams_room.npz`). Runs after the
+  tour build when the GitHub secret `GEMINI_API_KEY` exists. Tests: `tests/v3/test_gemini_places.py` (5, synthetic room,
+  stand-in answers, a retired model name, sign text). **Not proven:** how good Gemini's names are on our frames.
+  Privacy: frames go to Google; on the free tier Google may use them.
+- Modal's current docs checked (11 Dec): five fixes applied: v2 volume, `modal volume create` errors when the volume
+  exists (ignored), modal 1.7.0 needs the download folder to exist first, `modal run` reports failure only on an exception
+  (main now raises; the collector also reads run.py's own exit code from done.json), Kaggle image pinned to `v174`
+  (22 GB compressed, Python 3.13, CUDA 13.0). **Risk left:** Modal may pre-empt a GPU job and restart it from the start;
+  a restart costs the hours again. Cost of the planned card with 12 cores and 64 GB: about 3.8 dollars an hour, so 4 h is
+  about 15 dollars, half of the free 30 a month.
+- Research restarted on Opus after Fable's limit stopped it: dossiers of every finalist (three passes), proven gsplat
+  settings and automatic stopping, Modal's current API.
+
+### 11 Dec: every finalist read like a detective (15 repos, live files measured)
+Owner: "compare the result with other 11 finalists find everything they have done every minor details". Three passes read
+each team's README, docs, pipeline code, viewer code, commits since 1 Dec and live files (`curl -sI`). Full dossiers are in
+`docs/pitch/_src/rivals/` (kept out of git). Only rpk, Ply and StarDust are visibly building for the final this week.
+
+| Team | Train px | Splats | Held-out PSNR | Largest real space | Auto places | AR | Capture to link |
+|---|---|---|---|---|---|---|---|
+| **NAMMA (us)** | 1,440 | 1.5 M | **30.02** (switch room) | 19 m2 (house test failed) | built 11 Dec, not run | two-tap WebXR, no phone test | 55 min fast / 1 h 33 quality |
+| rpk (NIT Goa) | up to 2,880 (native 1080p) | 1 M | 22.4-23.9; one 7-min room 30.2 | church dataset 1,060 m2 | OWLv2, since 11 Dec | WebXR + compass, no positioning | 1.5-10 h |
+| Ply | 1,728 | 1.4-1.8 M | 23.5-24.4; 1.32 cm vs laser | 218 m2, 2-floor office | SAM 3, 71-286 a twin | built, switched off | 3.9-4.6 h |
+| StarDust | 1,600 | 0.4-1.3 M | none | 21 m2 | OWLv2 suggestions, since 11 Dec | WebXR, simulation only | 56 min, one laptop |
+| Team Matrix | ~960 (4K halved) | 0.34 M | 29.12 | 16 m2 | no | WebXR two-point lock, unit tests | 76 min |
+| Claudus | 1,600, base colour only | 1.36 M | 29.15 | 35 m2 | no | no | 69 min |
+| Sunday Wasters | up to 1,280 | 1.5-2.6 M | 22.5 raw | house, 6 rooms | Mask2Former, 46 | no, desktop only | not stated |
+| Cyberforge | 640x480 | 0.44 M | 21.6 raw | 179 m2 | suggestions | no | 1-1.5 h |
+| Hustlers | 1,920x1,440 (LiDAR iPhone) | 0.67 M | 22.19 | 12 m2 | no | native iOS, untested | 2.9 h |
+| NoGrass | 1,920 | 1.9-2.8 M | none | 24 m2 | no | WebXR tape marks, live | 7-12 h |
+| Others (Sher, 0-Playor-0, Aniket, BENi-Aditya, grenzz, Luna) | up to 1,920 | 0.1-2.4 M | none or 23.7 | under 40 m2 | no | no | 52 min to 24 h |
+
+**Where we lead (measured):** the best picture on a team's own capture (30.02 dB; rpk matches it on one room), the only
+assistant that acts (walks, measures, starts the tour), the guided tour with voice in any language, two-tap AR with honest
+states. **Where we are behind:** size of space (Ply 218 m2 and two floors, Cyberforge 179 m2; ours 19 m2), automatic places
+in quantity (Ply's SAM 3 gives 71-286 a twin; ours not yet run), measured accuracy (Ply 1.32 cm against a laser scan),
+multi-floor routes (Ply has code). **Correction to 10-11 Dec claims:** guided tours exist at rpk, Claudus, Ply and Sher;
+spoken turn-by-turn and shared voice exist at NoGrass. The full-size training idea is shared by rpk (2,880 px cap).
+**What decides the final, from this:** a large venue at our picture quality, many correct places automatically, and an
+accuracy number. The rented card (full frames, more splats), Gemini places and the taped-scale sheet are aimed at exactly
+these three.
+
+### 11 Dec: "why a fixed number of splats?" (owner), answered from the sources
+- More splats helped in every published measurement, with shrinking gains: gsplat MCMC on an indoor scene, 1/2/3 M splats
+  = 32.01/32.34/32.40 dB; a 4K study kept gaining up to 40 M. No study finds a point where adding splats stops helping.
+- Methods that pick the count themselves exist (Perceptual-GS, DashGaussian, Improved-GS), but none is in gsplat, most are
+  non-commercial, and the pruning ones lose 0.2-0.7 dB. gsplat's own adaptive mode scored below MCMC at 2-3 M.
+- Early stopping is not accepted practice for splats: every reference trainer runs a fixed schedule, because the learning
+  rate decays over exactly the planned steps; gsplat still gains 27.21 -> 28.95 dB from 7k to 30k steps.
+- So: a fixed cap sized to the card and the viewer (4 M for a room, at most 6 M on gsplat 1.5.3, where 8 M+ crashes),
+  steps scaled by frames (30,000 x frames / 300), and the held-out frames used to compare finished runs.
+- Also from the research: a colour grid can cost 2.2 dB on views away from the filmed path (PPISP paper); run 5 tests PPISP
+  on our footage. `--app-opt` must stay off (gsplat's export drops view-dependent colour with it). `BIGRUN.json` now holds
+  these settings (n = 0).
+
+### 11 Dec: run 5 (same house test video, same frames and cameras as run 4): PPISP against the colour grid
+GitHub run 48790468996, Kaggle `namma-venue`: 112 min of Kaggle work after a 10-minute queue; tour built and published
+(public Space, random folder; link in the private results dataset). 113 held-out views, 787 training views.
+
+| Model (28,000 steps, 1.5 M, dense start, room prior) | Held-out PSNR (what the tour shows) | Exposure-fair PSNR | SSIM | LPIPS | Needles |
+|---|---|---|---|---|---|
+| Colour grid (`full`) | 22.68 | 25.37 | 0.903 | 0.236 | 0.5 % |
+| PPISP (`ppisp`) | 20.76 | **27.28** | 0.883 / 0.914 fair | 0.233 | 0.5 % |
+| Run 4 preview (7,000 steps, 1 M), for comparison | 26.02 | not logged here | 0.906 | | 2.7 % |
+
+- **Needles fixed at this scale:** 24 % in run 4's 2 M model, 0.5 % now (the guard and 1.5 M cap work).
+- **PPISP:** the best detail ever measured on this room once each view's brightness is matched (27.28, +1.9 dB over the
+  grid), but its colours live in its camera model, which the tour's viewer does not apply: as shown in the tour it scores
+  20.76. To ship it, its colour response has to be baked into the splats; that is not built and not proven.
+- **Open:** the grid model's tour score (22.68) is below run 4's 7k preview (26.02) on the same held-out views, so longer
+  training at 1.5 M did not help this video as shown in the viewer. Not understood yet; the rented-card settings keep the grid
+  until it is.
+- Tour: 900 frames, 102.5 m2 walkable, 12.4 x 11.2 m, 16 objects, 69.1 MB scene; 105 min from video to model.
+
+## For the owner (10 Dec, night)
+
+**For your approval**
+1. Rented GPU: build the run on a rented machine and try it first on Modal's free credit (needs your Modal sign-in from a
+   link in the Actions run). Nothing is paid until you have seen that run.
+2. One check of splat-transform's floater filter on a copy of the switch room (the only hole/floater tool found that is
+   free for commercial use and already in our toolchain).
+3. The speaker split in `docs/pitch/README.md` (Raj: capture; Suryansh: reconstruction and scale; Anas: live demo;
+   Faraz: opening, close, routing questions).
+4. Slides: eight, from the guides, with the charts.
+5. Still open from before: start with the fly-through or a still view; delete the empty Space `namma-tour-b`; replace the
+   research-only naming model; ask the organisers for a 20-minute return visit on 16 Dec for the AR clip.
+
+**For you to check**
+1. The new copy on your phone and laptop: tap Ask NAMMA, type a question, then use the microphone; search "door".
+2. Send `docs/pitch/NAMMA_Final_Study_Guide.pdf` to Faraz, Suryansh and Raj (it is not in git). It replaces the six `.md` guides.
+3. The details form: each member, by Sunday 13 Dec.
+4. Still open from before: the exact taped scale; both viewer versions on an iPhone and an Android phone; the AR phone test.
+
+### 11 Dec (evening): paid cards dropped; camera stage; 4K on free Kaggle
+- **Owner:** skip paid GPUs ("each model can cost us around 50-60 rupee or rn free"); fix the camera-stage time; the Gemini key
+  is now a repository secret (GEMINI_API_KEY, added 16:14 UTC), so the next tours get places named by Gemini.
+- **Camera stage, where the 21.2 min went (26 Nov switch room, sfm.log timestamps):** look-alike frames + points 0.9 min,
+  matching 4,557 pairs 7.4 min (about 10 pairs a second on a T4), checking + solve 6.0 min, then a second full solve 6.3 min
+  that only added 6 frames (298 of 300 were already in the larger of 2 pieces).
+- **Changed (commit 2792b7a):** the second solve now runs only when the largest model misses over 5 % of frames
+  (budget.refill_needed; the house's 10 % still gets it); LightGlue's documented half-precision option (`mp`, SFM_MP=0 turns it
+  off); sfm_report.json records each step's minutes. **Run 6** (fast.yml, first account) repeats the 26 Nov switch-room run with
+  these changes, and is the first run with Gemini places. Not measured yet.
+- **4K on a free T4 (owner: "check how we can do 4k runs on kaggle"):** the switch room's video is 1080p, so it cannot show 4K
+  gains; the DL3DV test room (DL3DV-Benchmark #44, 4K phone video, testing only) can. A whole 4K frame does not fit a T4 with
+  more splats (1,920 px with 3 M splats took 3x as long and looked worse), so the trainer now reads the picked frames again at
+  the video's own size (frames.full_size, run.py FULL_RES=1) and, from half-way, trains on random 1,024 px crops of them
+  (fast_patch token crop<P>_<f>, NM_CROP; gsplat's own patch_size idea, done in the trainer so the colour grid and the SfM depth
+  samples move with the window). Each crop costs about what a whole 1,440 px frame costs. Camera solve, scores, mesh and tour
+  keep the 1,440 px frames. New score: v3_qa.full_size renders the held-out frames at full size (fullsize_psnr_raw, and the
+  most textured 1,024 px square: fullsize_detail_psnr_raw, qa_detail_full.jpg).
+- **4K run 1** (big.yml, second Kaggle account, kernel namma-4k): same frames and cameras for full (crops, 3 M splats) and base
+  (today's 1,440 px quality recipe, 1.5 M). Tests: 51 pass locally; the PyTorch ones (crop window, depth samples) run on GitHub
+  before the Kaggle push. Not verified yet: anything on a GPU.
+- **Cost per model on Kaggle: Rs 0** (about 30 free GPU hours a week per account, two accounts).
+
+### 11 Dec (night): latest open releases, Sep-Dec 2026 (three searches, primary sources opened)
+- **Owner:** "look latest open sourced or open weighted update today present day that we can implement".
+- **Fits before the finale (ranked):**
+  1. Photo-true view (ours to build, about a day): when the visitor stops at a filmed position, the real frame fades in over
+     the splat. Search found NO open browser implementation (IBGS, WebSplatter, SPHR checked), so it would be ours.
+  2. Text-aware training, the idea of STRinGS (WACV 2026, code Feb 2026, Inria non-commercial licence): text regions refined
+     first; OCR error 0.148 -> 0.106 on their indoor text scenes, 0.157 -> 0.123 on DL3DV, PSNR 28.85 -> 29.00. Port into our
+     gsplat patch with text boxes from Gemini; not a drop-in.
+  3. Viewer and converter upgrade: SuperSplat viewer 1.44.0 (26 Nov) on engine 2.24.x (anti-aliasing from the file, finer sort
+     for near splats), splat-transform 3.13.1 (2 Dec, streamed SOG v3). No published quality cost for SOG; measure our own.
+  4. Walkable collision from splat-transform 3.13.1 (voxels + interior flood fill + walking capsule -> collision.glb) and Recast
+     (recast-navigation-js, already ours). No accuracy numbers; stairs not stated.
+  5. AR positioning from the camera: WebXR raw camera access + matching against our own camera-solve map (arXiv 2611.23697,
+     18 Nov 2026: matching against posed reference images beats VGGT, Pi3X, MapAnything, DA3 at fine thresholds). Needs a GPU
+     server during the demo; raw-camera-access Chrome version unverified.
+- **Not now:** gsplat main 1.6.0 (untagged; no quality numbers); LoopMap (better cameras, splats not better: 26.36 vs 27.84 dB);
+  NVIDIA Fixer/Harmonizer (driving data, Ampere+); World Labs Atlas (weights not released, "early 2027"); Molmo3 (3 Dec, code
+  "coming soon"); DIGS, PanoGraphGS, FastForward, KeyLoc (no code).
+- **Do not:** add a deblurring model trained on GoPro data ("Deblurring Is Solved", arXiv 2612.10878: correlation -0.02 between
+  GoPro and real-blur scores; the best GoPro model is worse than the untouched input on real blur). Keep picking sharp frames.
+
+### 11 Dec (night): three independent judges on the report above
+- **Owner:** "ask 3 judges if u r correctly reporting or is there something in this entire earth that can be used ... for free".
+- **Corrections to my report (judge 1, primary sources):**
+  - Real photo at filmed poses: nerfstudio's open viewer (Apache-2.0, viewer.py 447-480) already puts each training photo on
+    its camera and jumps there on click (100 px thumbnails, no cross-fade). "No open implementation" was too strong.
+  - Anti-aliasing from the file and near-splat sort precision are PlayCanvas engine 2.24.0 (9 Nov), not viewer 1.44.0's notes.
+    The collision flags (--voxel-carve, --voxel-external-fill, --collision-mesh) are in splat-transform's README, not the 3.13.1
+    notes; "usable with Recast" was my guess. The WebGPU fps numbers are from the 3 Jun post.
+  - arXiv 2611.23697: not like-for-like (one extra reference vs models given two), 2 of 5 test sets, no code; robust
+    alignment brings Pi3X and MapAnything within 3.3 points.
+  - LoopMap code and weights are already public (FAIR non-commercial). Molmo3-4B/8B weights are usable now (Apache-2.0).
+  - STRinGS on DL3DV: PSNR 30.20 -> 30.14 (slightly down); only the indoor set gains.
+  - Verified as reported: the deblurring study, World Labs (no weights), NVIDIA Fixer/Harmonizer (driving data, Ampere+),
+    gsplat (no tag after 1.5.3).
+- **Found in our own code (judge 3), checked where possible:**
+  - The model chooser (run.py, BEST / q) ranks by the exposure-fair score, but the tour shows the plain render. A PPISP
+    challenger (27.28 fair, 20.76 plain) would replace full and ship wrong colours. Confirmed in the code.
+  - The plain score is 2.7-3.8 dB below exposure-fair in every run (run 5: 22.68 vs 25.37): exposure changes while filming
+    cost more than any trainer change. Capture with locked exposure, focus and white balance, stabilisation off.
+  - Steps are fixed at 28,000 whatever the frame count: 77 per training view in the switch room, 35.6 in run 5 (787 views).
+  - The walker cannot step up, but routes allow 0.20 m steps (make_tour.py vs navgrid.py), so a route can cross a step
+    the walker stops at.
+  - Depth loss turns itself off for the whole run if one frame has no SfM points (run.py), without a note.
+  - Open: whether run 4's 26.02 dB was plain or exposure-fair (the run was cut off; not found in its log). If fair, run 5's
+    like-for-like number is 25.37, not 22.68, and the "below the preview" finding in run 5's entry is wrong.
+- **From other fields (judge 2):** photo snap at filmed poses (Photo Tourism / Photosynth, 2006); streamed levels of detail
+  with an instant blurred placeholder; a Recast navmesh so the walker slides along walls; spoken turns that name landmarks
+  (Web Speech API + Gemini place names; studies favour one landmark per step); loops back to the start while filming; IMDF
+  export of places (pitch only). Its printed start marker is dropped: the owner rules out printing.
+
+### 11 Dec (night): links the owner sent, read at the source
+- **Sample&Fuse** (Amazon, arXiv 2612.13496, 8 Dec): pulls colour from up to 3 nearby real photos into each render, +3.0 dB on
+  sparse feed-forward scenes. No code or weights; runs per frame on a server GPU; never tested on dense per-scene models. Not
+  usable. The idea (borrow sharp colour from the nearest real frame) is what the photo-true view does in the browser.
+- **GeoFix** (arXiv 2612.08438): repairs sparse-view renders; code "coming soon"; 2.3-5.7 s per view. Not usable.
+- **4K4World** (arXiv 2612.01299, Yuan Liu's post): 4K splats in ~2 s from 3-9 front-facing photos (yaw within +-35 deg);
+  code CC BY-NC, weights MIT; ~20 GB VRAM. Cannot rebuild a room walk; at most a side demo of one wall.
+- **EA PERF-GS** (BSD-3, Vulkan/D3D12, no CUDA): Mip-NeRF 360 28.23 dB in 123 s on an RTX 4090; no MCMC; T4/Kaggle Vulkan
+  unverified. Only released fast trainer in the list; would need a smoke test.
+- **Kopanas CUDA kernels** (Oct 2026): 10.5x is the raster stage only; whole training 3.4-5.6x; A100 only; no repo. Not usable.
+- **Power Foam** (Apache-2.0): 28.91 dB vs 3DGS-MCMC 29.55 on Mip-NeRF 360; no web viewer. Not usable.
+- **Tesla Reality View** (FSD v15, 21 Nov): closed; a learned model trained on fleet data. Open live splatting (MonoGS ~10 fps
+  on a 4090) is below offline quality. Not usable.
+- **Interior tour by Leo Mallet (GOSPL capture, PlayCanvas):** no live link or code. Its parts exist openly:
+  moving sun = PlayCanvas GsplatRelighting (lights a stand-in mesh, multiplies onto splats; our viewer 1.42 bundles engine
+  2.23.3); wall colour / hide furniture = splat selection + the gsplatModifyVS shader hook; wheelchair check = walk grid with a
+  wider body and a small step limit; furniture from a photo = TRELLIS offline only.
+- **Gameable avatars:** closed editor; nothing for us.
+
+### 12 Dec (night): building from the papers
+- **Owner:** "but research papers are there u can copy from that."
+- **What can be built from a paper's text alone, and what cannot:**
+  - Sample&Fuse's learned blender needs its weights (trained on 8,358 DL3DV scenes, bf16, H100); not reproducible in days. Its
+    training-free core (sample a surface point per pixel, read colour from the nearest real photos with an occlusion check,
+    blend by ray angle) is classical image-based rendering (unstructured lumigraph, 2001) and is now built: below.
+  - GeoFix: learned on Depth Anything 3 features; no weights. Not reproducible.
+  - STRinGS (text-first training) is a training procedure, so it can be ported; it needs text masks per frame. Next.
+- **Built (commit 51605fe), real-photo detail layer:** `final/photo_overlay.js` + `make_tour.photos()`.
+  - The tour carries every filmed frame (photos/, 1280 px, JPEG 80) and photos.json (intrinsics, each camera in room metres).
+  - When the camera rests 0.35 s, a WebGL2 canvas under all controls projects the room mesh's surface (collision.glb) into the
+    3 nearest frames facing the same way, drops points another surface hides from that frame (each frame's own mesh depth),
+    blends by ray angle (Gaussian, 0.05 rad) and fades in; any move hides it at once. A "Real photo" chip says so and turns it off.
+  - Checked locally (switch-room copy, six real spot frames at 240 px as test photos): walls, door and window line up; a ghost on
+    the right panel comes from the test cameras (fov from settings, no roll), not from real intrinsics. 0.12 rad gave ghosts
+    from a second frame; 0.05 does not. Not yet checked with full-size frames or on a phone.
+  - Tests: tests/v3/test_tour_photos.py (projection convention, files, page injection).
+- **Quick fixes (commit 735da26):** the chooser ranks by the plain score (what the tour shows); the quality preset sets
+  FAST_SPV 77 (steps per training view; FAST_STEPS is the floor).
+- **Fast run 7 queued** (behind run 6 on the first account): the switch room, quality preset, first tour with photos.
+
+### 12 Dec: run 6 results (switch room, fast recipe, same video and settings as 26 Nov)
+- **Camera stage 21.2 -> 14.5 min:** look-alike pairs 0.61, features 0.31, matching 7.35, mapping 6.21; 298 of 300 frames in one
+  model, so the second solve was skipped (saves 6.3 min). LightGlue half precision changed nothing on the T4 (7.35 vs 7.4 min).
+- **Video to model 45 min** (26 Nov: 55). Models: full 15k steps 26.36 dB plain / 29.23 exposure-fair, SSIM 0.937, needles 8 %;
+  quick 10k steps 26.35 / 29.00, needles 3.8 %. Full kept (the challenger must be 0.2 dB better).
+- **Gemini places: 5 places from 40 frames** (electrical panels 1 and 2, "Electrical panel (To PSMB)", door, "DANGER 440 VOLTS")
+  with gemini-3.8-flash, but it took **30 minutes** (frames asked one at a time). Fixed: 6 at a time (GEMINI_PARALLEL); tests pass.
+- **Bug:** "automatic object labels left as they were: No module named 'copy_tour'": the run workflows did not check out
+  scripts/. Fixed in fast.yml and big.yml.
+- Both fixes apply from run 8: run 7's GitHub job started at 18:39 UTC with the earlier code (its photo layer is included).
+
+### 12 Dec: turn-by-turn directions in words, and two reviewer points that were wrong
+- **Next turn in words** (`poi_core.js` `nextTurn`, route bar `#nm-rnext`): "In 4 m, turn right at Electrical panel 2",
+  "Turn around", "Go straight 3 m. Exit is on your right", "Exit is here, ahead". Turns under 30 degrees are not turns; a
+  place within 2 m of a turn names it (Gemini's places included); metres follow the taped scale. Left/right match the route
+  arrow (checked in the browser at four headings on the switch-room copy). 9 new checks in `tests/browser/poi_e2e.mjs`.
+- **Voice** button in the route bar: off until pressed (kept per visitor); says each instruction once, at most one every 2.5 s,
+  and one that comes too soon is said a moment later (a bug found while testing: it was being dropped).
+- **Phone layout:** with Avoid steps, Voice and Take me there, the route bar had crushed the place name to nothing at 375 px
+  (the 3-button case existed before Voice). Now the name, distance and next turn are on the first row, buttons under them.
+- **Not true on inspection:** (1) "the Android app records with automatic exposure": REC stays disabled until LOCK fixes
+  exposure, white balance and focus (`RecordActivity.kt` toggleLock, `CameraRig.kt` request). (2) "routes allow 0.20 m steps,
+  the walker cannot climb them": the walk controller floats its capsule 0.2 m above the floor (hoverHeight), so an edge up to
+  0.2 m passes under the 0.25 m body; the same limit as the route grid. Nothing changed for either.
+- Not tested: speech on a real phone; a route with a real corner inside a tour (the switch room's routes are near-straight).
+
+### 12 Dec: several videos, one venue (item 10, first part)
+- `frames.join_videos`: the videos of one venue joined into one walk before frames are picked. Same phone and settings:
+  streams copied as they are (no quality lost, seconds). Different size, codec or rotation: each re-encoded to the first
+  one's size (NVENC on the T4 if ffmpeg has it, else x264), portrait padded, never stretched. `source.json` records each
+  part's start in the joined video.
+- Used by `run.py` for a Kaggle dataset holding several videos (name order) and `SOURCE=kaggle`; `gh_run.py` takes
+  `hf:<repo>:<path 1>,<path 2>` (that order). One video: unchanged. The 4K full-size frame pass reads the joined video.
+- How the wings meet: the camera solve's look-alike pairs (NetVLAD/MegaLoc) link frames of the shared landmark that each
+  video starts and ends at (guide row 4). The one false neighbour pair at the cut fails geometric checks and is dropped.
+- Tests: 3 in `tests/v3/test_join_videos.py` (copy, re-encode with a rotated part, one video untouched); suite 173 passed.
+- **Not proven:** a real two-video venue through the camera solve. If the wings do not link, the largest piece is kept and
+  the other wing is missing from the tour; the second solve does not merge separate pieces.
+- **Phone, route shown (12 Dec):** the route bar (top 76-158 px at 375 x 812) had covered the floor plan and the AR button
+  (both at 68 px). While a route is shown they now sit under the bar (162 px), and return when it ends; checked in the browser.
+
+### 12 Dec: run 7 (switch room, quality recipe, first tour with the real-photo layer)
+- GitHub 48849075409, Kaggle job 93 min (queue under a minute), whole run 124.6 min. 420 frames asked, 416 placed; 1.5 M
+  splats, 28,028 steps. **Held-out 26.95 dB plain, 30.09 dB exposure-fair** (52 held-out views), needles 0.1 %. Build log:
+  92 min video to model, scene 78.2 MB, walkable 12.4 m2. Gemini: 6 places (Electrical panels 1-5, Door), 27 min (the
+  6-at-a-time fix was not yet in this run's code). Tour published to the anasrazy1 tour Space (link only in tour_url.txt).
+- **The real-photo layer, checked on this tour at Spot 2 and Spot 4:** whole photos made the white wall at Spot 4 blotchy
+  (each frame has its own exposure; the 3 dB gap between plain and exposure-fair is exactly that). Changed to fine detail only
+  (frame minus its own blur, luminance, CSS overlay): blotches gone, but close to the switchboard the picture is the same with
+  the layer on or off. Within 3 degrees of a filmed view the model already shows what the frame shows; further off, no frame
+  applies. So it adds nothing visible here. **Now off by default** (`?photo=1` on), and tours no longer carry the 416 photos
+  unless `TOUR_PHOTOS=1` (38 MB a tour against the Space's 1 GB). The code stays.
+- Readable text therefore depends on the model itself: the 4K crop run (still on Kaggle) is the test of that.
+
+### 12 Dec: item 3, first picture sooner (packed viewer script)
+- **What:** the static Space sends files uncompressed, so the viewer script went over the line at full size (2.35 MB
+  minified). Each tour now also carries `index.js.gzb` (gzip, 0.63 MB); the page fetches it, unpacks it with the browser's own
+  `DecompressionStream` and imports it. Any failure (browser without it, file missing) imports `index.js` as before.
+  `make_tour.JS_LOADER` / `gzip_js`, in the build, `copy_tour.update_page` and `tour_publish` head.
+- **Measured** (`cdp.mjs --mobile --net 4g`, local streamed copy, scene from the Space):
+  | Script | First picture |
+  |---|---|
+  | unminified 3.88 MB plain / packed 0.88 MB | 7.8, 8.4 s / 5.6, 5.8 s |
+  | published minified 2.35 MB plain / packed 0.63 MB | 6.5 s / 5.5 s |
+  Fallback with the packed file removed: page works (8.8 s, the plain script). No script errors in any run.
+- **Tried and dropped:** holding the collision mesh until the first picture: about 0.4 s sooner (runs vary by a second), but
+  walk mode then came 7-13 s later on 4G.
+- **Still not met:** 3 s. What is left is the coarse level's 16 files from the Space and the viewer's start-up. Not run on a
+  real phone. Applies to tours built or page-updated from now on; no published tour changed.
+
+### 12 Dec: run 8 started, Day 1 dress rehearsal at floor scale
+- First Kaggle account (idle; the 4K run is on the second). The 17-minute whole-house test video from the raw video: frames,
+  camera solve, two models side by side, Gemini places, streamed tour. Settings in `v3/FASTRUN.json` (n 8).
+- Models: `full` = the quality recipe (28k steps, 1.5 M, fbg+dense+prior); `preview` = run 4's 7k-step, 1 M recipe. Both
+  plain and exposure-fair scores are now written, so this settles whether run 4's 26.02 dB was plain or fair.
+- To read: stage minutes (queue, frames, cameras, training, tour), both scores and needles for each model, which model the
+  chooser shipped, Gemini places and their minutes, the tour on phone and laptop sizes.
+
+
+### 12 Dec: run 8 result (floor scale, raw video to published tour)
+- Done in 246 min on Kaggle plus GitHub (no queue this time). Stages: frames 40.2 min (1,000 of 62,458), cameras 70.2 min
+  (predicted 41; 900 of 1,000 placed, 2 separate models, mapping 30.3 min), dense start 1.5, preview training 11.5, full
+  training 75.1, objects 9.8, mesh 22.3, tour build and Gemini places about 30.
+- Scores, 113 held-out views: quality recipe (28k, 1.5 M) 20.89 plain / 23.30 fair, needles 0.4 %, churn 17.5 %, flat
+  61.6 %; 7k preview (1 M) 22.88 plain / 24.60 fair, needles 3.2 %. The preview won and shipped. So at floor scale the
+  short run beats the long one on both scores; run 4's 26.02 was neither number from this recipe and frame set.
+- Gemini: 18 places from 40 frames (seating areas, desks, doors, printer, chairs, table). Building log: 79.6 m2 walkable,
+  room 11.7 x 10.4 m, scene 56.8 MB, cost 0.
+- Tour checked at laptop (1440x900) and phone size: loads with the packed script, no errors, 18 places, guided tour offered.
+- Not good yet: 10 % of frames not placed again, the camera stage 70 min instead of 41, and the long recipe overfits at
+  this size (17.5 % churn, 62 % flat). Day 1 recipe for a floor: the 7k preview, about 3.5 h from upload to tour.
+
+### 12 Dec: walking guide (owner: "a photorealistic one for fun, from settings, we can enable")
+- Microsoft Rocketbox `Male_Adult_01` (MIT), idle and walk clips, built by `scripts/avatar/build_avatar.py` on a GitHub
+  runner (`.github/workflows/avatar.yml`, Blender 4.2 headless): clips re-made on the character bone by bone (copying the
+  curves left the arms out, the two files have different rest poses), the walk's travel taken out, textures to WebP with
+  gltf-transform. 1.0 MB (`colab/real_scenes/final/avatar/avatar.glb`), copied into every new or updated tour.
+- `avatar_overlay.js`: Settings > Walking guide, Off by default; loads the file only when switched on. In walk mode the guide
+  stands 1.8 m ahead (along the route when one is shown), walks when you move (clip speed follows yours) and idles when you
+  stop; hidden when a wall is closer than 0.7 m at knee, chest or head height, or there is no floor under it.
+- The viewer's engine build has no animation system, so the clips are sampled by hand (161 channels per clip); the viewer has
+  no lights for meshes, so the guide shows its own texture colours (it rendered black first).
+- Checked on the local switch-room copy, laptop and phone size: 1.73 m tall, stands on the floor, arms swing, 60 fps with it
+  on and off; 21 browser and 176 pipeline tests pass. Not checked: a real phone, a route-led walk, a published tour.
+
+### 12 Dec: GeoFix v2 read; run 9 (PERF-GS) started
+- GeoFix v2 (arxiv 2612.08438v2): no code ("coming soon"), sparse views only (6-12), 2.3-5.7 s per view at viewing time. Not usable.
+- Run 9 on the first account: EA SEED PERF-GS (BSD-3, Vulkan) on run 7's switch-room frames, Quality and Quality+.
+  First question is whether Kaggle exposes NVIDIA Vulkan. Baseline: 26.95 plain / 30.09 fair.
+- Published as a new copy of run 7's switch room (PUBLISH.json n 61, `tour_guide`): live check passed (6 spots match
+  0.93-0.97, no failures or warnings); the guide checked on the live link at phone size: loads, 1.73 m, stands 1.9 m ahead
+  in walk mode. Seen: its lower legs fade a little into the floor splats. tour-publish.yml's package install now refreshes
+  the package lists first (the first try failed at apt).
+
+### 12 Dec: walking guide becomes a third-person view (owner: "like a game, GTA San Andreas", height adjustable, colours to match)
+- Owner's points on the first version: it moved when you looked around (it stood in front of the camera), it lagged (it was
+  moved in the page's own frame loop, one frame apart from the camera, and eased toward its spot), no height setting, flat colour.
+- Now the person IS the walker: drawn where walk mode puts you, facing the way it walks; WASD / joystick move it; the camera
+  sits behind it on the line you look along (set inside the engine's update, right after the viewer places the camera, so it
+  never lags), so dragging orbits the view around the person and does not move them. Wheel: camera distance (1.2-6 m). A wall
+  behind pulls the camera in (below 0.6 m the person hides, first person for a moment); switched on with a wall right behind,
+  you step forward so the camera fits. Settings > Third-person view: On/Off, person height (1.40-2.00 m), camera distance.
+- Colour: every 12th frame the rendered picture (24 x 24) without the person's box is averaged; the person's colours are tinted
+  to its brightness and colour cast (measured tint in the switch room 0.83-0.91).
+- camState() (routes, floor plan, assistant, guided tour) reports the person's position while it is on.
+- Checked on the local switch-room copy: 54-60 fps on, looking 120 degrees around leaves the person in place (0 m), W walks it
+  2.95 m with the walk clip, height slider 1.71 -> 1.49 m, switching off returns to first person; laptop and phone size
+  screenshots; 21 browser and 176 pipeline tests pass. Not checked: a real phone, touch-drag orbit on a phone, stairs.
+- Published as a new copy (`tour_tp`); live check passed (no failures or warnings).
+
+### 12 Dec: third-person person runs, jumps and crouches (owner: "jump, crouch, run, physics and collision aware, from open source")
+- Physics and collision are the viewer's own walker (gravity, a 1.5 m capsule against the room's collision mesh, Space jump,
+  Shift run); the person is drawn where it is. New clips from Rocketbox (MIT): `m_run_neutral_01` (travel removed) and
+  `m_crouch_idle`, baked onto the character like idle and walk (avatar.glb 1.16 MB, 4 clips). Rocketbox has no jump clip:
+  in the air the person holds the crouch pose at 45 % (knees tucked) and dips for 0.3 s on landing.
+- Clips now blend by weight (each with its own clock, 0.15 s easing): idle, walk (speed / 1.4 m/s), run above 3.4 m/s
+  (speed / 4.2 m/s), crouch, crouch-walk (65 % crouch + 35 % walk). In the air the feet follow the eye (the same offset as on
+  the last floor), so the jump lifts the person.
+- Crouch: C (touch screens: a round button above the jump button). The walker's eye 1.2 -> 0.72 m and capsule 1.5 -> 0.93 m,
+  so you fit under low things; standing up waits for head room (a ray up), else "No room to stand up here."
+- Checked on the local copy: jump rose 0.78 m and landed back to 0.00, state 'air' seen; crouch and stand restored the eye
+  and capsule; Shift+W ran (state 'run'); running into the back wall stopped at the same point in first and third person
+  (collision holds); crouch at phone size with its button. Not checked: a real phone, stairs.
+- Published in place on the third-person copy (live check passed, spots 0.93–0.96). Checked on the live link at laptop and
+  phone size: 4 clips load, jump rose 0.77–0.78 m and landed, crouch eye 0.72 / capsule 0.93, stand 1.2 / 1.5, Shift+W = run,
+  60 fps on the test laptop, crouch button shown on phone size, help card has the crouch line.
+
+### 12 Dec: the 4K test never started
+- Kaggle kept `namma-4k` (second account) "queued" from 16:48 UTC on 11 Dec; it never ran. The first GitHub job and
+  `collect1` each waited 6 h; `collect2` is waiting now. No result, no tour. Cause not visible from GitHub (the status
+  never changed from queued). Next: rerun the same settings on the first account as soon as run 9 (PERF-GS) frees it.
+
+### 12 Dec: re-filming one bad spot without redoing the venue (research, nothing built)
+- Best fit: CL-Splats (ICCV 2025, github.com/jan-ackermann/cl-splats; MIT for its own code, parts under the Inria 3DGS
+  licence). Runs on gsplat, adds new frames to the old COLMAP model, finds the changed area from DINOv2 features and
+  retrains only inside it: 10–30 new images, 5k steps in 40 s, 28.2 dB real scenes (authors' numbers, Quadro RTX 6000/A100;
+  not tried on a T4). Others: ReScene (Nov 2026, no licence), 3DGS-CD (Apache-2.0, change detection only), FocusGS
+  (Jul 2026, local repair +7.91 dB in the region, no code), GaussianUpdate (no code).
+- Placing the clip: COLMAP image_registrator / hloc localisation into the old model, no fresh bundle adjustment (COLMAP's FAQ:
+  that can move the coordinate frame). Shipping: splat-transform box-cut + merge, then rebuild the streamed scene.
+- Products: Matterport adds scans but makes a new Space (tags redone); Scaniverse fuses new scans into one model; Postshot
+  cannot add images after training starts.
+- Our pipeline today (code read): reuse: keeps only sparse/0 + images; features, matches and database stay in the Kaggle
+  output only; training cannot start from a trained model (--ckpt only evaluates); checkpoints are deleted; no splat merge.
+  Biggest risk: gsplat re-normalises the world from all cameras, so added frames would shift old splats, plan.json and every
+  place unless the old transform is saved and forced.
+
+### 12 Dec: "fix one spot from a re-filmed clip" built (owner: "Yes, build it"); first test queued as run 10
+- `final/patch_register.py` (SfM venv): the clip's frames get ALIKED features + NetVLAD look-alikes among the old frames, LightGlue
+  matches, and are localised against the old model's 3D points with hloc's QueryLocalizer and the old camera. No old camera
+  moves, so the trained model's world, the tour plan and every place stay put. New 3D points: new-new matches triangulated with
+  the fixed poses (angle > 1.5 deg, < 2 px), the seeds for surfaces the old model lacks.
+- `final/patch_train.py` (gsplat): after CL-Splats. The old normalised world is rebuilt from the OLD cameras only and forced on the
+  new ones. Region = box of the seeds + clip cameras; splats inside it (plus seeds) are the only parameters, everything else is a
+  frozen tensor, so far views stay bit-identical. 4,000 steps, L1 + SSIM, a colour fix per frame (exposure), clone/split/prune
+  inside the region only. Default PATCH_OLD=0: the region learns from the clip alone (old frames there are the bad ones, or show
+  what changed). Writes the whole model in gsplat's own PLY layout (`patch_ply.py`, tested against gsplat's exporter byte for byte
+  in tests/v3/test_patch.py on the runner).
+- `final/patch_job.py` + run.py (PATCH=1) + gh_run.py (`source: patch:<kernel>`, `clip: kaggle:<dataset>`): output in the usual
+  layout, so the runner builds and publishes a new tour copy as for any run.
+- Test (PATCH_SIM=hole): a hole cut where the middle of the old walk looks; the "clip" = 36-64 % of the original video (other
+  moments than the old frames). Scored on clip frames it never trained on and on the old held-out views of the spot.
+- Not yet proven: anything (first GPU run). Known limits: same phone, same orientation and video size as the original walk.
+- Code review before the first GPU run (independent reviewer, upstream sources checked) found and fixed: seed points unbounded
+  (an N x N distance matrix would exceed the T4: seeds now merged per voxel, at most 100k, nearest neighbours in chunks);
+  a successful patch run would be reported failed (full/metrics.json now written); the tour clean-up pass would delete a
+  re-filmed spot the old cameras never saw (skipped for patch runs); gsplat recompiling for 5 min (the stored build is
+  unpacked first); half-precision keypoints in triangulation; pruned splats still cloned; old features checked against the
+  old model before use. Confirmed right: camera frames, undistortion, the PLY layout, gsplat shapes, the hloc calls.
+
+### 12 Dec: fix one spot, the owner's two asks: different light, and very easy to use
+- Light (owner: "the model at night, free in the morning"): `patch_train.py` fits one colour map from the clip to the old model's
+  light on the untouched surroundings each clip frame sees (all frames pooled, worst 25 % dropped 3 times: parallax, moved
+  things), affine plus a square term per channel, and trains on the matched frames. Reported as `light_match` (PSNR before /
+  after matching, gain at mid grey). Below 22 dB after matching it says the light differs in more than colour (sun patches,
+  shadows, lamps), which no map undoes: re-film with the same lights. Not yet run on a real day/night pair.
+- Easy to use: admin mode of the tour, panel "Spots to re-film": "Mark a bad spot", tap the area, a dashed ring shows the part
+  that will be rebuilt (small / medium / large: 0.6 / 1.2 / 2 m across, tap the row to change), "How to film" opens a five-step
+  card at the spot (same phone and grip, same lights, start N m back where the first walk passed, 20-40 s around it at two
+  heights). Spots are saved with the places (pois.json `fixes`, kept on republish). Checked in the browser at laptop and phone
+  size on the local switch-room copy: marked, ring, card, size change, saved draft; no page errors.
+- The fix job takes the spot: `spot: [x, y, z, r]` or `{space, folder, n}` in the run settings -> PATCH_SPOT; the spot is mapped
+  from the tour's metres back into the model with the old run's level matrix and walk-height scale (make_tour.build inverted),
+  and only that ball is retrained.
+- Still missing for a one-tap flow: sending the clip from the tour or the phone straight into a fix job. Today the clip goes
+  through a run started here.
+- Also fixed: the website's quality preset lacked FAST_SPV (steps per frame, 11 Dec), its test failed.
+
+### 12 Dec: the second Kaggle account works; the 4K test restarted there
+- kaggle-check.yml on the second account (KAGGLE_TOKEN_BACKUP): its namma-4k was still "queued" after 17 h; a 1-minute GPU job
+  pushed over it ran and completed in 30 s. So the account has GPU; the first push was stuck on Kaggle's side (cause unknown).
+- The 4K test restarted there (BIGRUN.json n=2, GitHub run 48963658507), in parallel with run 9 / run 10 on the first account.
+- Run 10 stays on the first account: it attaches run 7's output, which is a private kernel of that account.
+
+### 12 Dec: run 9, EA PERF-GS on Kaggle: cannot run there
+- Kaggle held the job "queued" for 276 min (07:16 to 11:51 UTC), then it ran 9 min.
+- Result: no Vulkan driver in Kaggle's container. The GPU is exposed with driver capabilities "compute,utility" only (no graphics), so `vkCreateInstance` finds no drivers (ERROR_INCOMPATIBLE_DRIVER). PERF-GS is Vulkan-only, so it cannot run on Kaggle at all. Dropped; gsplat stays the trainer.
+- Risk noted for Day 1: a 4.6-hour Kaggle queue on the first account. Keep both accounts free on 15 Dec and push the venue run to whichever starts first.
+- Run 10 (spot fix) is now running on the first account; the 4K test runs on the second.
+
+### 12 Dec: Part 7 of the study guide, "The demo round" (owner: full demo guide, honest USP, Q&A from what we say)
+- Added at the end of `docs/pitch/NAMMA_Final_Study_Guide.pdf` (pages 81-96, 96 in all; source `docs/pitch/_src/70_part7.html`,
+  kept out of git). Contents: scoring lines and what a judge must see; USP stated honestly; how we differ stage by stage; a
+  demo-first run of show (20/30/50 why/how/what, product on screen from 0:30); each jury topic shown live; Anas's path
+  updated; lessons from the four videos the owner sent; ~30 questions that follow from what we say; rivals table and the
+  questions they invite; rehearsal days 13-17 Dec. Every new page looked at as rendered.
+- Rival recheck (all branches, commits since 11 Dec): only StarDust, rpk, Ply and grenzz changed anything. New elsewhere:
+  StarDust landmark turn steps, Hinglish search, WebXR AR, OWLv2 suggestions; rpk OWLv2 places, depth priors, an Android
+  filming app with a "re-film needed" verdict. None has one-spot repair or an AI that acts in the scene; landmark turns are
+  now shared (StarDust, atharv-namdeo), spoken turns exist at NoGrass. `Dash10107/namma-iit` returns 404.
+- Honest USP verdict for the owner: the basics are shared; ours are one-spot repair (unproven until run 10), the acting
+  assistant (not tried on a real phone), Rs 0 per build, and the 30.09 dB room score. Behind on size, measured accuracy and
+  automatic place count. 67 yellow marks wait for Tuesday's numbers and run 10.
+
+### 12 Dec, 15:45 UTC: both Kaggle accounts' jobs are queued (new read-only check, kaggle-status.yml)
+- First account: `namma-patch` (run 10) QUEUED since 12:04 UTC. Second account: `namma-4k` QUEUED since 10:31 UTC.
+- Both accounts run GPU jobs (run 7 and 8 started within a minute; the 1-minute GPU check ran at once), so this is Kaggle's
+  T4 queue today, not our accounts. Run 9 waited 276 min the same way. Our jobs ask for a T4 with internet and datasets; the
+  check that ran at once had neither. Not tested whether that matters.
+- Day 1 consequence: a queue of 3-5 h is possible. Push the venue run on both accounts the minute the video is uploaded.
+
+### 12 Dec, 16:35 UTC: Kaggle queue fixed for free (jobs fetch their own inputs)
+- Cause, measured with 1-minute GPU test jobs on both accounts (kaggle-diag.yml, kaggle-fetch-test.yml): jobs with attached
+  datasets mostly sat "queued" (3 of 8 started within 4 min); jobs with nothing attached started in under 20 s (7 of 7).
+  The stuck jobs (run 10 since 12:04, the 4K test since 10:31) were not account problems.
+- Fix: gh_run.py asks Kaggle's API for short-lived download links of the inputs (datasets: signed links valid 3 days; an
+  earlier job's output: one link per file) and puts them in front of run.py as a Python constant (an environment variable
+  broke every subprocess: 610 links, "Argument list too long"). The job downloads them into /kaggle/temp/input
+  (/kaggle/input is read-only); run.py, patch_job.py, patch_register.py and sfm_hloc.py read NAMMA_INPUT. Links are never
+  printed (public log). "attach": true in a run's settings keeps the old way. Test: 555 MB of weights in 5–15 s.
+- Restarted: 4K test (BIGRUN n=4, anasrazy/namma-4k) and run 10 (FASTRUN, now suryanshsinha28/namma-patch2): both RUNNING
+  within minutes. The stuck queued versions (no output) were deleted first.
+- Not yet proven: a whole run end to end with fetched inputs (both running now).
+- Day 1 rule stays: push the venue run to both accounts as soon as the video is in.
+
+### 12 Dec, 17:00 UTC: run 10 (fix one spot from a re-filmed clip): works end to end, does not yet prove "only the spot"
+- First full run with inputs fetched by the job (no queue: RUNNING within minutes). Total 17.2 min on Kaggle
+  (frames 4.7, placing the clip 5.5, retraining 7.1), 27 min with the tour. Tour published as a new copy (checked:
+  loads, places and labels in place, panels sharp; 81.6 MB, not streamed, about 35 s to load on a laptop).
+- Placing: 90 of 90 clip frames placed among the old cameras, none moved. Light match fitted (27.5 -> 40.3 dB).
+- The hole (2.1 % of splats cut where the middle of the walk looks) is healed for the clip's own held-out frames:
+  at the spot 33.87 before -> 21.68 with the hole -> 35.18 after (dB); whole frames 31.30 -> 30.34 -> 33.54.
+- NOT proven, two problems:
+  1. The clip was 78 s of the 69 s walk's video, so the "region" it covers was 94 % of the room: almost everything was
+     retrained, and views far from the spot changed (23–24 dB against the old model, where unchanged would be 40+).
+  2. The OLD camera views of the spot got worse: 29.76 before -> 28.55 with the hole -> 25.86 after. Training used only
+     the clip's frames (PATCH_OLD=0), so the spot now fits the clip's viewpoints and looks worse from the old walk.
+- Next (run 11, if approved): a short clip (10–20 s) around one marked spot (PATCH_SPOT), the region limited to that
+  spot, and the old frames that see the region kept in training. Pass: old views of the spot back to >= before, far
+  views unchanged (>= 40 dB), the spot healed.
+- Pitch: until run 11 passes, lead with USP 2 (a guide, not a map); one-spot repair is "built, first test heals the
+  hole, being tuned".
+
+### 13 Dec, 01:15 IST (12 Dec 19:40 UTC): 4K test result: full-size training is worse; dropped
+- Run (BIGRUN n=4, anasrazy/namma-4k, inputs fetched by the job): Kaggle ran it in 190 min. Same 420 frames and cameras
+  for both models of the DL3DV 4K phone video (37 m² room, non-commercial test data).
+- base (today's recipe, 1,440 px, 1.5 M splats, 79 min training): held-out 25.71 dB (29.43 exposure-fair), SSIM 0.905,
+  LPIPS 0.238; at the video's full size 24.98 dB, fine detail 24.57 dB.
+- full (1,440 px for half, then random 1,024 px crops of the full-size frames, 3 M splats, 124 min training): held-out
+  22.38 dB (24.74 fair), SSIM 0.867, LPIPS 0.326; at full size 21.58 dB, fine detail 22.53 dB. Worse on every number,
+  including the fine-detail score it was meant to raise, and 57 % slower. Its own quality check failed it.
+- Decision: no 4K / crop training on Day 1. Sharper text has to come from elsewhere (frames picked sharper, more frames
+  near text, the detail layer).
+- Its tour did not build: make_tour.py floor plan crashed on a numpy bool used as a list index (TypeError, line 660).
+  Fixed (plain ints for the room extent); old line fails, new line works in a local check. That bug would have stopped
+  any venue whose floor-plan extent hit that branch.
+
+### 13 Dec, 01:15 IST: run 11 moved to the second Kaggle account
+- Run 11 (FASTRUN n=11) sat "queued" on the first account for 2 h 10 min with nothing attached, while the second account
+  was idle: the fetch fix cut the queue, but does not remove it on every push.
+- gh_run.py: a patch run can name the account its earlier run and clip live on ("from_user"); download links for those
+  are made with that account's token (KAGGLE_FROM_TOKEN in big.yml = the first account's secret), the job itself runs on
+  the second. The queued copy on the first account was deleted (never ran, no output); the GitHub waiter cancelled.
+- Run 11 restarted as BIGRUN n=5 (anasrazy/namma-patch3), same settings.
+- Day 1 rule, sharper: push the venue run to both accounts at once; whichever starts first is kept.
+
+### 13 Dec, 02:45 IST (21:15 UTC): a queued push is now replaced automatically; run 11 running
+- Measured at 21:05 UTC: run 11's push (anasrazy/namma-patch3) had sat "queued" 1 h 20 min, yet fresh 1-minute GPU jobs
+  (with and without internet) started within 0.3 min on both accounts (kaggle-diag.yml step 8). So a single push can get
+  stuck while the pool is free. The stuck push was deleted (queued only, no output) and run 11 pushed again as
+  namma-patch4 (BIGRUN n=6): RUNNING within 3 minutes.
+- gh_run.py now does this itself: a Kaggle job still "queued" (never running) 15 min after its push is deleted and pushed
+  again as <kernel>-r2, then -r3 (at most 3 pushes; "requeue_min" in the run settings, 0 = off). The follow-up GitHub
+  jobs get the final name through the workflow outputs (kernel -> COLLECT_KERNEL in fast.yml and big.yml).
+- Day 1: with this, a stuck queue costs 15 min, not hours. Pushing to both accounts at once stays the rule.
+
+### 13 Dec, 03:20 IST (21:50 UTC): run 11 PASSES: one spot fixed, the rest of the room untouched
+- Run 11 (BIGRUN n=6, anasrazy/namma-patch4; run 7's model and the clip fetched from the first account): Kaggle 13.6 min
+  (frames 1.5, placing 1.6, retrain 10.5), 22.7 min with the tour. Clip: 22 s around the spot (56 frames, all placed;
+  45 to train, 11 held out) plus the 105 old frames that see the region.
+- Region: 2.5 % of the room (36,545 splats before, 44,847 after), down from run 10's 94 %.
+- All three pass marks met:
+  1. Spot healed, on clip frames never trained on: 33.24 dB before -> 21.97 with the hole -> 38.17 after (whole frames,
+     exposure-fair: 31.24 -> 28.07 -> 32.42).
+  2. Old walk's views of the spot (12 frames): 30.29 before -> 25.69 with the hole -> 30.59 after (run 10: 25.86).
+  3. Far views against the old model: 46.4, 43.9, 46.4 dB (unchanged; run 10: 23–24).
+- Light match fitted (30.0 -> 39.9 dB on the surroundings; gains 0.98 / 0.975 / 0.961).
+- Pictures checked (compare.jpg via kaggle-get.yml): the dark smear by the pipe is gone; panel lights and wall colour
+  match the old model (run 10's after-picture was washed out).
+- Tour (new copy, 20261212-2108-…) opened in the browser: loads in about 80 s on a laptop (90.5 MB, not streamed), labels
+  in place, the repaired pipe and box look clean from two spots.
+- Limits, as measured: the "hole" was cut in on purpose and the clip comes from the same walk (same light, same day);
+  a real re-film at another time of day is not yet tested.
+- Study guide Part 7 updated (USP 1 now "measured", run 11 picture, the 4K question with its numbers); PDF rebuilt.
+
+### 13 Dec, 09:00 IST (03:30 UTC): "Send clip" from the tour (owner: "yes build the send clip flow")
+- Tour admin (`?admin=1` -> Places -> Spots to re-film): each marked spot now has **Send clip**. It
+  1. needs Hugging Face sign-in (as for saving places) and, once, a GitHub token (fine-grained, RazyAnas/NAMMA, Contents
+     read and write; kept in that browser only);
+  2. uploads the video + the spot ([x, y, z, r] in the tour's metres) + status "uploaded" to the private dataset
+     `<you>/namma-fixes/<job>/` in one commit, with upload %;
+  3. commits `colab/real_scenes/v3/fixes/<job>.json` (job id and HF user only: no links, no tokens) to round3/finale, which
+     starts `.github/workflows/fix.yml`;
+  4. reads the job's status.json every 30 s in the spot's row: waiting for a GPU -> fixing -> building -> "Open the fixed
+     tour" link. A failed upload says "Not sent" and offers Send clip again; an upload whose start failed offers Start fix.
+- fix.yml: `v3/fix_inbox.py pick` (oldest waiting job) -> gh_run.py as a patch run of the Kaggle job the tour was built
+  from (the tour's run.json, written into every tour from now on; else `v3/fix_bases.json` for the three tours made
+  before), second Kaggle account, the clip staged from HF as a Kaggle dataset, only the spot retrained (PATCH_SPOT), a
+  NEW copy of the tour that keeps the old tour's places (the fixed spot is dropped from its list). Failure -> status
+  "failed" with a reason the row shows. Links stay out of the public logs. A fix's output now keeps the camera-solve work,
+  so a fixed tour can be fixed again.
+- Clip store created: `anasrazy1/namma-fixes` (private, by fix-setup.yml with HUGGINGFACE_FINE_TOKEN).
+- Tested: the button in the browser on the local switch-room copy, Hugging Face and GitHub mocked: upload commit has the
+  three files, the GitHub file is right (branch round3/finale, job id only), the row goes waiting -> fixing -> fixed with
+  the link; laptop and phone size. Two bugs found and fixed on the way (label after a failed upload; "Not fixed" for a
+  clip never sent). Browser tests 22/22. Pytest is no longer installed on the laptop: the job settings were checked
+  directly (right base run, clip, spot; refuses a tour with no known run, a job with no spot).
+- Not tested yet: a real upload from the browser (needs the owner's HF sign-in and GitHub token). Real end-to-end run on
+  the server side: test job 20261213-032230-3e63 (22 s clip of the switch room, spot at Electrical panel 4 on run 11's
+  tour) started 03:23 UTC.
+
+### 13 Dec, 10:00 IST (04:30 UTC): paint the bad area with a brush (owner: "why circle, why not a brush to paint on that surface")
+- Spots to re-film -> **Paint a bad area**: drag on the 3D view and the surface under the pointer is painted orange (each dab
+  is the collision-mesh point under the pointer, as the measure tool; dabs half a brush apart, at most 600 per area). Small /
+  Medium / Large brush (0.1 / 0.2 / 0.4 m radius), Erase, Done painting, a white ring under the pointer shows the brush (red
+  when erasing). Tap an area's row to paint more. Old circle spots still read and work.
+- Painting stops the automatic flythrough (it moved the surface under the brush) and keeps the camera still during a stroke
+  (measured: camera pose identical before and after a stroke); right-drag and the keys still move the view.
+- Saved in pois.json (`fixes[].pts`, `.b`), sent with the clip (`meta.paint`), passed to the fix as PATCH_PAINT; the fix
+  (patch_train.py) retrains only splats within one brush of a dab (checked against brute force on 200,000 points: identical),
+  instead of the whole box or ball. Training views, pruning and reports use the painted area's box.
+- Tested on the local switch-room copy: paint (dabs added), large brush, erase (12 -> 9 dabs), Done, reload keeps the area,
+  Send clip carries the 9 dabs and the brush. Browser tests 23/23 (new: dabs, spacing, erase, save/read back, the cap).
+- Not yet run on the GPU with a painted area: the next fix sent from the tour will be the first.
+- Kaggle at 04:25 UTC: the test fix job (sent 03:23) was pushed three times by the automatic re-push and is still queued;
+  a bare 1-minute GPU job also stayed queued 8 min on both accounts. The free T4 pool is full right now: not our code.
+  The GitHub job keeps waiting until about 09:20 UTC. Day 1 risk: if the pool is full on the 15th, the venue run waits too.
+
+### 13 Dec, 10:45 IST (05:15 UTC): the sent fix ran end to end (test job 20261213-032230-3e63)
+- Path proven on the server side, exactly as a clip sent from the tour: clip in anasrazy1/namma-fixes -> fix.yml -> clip
+  staged as a Kaggle dataset (0.6 min) -> base run found in fix_bases.json (run 11's tour has no run.json) -> spot fix ->
+  NEW tour copy 20261213-0323-… with run 11's places kept (pois_ai.json) and its own run.json (so a later fix of it finds
+  its base by itself). Opened in the browser: loads, labels in place.
+- Time: 101.7 min in all, of which 84 min queued (Kaggle's pool was full: three pushes by the automatic re-push, the third
+  ran at 86.5 min); the fix itself 15 min on Kaggle (retrain 4.8 min), tour 2 min.
+- Numbers (spot = circle 0.6 m at Electrical panel 4, nothing broken there: a "no harm" test, not a repair):
+  held-out clip frames 29.94 -> 29.96 dB (fair 31.88 -> 31.89); old views of the spot 30.59 -> 30.60; far views against
+  the old model 52.1 / 53.4 / 60.9 dB (unchanged); region 1.1 % of the room; light match 33.5 -> 40.2 dB.
+  compare.jpg: before and after look the same, as they should.
+- Still not run on a GPU: a painted area (PATCH_PAINT) and a real upload from the browser.
+
+### 13 Dec, 11:00 IST (05:30 UTC): two videos -> one continuous tour (owner: "one video one model, another video another model, placed one after another, no second loader")
+- Research, nothing built from scratch. The order to try:
+  1. one camera solve of both videos joined (`frames.join_videos`, built 12 Dec, never run on real videos);
+  2. if the solve splits: place piece 2 into piece 1 from the frames that see the shared exit (`patch_register.py`, the
+     CL-Splats method used by the spot fix; COLMAP `model_aligner` for the similarity transform); splatreg (BSD-3, Sim(3) of two
+     splat files) only as a second opinion: its author says it is unreliable under about 20 % shared surface;
+  3. by hand: the SuperSplat editor (MIT) moves/turns/scales one model onto the other; the numbers are kept with the tour.
+  One tour with no second loader: splat-transform merges several models, each with its own transform, and writes the same
+  streamed format our tours use; the viewer fills in room 2 as you walk toward it. Collision rebuilt from the merged model;
+  places moved by the same transform.
+- Test started: IMG_5012 (14 s) + IMG_5013 (6 s), 4K 60 fps HEVC, station concourse. Sent from the laptop as a private draft
+  release, moved by `stage-videos.yml` to the private inbox `anasrazy/namma-inbox/twovid-20261213/`, draft deleted.
+  BIGRUN n=7 (kernel namma-twovid, fast recipe). Pass: sfm_report models = 1 with frames from both videos.
+
+### SIDE NOTE, 13 Dec 11:30 IST: what we are working on right now (owner: "add a side note ... those are currently we are working on")
+1. **Two videos -> one continuous tour** (IMG_5012 + IMG_5013, station concourse): BIGRUN n=7 on Kaggle (namma-twovid). Next:
+   if the solve splits, place piece 2 from the shared exit frames; merge with splat-transform into one streamed scene.
+2. **Painted fix on the GPU**: the brush and PATCH_PAINT are pushed, never run on a GPU; first real fix from the tour proves it.
+3. **Clean room, Nukxon-style** (owner's screenshots of showcase.nukxon.com, 13 Dec): no floaters or blobs inside the room;
+   from far away / overview the model is cut to the room (roof lifted, a height "slice"), yet the view out of the windows still
+   shows the outside, with no floaters.
+4. **Cinematic focus**: depth-of-field blur on what is not in focus, as in the screenshots.
+5. **Game-like chunk loading**: the scene streams in pieces near the viewer first, farther pieces later, no full-scene wait.
+6. **Phone fps back up**: phone optimisations we had earlier were lost; find what was removed and restore it, then more.
+- Rule for 3-6 (owner): modern methods only (papers, open code, open weights), independent AI judges asked at every decision.
+
+### 13 Dec, 11:30 IST: Nukxon-style items, judged and measured
+**Judges (three, independent).** All three agreed: (1) streamed chunks back as the tour format, no fixed 4 M splat budget, so
+phones get the viewer's own smaller budget again (this is both "chunk loading" and "phone fps"); (2) the room cut and height
+slice done per splat in the viewer engine (`setWorkBufferModifier` + `setParameter`, rebuilt only when the slider moves);
+(3) no `--filter-cluster` (it deletes the outside seen through the windows); (4) depth of field at most a hidden desktop option.
+Judge 1 noted the floater filter was already measured useless here (trial 7b: 0.06 % removed, nothing visible changed).
+**Built:** new copy `tour_r3lod` of run 7's switch room in the streamed format (`PUBLISH.json` "format": "lod", GitHub run
+49074249369). Earlier tours untouched.
+**Dollhouse, measured and dropped (local copy only, nothing published).** The per-splat cut works live (outside the room
+footprint and above a height hidden, WebGPU, `nammaOrbit` exposed for the camera). But viewed from above, a model filmed
+from a walk is a grey haze and streaks: large faint splats in the room's air that are never seen from the filmed path, and
+floor and wall tops never filmed from above. Hiding faint (alpha < 0.3–0.5) and large (> 0.15–0.3 m) splats only in the
+overview helped a little; a lower cutaway angle was no better. Nukxon's own dollhouse has the same smears at the windows
+(screenshots s12, s13). Decision: no splat dollhouse; the clean overview stays the 3D floor plan (solid walls).
+**Depth of field:** not built. The viewer's post-effect chain is not reachable from the page without another bundle patch,
+and judge 3 found blur reads as hiding defects on a real capture.
+
+### 13 Dec, 12:15 IST: how Nukxon gets a clean overview (read from their public pages and network traffic)
+- **Their scenes are not filmed.** The showcase "High-Rise Gym" is "Original scene by Mr Poly Ammi", a 3D artist's model.
+  nukxon.com/how: a Blender / 3ds Max / SketchUp / Unreal plugin; the artist places 2–3 "hotspots" per room, renders them
+  with Cycles/V-Ray etc. plus a denoiser, uploads, and Nukxon trains the splat in the cloud. Exact camera poses, noise-free
+  frames, any viewpoint including from above: nothing to cause floaters.
+- **What the tour loads** (showcase.nukxon.com/home-gym, files AES-encrypted, so only names, sizes and order were read):
+  6 cube-map faces per hotspot (`cameras/NukxonHotspot_00_{front,top,...}.nki`, ~0.5 MB each) shown first, so standing at a
+  marker is a sharp rendered 360° image; `mesh.nkm` (0.9 MB); a separate 6-face `far/` cube map plus `sky.nki` for what is
+  seen outside the windows (not geometry, so no floaters outside); `safe_volume.nkv` (walkable volume); `floor_plan.nki`;
+  `Mirror.glb`. The splat is prepared after those ("Preparing scene").
+- **What we can copy for a real capture:** (1) the overview as a mesh coloured from our splats (Matterport's dollhouse is a
+  textured mesh too), built from the mesh we already make for collision; (2) sharp 360° views at a few standing spots from
+  phone panoramas taken during capture (an SOP step), shown when the visitor stands on that marker; (3) the outside seen
+  through windows as a far cube map, so it never has floaters.
+
+## 13 Dec, 12:10 IST: overview as a coloured mesh, streamed copy measured, painted fix on a GPU
+
+**Overview button (built, tested locally, publishing as copy `tour_r3ov`)**
+- Source: the room mesh every run already makes (`mesh_tsdf.py`: depth rendered from the splats, TSDF fusion, colours from the real photos). Run 7's: 0.97 M faces, 26.95 dB on held-out frames.
+- `make_tour.overview()`: cut to the room box, ceiling removed (top 0.4 m), simplified to 184 k faces, recoloured from the full mesh, floor holes (dark mats, shiny floor) filled with a 4 cm grid coloured from nearby floor. 4.4 MB `overview.glb` + `overview.json`.
+- One-sided faces: walls between the camera and the room vanish, like a dollhouse. The camera goes to the side the filmed surfaces face (area-weighted wall normals), 50° down.
+- Page: cube button in the floor-plan bar (only shown when `overview.json` exists), "Back inside" restores the walk view; Escape too. `patch_js` exposes `window.nammaOrbit` (works on minified builds).
+- Checked on run 7's local copy: clean room from above, no haze, places in position, Back inside restores splats and the previous camera mode. 23/23 browser tests pass.
+- Built automatically from now on: new tours (`make_tour.build`) and every page update (`tour_publish.py` head).
+
+**Can the mesh make the walk view better? (measured on run 7, laptop)**
+- No as a replacement: the mesh scores 26.95 dB against the splats' 30.09 dB, and drawn together with the splats in walk mode it covers the real floor with flat grey patches where the mesh has holes. Kept only for the overview.
+- Possible later: mesh depth for a focus effect, and as the outside-the-window backdrop. Not built.
+
+**Streamed copy `tour_r3lod` (run 7, 4 levels: 1.5 M / 450 k / 150 k / 45 k splats)**
+- Live check passed: 6 spots match 0.92–0.97, zoom 1.0, direction 0°.
+- First picture at phone size, 9 Mbps / 150 ms (headless Chrome, laptop GPU, not a real phone): 6.5 s and 8.5 s. The single-file copy of the same model showed nothing within 60 s (78 MB).
+
+**Painted fix:** staged as job 20261213-064500-9a7e (the 03:22 test clip, Electrical panel 4, 7 painted dabs, 20 cm brush), running in `fix.yml`.
+
+**Still open today:** two-video test (big.yml 49071781637, running); cinematic focus (not built); real phone check of the streamed copy.
+
+## 13 Dec, 12:10 IST: two-video test (IMG_5012 + IMG_5013, station concourse) — join works, model fails
+- big.yml 49071781637, fast recipe; Kaggle queue 15 min, then the auto re-push started it at once. 65 min in all.
+- **Join: passed.** Both videos were joined into one walk; the camera solve kept one piece holding all 68 frames (68/68 registered, 7,627 points, 1.52 px). No manual placing needed.
+- **Model: failed.** 14.76 dB, SSIM 0.50; the tour (folder 20261213-0529-81b5…) opens to streaks from the start view. Gemini found 0 places.
+- Likely causes (not tested one by one): 68 frames for a 16 m concourse (3.4 per second, against 6 per second in the switch room); only 7.6 k sparse points; long open depth, shiny floor and moving people. The clips are 4K 60 fps HLG HDR; a frame extracted on the laptop looks normal, so HDR is not the main cause.
+- For a real multi-video test: 60–90 s per video, slow walk, overlap at the shared doorway, SDR 30 fps.
+
+## 13 Dec, 12:45 IST: overview live
+- Copy `tour_r3ov` (folder 20261211-1840-54bf…, streamed, from `tour_r3lod`): overview button shown, overview opens at phone size (375 px), "Back inside" restores the splats and the earlier camera mode. Live check passed.
+- First publish skipped the overview: the publish runner has no matplotlib. The floor fill now uses a numpy inside-outline test (checked on an L-shaped outline).
+- Small: the "Loading full detail %" pill and spot numbers stay on top of the overview while the splats stream in.
+- Painted fix (fix.yml 49077010589): still running at 12:43 IST.
+
+## 13 Dec, 13:45 IST: cinematic focus (copy `tour_r3fx`, folder 20261211-1840-9517…)
+- Engine's own depth of field (PlayCanvas 2.23 `CameraFrame.dof`) on the viewer's post-effect frame, which `patch_js` now exposes as `window.nammaCF`; splats write depth (`scene.gsplat.sceneDepthWrite`) so the blur follows real distance.
+- Focus follows the surface under the screen centre (collision ray, else the room box), eased; sharp band 35 % of the distance (min 0.35 m); blur radius 6 on computers, 4 (and the cheaper blur) on touch screens.
+- Settings > Cinematic focus Off/On (kept per browser), or `?focus=1`. Off by default. Needs Picture quality Balanced or High (the post-effect frame exists only with hpr=1). Turned off while the overview shows, back on after.
+- Measured on the laptop: 49 fps off, 40 fps on. Not measured on a phone.
+- Checked: local copy (door at 4.2 m sharp, near floor soft; extreme setting blurs everything, so depth works), Settings row at 375 px, overview on/off; live copy loads with focus on at 2.7 m and the overview button present. 23/23 browser tests pass.
+- Painted fix (fix.yml 49077010589): still running at 13:45 IST.
+
+## 13 Dec, 14:40 IST: painted fix moved to the first account; two-video rerun with 150 frames
+- Painted fix: the third push (namma-fix-20261213-064500-9a7e-r3) sat QUEUED on the second account for 1.5 h. Cancelled its GitHub run and deleted the push (new `kaggle-delete.yml`). `fix.yml` can now be started by hand with `account=first`; then the base run (run 7, on the second account) is read with the second account's token (first try failed with 403 on the base's output). Restaged as job 20261213-090500-9a80 (same clip and 7 painted dabs), running as fix.yml 49088843819.
+- Two-video test, cause of the failure (from its Kaggle log): frames chosen by the fast preset's rule, 3.3 per second of walking -> 68 frames for 20 s (correct by the rule; 60 fps is not the cause, I said wrongly earlier that it might be). And the dense start failed: "no frame agreed with its SfM points", so training started from the 7.6 k sparse points.
+- Rerun (big.yml 49088613345, kernel namma-twovid2, second account): same videos, 150 frames. Pass: one piece, score well above 14.76 dB, tour walks from one video's area into the other's.
+
+## 13 Dec, 15:20 IST: two-video rerun (150 frames) and painted-fix bug
+- Two-video rerun (big.yml 49088613345, 50 min, no queue): with 150 frames the camera solve **split into 2 pieces**; the largest holds 44 of 150 frames (7.3 s of walk, the Apollo Pharmacy side). That piece scores 26.09 dB / SSIM 0.91 (against 14.76 dB with 68 frames) and Gemini found 15 places (departure screens, Apollo Pharmacy, pay-and-use toilet, counters). Tour: namma-tour-2 Space, folder 20261213-0844-619b… (the first tour Space is full, 1 GB; publishing spilled over automatically). Checked in the browser: loads, recognisable, labels in place.
+- So: 68 frames = joined but blurry; 150 frames = sharp but split. Joining needs step 2 (place the second piece into the first from the frames both share), or longer overlapping video.
+- Painted fix crashed at its first pruning step: a list of nearby cameras reused the name `near`, the painted-area test (patch_train.py). Renamed to `by_dist`; restaged as 20261213-094000-9a81 on the first account (fix.yml 49093680648).
+
+## 13 Dec, 15:45 IST: painted fix ran end to end on the GPU
+- Job 20261213-094000-9a81, first account (fix.yml 49093680648), no queue: 13.9 min on Kaggle (frames 3.4, placing 5.4, retrain 5.1), 20 min with the tour.
+- The 7 painted dabs (brush 0.2 m) were used: only 1,969 old splats inside the paint were retrained (0.13 % of the room), against 2.5 % for run 11's ball. 56/56 clip frames placed; 102 old frames that see the spot kept in training; light matched (32.7 -> 40.3 dB).
+- No harm: clip frames it never trained on 29.92 -> 29.92 dB; the spot from the original walk 30.59 -> 30.59; far views 58-67 dB against the old model (unchanged). This spot was not damaged, so it proves the painted path runs and touches only the paint, not a repair (run 11 proved repair).
+- Tour: namma-tour-2 Space, folder 20261213-0938-71c9…; opened, loads.
+- Not tested: a real upload from the owner's browser; a spot re-filmed in different light.
+- Note: the first tour Space is full (1 GB); new tours now go to namma-tour-2 automatically.
+
+### 13 Dec, 18:25 IST: "Add a room" built after two independent reviews
+- Owner asked for a whole building from one video per room. Research: COLMAP's own way to extend a model (mapper with the old
+  model as input, old cameras fixed: pycolmap 4 `fix_existing_frames`), then retrain only the new room (our spot fix, CL-Splats).
+- Two independent judges reviewed the plan against the real code: both "sound with fixes"; two blockers (database rebuilt
+  from scratch would crash the mapper; the world re-centred by every tool would shift the building). Both fixed. Details in
+  docs/ROOMS_PLAN.md, "Review by two independent judges".
+- New: final/room_register.py, final/norm_fix.py; room mode in patch_job.py and patch_train.py; mesh from model.ply; a run
+  can take one time window of a video (VIDEO_FROM / VIDEO_TO).
+- Test started: room 1 = first 5 min of the house video (BIGRUN n10, second account). Room 2 (4:50-9:00) goes on top of it
+  when room 1 is done. Pass marks: 70 %+ of room 2's frames placed, doorway link, room 2 held-out frames near a normal run's
+  score, room 1 unchanged away from the door, one tour you can walk from room 1 into room 2.
+- Still waiting: piece 1b (IMG_5012 alone, first account) for the splatreg join test.
+- 13 Dec, 18:45 IST: room 1 on 0-5 min was wrong: the owner says those minutes (office, bedroom) were badly filmed, and the
+  run had kept few frames there. Frames of run 8 (every 20th) show the house in order: office, bedroom, stairs, dining, living
+  room, front door, kitchen (~11:00-13:00), hall, family room (~13:00-15:10), gym. The test now uses kitchen -> hall -> family
+  room: two real rooms joined by a short hall. The first try also failed before training (Kaggle download of a just-created
+  dataset, 404); no GPU time used.
+- 13 Dec, 19:35 IST: splatreg join of the two station videos (join.yml 49116102269, CPU, 2.5 min): NOT trustworthy. Piece 1
+  (IMG_5012, run 20261213-1212: 50/50 frames, 26.06 dB, 7 places) and piece 2 (IMG_5013, 20261213-1112). Both tries
+  (robust, features) "converged" but with confidence 0.0, no fit error, scale left at exactly 1.0 (two separate solves have
+  different scales, so 1.0 means no scale was found) and only 8.4 % of piece 2 within two voxels of piece 1; the features try
+  flagged itself ambiguous. Likely cause: the clips share only the exit seen for a few seconds. No tour built from it.
+  Next for these clips: place by hand (3 matching points) or film with a 3-5 s overlap through the shared doorway.
+- 13 Dec, 22:40 IST: room 1 (kitchen, house video 10:40-13:10) done on the first account after 2 h 15 min queued on the
+  second (that copy deleted): 400/400 frames in one model, 27.50 dB held-out (29.89 exposure-fair), SSIM 0.956, 31 places,
+  51.4 m2 walkable, norm.json written. Results 20261213-1555, tour on namma-tour-2 (first Space full). Room 2 (family room,
+  12:58-15:30) started on top of it (FASTRUN n15, kernel namma-room2).
+- 14 Dec, 00:35 IST: ROOM 2 ADDED (family room, house video 12:58-15:30, onto the kitchen; fast.yml 49138705906, first
+  account, 30 min queued then 51.5 min on Kaggle: frames 14.1, placing 26.3, retraining 11.1).
+  Placing PASSED: 400/400 new frames placed, 0 kitchen frames lost, kitchen cameras moved 1e-14 (fixed), 55 doorway frames
+  linked (median 19 shared points), largest jump 3.4x the usual step, reprojection 1.10 px.
+  Kitchen not harmed: old frames near the doorway 28.03 -> 28.27 dB. Far kitchen views 27.8-28.4 dB against the kitchen-only
+  model: they changed (family-room splats now visible through the doorway); not separately checked.
+  Family room quality LOWER: held-out family-room frames 22.51 dB (24.56 exposure-fair) against 27.50 / 29.89 for the kitchen
+  as a normal run. Seen in the tour: same room, right place, softer (smears on the ceiling, rug and glass door). Cause (my
+  reading, not tested): the room got 214k splats and 12k steps from 30k sparse seeds, a normal room gets 1 M splats, 15k
+  steps and a dense start. Fix to try: dense start + the normal splat budget for the new room.
+  One tour, one load, both rooms, floor plan of both, 6 spots, 31 places: namma-tour-2 20261213-1711-6693...
+- 14 Dec: official 17 Dec schedule (owner): we present 15:00-15:15 (after lunch). 23 other teams, not the 11 we profiled:
+  Epic Stars 09:00, teamFaah() 09:15, teamCookie() 09:30, StarDust 10:00, SpatialX 10:15, Matrix 10:30, CodeManiacs 10:45,
+  ChipsNCookies 11:00, CheckMate 11:15, NoGrass 11:30, Palak Sharma 11:45, rpk 12:00, mcarkade 12:15, Claudus 12:45,
+  Triple Musketeer 14:00, Sunday Wasters 14:15, Kirk-Innovations 14:30, Team Kaish 14:45, US 15:00, One Beyond 15:15,
+  Splats 15:45, TESSERACTION 16:15, ply 16:30. Research on the 15 unknown teams started (public GitHub and web).
+- 14 Dec: research on the 15 unknown finalists (public GitHub/web; their own claims, not measured; demos mostly not opened).
+  Public work found for 6: teamFaah() (pranjal-kumar-0/namma-space, pushed 13 Dec: Polycam LiDAR mesh, WebXR AR with printed
+  QR markers, voice search, spoken turns, QR share links, pitch deck with "[TBD]" for unmeasured numbers); Splats
+  (HotMochaaa/Splats: COLMAP + Brush, claims 32.14 dB room / 30.08 dB 16.5 m corridor, new videos registered onto fixed
+  camera poses, YOLOv8+SAM2+CLIP places, Recast navmesh, no AR); CheckMate (4 rooms with Brush, ICP joins, capture-quality
+  score, multiplayer, 29-71 MB per room); One Beyond (ReSplat 8-view, 3-view-checked places, review queue, "quality
+  unverified"); Team Kaish (Postshot, ~65 m2, 3 M splats, hand places, one person); Palak Sharma (Scaniverse + SuperSplat,
+  PlayCanvas, hand places). Nothing public: Epic Stars, teamCookie(), SpatialX, CodeManiacs, ChipsNCookies, mcarkade, Triple
+  Musketeer, Kirk-Innovations, TESSERACTION. None publishes an AI assistant that acts in the scene, painted spot repair, or
+  adding a room as a product feature. Threats: Splats on picture score and joining videos; teamFaah() and Hustlers on AR.
+- 14 Dec: rivals' code read (3 readers). How their scores are measured:
+  Splats 30.08 dB = held-out, raw, at 1280x720 (Brush --max-resolution 1280), no colour fit; better source video (4K120, ProRes);
+  their 32.14 dB is README-only. Claudus 29.15 = every 20th frame held out, masked, 1600 px, raw. StarDust: trains on all frames,
+  no held-out score. Sher110106 23.72 = same protocol as ours. CheckMate: no score at all. Kaish: no score; "60 FPS" is a hard-coded
+  string. We already train MCMC + bilateral grid (the main Brush/StarDust settings). AR: none of Ply, teamFaah, Hustlers has an on-device
+  accuracy number; Ply locks an ArUco sheet through WebXR camera-access (code proprietary, not copied); teamFaah never detects its QR.
+- 14 Dec built: scripts/route_eval.mjs (Claudus-style all-pairs check: every ordered pair of places, normal and step-free, each route
+  sampled every 2.5 cm against the walkable grid and step height, clearance, detour, ms). Live tours: switch room 30/30 clean,
+  station 210/210, kitchen 12/12, kitchen+family 2/2 (step-free 0/2: the joined doorway reads as a step, to check), local LOD copy 182/182.
+  All with 0.25 m body radius kept (min clearance 0.3 m). v3_qa.py now also writes heldout_psnr_1280_raw (rivals' protocol) on the
+  next run.
+- 14 Dec family-room rerun (dense start + full budget, run 49189601632, results 20261214-0108): placing passed again (400/400,
+  55 doorway frames, old cameras unmoved); 1.44 M splats; held-out raw 22.84 dB (first try 22.51), fair 25.44 (24.56). The dense
+  start and splat budget were not the cause of the soft family room; most likely the footage itself. Tour
+  20261214-0108-d8c1a1ab74c3bee69686 on namma-tour-2 (88 MB single file, slow to load).
+- 14 Dec owner: no printed markers for AR (bad UX). 4K: we already film whatever the phone gives and shrink to 1440 with an area
+  filter, so "film 4K" is not a new gain; the 4K-crop training test lost. Correction to my advice.
+- 14 Dec built (owner approved "ok"): colab/real_scenes/final/floater_filter.py, the rivals' clean-up rules (low opacity, huge,
+  ray-carved free space, walk bubble 0.15 m at 0.15-2.05 m, statistical outliers), each applied only if held-out raw PSNR drops
+  <= 0.10 dB (Sher's gate); wired into v3_qa.py before model.ply/model.splat export (QA_FLOATERS=0 turns it off); metrics gain
+  floaters{} and heldout_psnr_web_raw (the score of the model the tour ships). tests/v3/test_floater_filter.py passes (synthetic
+  room: no wall splat removed, 40/40 floaters, a costly step undone). Not yet run on a real model.
+- 14 Dec owner: proprietary LICENSE added (all rights reserved, no AI training/indexing/scraping/TDM, judges may evaluate for the competition only, third-party licences untouched), README section rewritten, new tour pages get <meta name=robots content=noindex,nofollow,noarchive,noai,noimageai>. Both GitHub repos (RazyAnas/NAMMA, SuryanshSinha2801/NAMMA) are already private. Licence is on round3/finale only until merged to main.
+- 14 Dec owner: block every crawler/AI. robots.txt (all bots + 37 named AI/data crawlers: Disallow /), ai.txt, /.well-known/tdmrep.json (TDM reserved), LICENSE.txt added to the repo root and uploaded to the root of all 5 tour Spaces (workflow space-root.yml; tour_publish.root_files does it on every publish). Checked live: ai.txt, tdmrep.json, LICENSE.txt are served; robots.txt is NOT: the static.hf.space host serves Hugging Face's own robots.txt (User-agent: * Allow: /), so per-page <meta name=robots noindex,noai> (new tours + Space index page) is what crawlers see. Old tour pages lack the meta tag (not touched).
+- 14 Dec AR relocalisation research (no markers). Best proven for our setup: our own hloc model on a server (7-Scenes 95.7 % within
+  5 cm/5 deg, Cambridge 11 cm median; Apache-2.0) + WebXR page fusing several fixes with the phone's own tracking. Proof of the
+  web form: CMU OpenFLAME (hloc server + WebXR, fix every 1 s, >=3 fixes, average of best 5: median 7.2 cm / 3 deg; repo has no
+  licence, reference only). Multi-frame gain: LaMAR phone queries 54 % -> 69 % within 10 cm/1 deg. Fusion recipe as in Niantic
+  VPS2 temporal fusion, MultiSet background relocalisation (every 30 s), MobileARLoc (3 fixes, geometric median, reject > 0.4 m/4 deg).
+  Hosted fallback: MultiSet web SDK (Android Chrome, splat .ply + poses upload, vendor claims sub-5 cm; 30-day trial, watermark;
+  owner must sign up). Immersal: free tier 100 images/map, web sample needs Pro. Niantic/Vuforia/ARCore anchors: native only.
+  STDLoc best numbers (0.76 cm 7-Scenes) but needs new training per scene = experiment; not chosen.

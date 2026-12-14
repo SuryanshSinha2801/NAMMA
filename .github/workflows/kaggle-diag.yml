@@ -1,0 +1,61 @@
+# Why do our jobs sit "queued" when a 1-minute GPU test starts at once? (12 Dec)
+# Per account: copy the queued job's settings (GPU type, internet, attached data) onto a trivial 1-minute script under a
+# new name (the queued job is not touched); if that also queues, try the same without internet and data.
+name: kaggle-diag
+on:
+  workflow_dispatch:
+  push:
+    branches: [round3/finale]
+    paths: [.github/workflows/kaggle-diag.yml]
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - account: second
+            stuck: namma-fix-20261213-032230-3e63-r3
+          - account: first
+            stuck: namma-speed
+    steps:
+      - run: pip install -q kaggle==2.2.5
+      - name: Same settings as the queued job, then without internet and data
+        env:
+          KAGGLE_API_TOKEN: ${{ matrix.account == 'first' && secrets.KAGGLE_TOKEN || secrets.KAGGLE_TOKEN_BACKUP }}
+          STUCK: ${{ matrix.stuck }}
+        run: |
+          python - <<'PY'
+          import json, os, subprocess, time
+          from kaggle.api.kaggle_api_extended import KaggleApi
+          A = KaggleApi(); A.authenticate(); u = A.config_values['username']
+          def kg(*a):
+              r = subprocess.run(['kaggle', *a], capture_output=True, text=True); return (r.stdout + r.stderr).strip()
+          stuck = os.environ['STUCK']
+          print('account', u, '| stuck job:', kg('kernels', 'status', f'{u}/{stuck}')[-90:])
+          os.makedirs('meta', exist_ok=True); kg('kernels', 'pull', f'{u}/{stuck}', '-p', 'meta', '-m')
+          m = json.load(open('meta/kernel-metadata.json'))
+          keep = {k: m.get(k) for k in ('enable_gpu', 'enable_internet', 'machine_shape', 'dataset_sources', 'kernel_sources', 'competition_sources', 'model_sources')}
+          print('stuck job settings:', json.dumps(keep))
+          def trial(slug, net, data, minutes=8):
+              os.makedirs(slug, exist_ok=True)
+              open(f'{slug}/t.py', 'w').write('import torch\nprint("cuda", torch.cuda.is_available(), torch.cuda.device_count())\n')
+              meta = dict(id=f'{u}/{slug}', title=slug, code_file='t.py', language='python', kernel_type='script', is_private=True,
+                          enable_gpu=True, enable_internet=net, machine_shape=m.get('machine_shape') or 'NvidiaTeslaT4')
+              if data:
+                  for k in ('dataset_sources', 'kernel_sources', 'model_sources'):
+                      if m.get(k): meta[k] = m[k]
+              json.dump(meta, open(f'{slug}/kernel-metadata.json', 'w'))
+              print(f'{slug} (internet {net}, data {data}) push:', kg('kernels', 'push', '-p', slug)[-160:])
+              t0, st = time.time(), ''
+              while time.time() - t0 < minutes * 60:
+                  time.sleep(20); s = kg('kernels', 'status', f'{u}/{slug}').lower()
+                  if s != st: print(f'  [{(time.time() - t0) / 60:4.1f} min]', s[-70:]); st = s
+                  if any(w in s for w in ('complete', 'error', 'cancel', 'running')): break
+              return 'started' if any(w in st for w in ('complete', 'running')) else st[-60:]
+          # step 10 (13 Dec, 04:25 UTC): the test fix job (third push) is still queued on the second account. Can a bare
+          # GPU job start right now on each account? Nothing is deleted.
+          print('bare GPU job:', trial('namma-diag-bare10', True, False, 8))
+          print('bare job cleanup:', kg('kernels', 'delete', f'{u}/namma-diag-bare10', '-y')[-60:])
+          PY

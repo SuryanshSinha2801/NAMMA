@@ -77,8 +77,11 @@ def load_model():
 def prepare(data_dir, out, every=4, chunk=8):
     import cv2, gc, torch
     from datasets.colmap import Parser
-    t0 = time.time(); p = Parser(data_dir, factor=1, normalize=True, test_every=8); os.makedirs(f'{out}/und', exist_ok=True)
+    import norm_fix                                                                          # a building's world (norm.json, add a room)
+    t0 = time.time(); p = norm_fix.fix(Parser(data_dir, factor=1, normalize=True, test_every=8), data_dir); os.makedirs(f'{out}/und', exist_ok=True)
     train = [i for i in range(len(p.image_names)) if i % 8 != 0][::max(1, int(os.environ.get('NM_TRAIN_EVERY') or 1))]
+    if os.environ.get('DENSE_ONLY_PREFIX'):                                                  # add a room: depth only from the new room's frames
+        train = [i for i in train if p.image_names[i].startswith(os.environ['DENSE_ONLY_PREFIX'])]
     pick = train[::max(1, every)]; paths = []; small = []
     for i in pick:
         cid = p.camera_ids[i]; im = cv2.imread(p.image_paths[i])

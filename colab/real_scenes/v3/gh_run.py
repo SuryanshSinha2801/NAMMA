@@ -4,16 +4,27 @@ GitHub's runners can. input -> private Kaggle dataset (DL3DV frames are fetched 
 RUN.json: n         run counter: change it to start a run (0 = do nothing)
           collect   true: push nothing, just wait for the job already on Kaggle and collect its outputs
           source    dl3dv:auto | dl3dv:<scene hash> | dl3dv-video:<hash> | kaggle:<owner>/<dataset> (a video or frames already
-                    on Kaggle) | hf:<owner>/<dataset>:<path of a video> (private HF dataset, e.g. the app's inbox)
+                    on Kaggle) | hf:<owner>/<dataset>:<path of a video> (private HF dataset, e.g. the app's inbox);
+                    several videos of one venue: hf:<owner>/<dataset>:<path 1>,<path 2> (joined in that order), or a Kaggle
+                    dataset holding several videos (joined in name order)
           kaggle_user, env (overrides run.py settings, e.g. {"STEPS": "30000", "PREVIEW": "7000"})
+          backend   "modal": run the job on a rented card instead of Kaggle (gpu, hours, image: see big_gpu.py); the inputs
+                    are still taken from Kaggle datasets, the tour is built and published here as usual
+          runner_env  settings for the tour build on the runner (e.g. {"TOUR_FORMAT": "lod"})
+          places    "gemini" (default when the GEMINI_API_KEY secret exists) or "off"; places_frames (40): frames asked
 Secrets: KAGGLE_API_TOKEN (contents of ~/.kaggle/access_token), HF_TOKEN (write; "Agree" clicked on DL3DV/DL3DV-Benchmark)."""
 import glob, json, os, shutil, subprocess, sys, time
 V = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, V)
 cfg = json.load(open(os.environ.get('RUN_JSON') or f'{V}/RUN.json'))                     # RUN_JSON: the inbox runner's settings
 import kaggle_io                                                                              # the Kaggle account is the token's own
 KU = kaggle_io.account(cfg); KID = f"{KU}/{cfg.get('kernel', 'namma-v3')}"                      # inbox jobs: their own kernel
+FROM = cfg.get('from_user') or KU      # patch runs: the account the earlier run and the clip live on; its token is KAGGLE_FROM_TOKEN
+TOKENS = {FROM: os.environ['KAGGLE_FROM_TOKEN']} if FROM != KU and os.environ.get('KAGGLE_FROM_TOKEN') else {}
 if os.environ.get('COLLECT'): cfg['collect'] = True                                       # the workflow's follow-up jobs
 OUT = os.path.abspath('out'); T0 = time.time(); RUN = time.strftime('%Y%m%d-%H%M')
+BACKEND = cfg.get('backend', 'kaggle')                 # 'modal' (11 Dec): the same job on a rented card (v3/big_gpu.py, v3/modal_app.py)
+MRUN = str(cfg.get('modal_run') or RUN)                # its name on the Modal volume ("collect" names the earlier run to fetch)
+os.environ.update({k: str(v) for k, v in cfg.get('runner_env', {}).items()})   # settings of the tour build on this runner
 
 def say(*a): print(f'[{(time.time() - T0) / 60:5.1f} min]', *a, flush=True)
 
@@ -42,7 +53,8 @@ if not cfg.get('n'): say('RUN.json n = 0: nothing to do'); sys.exit(0)
 assert os.environ.get('KAGGLE_API_TOKEN'), 'add the repository secret KAGGLE_API_TOKEN (contents of ~/.kaggle/access_token)'
 src = cfg['source']; env = dict(cfg.get('env', {})); info = dict(source=src, github_run=RUN)
 if cfg.get('collect'):                         # only wait for the version already on Kaggle and collect it (e.g. after a cancelled run)
-    say('collect only: no new Kaggle version'); t_push = 0
+    say('collect only: no new Kaggle version'); t_push = 0; s = 'complete'
+    if BACKEND == 'modal': assert cfg.get('modal_run'), 'collect on Modal: name the run to fetch in "modal_run"'
 else:
     if src.startswith('dl3dv:'):
         tok = os.environ.get('HF_TOKEN'); assert tok, 'add the repository secret HF_TOKEN (after clicking Agree on DL3DV/DL3DV-Benchmark)'
@@ -108,8 +120,13 @@ else:
             if path_.endswith('.json'):                                                  # the app's parts -> one video
                 import inbox; m = inbox.assemble(repo_, path_, 'in/video', os.environ.get('HF_TOKEN')); ext = os.path.splitext(m.get('name', ''))[1] or '.mp4'
                 os.rename('in/video', f'in/video{ext}')
+            elif ',' in path_:                                                            # several videos, one per wing (12 Dec):
+                for k, pp in enumerate(x.strip() for x in path_.split(',') if x.strip()):  # the job joins them in this order
+                    e2 = os.path.splitext(pp)[1] or '.mp4'
+                    shutil.move(hf_hub_download(repo_, pp, repo_type='dataset', token=os.environ.get('HF_TOKEN'), local_dir='dl'), f'in/video{k + 1:02d}{e2}')
+                    say('video', k + 1, pp, f"{os.path.getsize(f'in/video{k + 1:02d}{e2}') / 1e6:.0f} MB")
             else: shutil.move(hf_hub_download(repo_, path_, repo_type='dataset', token=os.environ.get('HF_TOKEN'), local_dir='dl'), f'in/video{ext}')
-            say('video', path_, f"{os.path.getsize(f'in/video{ext}') / 1e6:.0f} MB")
+            if os.path.exists(f'in/video{ext}'): say('video', path_, f"{os.path.getsize(f'in/video{ext}') / 1e6:.0f} MB")
             json.dump(dict(title=slug, id=DS, licenses=[dict(name='other')]), open('in/dataset-metadata.json', 'w'))
             say(kg('datasets', 'create', '-p', 'in', '-q')[1][-300:]); kaggle_io.wait_ready(DS, say)
         datasets, env['SOURCE'] = [DS], f'kaggle:{slug}'
@@ -139,6 +156,38 @@ else:
         info['sample_input'] = rel
     elif src.startswith('reuse:'):                                                            # an earlier run's frames + camera model
         datasets, env['REUSE'] = [], '1'; info['reuse'] = src[6:]                                # (its Kaggle output; own account)
+    elif src.startswith('patch:'):
+        assert FROM == KU or TOKENS.get(FROM), f'from_user {FROM}: KAGGLE_FROM_TOKEN is not set'    # fix one spot (final/patch_job.py, 12 Dec)
+        clip = cfg.get('clip', '')                                                            # earlier run's output + the re-filmed clip
+        if clip.startswith('hf:'):                     # sent from a tour (fix_inbox.py): the clip is in a private HF dataset -> a Kaggle dataset
+            from huggingface_hub import hf_hub_download
+            repo_, path_ = clip[3:].split(':', 1); cj = path_.split('/')[0]; cds = f"{KU}/namma-fixclip-{cj}"[:60]
+            rc, st = kg('datasets', 'status', cds, check=False)
+            if rc or not st.strip().lower().endswith('ready'):
+                os.makedirs('clip_in', exist_ok=True)
+                shutil.move(hf_hub_download(repo_, path_, repo_type='dataset', token=os.environ.get('INBOX_HF_TOKEN') or os.environ.get('HF_TOKEN'), local_dir='clip_dl'), 'clip_in/video.mp4')
+                say('clip', f"{os.path.getsize('clip_in/video.mp4') / 1e6:.0f} MB")
+                json.dump(dict(title=cds.split('/')[1], id=cds, licenses=[dict(name='other')]), open('clip_in/dataset-metadata.json', 'w'))
+                say(kg('datasets', 'create', '-p', 'clip_in', '-q')[1][-200:]); kaggle_io.wait_ready(cds, say)
+            clip = f'kaggle:{cds}'
+        assert clip.startswith('kaggle:'), 'patch: name the re-filmed clip as "clip": "kaggle:<dataset>" or "hf:<repo>:<path>"'
+        ds_ = clip[7:] if '/' in clip[7:] else f'{FROM}/{clip[7:]}'
+        with kaggle_io.as_user(TOKENS.get(ds_.split('/')[0])): rc, st = kg('datasets', 'status', ds_, check=False)
+        if rc or 'ready' not in st.lower(): sys.exit(f'clip dataset {ds_} is not ready: nothing started')
+        datasets = [ds_]; env.update(PATCH='1', SOURCE=f'kaggle:{ds_.split("/")[-1]}'); env.setdefault('FAST', '1'); info['patch_base'] = src[6:]
+        sp_ = cfg.get('spot')                                                                 # the spot marked in the tour: [x, y, z, r] (room
+        if isinstance(sp_, dict):                                                             # metres), or {space, folder, n}: fix n of that
+            from huggingface_hub import hf_hub_download                                       # tour's pois.json (never printed: public log)
+            fx = json.load(open(hf_hub_download(sp_['space'], f"{sp_['folder']}/pois.json", repo_type='space', local_dir='spot_dl',
+                                                token=os.environ.get('HF_SPACE_TOKEN') or os.environ.get('HF_TOKEN')))).get('fixes') or []
+            assert len(fx) >= int(sp_.get('n', 1)) >= 1, f"the tour has {len(fx)} marked spots, not spot {sp_.get('n', 1)}"
+            f_ = fx[int(sp_.get('n', 1)) - 1]; sp_ = list(f_['pos']) + [f_.get('r', 1.2)]
+            if f_.get('pts'): cfg['paint'] = dict(b=f_.get('b', 0.2), pts=f_['pts'])          # a painted area of that tour
+        if sp_: assert len(sp_) == 4 and all(isinstance(v, (int, float)) for v in sp_), 'spot: [x, y, z, r] in metres'; env['PATCH_SPOT'] = ','.join(f'{float(v):.4f}' for v in sp_); info['spot'] = True
+        pa_ = cfg.get('paint')                                                                # painted dabs (13 Dec): "b;x,y,z;x,y,z..." room metres
+        if pa_ and pa_.get('pts'):
+            assert sp_, 'paint needs the spot too (its centre and size)'
+            env['PATCH_PAINT'] = f"{float(pa_.get('b', 0.2)):.3f};" + ';'.join(','.join(f'{float(v):.3f}' for v in q) for q in pa_['pts'][:600]); info['paint'] = len(pa_['pts'][:600])
     elif src.startswith('kaggle:'):
         ds_ = src[7:] if '/' in src[7:] else f'{KU}/{src[7:]}'                                  # no owner named: the token's own account
         rc, st = kg('datasets', 'status', ds_, check=False)                                     # (e.g. an inbox job's video, namma-in-<job>)
@@ -146,37 +195,83 @@ else:
         datasets, env['SOURCE'] = [ds_], f'kaggle:{ds_.split("/")[-1]}'
     else: sys.exit(f'unknown source {src}')
 
-    if cfg.get('only_if_idle'):                # never beside another of the owner's Kaggle jobs (one GPU session at a time)
+    # The camera solve's NetVLAD weights (530 MB, MIT) come from one university server; on 10 Dec it answered 429 and a run
+    # stopped. A private copy on this Kaggle account is attached to every job (final/sfm_hloc.py looks there first); if the
+    # copy cannot be made now, the job still tries the download itself, then another model.
+    WDS = f'{KU}/namma-weights'
+    try:
+        rc, st = kg('datasets', 'status', WDS, check=False)
+        if rc or 'ready' not in st.lower():
+            os.makedirs('wts', exist_ok=True); wf = 'wts/VGG16-NetVLAD-Pitts30K.mat'
+            for k in range(4):
+                if subprocess.run(f'curl -fsSL --retry 3 --retry-delay 20 -o {wf} https://cvg-data.inf.ethz.ch/hloc/netvlad/Pitts30K_struct.mat', shell=True).returncode == 0: break
+                time.sleep(40 * (k + 1))
+            assert os.path.exists(wf) and os.path.getsize(wf) > 1e8, 'the weights could not be downloaded here either'
+            json.dump(dict(title='namma-weights', id=WDS, licenses=[dict(name='other')]), open('wts/dataset-metadata.json', 'w'))
+            say(kg('datasets', 'create', '-p', 'wts', '-q')[1][-200:]); kaggle_io.wait_ready(WDS, say)
+        datasets = list(datasets) + [WDS]; say('camera-solve weights: the copy on Kaggle is attached')
+    except Exception as e: say('camera-solve weights: no copy on Kaggle (the job downloads them itself):', str(e)[:160])
+
+    if BACKEND == 'modal':                     # the rented card: stage the same inputs, run, wait (the log streams here)
+        import big_gpu
+        t_push = time.time(); stage('training')
+        s = big_gpu.run(cfg, env, datasets, f'{KU}/{src[6:]}' if src.startswith('reuse:') else '', MRUN, kg, say)
+    if BACKEND != 'modal' and cfg.get('only_if_idle'):   # never beside another of the owner's Kaggle jobs (one GPU session at a time)
         b = kaggle_io.busy(KU, say)
         if b: sys.exit(f'another Kaggle job is running or queued ({b}): nothing started. Push again when it has finished.')
-    # the Kaggle job = v3/run.py with these settings in front, plus the input dataset
-    os.makedirs('kern', exist_ok=True)
-    meta = json.load(open(f'{V}/kernel-metadata.json')); meta.update(id=KID, title=KID.split('/')[1], dataset_sources=datasets)
-    meta['kernel_sources'] = [k for k in meta.get('kernel_sources', []) if k.startswith(KU + '/')]   # another account's build cache: not usable
-    if src.startswith('reuse:'):
-        assert f'{KU}/{src[6:]}' != KID, 'reuse: the job must not overwrite the run it reuses (use another kernel name)'
-        meta['kernel_sources'].append(f'{KU}/{src[6:]}')
-    json.dump(meta, open('kern/kernel-metadata.json', 'w'))
-    code = open(f'{V}/run.py').read(); first = 'import glob, json, os, shutil, subprocess, sys, time\n'; assert first in code
-    code = code.replace(first, first + f'os.environ.update({json.dumps(env)})  # set by gh_run.py\n', 1)
-    open('kern/run.py', 'w').write(code); say('job settings', env, 'inputs', datasets)
-    say(kg('kernels', 'push', '-p', 'kern')[1][-400:]); t_push = time.time(); stage('training')
+    if BACKEND != 'modal':
+        # the Kaggle job = v3/run.py with these settings in front, plus the input dataset
+        os.makedirs('kern', exist_ok=True)
+        meta = json.load(open(f'{V}/kernel-metadata.json')); meta.update(id=KID, title=KID.split('/')[1], dataset_sources=datasets)
+        meta['kernel_sources'] = [k for k in meta.get('kernel_sources', []) if k.startswith(KU + '/')]   # another account's build cache: not usable
+        if src.startswith(('reuse:', 'patch:')):
+            assert f'{FROM}/{src[6:]}' != KID, 'reuse/patch: the job must not overwrite the run it starts from (use another kernel name)'
+            meta['kernel_sources'].append(f'{FROM}/{src[6:]}')
+        fetch = None
+        if not cfg.get('attach'):                 # 12 Dec: attached inputs keep a GPU job queued for hours; the job fetches them
+            fetch = kaggle_io.links(meta.get('dataset_sources') or [], meta.get('kernel_sources') or [], say, TOKENS)   # itself instead
+            meta['dataset_sources'], meta['kernel_sources'] = [], []
+        json.dump(meta, open('kern/kernel-metadata.json', 'w'))
+        code = open(f'{V}/run.py').read(); first = 'import glob, json, os, shutil, subprocess, sys, time\n'; assert first in code
+        code = code.replace(first, first + f'os.environ.update({json.dumps(env)})  # set by gh_run.py\n'
+                            + (f'NAMMA_FETCH = {json.dumps(json.dumps(fetch))}  # input links (private job; never printed; too long for an environment variable)\n' if fetch else ''), 1)
+        open('kern/run.py', 'w').write(code); say('job settings', env, 'inputs', datasets)
+        say(kg('kernels', 'push', '-p', 'kern')[1][-400:]); t_push = time.time(); stage('training')
 
-seen, last, s = False, '', ''
-while time.time() - T0 < 345 * 60:
-    time.sleep(60); rc, s = kg('kernels', 'status', KID, check=False); s = s.lower()
+if cfg.get('collect') and os.environ.get('COLLECT_KERNEL'):   # the job may have been pushed again as <kernel>-r2 / -r3 (below)
+    KID = os.environ['COLLECT_KERNEL']; say('collect:', KID.split('/')[1])
+seen, last, ran, tries = False, '', False, 1
+if BACKEND != 'modal': s = ''                          # Kaggle: the status is polled below; Modal: big_gpu.run has already waited
+REQUEUE = float(cfg.get('requeue_min', 15))            # 13 Dec: run 11's push sat "queued" 2 h on one account and 1 h 20 min on the
+while BACKEND != 'modal' and time.time() - T0 < 345 * 60:   # other while fresh 1-minute GPU jobs started at once on both; a new push
+    time.sleep(60); rc, s = kg('kernels', 'status', KID, check=False); s = s.lower()          # of the same job then ran within minutes
     if rc: say('status check failed:', s[-150:]); continue
     if s != last: say('status:', s[-100:]); last = s
+    if 'running' in s: ran = True
+    if ('queued' in s and not ran and not cfg.get('collect') and t_push and tries < 3 and REQUEUE > 0
+            and time.time() - t_push > REQUEUE * 60):  # still queued: remove that push (never ran, no output) and push it again
+        say(f'queued for {(time.time() - t_push) / 60:.0f} min: removing that push and pushing the job again'); kg('kernels', 'delete', KID, '-y', check=False)
+        tries += 1; KID = f"{KU}/{cfg.get('kernel', 'namma-v3')}-r{tries}"; m_ = json.load(open('kern/kernel-metadata.json'))
+        m_.update(id=KID, title=KID.split('/')[1]); json.dump(m_, open('kern/kernel-metadata.json', 'w'))
+        say(kg('kernels', 'push', '-p', 'kern')[1][-200:]); t_push = time.time(); last = ''; continue
     if 'running' in s or 'queued' in s: seen = True
     if 'error' in s or 'cancel' in s: break
     if 'complete' in s and (seen or time.time() - t_push > 900): break                    # (the previous version also reads 'complete')
 ok = 'complete' in s
+LATE = 240                                              # minutes; only in workflows with a follow-up job (they set COLLECT). Run 4 (10 Dec) came back after 308 min (115 of them in Kaggle's
+if ok and BACKEND != 'modal' and os.environ.get('COLLECT') == '' and os.environ.get('GITHUB_OUTPUT') and time.time() - T0 > LATE * 60:   # queue) and its tour build was cut
+    say(f'finished on Kaggle after {(time.time() - T0) / 60:.0f} min: results and tour are left to the next job, which has a full 6 hours')
+    open(os.environ['GITHUB_OUTPUT'], 'a').write(f'still_running=true\nkernel={KID}\n'); sys.exit(0)
 if 'running' in s or 'queued' in s:                     # longer than one GitHub job (6 h): the workflow's next job collects it
     say('still running on Kaggle after', round((time.time() - T0) / 60), 'min: the next job collects it'); stage('training', note='still training')
-    if os.environ.get('GITHUB_OUTPUT'): open(os.environ['GITHUB_OUTPUT'], 'a').write('still_running=true\n')
+    if os.environ.get('GITHUB_OUTPUT'): open(os.environ['GITHUB_OUTPUT'], 'a').write(f'still_running=true\nkernel={KID}\n')
     sys.exit(0)
 
-os.makedirs(OUT, exist_ok=True); kg('kernels', 'output', KID, '-p', OUT, '-o', '--page-size', '200', check=False)
+os.makedirs(OUT, exist_ok=True)
+if BACKEND == 'modal':
+    import big_gpu
+    if not big_gpu.fetch(MRUN, OUT, say) and ok: ok, s = False, 'the Modal job was cut off before its end (no done.json)'
+else: kg('kernels', 'output', KID, '-p', OUT, '-o', '--page-size', '200', check=False)
 json.dump(info, open(f'{OUT}/github_run.json', 'w'))
 for f in ['sfm_report.json', 'precheck.json', 'v3_summary.json', 'preview/metrics.json', 'full/metrics.json', 'budget.json', 'dense_report.json',
           'speed_bench.json', 'speed_report.json']:
@@ -212,15 +307,33 @@ def tour_step():
     run(f'python {FIN}/make_tour.py plan {T}/gsplat/examples {data} {OUT} {OUT}/tour')
     # clean-up without training (final/solidify.py): drop splats no training view shows (run 4: 27 %, run 6: 59 %, both 0.00 dB)
     try:
+        if src.startswith('patch:'): raise RuntimeError('patch run: no clean-up (it knows only the old cameras and would drop the fixed spot)')
+        left = 345 - (time.time() - T0) / 60 - 45                                             # minutes for the view pass: what is left of the job, less the build and publish
+        os.environ['SOLID_MAX_MIN'] = str(max(1, round(min(left, 150))))
         run(f'cd {T}/gsplat/examples && SOLID_ONLY_CLEAN=1 PYTHONPATH={T}/gsplat/examples:{FIN}:$PYTHONPATH python {FIN}/solidify.py {data} {OUT}/full/model.ply {OUT}/solid 480 3')
         os.environ['TOUR_MODEL'] = 'solid/clean.ply'
     except Exception as e: say('clean-up failed, the tour uses the trained model as is:', str(e)[:200])
     run(f'python {FIN}/make_tour.py build {OUT} {OUT}/tour {T}/node_modules/@playcanvas/supersplat-viewer/public {T}/node_modules/.bin/splat-transform')
+    json.dump(dict(kernel=KID), open(f'{OUT}/tour/run.json', 'w'))                       # which Kaggle job this tour is from: a spot fix sent
+    fx = cfg.get('fix_of')                                                                    # from the tour starts from it (fix_inbox.py)
+    if fx:                                             # a fixed copy keeps the places of the tour it fixes (same rooms, same coordinates)
+        import urllib.request
+        for f in ('pois.json', 'pois_ai.json'):
+            try:
+                b_ = urllib.request.urlopen(f"https://huggingface.co/spaces/{fx['space']}/resolve/main/{fx['folder']}/{f}", timeout=30).read()
+                d_ = json.loads(b_)
+                if f == 'pois.json' and isinstance(d_, dict) and isinstance(d_.get('fixes'), list) and cfg.get('spot'):   # the spot just fixed
+                    d_['fixes'] = [x for x in d_['fixes'] if max(abs(float(a_) - float(b2)) for a_, b2 in zip(x.get('pos', [9e9] * 3), cfg['spot'][:3])) > 1e-3]
+                open(f'{OUT}/tour/{f}', 'w').write(json.dumps(d_, indent=1)); say('kept from the tour it fixes:', f)
+            except Exception as e: say('not in the tour it fixes:', f, type(e).__name__)
+    if not fx and os.environ.get('GEMINI_API_KEY') and cfg.get('places', 'gemini') == 'gemini':   # places named by Gemini, placed on the mesh
+        try: run(f'python {FIN}/gemini_places.py {OUT} {OUT}/tour {int(cfg.get("places_frames", 40))}')   # (final/gemini_places.py)
+        except Exception as e: say('Gemini places failed; the tour is published without them:', str(e)[:200])
     say('tour built:', json.load(open(f'{OUT}/tour/tour.json')))
 
 stage('publishing')
 tok = os.environ.get('HF_TOKEN'); api = repo = None
-skip = lambda: [f'{n}/model.ply' for n in os.listdir(OUT) if n not in ('full', 'prior')] + ['images/*', 'sfm_work/*', 'tour/*']
+skip = lambda: [f'{n}/model.ply' for n in os.listdir(OUT) if n not in ('full', 'prior', 'damaged')] + ['images/*', 'sfm_work/*', 'tour/*']
 if tok:                                       # the trained model goes to HF FIRST: a slow or failed tour build can never lose it
     try:
         from huggingface_hub import HfApi
@@ -238,6 +351,11 @@ if tok:
         api.upload_folder(folder_path=OUT, path_in_repo=RUN, repo_id=repo, repo_type='dataset', ignore_patterns=[x for x in skip() if x != 'tour/*'])
         say(f'results: https://huggingface.co/datasets/{repo}/tree/main/{RUN}')
         if os.path.exists(f'{OUT}/tour/tour.json'):                          # any built tour (scene.sog or scene.compressed.ply)
+            try:                                                             # "This twin" in the page: stage minutes, size, score (10 Dec)
+                sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'final')); import make_tour as _mt
+                _j = lambda f: json.load(open(f)) if os.path.exists(f) else None
+                say('build log:', {k: v for k, v in _mt.write_build_log(f'{OUT}/tour', _j(f'{OUT}/budget.json'), _j(f'{OUT}/full/metrics.json')).items() if k != 'stages'})
+            except Exception as e: say('build log skipped:', type(e).__name__, str(e)[:120])
             try:
                 tour_publish.publish(api, repo.split('/')[0], repo, RUN, f'{OUT}/tour', say)
                 if os.environ.get('INBOX_JOB'):                                               # the link, privately, for the app
@@ -246,11 +364,20 @@ if tok:
         if os.environ.get('GITHUB_STEP_SUMMARY'):
             open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write(f'Results: https://huggingface.co/datasets/{repo}/tree/main/{RUN}\n')
     except Exception as e: say('HF upload failed:', str(e)[:300])
+if cfg.get('env', {}).get('PERFGS'):                                                 # PERF-GS test (12 Dec): a report, no tour
+    _pf = f'{OUT}/perfgs/report.json'
+    if os.path.exists(_pf):
+        _r = json.load(open(_pf)); _v = _r.get('vulkan') or {}
+        say('PERF-GS report:', json.dumps({k: v for k, v in _r.items() if k not in ('vulkan', 'runs', 'install')}))
+        say('PERF-GS vulkan:', json.dumps({k: v for k, v in _v.items() if k != 'vulkaninfo'}), '\n', (_v.get('vulkaninfo') or '')[-1500:])
+        for _k, _x in (_r.get('runs') or {}).items(): say('PERF-GS run', _k, json.dumps({a_: b_ for a_, b_ in _x.items() if a_ != 'log_tail'}), '\n', _x.get('log_tail', '')[-1200:])
+    if ok and not os.path.exists(_pf): ok, s = False, 'complete, but no perfgs/report.json'
+    sys.exit(0 if ok else f'the GPU job ended with: {s[-200:]}')
 if cfg.get('env', {}).get('PREP_ONLY') == '1':                                       # whole-house pre-check: no model expected
     if ok and not os.path.exists(f'{OUT}/precheck.json'): ok, s = False, 'complete, but no precheck.json'
 elif cfg.get('env', {}).get('SPEED') == '1':                                         # speed check: a report, no deliverable model
     if ok and not os.path.exists(f'{OUT}/speed_report.json'): ok, s = False, 'complete, but no speed_report.json'
 elif ok and not os.path.exists(f'{OUT}/full/metrics.json'): ok, s = False, 'complete, but no full model (metrics.json missing)'
-if not ok: stage('failed', reason=f'Kaggle job ended with: {s[-200:]}')
+if not ok: stage('failed', reason=f'the GPU job ended with: {s[-200:]}')
 elif os.environ.get('INBOX_JOB') and not os.path.exists('tour_url.txt'): stage('failed', reason='no tour was published (see the GitHub log)')
-sys.exit(0 if ok else f'Kaggle job ended with: {s[-200:]}')
+sys.exit(0 if ok else f'the GPU job ended with: {s[-200:]}')

@@ -1,0 +1,38 @@
+# One-off (13 Dec): stage a PAINTED fix job, the first one run on a GPU. It reuses the clip and spot of the test fix job of
+# 13 Dec 03:22 (Electrical panel 4, nothing broken there) and adds painted dabs around the spot, as the tour's brush would
+# send them. Writes <new job>/{video.mp4, meta.json, status.json} in the tours' private namma-fixes dataset; the job then
+# starts when colab/real_scenes/v3/fixes/<new job>.json is pushed. No links or tokens in the log.
+name: fix-paint-test
+on:
+  push:
+    branches: [round3/finale]
+    paths: [.github/workflows/fix-paint-test.yml]
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q huggingface_hub
+      - env:
+          INBOX_HF_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          INBOX_NAME: namma-fixes
+          OLD: 20261213-032230-3e63
+          NEW: 20261213-094000-9a81
+        run: |
+          python - <<'E'
+          import json, os, sys, time
+          sys.path.insert(0, 'colab/real_scenes/v3'); import inbox
+          from huggingface_hub import hf_hub_download
+          api, repo = inbox.hub(); old, new = os.environ['OLD'], os.environ['NEW']
+          meta = inbox.read_json(api, repo, f'{old}/meta.json'); x, y, z, r = meta['spot']
+          d = 0.15; pts = [[x, y, z]] + [[x + a, y + b, z + c] for a, b, c in ((d, 0, 0), (-d, 0, 0), (0, d, 0), (0, -d, 0), (0, 0, d), (0, 0, -d))]
+          meta.update(paint=dict(b=0.2, pts=[[round(v, 3) for v in p] for p in pts]), created=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
+          print('spot', [round(v, 2) for v in meta['spot']], 'dabs', len(pts), flush=True)
+          v = hf_hub_download(repo, f'{old}/video.mp4', repo_type='dataset', token=api.token)
+          api.upload_file(path_or_fileobj=v, path_in_repo=f'{new}/video.mp4', repo_id=repo, repo_type='dataset')
+          api.upload_file(path_or_fileobj=json.dumps(meta).encode(), path_in_repo=f'{new}/meta.json', repo_id=repo, repo_type='dataset')
+          api.upload_file(path_or_fileobj=json.dumps(dict(stage='uploaded', at=meta['created'])).encode(), path_in_repo=f'{new}/status.json', repo_id=repo, repo_type='dataset')
+          print('staged', new, flush=True)
+          E

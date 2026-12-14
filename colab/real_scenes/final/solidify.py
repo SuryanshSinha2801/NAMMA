@@ -168,16 +168,28 @@ def main(data, ply, out, long=480, step=3):
     p = Parser(data, factor=1, normalize=True, test_every=8); cid = p.camera_ids[0]
     W0, H0 = p.imsize_dict[cid]; kf = long / max(W0, H0); W, H = round(W0 * kf), round(H0 * kf); K = p.Ks_dict[cid].copy(); K[:2] *= kf
     train = [i for i in range(len(p.image_names)) if i % 8 != 0][::step]                       # gsplat's split: every 8th held out
-    s = cpu_render.load_ply(ply); n = len(s['means']); wsum = torch.zeros(n); dsum = torch.zeros(n, 3)
-    say(n, 'splats,', len(train), 'training views at', W, 'x', H)
+    s = cpu_render.load_ply(ply); n = len(s['means'])
+    # Faint splats first (11 Dec): opacity under 1/255 is never drawn, by the trainer's rasteriser or by the viewer, so dropping
+    # them changes no pixel and needs no views. Timing run 4's 2 M splat model had about 40 % of them, and the view pass below
+    # (19 s a view on a GitHub runner at that size) ran into the job's 6-hour limit.
+    live = s['opacities'].reshape(-1) >= 1 / 255; nl = int(live.sum())
+    sl = {k: t[live] for k, t in s.items()}; wl = torch.zeros(nl); dl = torch.zeros(nl, 3)
+    say(n, 'splats,', n - nl, 'too faint to be drawn,', len(train), 'training views at', W, 'x', H)
+    limit = float(os.environ.get('SOLID_MAX_MIN') or 0); t_v = time.time(); late = None      # minutes the view pass may take (0: no limit)
     for j, i in enumerate(train):
-        contribution(s, p.camtoworlds[i], K, W, H, wsum, dsum)
-        if j % 20 == 0: say('view', j, 'of', len(train), 'seen so far:', int((wsum > 0).sum()))
-    keep = (wsum >= 0.05).numpy()                                                                 # shows at least 1/20 of a pixel somewhere
+        contribution(sl, p.camtoworlds[i], K, W, H, wl, dl)
+        if j % 20 == 0: say('view', j, 'of', len(train), 'seen so far:', int((wl > 0).sum()))
+        if limit and j == 4:                                                                      # five views timed: will the rest fit?
+            late = (time.time() - t_v) / 5 * len(train) / 60 * 1.3
+            if late > limit: say(f'view pass would take about {late:.0f} min, the limit is {limit:.0f}: only the faint splats are dropped'); break
+            late = None
+    wsum = torch.zeros(n); dsum = torch.zeros(n, 3); wsum[live] = wl; dsum[live] = dl
+    keep = live.numpy() if late else (wsum >= 0.05).numpy()                                       # shows at least 1/20 of a pixel somewhere
     v = PlyData.read(ply)['vertex'].data
-    rep = dict(splats=n, views=len(train), px=[W, H], never_seen=int((~keep).sum()), kept=int(keep.sum()))
+    rep = dict(splats=n, views=len(train), px=[W, H], faint=n - nl, never_seen=int((~keep).sum()) - (n - nl), kept=int(keep.sum()))
+    if late: rep['view_pass'] = f'skipped: about {late:.0f} min needed, {limit:.0f} allowed'
     write(v, keep, f'{out}/clean.ply'); say('clean:', rep)
-    if os.environ.get('SOLID_ONLY_CLEAN') == '1':                                                 # the pipeline only ships clean.ply
+    if os.environ.get('SOLID_ONLY_CLEAN') == '1' or late:                                         # the pipeline only ships clean.ply
         json.dump(rep, open(f'{out}/solidify.json', 'w'), indent=1); return
     sh1 = refit_sh1(s['sh'][keep], wsum[keep], dsum[keep]); write(v, keep, f'{out}/clean_sh1.ply', sh1=sh1); say('SH1 refit done')
     pts = p.points; lo, hi = np.percentile(pts, 3, 0), np.percentile(pts, 97, 0); pad = 0.12 * (hi - lo)   # the room (as make_tour)

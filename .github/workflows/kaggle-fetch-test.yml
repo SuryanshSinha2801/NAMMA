@@ -1,0 +1,109 @@
+# Free fix for the Kaggle queue (12 Dec): jobs with attached datasets mostly wait; jobs with nothing attached start at once.
+# Test of the replacement: the runner asks Kaggle's own API for short-lived download links of the stuck job's inputs (never
+# printed: this log is public), and a 1-minute GPU job with nothing attached downloads them itself. Reports: does it start,
+# can it write /kaggle/input, how fast are the downloads, how long do the links last.
+name: kaggle-fetch-test
+on:
+  workflow_dispatch:
+  push:
+    branches: [round3/finale]
+    paths: [.github/workflows/kaggle-fetch-test.yml]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - account: first
+            stuck: namma-patch
+          - account: second
+            stuck: namma-4k
+    steps:
+      - run: pip install -q kaggle==2.2.5
+      - name: Links from the runner, download in a GPU job with nothing attached
+        env:
+          KAGGLE_API_TOKEN: ${{ matrix.account == 'first' && secrets.KAGGLE_TOKEN || secrets.KAGGLE_TOKEN_BACKUP }}
+          STUCK: ${{ matrix.stuck }}
+        run: |
+          python - <<'PY'
+          import json, os, subprocess, time, urllib.parse
+          from kaggle.api.kaggle_api_extended import KaggleApi
+          from kagglesdk.datasets.types.dataset_api_service import ApiDownloadDatasetRequest
+          from kagglesdk.kernels.types.kernels_api_service import ApiListKernelSessionOutputRequest
+          A = KaggleApi(); A.authenticate(); u = A.config_values['username']
+          def kg(*a):
+              r = subprocess.run(['kaggle', *a], capture_output=True, text=True); return (r.stdout + r.stderr).strip()
+          def life(url):
+              q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+              for k in ('X-Goog-Expires', 'Expires', 'se', 'X-Amz-Expires'):
+                  if k in q: return f'{k}={q[k][0]}'
+              return 'no expiry field: ' + ','.join(sorted(q))[:80]
+          def ds_url(ds):
+              o, s = ds.split('/')
+              with A.build_kaggle_client() as k:
+                  r = ApiDownloadDatasetRequest(); r.owner_slug = o; r.dataset_slug = s
+                  resp = k.datasets.dataset_api_client.download_dataset(r)
+                  url = resp.request.url; resp.close()
+              return url
+          def out_urls(kid):
+              o, s = kid.split('/'); files, tok = [], None
+              with A.build_kaggle_client() as k:
+                  while True:
+                      r = ApiListKernelSessionOutputRequest(); r.user_name = o; r.kernel_slug = s; r.page_size = 200
+                      if tok: r.page_token = tok
+                      resp = k.kernels.kernels_api_client.list_kernel_session_output(r)
+                      files += [(f.file_name, f.url) for f in (resp.files or [])]
+                      tok = resp.next_page_token
+                      if not tok: break
+              return files
+          stuck = os.environ['STUCK']
+          os.makedirs('meta', exist_ok=True); kg('kernels', 'pull', f'{u}/{stuck}', '-p', 'meta', '-m')
+          m = json.load(open('meta/kernel-metadata.json'))
+          fetch = []
+          for ds in m.get('dataset_sources') or []:
+              t = time.time(); url = ds_url(ds)
+              print(f'dataset {ds.split("/")[1]}: link in {time.time() - t:.1f}s, host {urllib.parse.urlparse(url).netloc}, {life(url)}')
+              if ds.endswith('/namma-weights'): fetch.append(dict(dir=ds.split('/')[1], zip=True, url=url))
+          for ks in m.get('kernel_sources') or []:
+              t = time.time(); fl = out_urls(ks)
+              print(f'job output {ks.split("/")[1]}: {len(fl)} files listed in {time.time() - t:.1f}s',
+                    (f'host {urllib.parse.urlparse(fl[0][1]).netloc}, {life(fl[0][1])}' if fl else ''))
+              for name, url in fl:
+                  if name.endswith('gsplat_ext.tgz'): fetch.append(dict(dir=ks.split('/')[1], name=name, url=url))
+          code = r'''import json, os, subprocess, time
+          F = json.loads(os.environ["FETCH"])
+          try:
+              os.makedirs("/kaggle/input/_w", exist_ok=True); open("/kaggle/input/_w/t", "w").write("x"); root = "/kaggle/input"; print("/kaggle/input writable: yes")
+          except Exception as e:
+              root = "/kaggle/working/input"; print("/kaggle/input writable: no", type(e).__name__)
+          for f in F:
+              d = os.path.join(root, f["dir"]); os.makedirs(d, exist_ok=True)
+              dst = os.path.join(d, "data.zip" if f.get("zip") else os.path.basename(f["name"]))
+              t = time.time(); r = subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", dst, f["url"]])
+              mb = os.path.getsize(dst) / 1e6 if os.path.exists(dst) else 0
+              print(f"{f['dir']}: rc {r.returncode}, {mb:.0f} MB in {time.time() - t:.1f} s")
+              if f.get("zip") and r.returncode == 0:
+                  subprocess.run(["unzip", "-q", "-o", dst, "-d", d]); os.remove(dst); print("  unzipped:", sorted(os.listdir(d))[:5])
+          import torch; print("cuda", torch.cuda.is_available())
+          '''.replace('\n          ', '\n')
+          code = 'import os\nos.environ["FETCH"] = ' + json.dumps(json.dumps(fetch)) + '\n' + code
+          os.makedirs('ft', exist_ok=True); open('ft/t.py', 'w').write(code)
+          slug = 'namma-diag-fetch'
+          json.dump(dict(id=f'{u}/{slug}', title=slug, code_file='t.py', language='python', kernel_type='script', is_private=True,
+                         enable_gpu=True, enable_internet=True, machine_shape='NvidiaTeslaT4'), open('ft/kernel-metadata.json', 'w'))
+          print('push:', kg('kernels', 'push', '-p', 'ft')[-60:], '| files to fetch:', [f['dir'] for f in fetch])
+          t0, st = time.time(), ''
+          while time.time() - t0 < 15 * 60:
+              time.sleep(20); s = kg('kernels', 'status', f'{u}/{slug}').lower()
+              if s != st: print(f'[{(time.time() - t0) / 60:4.1f} min]', s[-40:]); st = s
+              if 'complete' in s or 'error' in s or 'cancel' in s: break
+          os.makedirs('fo', exist_ok=True); kg('kernels', 'output', f'{u}/{slug}', '-p', 'fo', '-o')
+          for f in os.listdir('fo'):
+              if f.endswith('.log'):
+                  for line in json.loads(open('fo/' + f).read() or '[]'):
+                      print('  job:', line.get('data', '').rstrip()[:200])
+          print('delete test job:', kg('kernels', 'delete', f'{u}/{slug}', '-y')[-60:])
+          print('stuck job now:', kg('kernels', 'status', f'{u}/{stuck}')[-40:])
+          PY
