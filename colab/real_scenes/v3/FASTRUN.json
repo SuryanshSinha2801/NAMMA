@@ -1,18 +1,21 @@
 {
- "n": 17,
+ "n": 18,
  "backend": "kaggle",
- "source": "reuse:namma-speed",
- "kernel": "namma-floaters",
+ "source": "patch:namma-speed",
+ "clip": "kaggle:suryanshsinha28/namma-in-20261116-132659-2f21",
+ "from_user": "suryanshsinha28",
+ "kernel": "namma-paintfix",
  "only_if_idle": true,
  "env": {
   "NAMMA_REF": "round3/finale",
-  "FAST": "1",
-  "FAST_DEPS": "1",
-  "LONG": "1440",
-  "QA_FLOATERS": "1",
-  "VARIANTS": "[[\"full\", 15000, 1000000, \"fbg+res0.5_0.6+dense\"]]"
+  "PATCH_SIM": "hole",
+  "PATCH_STEPS": "4000",
+  "PATCH_OLD": "1",
+  "PATCH_CLIP_PAD": "0.01",
+  "PATCH_REGION": "hole_paint",
+  "PATCH_PAINT_M": "0.2"
  },
- "scene": "floater filter on a real model (14 Dec, owner: 'run on real model'): run 7's switch-room frames and cameras (416 frames), fast recipe, then v3_qa's gated floater removal (low_opacity, huge, free_space, walk_bubble, outliers; each kept only if held-out raw PSNR drops <= 0.10 dB). Read metrics.json floaters{} and heldout_psnr_web_raw.",
- "how": "change n and push to round3/finale: .github/workflows/fast.yml -> gh_run.py (RUN_JSON) -> v3/run.py",
- "note": "run 17. Before: piece 1 again (13 Dec): with 150 frames IMG_5012 alone placed only 4 frames (camera solve; focal came out 134 px, clearly wrong). The joint run with 68 frames for both videos placed all 68, so wider spacing between frames is what solved; now 50 frames for 14 s. | one video, one model (owner, 13 Dec); piece 2 is BIGRUN n 9 (IMG_5013 alone); then splatreg joins them (join.yml). | run 11 (12 Dec): the spot fix again, changed after run 10 (which healed the hole but retrained 94 % of the room and made the old walk's views of the spot 3.9 dB worse). Now: a short clip (the 8 % of the video around the spot, about 22 s, PATCH_CLIP_PAD 0.01), the region limited to t"
+ "scene": "paint proof (owner 14 Dec: 'proven it does fix with clip?'): run 11 again (switch room, run 7's model; hole cut where the middle of the old walk looks; the 'clip' = that stretch of the original video), but the bad spot is PAINTED (the cut surface as 0.2 m brush dabs, the tour's default brush) instead of a marked circle, so the painted-area path must heal real damage",
+ "how": "Pass, as run 11: spot healed on clip frames never trained on (>= before), old views of the spot back to >= before, far views unchanged (>= 40 dB vs the old model); only splats near the dabs retrained.",
+ "note": "run 18. Run 11 (circle): 33.24 -> 21.97 (hole) -> 38.17 dB at the spot; old views 30.29 -> 25.69 -> 30.59."
 }
