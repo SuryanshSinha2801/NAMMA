@@ -149,7 +149,7 @@ def test_low_floor_patches_go_so_the_slab_is_the_only_floor():
             h = rng.uniform(0.03, 0.12); t = trimesh.Trimesh([[x, h, z], [x + 0.2, h + 0.02, z], [x, h, z + 0.2]], [[0, 1, 2]], process=False); tiles.append(t)
     sofa = trimesh.creation.box(extents=(1.6, 0.45, 0.8)); sofa.apply_translation([3.0, 0.225, 3.4])
     mesh = trimesh.util.concatenate([room(), sofa] + tiles)
-    m, rep = build(mesh=mesh)
+    m, rep = build(walls=None, mesh=mesh)                                               # no plan walls: their boxes stand on the floor by design
     assert rep['floor_faces'] >= len(tiles)
     p = navgrid.sample_triangles(np.asarray(m.triangles, float), 0.04)
     inside = (p[:, 0] > 0.3) & (p[:, 0] < 5.7) & (p[:, 2] > 0.3) & (p[:, 2] < 2.9)
