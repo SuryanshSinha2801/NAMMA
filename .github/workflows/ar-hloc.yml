@@ -36,8 +36,14 @@ jobs:
           echo "files: $(find got -type f | wc -l)"; find got -type f | sed 's#/[^/]*$##' | sort | uniq -c | head -12
           B=$(find got -path '*sparse/0/images.bin' | head -1); R=${B%/sparse/0/images.bin}; echo "map folder ok: $([ -n "$B" ] && echo yes)"; ln -s "$(pwd)/$R" res_run
           ls res_run; du -sh res_run/sfm_work res_run/images; ls res_run/sfm_work
-      - name: NetVLAD weights (hloc's own download)
-        run: mkdir -p ~/.cache/torch/hub/netvlad && curl -sL https://cvg-data.inf.ethz.ch/hloc/netvlad/Pitts30K_struct.mat -o ~/.cache/torch/hub/netvlad/VGG16-NetVLAD-Pitts30K.mat && ls -la ~/.cache/torch/hub/netvlad
+      - name: NetVLAD weights (the private copy on Kaggle; the university server rate-limits)
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_TOKEN }}
+        run: |
+          mkdir -p ~/.cache/torch/hub/netvlad wts
+          u=$(python -c "from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values['username'])")
+          kaggle datasets download -d "$u/namma-weights" -p wts --unzip -q || curl -fsSL --retry 3 -o wts/VGG16-NetVLAD-Pitts30K.mat https://cvg-data.inf.ethz.ch/hloc/netvlad/Pitts30K_struct.mat
+          mv "$(find wts -name '*Pitts30K*.mat' | head -1)" ~/.cache/torch/hub/netvlad/VGG16-NetVLAD-Pitts30K.mat && ls -la ~/.cache/torch/hub/netvlad
       - name: Held-out test
         if: ${{ !contains(github.event.head_commit.message, 'skip-test') }}
         run: |
