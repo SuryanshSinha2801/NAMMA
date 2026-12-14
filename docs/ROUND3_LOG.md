@@ -1863,3 +1863,20 @@ the tool on tour_mirror and outlined a window (2.6 m², not saved): a window is 
   A time budget cuts training early and keeps the last saved model (every 5k steps).
 - Probe (49399650104, spends nothing): API key works; the owner's first machine is stopped (Rs 4.97 spent); 0 SSH keys.
 - Not run yet: waits for the owner (balance about Rs 120; the run can use up to ~Rs 119).
+
+**Rented-GPU 4K test result (rent4k 49400023863, Rs 107.53, machine stopped by the job, key deleted).** GridShare gave an RTX PRO
+5000 Blackwell (48 GB) at Rs 89/h, not a 5090. Setup 4 min (image had nvcc 12.1: gsplat built as 9.0 PTX, ran fine; fused-ssim
+did not build, pure-torch SSIM). Same 411 photos, cameras and 52 held-out photos; no colour grid; scored at full 3,840 x 2,160:
+
+| DL3DV room #44, scored at full 4K | PSNR | fine detail (most detailed 1,024 px) | SSIM | LPIPS | splats | training |
+|---|---|---|---|---|---|---|
+| **base: 1,440 px photos** | **29.76** | **28.39** | **0.903** | **0.357** | 1.5 M | 20k steps, 10.8 min |
+| 4k: whole 3,840 px photos | 25.72 | 25.04 | 0.890 | 0.383 | 4 M | cut by the time budget at 15k of 20k, 53 min |
+
+Not fully fair to 4K: it stopped at 15k steps (learning rates not run down) and 4 M splats at 4K want more steps than 20k. But a
+4 dB gap on the whole photo and 3.4 dB on the most detailed square is far more than the last 5k steps give (the base model's own
+trainer score was 30.57 at 1,440 px). Same answer as the 12 Dec T4 crop test: training at full 4K is worse in a normal budget;
+a 1,440 px model shown at 4K is sharper by every number. Crops (photo | base | 4k): hf://datasets/anasrazy/namma-v3-out/rent4k/20261214-2142
+(private; DL3DV is non-commercial). Eye check of the crops not done (not downloaded to the laptop).
+Run notes: the progress check misread "not finished" as "unreachable" (fixed, 2faeb36); `gpu-status.yml` reads the machine's
+status and cost (the API gives no GPU load).
