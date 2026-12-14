@@ -102,8 +102,9 @@ else:
 
         if os.environ.get('INBOX_JOB'):
             job = os.environ['INBOX_JOB']
-        elif manifest_name.endswith('.json'):
-            job = os.path.splitext(manifest_name)[0]
+        elif manifest_name.endswith('.json') and '/' not in path_.strip('/'):        # 15 Dec: only a top-level <job>.json; for
+            job = os.path.splitext(manifest_name)[0]                                # <job>/video.json the job is the folder (it
+                                                                                    # was 'video': every app job shared namma-in-video)
         else:
             job = path_.strip('/').split('/')[0]
 

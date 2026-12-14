@@ -597,6 +597,9 @@ q = lambda m: (m.get('heldout_psnr') or 0, -(m.get('heldout_lpips') or 9))   # 1
 for alt in ('challenger', 'preview'):            # held-out frames (exposure-fair PSNR + 0.2 dB, LPIPS not worse); both stay on HF.
     if alt not in S or 'full' not in S or BEST != 'full': continue     # 11 Dec: the preview too. Timing run 4's 2 M splat model
     a, b = q(S['full']), q(S[alt]); win = b[0] >= a[0] + 0.2 and b[1] >= a[1]   # scored 23.73 dB, its 1 M splat preview 26.02, and
+    vf, va = S['full'].get('view_colour_rms'), S[alt].get('view_colour_rms')     # 15 Dec: run 19's grid-free model won on the score
+    if win and vf and va and va > 1.25 * vf:                                       # and showed sheen and blotches off the filmed path
+        win = False; say(f'{alt}: colour changes with the viewing angle {va} vs full {vf} (> 1.25x): blotches off the path, full stays')
     say(f"{alt}: {b[0]} dB vs full {a[0]} dB ->", 'it replaces full' if win else 'full stays')   # the tour was built from the worse one
     S[alt + '_won'] = bool(win)
     if win:

@@ -1696,3 +1696,21 @@ views (every 8th, never trained) for both models; run 7's recipe (28,028 steps, 
   only lets the splat colours drift away from the photos.
 - Not changed yet: the default recipe still uses the grid. Run 20 repeats the test on the house video's kitchen (another
   camera, no exposure lock) before the default changes (for approval).
+
+### 15 Dec, 01:45 IST: run 19's no-grid tour looks wrong (owner): sheen and blotches on the walls; run 21 queued
+- **Owner, on run 19's tour:** "score maybe high but walls are weird now, colors are weird". Checked: spot 2 and spot 5 of
+  run 7's tour (grid) and run 19's (no grid) side by side in the browser: run 7's walls clean neutral white, run 19's
+  greenish-brown smears with a metallic sheen. The owner is right; my report of run 19 as the better model was wrong.
+- **Why the score missed it:** held-out views are every 8th frame of the same walk, between training frames. Without the
+  grid, the frame-to-frame colour wobble of the video is stored as colour that changes with the viewing direction (the tour
+  file keeps full SH degree 3: scene.compressed.ply, 61 bytes per splat). Along the walk that reproduces the photos (high
+  score); from any other angle (the walk camera sits higher and behind) it shows as sheen and blotches.
+- **Run 19's tour is not to be used.** Nothing changed in the defaults (the grid stays).
+- **Fix under test (run 21, BIGRUN n=15, third Kaggle account, kernel namma-bake):** keep the grid model (clean colours)
+  and bake ONE affine colour map, fitted on training views only, into all splats (`final/colour_bake.py`; exact for opaque
+  pixels; one map cannot make blotches). Kept only if held-out plain PSNR rises >= 0.1 dB. New measure for every model:
+  `view_colour_rms`, the spread of each splat's colour over viewing directions (exact from the SH coefficients); the model
+  picker now refuses a challenger whose value is > 1.25 x the full model's. Tests in tests/v3/test_fast.py (run by big.yml).
+- Also fixed: gh_run.py named every app job given as `<job>/video.json` "namma-in-video" on Kaggle, so a second such job
+  would have reused the first one's video. Now the job folder names it. big.yml can now run on the third account
+  (BIGRUN.json "account": "third").
