@@ -1,0 +1,29 @@
+# Read-only look at the rented GPU machines (GridShare API, GPU_API secret): status, cost so far and the GPU's own load.
+# Spends nothing, changes nothing; never prints logins (only fields about status, cost and load).
+name: gpu-status
+on: workflow_dispatch
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Status
+        env:
+          GPU_API: ${{ secrets.GPU_API }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.request
+          def get(p):
+              r = urllib.request.Request('https://gridshare.in' + p, headers={'Authorization': 'Bearer ' + os.environ['GPU_API'], 'User-Agent': 'namma-status'})
+              return json.load(urllib.request.urlopen(r, timeout=30))
+          L = get('/v1/instances/'); L = L if isinstance(L, list) else next((v for v in L.values() if isinstance(v, list)), [])
+          ok = re.compile(r'status|util|power|temp|mem|vram|gpu|metric|cost|rate|created|started|progress|message|error|cpu|label', re.I)
+          bad = re.compile(r'pass|token|secret|key|ssh|env|host|port', re.I)
+          def keep(d):
+              if isinstance(d, dict): return {k: keep(v) for k, v in d.items() if ok.search(k) and not bad.search(k) or isinstance(v, dict) and ok.search(k) and not bad.search(k)}
+              return d
+          for m in L:
+              if m.get('status') != 'running': print('machine', m.get('id', '')[:8], m.get('status'), 'cost', m.get('total_cost_inr')); continue
+              d = get(f"/v1/instances/{m['id']}")
+              print('machine', m['id'][:8], json.dumps(keep(d), default=str, indent=1)[:3000])
+          PY
