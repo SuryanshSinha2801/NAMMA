@@ -28,7 +28,7 @@ jobs:
           KT1: ${{ secrets.KAGGLE_TOKEN }}
           KT2: ${{ secrets.KAGGLE_TOKEN_BACKUP }}
         run: |
-          pip install -q kaggle==2.2.5
+          pip install -q kaggle==2.2.5 six
           ACC=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json')).get('account','first'))"); KER=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json'))['kernel'])")
           if [ "$ACC" = first ]; then export KAGGLE_API_TOKEN="$KT1"; else export KAGGLE_API_TOKEN="$KT2"; fi
           u=$(python -c "from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values['username'])")
