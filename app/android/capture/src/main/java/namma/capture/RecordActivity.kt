@@ -310,7 +310,6 @@ class RecordActivity : Activity(), SensorEventListener {
     private fun save(f: File, name: String, seconds: Long, q: Quality.Report, list: List<Quality.Sample>, forced: Boolean) {
         val j = LocalJob(job, name, f.path, System.currentTimeMillis()).apply { total = f.length(); if (roomOf != null) { kind = "room"; addTo = roomOf } }
         val meta = JSONObject().put("name", name).put("preset", "best").put("seconds", seconds).put("rooms", room)
-        Tour.parse(roomOf)?.let { t -> meta.put("kind", "room").put("space", t.space).put("folder", t.folder).put("building", roomName) }
             .put("device", "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
             .put("camera", JSONObject().put("lens", rig.lens).put("zoom", rig.zoom.toDouble()).put("width", rig.size.width).put("height", rig.size.height)
                 .put("fps", 30).put("bitrate", rig.bitrate).put("codec", if (rig.hevc) "hevc" else "h264").put("locked", rig.locked)
@@ -320,6 +319,7 @@ class RecordActivity : Activity(), SensorEventListener {
             .put("quality", q.json().put("uploaded_anyway", forced))
             .put("quality_samples", JSONObject().put("columns", JSONArray(Quality.COLUMNS))
                 .put("rows", JSONArray(list.map { it.json() })))
+        Tour.parse(roomOf)?.let { t -> meta.put("kind", "room").put("space", t.space).put("folder", t.folder).put("building", roomName) }
         j.meta.writeText(meta.toString(1))
         Store.add(this, j); UploadService.start(this); CheckJob.schedule(this)
         say("Saved. Uploading in the background; you can close the app.", true, warn = false)
