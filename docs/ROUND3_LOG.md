@@ -1451,3 +1451,13 @@ and judge 3 found blur reads as hiding defects on a real capture.
   ChipsNCookies 11:00, CheckMate 11:15, NoGrass 11:30, Palak Sharma 11:45, rpk 12:00, mcarkade 12:15, Claudus 12:45,
   Triple Musketeer 14:00, Sunday Wasters 14:15, Kirk-Innovations 14:30, Team Kaish 14:45, US 15:00, One Beyond 15:15,
   Splats 15:45, TESSERACTION 16:15, ply 16:30. Research on the 15 unknown teams started (public GitHub and web).
+- 14 Dec: research on the 15 unknown finalists (public GitHub/web; their own claims, not measured; demos mostly not opened).
+  Public work found for 6: teamFaah() (pranjal-kumar-0/namma-space, pushed 13 Dec: Polycam LiDAR mesh, WebXR AR with printed
+  QR markers, voice search, spoken turns, QR share links, pitch deck with "[TBD]" for unmeasured numbers); Splats
+  (HotMochaaa/Splats: COLMAP + Brush, claims 32.14 dB room / 30.08 dB 16.5 m corridor, new videos registered onto fixed
+  camera poses, YOLOv8+SAM2+CLIP places, Recast navmesh, no AR); CheckMate (4 rooms with Brush, ICP joins, capture-quality
+  score, multiplayer, 29-71 MB per room); One Beyond (ReSplat 8-view, 3-view-checked places, review queue, "quality
+  unverified"); Team Kaish (Postshot, ~65 m2, 3 M splats, hand places, one person); Palak Sharma (Scaniverse + SuperSplat,
+  PlayCanvas, hand places). Nothing public: Epic Stars, teamCookie(), SpatialX, CodeManiacs, ChipsNCookies, mcarkade, Triple
+  Musketeer, Kirk-Innovations, TESSERACTION. None publishes an AI assistant that acts in the scene, painted spot repair, or
+  adding a room as a product feature. Threats: Splats on picture score and joining videos; teamFaah() and Hustlers on AR.
