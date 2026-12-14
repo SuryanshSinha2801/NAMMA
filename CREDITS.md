@@ -18,6 +18,7 @@ Round 3 rule 4 asks for original work, with third-party tools credited and their
 | CLIP ViT-B/32 (OpenAI), browser copy `Xenova/clip-vit-base-patch32` | MIT (OpenAI CLIP repository) | text half of "find anything" search, in the page |
 | Transformers.js (`@huggingface/transformers`) | Apache-2.0 | runs that search model in the browser |
 | `@huggingface/hub` | MIT | saves the admin's places to the tour (admin mode only) |
+| Lucide icons (lucide.dev), paths redrawn at 24 px | ISC | the tour's toolbar and buttons (interface v2, `final/ui_skin.js`) |
 | Microsoft Rocketbox avatar `Male_Adult_01` with the `m_idle_breathe_01` and `m_walk_neutral_01` clips (github.com/microsoft/Microsoft-Rocketbox) | MIT | the optional walking guide (`avatar.glb`, Settings > Walking guide); converted with Blender 4.2 (GPL, build time only) and gltf-transform (MIT, build time) |
 
 ## Building a tour (runs on Kaggle and GitHub runners; nothing of it is shipped to visitors)
@@ -56,7 +57,9 @@ Round 3 rule 4 asks for original work, with third-party tools credited and their
 
 The interface was built against these products as references for layout and behaviour. No logo, icon, picture or wording of
 theirs is used: Google Maps indoor Live View, Apple Maps, Mappedin, MazeMap, Matterport, Scaniverse, RealityScan. The
-SuperSplat viewer's interface is MIT-licensed and is used directly.
+SuperSplat viewer's interface is MIT-licensed and is used directly. Interface v2 (14 Dec 2026, `docs/UI_V2.md`) follows written
+guidance only: Matterport's July 2026 Showcase update (one labelled toolbar), Apple's Human Interface Guidelines (Materials) and
+Emil Kowalski's animation notes (emilkowal.ski).
 
 ## Open point
 

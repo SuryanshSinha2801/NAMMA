@@ -1,0 +1,187 @@
+/* NAMMA tour, interface v2 (14 Dec 2026). One layer over the page's own styles, active while <body> has the class nm2
+   (ui_skin.js adds it; ?ui=1 leaves the old look). Nothing here changes what a control does, only where it sits and how it looks.
+   Sources for the choices (docs/UI_V2.md): one labelled toolbar at the bottom for every tool (Matterport Showcase, Jul 2026);
+   a dark "thick" material for overlays over a busy picture (Apple HIG, Materials); motion: ease-out, under 300 ms, from the
+   control that opened it, press = scale .97, nothing for prefers-reduced-motion (Emil Kowalski, animations.dev). Icons: Lucide (ISC). */
+body.nm2{
+  --f:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue","Noto Sans","Noto Sans Devanagari","Noto Sans Kannada","Noto Sans Tamil","Noto Sans Telugu",Arial,sans-serif;
+  --mat:rgba(16,16,18,.74);--mat-hi:rgba(24,24,27,.9);--hair:rgba(255,255,255,.09);--hair-2:rgba(255,255,255,.16);
+  --t1:#f4f2ee;--t2:#b9b6b0;--t3:#8c8a86;--acc:#e8a96b;--acc-ink:#1c1209;--acc-wash:rgba(232,169,107,.16);
+  --sh:0 1px 0 rgba(255,255,255,.05) inset,0 12px 32px -12px rgba(0,0,0,.6),0 2px 6px -2px rgba(0,0,0,.35);
+  --r-lg:18px;--r-md:12px;--r-sm:9px;
+  --out:cubic-bezier(.23,1,.32,1);--io:cubic-bezier(.77,0,.175,1);--dec:cubic-bezier(.05,.7,.1,1);
+  --g:16px;--dock:62px;
+  --nm-text:var(--t1);--nm-dark:var(--t2);--nm-light:#fff;--nm-panel:var(--mat);--nm-line:var(--hair);--nm-afont:var(--f)}
+body.nm2 .nm-ui,body.nm2 .nm-ui *,body.nm2 #nm-agent,body.nm2 #nm-agent *,body.nm2 #nm-guide,body.nm2 #nm-guide *,body.nm2 .sse-settingsPanel,body.nm2 .sse-settingsPanel *,body.nm2 #nm-load,body.nm2 #nm-sharp{font-family:var(--f)!important;letter-spacing:0}
+body.nm2 .nm-panel,body.nm2 #nm-agent,body.nm2 #nm-guide{background:var(--mat);border:1px solid var(--hair);box-shadow:var(--sh);-webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%)}
+body.nm2 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+body.nm2 button{-webkit-tap-highlight-color:transparent}
+body.nm2 .nm-pill,body.nm2 .nm-btn,body.nm2 .nm2-b,body.nm2 #nm-askbtn,body.nm2 .sse-controlButton{transition:background-color .16s ease,color .16s ease,border-color .16s ease,transform .16s var(--out),opacity .2s ease}
+body.nm2 .nm-pill:active,body.nm2 .nm-btn:active,body.nm2 .nm2-b:active,body.nm2 #nm-askbtn:active,body.nm2 .sse-controlButton:active,body.nm2 #nm-strip button:active{transform:scale(.97)}
+body.nm2 .nm-pill{height:36px;padding:0 14px;border-radius:var(--r-sm);border:1px solid var(--hair);background:rgba(255,255,255,.05);color:var(--t1);font-size:13px;font-weight:500}
+body.nm2 .nm-pill:hover{background:rgba(255,255,255,.1);color:#fff}
+body.nm2 .nm-pill.on,body.nm2 #nm-actgo,body.nm2 #nm-rlink{background:var(--acc);border-color:transparent;color:var(--acc-ink);font-weight:600}
+body.nm2 .nm-btn{border-radius:var(--r-sm);color:var(--t2)} body.nm2 .nm-btn:hover{color:#fff;background:rgba(255,255,255,.08)}
+body.nm2 .nm-btn svg>g.s{display:none}
+body.nm2 .nm2-i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---- place card: the NAMMA mark and what this is, then the floor plan ---- */
+body.nm2 #nm-plan{display:flex;flex-direction:column;gap:8px;width:clamp(208px,20vw,248px);padding:6px 6px 6px;border-radius:var(--r-lg);left:var(--g);top:var(--g);transition:opacity .25s ease,transform .3s var(--out)}
+body.nm2 #nm-plan .bar{order:-1;padding:4px 2px 0 8px;min-height:32px}
+body.nm2 #nm-plan .bar>span:first-child{display:flex;align-items:center;gap:8px;min-width:0}
+body.nm2 .nm2-brand{display:flex;align-items:center;gap:7px;color:#fff;font-size:13px;font-weight:650;letter-spacing:.06em!important}
+body.nm2 .nm2-brand svg{width:18px;height:18px;fill:none;stroke:var(--acc);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+body.nm2 .nm2-sub{color:var(--t3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.nm2 .nm2-sub::before{content:'';display:inline-block;width:3px;height:3px;border-radius:50%;background:var(--t3);margin:0 7px 2px 0;vertical-align:middle}
+body.nm2 #nm-plan .nm-group{background:none;gap:2px}
+body.nm2 #nm-plan .nm-btn{width:32px;height:32px}
+body.nm2 #nm-plan .wrap{border-radius:12px;outline:1px solid var(--hair);outline-offset:-1px}
+body.nm2 #nm-plan .wrap:hover{outline-color:var(--hair-2)}
+body.nm2 .nm-svg{background:#0f0f11}
+body.nm2 .nm-svg .spot{fill:var(--acc);stroke:#0f0f11;stroke-width:2.5} body.nm2 .nm-svg .me{fill:#fff;stroke:var(--acc);stroke-width:3} body.nm2 .nm-svg .cone{fill:#fff;opacity:.22}
+body.nm2 .nm-svg .lbl{font:600 13px var(--f)}
+
+/* ---- search: top centre, one field; the assistant sits top right ---- */
+body.nm2 #nm-find{top:var(--g);width:min(440px,34vw)}
+body.nm2 #nm-q{height:44px;padding:0 44px 0 42px;border-radius:var(--r-md);border:1px solid var(--hair);background:var(--mat) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b9b6b0' stroke-width='1.9' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.6-3.6'/%3E%3C/svg%3E") 14px 50%/18px no-repeat;
+  box-shadow:var(--sh);font-size:14.5px;color:#fff;transition:border-color .16s ease,background-color .16s ease,box-shadow .2s ease}
+body.nm2 #nm-q::placeholder{color:var(--t2)} body.nm2 #nm-q:focus{border-color:rgba(232,169,107,.7);background-color:var(--mat-hi);box-shadow:var(--sh),0 0 0 4px rgba(232,169,107,.14)}
+body.nm2 #nm-q::-webkit-search-cancel-button{-webkit-appearance:none}
+body.nm2 .nm2-kbd{position:absolute;right:12px;top:12px;height:20px;min-width:20px;padding:0 6px;border-radius:5px;border:1px solid var(--hair-2);color:var(--t2);font-size:11px;line-height:18px;text-align:center;pointer-events:none;transition:opacity .15s ease}
+body.nm2 #nm-find:focus-within .nm2-kbd{opacity:0}
+body.nm2 #nm-hits{gap:2px;padding:4px;margin-top:6px;border-radius:var(--r-md);background:var(--mat-hi);border:1px solid var(--hair);box-shadow:var(--sh);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);transform-origin:top center;animation:nm2drop .2s var(--out)}
+body.nm2 #nm-hits:empty{display:none}
+body.nm2 #nm-find:focus-within{z-index:26}   /* above the "Loading full detail" pill */
+body.nm2 #nm-hits,body.nm2 #nm-agent .log,body.nm2 #nm-help .card,body.nm2 #nm-hcard .bd{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+body.nm2 #nm-hits button,body.nm2 #nm-card{background:transparent;border:0;border-radius:var(--r-sm);padding:6px;gap:10px;color:var(--t1);font-size:13px}
+body.nm2 #nm-hits button:hover,body.nm2 #nm-hits button:focus-visible{background:rgba(255,255,255,.07)}
+body.nm2 #nm-hits button b{font-weight:600} body.nm2 #nm-hits small{color:var(--t3)}
+body.nm2 #nm-hits button.info{background:var(--acc-wash);border:0}
+body.nm2 #nm-hits img,body.nm2 #nm-card img{width:40px;height:40px;border-radius:7px}
+body.nm2 #nm-card{background:var(--mat-hi);border:1px solid var(--hair);box-shadow:var(--sh);padding:6px 10px 6px 6px;animation:nm2pop .18s var(--out)}
+body.nm2 #nm-askbtn{right:var(--g);top:var(--g);height:44px;padding:0 16px 0 13px;gap:8px;border-radius:var(--r-md);font-size:14px;font-weight:600;color:#fff}
+body.nm2 #nm-askbtn i{display:none}
+body.nm2 #nm-askbtn:hover{background:var(--mat-hi);border-color:var(--hair-2)}
+body.nm2 #nm-askbtn .nm2-i{color:var(--acc)}
+body.nm2.nm-asking #nm-askbtn,body.nm2.nm-asking #nm-find{opacity:0;pointer-events:none}
+body.nm2 #nm-agent{right:var(--g);top:var(--g);border-radius:var(--r-lg);transform-origin:top right;animation:nm2pop .24s var(--out)}
+body.nm2 #nm-agent .hd{padding:10px 8px 10px 16px} body.nm2 #nm-agent .hd b{font-size:14px;font-weight:650}
+body.nm2 #nm-agent .m{border-radius:14px;font-size:13.5px;line-height:1.5;animation:nm2rise .22s var(--out)}
+body.nm2 #nm-agent .m.me{background:var(--acc-wash);border:1px solid rgba(232,169,107,.28)} body.nm2 #nm-agent .m.bot{background:rgba(255,255,255,.06)}
+body.nm2 #nm-agent input{height:40px;border-radius:var(--r-sm);background:rgba(0,0,0,.28)} body.nm2 #nm-agent input:focus{border-color:rgba(232,169,107,.6)}
+body.nm2 #nm-agent .mic{width:40px;height:40px;border-radius:var(--r-sm)} body.nm2 #nm-agent .mic.on{background:#c94a3a;border-color:transparent}
+body.nm2 #nm-agent .chips button{border-radius:999px;min-height:34px}
+body.nm2 #nm-agent select{border-radius:8px;height:30px;padding:0 6px}
+
+/* ---- the toolbar: every tool in one labelled bar at the bottom (the viewer's own bar, regrouped) ---- */
+body.nm2 .sse-viewer .sse-controlsWrap{align-items:center;gap:6px;transition:opacity .3s ease,transform .35s var(--out)}
+body.nm2 .sse-viewer .sse-controlsWrap.sse-faded-out{transform:translateY(8px)}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-timelineContainer{width:min(var(--nm2w,560px),100%);height:18px;position:relative}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-timelineContainer>.sse-line{height:9px;border-bottom:3px solid rgba(255,255,255,.28);border-radius:2px}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-timelineContainer>.sse-handle{top:9.5px;width:12px;height:12px;border:2px solid #fff;background:var(--acc);box-shadow:0 1px 4px rgba(0,0,0,.5);transition:transform .15s var(--out)}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-timelineContainer:hover>.sse-handle{transform:translate(-50%,-50%) scale(1.25)}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-timelineContainer>.sse-time{font:600 11px var(--f);border-radius:6px;background:var(--mat-hi)}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer{align-self:center;gap:0;padding:5px;border-radius:var(--r-lg);background:var(--mat);border:1px solid var(--hair);box-shadow:var(--sh);-webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%)}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer>.sse-spacer{display:none}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-buttonGroup{background:none;border-radius:0;gap:2px;padding:0 5px;position:relative}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-buttonGroup+.sse-buttonGroup::before,body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-spacer+.sse-buttonGroup::before{content:'';position:absolute;left:0;top:10px;bottom:10px;width:1px;background:var(--hair)}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-controlButton,body.nm2 .nm2-b{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:54px;width:auto;height:50px;padding:0 6px;margin:0;border:0;border-radius:var(--r-md);background:transparent!important;color:var(--t2);font:500 11px/1 var(--f);cursor:pointer;position:relative}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-controlButton.sse-hidden,body.nm2 .nm2-b[hidden]{display:none}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-controlButton:hover,body.nm2 .nm2-b:hover{color:#fff;background:rgba(255,255,255,.07)!important}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-controlButton>svg:not(.nm2-i){display:none}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-controlButton>svg.nm2-i,body.nm2 .nm2-tools #nm-ms svg.nm2-i{margin:0;width:20px;height:20px;stroke-width:1.75;fill:none}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-controlButton::after,body.nm2 .nm2-b::after{content:attr(data-l);white-space:nowrap}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-controlButton.sse-toggle.sse-active,body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-controlButton.sse-active,body.nm2 .nm2-b.on{color:var(--acc);background:var(--acc-wash)!important}
+body.nm2 .sse-viewer .sse-tooltip{display:none!important}
+body.nm2 .nm2-b{background:transparent}
+body.nm2 .nm2-tools #nm-ms{position:static;display:flex!important;flex-direction:column;width:auto;height:50px;min-width:54px;border-radius:var(--r-md);border:0;box-shadow:none;background:transparent!important;-webkit-backdrop-filter:none;backdrop-filter:none}
+body.nm2 .nm2-tools #nm-ms svg:not(.nm2-i){display:none}
+body.nm2 .nm2-tools #nm-ms,body.nm2.nm-idle .nm2-tools #nm-ms{opacity:1;pointer-events:auto}   /* it fades with the bar it is in */
+body.nm2 .nm2-tools #nm-ms.on{color:var(--acc);background:var(--acc-wash)!important}
+/* measuring: the rest of the bar steps aside, the ruler and its readout stay */
+body.nm2.nm-measuring .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-buttonGroup:not(.nm2-tools),body.nm2.nm-measuring .nm2-tools .nm2-b,body.nm2.nm-measuring .sse-timelineContainer,body.nm2.nm-measuring #nm-strip{display:none!important}
+body.nm2.nm-measuring .nm2-tools::before{display:none}
+body.nm2 .sse-viewer .sse-settingsPanel{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 92px);border-radius:var(--r-lg);background:var(--mat-hi);border:1px solid var(--hair);box-shadow:var(--sh);transform-origin:bottom right;animation:nm2pop .22s var(--out)}
+body.nm2 .sse-viewer .sse-settingsPanel>.sse-settingsGroup>.sse-settingsRow>button{border-radius:8px}
+body.nm2 .sse-viewer .sse-settingsPanel .sse-toggleSwitch.sse-active .sse-toggleTrack{background:var(--acc)!important}
+body.nm2 .sse-settingsPanel .nm-qrow button.nm-on{background:var(--acc)!important;color:var(--acc-ink)!important}
+
+/* ---- spots: real photos above the bar, the one you are at is marked ---- */
+body.nm2 #nm-strip{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 98px);gap:4px;padding:4px;border-radius:var(--r-lg)}
+body.nm2 #nm-strip button{border:0;border-radius:12px;background:#101012;outline:2px solid transparent;outline-offset:-2px;transition:outline-color .16s ease,transform .16s var(--out)}
+body.nm2 #nm-strip button:hover{outline-color:rgba(255,255,255,.5)}
+body.nm2 #nm-strip button.nm2-at{outline-color:var(--acc)}
+body.nm2 #nm-strip img{width:84px;height:54px;transition:transform .3s var(--out)} body.nm2 #nm-strip button:hover img{transform:scale(1.04)}
+body.nm2 #nm-strip span{padding:14px 7px 4px;font-size:11px;font-weight:600;background:linear-gradient(transparent,rgba(0,0,0,.78))}
+
+/* ---- markers in the room ---- */
+body.nm2 .nm-pin{gap:5px;font:600 12px var(--f)}
+body.nm2 .nm-pin i{width:14px;height:14px;border-radius:50%;transform:none;border:2.5px solid #fff;background:var(--acc);box-shadow:0 0 0 1px rgba(0,0,0,.25),0 2px 8px rgba(0,0,0,.45);transition:transform .18s var(--out)}
+body.nm2 .nm-pin:hover i{transform:scale(1.2)}
+body.nm2 .nm-pin.ai i{background:#8fc3ee}
+body.nm2 .nm-pin.help i{width:20px;height:20px;background:#fff;border-color:#fff} body.nm2 .nm-pin.help i::after{color:#1c1209;font:800 12px var(--f)}
+body.nm2 .nm-pin span{padding:4px 9px;border-radius:999px;background:rgba(14,14,16,.8);border:1px solid rgba(255,255,255,.1);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);max-width:180px}
+body.nm2 .nm-pin.sel i{background:#fff;border-color:var(--acc)}
+body.nm2 .sse-viewer .sse-annotations>.sse-annotation-hotspots>.sse-annotation-hotspot{width:24px;height:24px;border:2px solid rgba(255,255,255,.92);background:rgba(14,14,16,.78);font:700 11px var(--f);box-shadow:0 2px 8px rgba(0,0,0,.4);transition:transform .16s var(--out)}
+body.nm2 .sse-viewer .sse-annotations>.sse-annotation-hotspots>.sse-annotation-hotspot:hover{background:var(--acc);color:var(--acc-ink);border-color:#fff}
+
+/* ---- cards, bars and messages ---- */
+body.nm2 #nm-help,body.nm2 #nm-fp{background:rgba(6,6,8,.42);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:nm2fade .2s ease}
+body.nm2 #nm-help .card{width:380px;padding:24px 22px 20px;border-radius:22px;gap:12px;background:var(--mat-hi);animation:nm2pop .26s var(--out)}
+body.nm2 #nm-help .title{font-size:20px;font-weight:650;color:#fff;letter-spacing:-.01em!important}
+body.nm2 #nm-help .sub{font-size:13px;color:var(--t2);margin-top:-6px}
+body.nm2 #nm-help h1{font-size:11px;font-weight:650;letter-spacing:.08em!important;color:var(--t3);padding-bottom:4px}
+body.nm2 #nm-help .sec{border-top-color:var(--hair)}
+body.nm2 #nm-help .row{font-size:13px;min-height:30px;color:var(--t1)} body.nm2 #nm-help .keys{color:var(--t3);font-size:12px}
+body.nm2 .nm-key{min-width:22px;height:22px;border-radius:6px;border:1px solid var(--hair-2);border-bottom-width:2px;background:rgba(255,255,255,.06);font-size:11px;font-weight:600}
+body.nm2 #nm-help .go{min-height:46px;border-radius:var(--r-md);font-size:15px;margin-top:4px}
+body.nm2 #nm-hgo2{min-height:46px;border-radius:var(--r-md);font-size:14px;font-weight:600;background:rgba(255,255,255,.06)}
+body.nm2 #nm-help .x,body.nm2 #nm-fp .x{right:12px;top:12px}
+body.nm2 #nm-twind summary{color:var(--t2);font-size:13px}
+body.nm2 #nm-fp .box{border-radius:22px;background:var(--mat-hi);animation:nm2pop .26s var(--out)}
+body.nm2 #nm-fp .cap{color:var(--t3);font-size:12.5px}
+body.nm2 #nm-route,body.nm2 #nm-act{border-radius:var(--r-lg);animation:nm2drop .24s var(--out)}
+body.nm2 #nm-route b,body.nm2 #nm-act b{font-weight:650}
+body.nm2 #nm-toast{border-radius:var(--r-md);font-size:14px;padding:12px 18px;background:var(--mat-hi);animation:nm2drop .24s var(--out)}
+body.nm2 #nm-toast.ok{border-color:rgba(232,169,107,.5)}
+body.nm2 #nm-hcard{border-radius:16px;background:var(--mat-hi)} body.nm2 #nm-hcard h2{font-size:15px;font-weight:650}
+body.nm2 #nm-msl{border-radius:999px;padding:6px 6px 6px 14px} body.nm2 #nm-msl b{font:700 16px var(--f);font-variant-numeric:tabular-nums}
+body.nm2 #nm-guide{border-radius:var(--r-lg);background:var(--mat-hi);bottom:calc(max(16px,env(safe-area-inset-bottom)) + 98px);animation:nm2rise .26s var(--out)}
+body.nm2 #nm-ar{height:44px;border-radius:var(--r-md);font-size:14px;font-weight:600;right:var(--g)}
+body.nm2 #nm-ovback{border-radius:var(--r-md);bottom:calc(max(16px,env(safe-area-inset-bottom)) + 98px);font:600 15px var(--f);color:var(--acc-ink);animation:nm2rise .24s var(--out)}
+body.nm2 #nm-load{font-size:14px;color:var(--t2)}
+body.nm2 .nm2-loadmark{position:absolute;top:max(22px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);font-size:14px;opacity:.9}
+body.nm2 #nm-sharp{border-radius:999px;background:var(--mat);border:1px solid var(--hair);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);font-size:13px}
+
+@keyframes nm2pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@keyframes nm2drop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@keyframes nm2rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes nm2fade{from{opacity:0}to{opacity:1}}
+/* the route bar and the act card are centred with a transform: they fade in without moving */
+body.nm2 #nm-route,body.nm2 #nm-act,body.nm2 #nm-toast,body.nm2 #nm-ovback{animation-name:nm2fade}
+
+/* ---- phones and tablets ---- */
+@media (max-width:640px),(pointer:coarse){
+  body.nm2{--g:12px}
+  body.nm2 #nm-plan{width:50vw;max-width:210px;top:calc(max(12px,env(safe-area-inset-top)) + 56px);padding:5px}
+  body.nm2 #nm-plan .bar{padding:2px 0 0 6px;min-height:30px} body.nm2 .nm2-sub{display:none}
+  body.nm2 #nm-plan .nm-btn{min-width:36px;min-height:36px;width:36px;height:36px}
+  body.nm2 #nm-find{left:12px;right:12px;width:auto;top:max(12px,env(safe-area-inset-top))}
+  body.nm2 .nm2-kbd{display:none} body.nm2 #nm-q{padding-right:14px}
+  body.nm2 #nm-askbtn{top:calc(max(12px,env(safe-area-inset-top)) + 56px);right:12px}
+  body.nm2 #nm-ar{top:calc(max(12px,env(safe-area-inset-top)) + 108px);right:12px}
+  body.nm2 .sse-viewer .sse-controlsWrap>.sse-timelineContainer{display:none}
+  body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer{padding:4px;max-width:calc(100vw - 24px)}
+  body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-buttonGroup{padding:0 3px}
+  body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-controlButton,body.nm2 .nm2-b,body.nm2 .nm2-tools #nm-ms{min-width:44px;width:44px;height:44px;padding:0}
+  body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-controlButton::after,body.nm2 .nm2-b::after{display:none}   /* a phone: icons only (each keeps its name for screen readers) */
+  body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-enterFullscreen,body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-exitFullscreen,body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-flyCamera,body.nm2 .nm2-b[data-k=plan],
+  body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-play,body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-pause{display:none!important}
+  body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-buttonGroup:first-child{display:none}
+  body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-spacer+.sse-buttonGroup::before{display:none}
+  body.nm2 .sse-viewer .sse-settingsPanel{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 70px)}
+  body.nm2 #nm-guide,body.nm2 #nm-ovback{bottom:auto}
+}
+@media (prefers-reduced-motion:reduce){
+  body.nm2 *,body.nm2 *::before,body.nm2 *::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}
+}

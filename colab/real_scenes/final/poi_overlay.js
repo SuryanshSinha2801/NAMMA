@@ -243,7 +243,7 @@ const hitOf = new Map(), catName = (p) => p.category.charAt(0).toUpperCase() + p
 // admin has not placed anything yet (the first published places tour: no search box at all, 16 Nov)
 const spotHits = (o.spots || []).map((sp, i) => ({ spot: i, label: esc(sp.title), size: 'Filmed spot', words: (sp.title + ' spot view').toLowerCase(), thumb: sp.thumb }));
 extra = () => pois.map((p) => [p, distOf(p)]).sort((a, b) => (a[1] ?? 1e9) - (b[1] ?? 1e9)).map(([p, d]) => { let h = hitOf.get(p);
-  const size = catName(p) + (d != null ? ` · <em>${d.toFixed(1)} m</em>` : '') + (p.note ? ' · ' + esc(p.note).slice(0, 60) : '') + (p.source === 'ai' ? ' · found by AI' : '');
+  const size = catName(p) + (d != null ? ` · <em>${d.toFixed(1)} m</em>` : '') + (p.note ? ' · ' + esc(p.note).slice(0, 60) : '') + (p.source === 'ai' && !/found by AI/.test(p.note || '') ? ' · found by AI' : '');
   if (!h || h.label !== esc(p.name) || h.size !== size) { h = { poi: p, label: esc(p.name), size, words: poiWords(p), thumb: p.thumb }; hitOf.set(p, h); } return h; }).concat(spotHits);
 pick = (x) => { if (x.ai) aiFind(x.ai); else if (x.poi) { if (x.poi.category === 'help') openCard(x.poi); else pickPlace(x.poi); } else if (x.spot != null) go(x.spot); else go(x.i); };   // a help point: its card; a place: route; a spot or a thing: show it (27 Nov: it used to start a route, so the view asked for never came up)
 const searchOn = () => { find.style.display = 'block'; q.placeholder = aiMeta ? 'Search, or ask for anything ...' : obs.length ? 'Search places and things ...' : 'Search places and spots ...'; };
