@@ -1845,3 +1845,8 @@ done yet (the owner was using the browser pane).
 
 **Mirror proof, first try (49388219481) failed before the GPU step:** Google Drive refused one photo after ~100 downloads. Now a
 refused photo is skipped (rooms need >= 20 photo+mask pairs); restarted as 49389901090.
+
+**tour_mirror2 published (tour-publish 49389323347, success):** https://anasrazy1-namma-tour-3.static.hf.space/20261211-1840-25ed0b6033396236ea1a/index.html
+The second tour Space is now full too (runs 20 and 21 filled it; "Storage limit reached, 1 GB"), so the publisher moved on to a
+third Space, `anasrazy1/namma-tour-3`, by itself. Checked: page, scene and files served; the Enter fix is in the page. Owner tried
+the tool on tour_mirror and outlined a window (2.6 m², not saved): a window is not a mirror; the bake would wipe the outside view.
