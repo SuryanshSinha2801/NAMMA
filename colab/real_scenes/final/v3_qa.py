@@ -128,7 +128,31 @@ def main(examples, data, result, out):
     ply = sorted(glob.glob(f'{result}/ply/point_cloud_*.ply'), key=lambda f: int(f.split('_')[-1][:-4]))
     if not ply: print('no .ply written (was --save-ply passed?)', flush=True); return metrics
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import to_splat, shutil
-    to_splat.convert(ply[-1], f'{out}/model.splat', f'{out}/nav.json'); shutil.copy(ply[-1], f'{out}/model.ply')
+    src = ply[-1]
+    if os.environ.get('QA_FLOATERS', '1') != '0':                                    # 14 Dec: gated floater removal, web model only
+        try:
+            import floater_filter, patch_ply
+            vi = val[:30]; gts = [(vs[k]['image'].numpy().astype(np.float32) / 255, vs[k]['K'].numpy()) for k in range(len(vi))]
+            def score(keep):
+                kt = torch.as_tensor(keep, device=dev); ps = []
+                for (g, Kv), i in zip(gts, vi):
+                    im = render(C[i], Kv, g.shape[1], g.shape[0], kt)[0]
+                    ps.append(10 * np.log10(1 / max(float(((im - g) ** 2).mean()), 1e-10)))
+                return float(np.mean(ps))
+            idx = {n: j for j, n in enumerate(names)}
+            rays = [(idx[n], int(q)) for n, qs in getattr(p, 'point_indices', {}).items() if n in idx for q in qs]
+            ch = float(np.median(C[:, :3, 3] @ up))
+            ctx = dict(cams=C[:, :3, 3], pts=pts, rays=rays, up=up, floor=floor, unit=1.35 / max(ch - floor, 1e-6))
+            mn = s['means'].detach().cpu().numpy(); op = torch.sigmoid(s['opacities']).detach().cpu().numpy()
+            sc_ = torch.exp(s['scales']).detach().cpu().numpy()
+            keep, rep = floater_filter.run(mn, op, sc_, score, ctx, say=lambda m: print(m, flush=True))
+            metrics['floaters'] = rep; metrics['heldout_psnr_web_raw'] = rep['psnr_after']
+            if rep['removed']:
+                kt = torch.as_tensor(keep, device=dev); src = f'{out}/model_filtered.ply'
+                patch_ply.write_ply({k: v[kt] for k, v in s.items() if k in ('means', 'sh0', 'shN', 'opacities', 'scales', 'quats')}, src)
+            json.dump(metrics, open(f'{out}/metrics.json', 'w'), indent=1); print('FLOATERS', json.dumps(rep), flush=True)
+        except Exception as e: print('floater filter skipped:', e, flush=True)
+    to_splat.convert(src, f'{out}/model.splat', f'{out}/nav.json'); shutil.copy(src, f'{out}/model.ply')
     return metrics
 
 def textured(g, c):

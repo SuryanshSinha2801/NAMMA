@@ -1472,3 +1472,14 @@ and judge 3 found blur reads as hiding defects on a real capture.
   station 210/210, kitchen 12/12, kitchen+family 2/2 (step-free 0/2: the joined doorway reads as a step, to check), local LOD copy 182/182.
   All with 0.25 m body radius kept (min clearance 0.3 m). v3_qa.py now also writes heldout_psnr_1280_raw (rivals' protocol) on the
   next run.
+- 14 Dec family-room rerun (dense start + full budget, run 49189601632, results 20261214-0108): placing passed again (400/400,
+  55 doorway frames, old cameras unmoved); 1.44 M splats; held-out raw 22.84 dB (first try 22.51), fair 25.44 (24.56). The dense
+  start and splat budget were not the cause of the soft family room; most likely the footage itself. Tour
+  20261214-0108-d8c1a1ab74c3bee69686 on namma-tour-2 (88 MB single file, slow to load).
+- 14 Dec owner: no printed markers for AR (bad UX). 4K: we already film whatever the phone gives and shrink to 1440 with an area
+  filter, so "film 4K" is not a new gain; the 4K-crop training test lost. Correction to my advice.
+- 14 Dec built (owner approved "ok"): colab/real_scenes/final/floater_filter.py, the rivals' clean-up rules (low opacity, huge,
+  ray-carved free space, walk bubble 0.15 m at 0.15-2.05 m, statistical outliers), each applied only if held-out raw PSNR drops
+  <= 0.10 dB (Sher's gate); wired into v3_qa.py before model.ply/model.splat export (QA_FLOATERS=0 turns it off); metrics gain
+  floaters{} and heldout_psnr_web_raw (the score of the model the tour ships). tests/v3/test_floater_filter.py passes (synthetic
+  room: no wall splat removed, 40/40 floaters, a costly step undone). Not yet run on a real model.
