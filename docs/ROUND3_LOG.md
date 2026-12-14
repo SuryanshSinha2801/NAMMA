@@ -1551,6 +1551,9 @@ hand: the check clicked while the welcome card was still open. Found, not fixed:
 search box come back over the bottom of the view, where the clicks land; (b) the Door and Staircase places (Gemini) and the
 start position sit outside the house outline on the floor plan; (c) the overview of this joined house is a streaky grey mesh,
 not the clean room it is on the switch room.
+**Fixed after the test (84dfb46):** (a) the photo strip and search box now stay hidden while painting (`nm-painting` class
+from `setPaint`); browser tests 23/23. Tours get it on their next build or page update; `tour_paint2` itself is unchanged.
+(b) and (c) still open.
 
 **3. Floater filter on a real model: run 17 started** (fast.yml 49305184281, first account, kernel `namma-floaters`): run 7's
 switch-room frames and cameras reused, fast recipe, then v3_qa's gated filter. To read: metrics.json `floaters{}` (each step,
@@ -1564,12 +1567,21 @@ now serves the map of the tour's own run.json for 60 min; the tour's link.html o
 goes in parts to `<hf user>/namma-rooms`; a file in `v3/rooms/` starts the new `room.yml`: `fix_inbox.py` makes a room patch
 of the tour's Kaggle job with the family-room settings (checked here on the joined house tour: base `namma-room2-r3`, first
 account), `gh_run.py` joins the app's parts, and a NEW tour copy with both parts and the old places is published; the app
-shows the link. Unit test `TourTest` (tour links -> Space and folder, room passes). **Not proven:** the APK build (android-app.yml
-49306388687, running); anything on a phone; a room job end to end from the app; the location server started by the app.
+shows the link. Unit test `TourTest` (tour links -> Space and folder, room passes).
+**APK, later the same evening (owner: name it "namma-latest", USB debugging on):** app label is now `namma-latest`. Builds
+fixed on the way: the API test now counts runs on the branch it is built from but writes its test file to the pipeline branch
+as before; a compile error of mine (room metadata put in the middle of the meta chain) fixed; `android-app.yml` has a `quick`
+input that skips the 20-min real-video download and the API test (unit tests, TourTest 4/4, still run). Run 49313516111
+passed; APK 1.0.17 installed over USB (`adb install -r`) on the owner's phone (A059, Android 16) over the old app, saved
+settings kept. **Checked on the phone:** home shows "＋ Add a room to a building"; the screen lists the finished recordings
+("Room 29 Oct 01:21", "bench"); pasting the joined-house link gives "anasrazy1/namma-tour-2 · 20261213-1711…", the five filming
+steps, Check the link and Record; Record opens "Add a room to the pasted tour" with the room checklist, no crash. A mis-tap of
+mine opened "Delete Room 29 Oct 01:21 from this phone?"; Keep was pressed, nothing deleted. **Not proven:** Check the link was
+not pressed (it starts the location server for 60 min); no room was recorded or uploaded, so a room job end to end is unproven.
 Assumption: the app's HF token is the same account as the `HF_TOKEN` secret (room.yml reads namma-rooms with it).
 
 **5. `main` = `round3/finale`** (owner: "make that branch main"): fast-forward of RazyAnas/NAMMA `main` from cb40425 to
-4fefa9c (221 commits; main had nothing of its own). Licence, noindex tags and the crawler block are now on main. No workflow
+4fefa9c (221 commits; main had nothing of its own), and kept level with every later push. Licence, noindex tags and the crawler block are now on main. No workflow
 started from the push. SuryanshSinha2801/NAMMA `main` is not changed (not a remote here).
 
 **6. Route check, what it means:** `scripts/route_eval.mjs` asks for a route between every ordered pair of places, normal and
