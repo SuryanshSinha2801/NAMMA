@@ -105,6 +105,20 @@ def main(examples, data, result, out):
                    heldout_psnr_exposure_fair=r('cc_psnr'), heldout_ssim_exposure_fair=r('cc_ssim', 3),   # bilateral grid on: colour-matched
                    needle_fraction=round(needle, 3), flat_fraction=round(flat, 3), offpath_coverage=round(float(np.mean(alphas)), 3))
     metrics['pass'] = bool((metrics['heldout_psnr_exposure_fair'] or metrics['heldout_psnr'] or 0) >= 28 and needle < 0.1)
+    # 14 Dec: the rivals' protocol, for a like-for-like number. Splats (Brush --max-resolution 1280, evaluate_gate3_heldout.py) and
+    # Claudus score held-out frames at about 1280 px, raw (no colour match). Same held-out frames as above (every 8th, never
+    # trained), the render made at 1280 on the long side and the real frame shrunk to it with a box filter (= cv2.INTER_AREA).
+    try:
+        ps = []
+        for k in range(len(val)):
+            d = vs[k]; gt = d['image'].numpy().astype(np.float32) / 255; h0, w0 = gt.shape[:2]; f = 1280 / max(h0, w0)
+            if f >= 1: continue
+            w1, h1 = int(round(w0 * f)), int(round(h0 * f)); Kd = d['K'].numpy().copy(); Kd[:2] *= np.array([[w1 / w0], [h1 / h0]])
+            g1 = np.asarray(Image.fromarray((gt * 255).astype(np.uint8)).resize((w1, h1), Image.BOX), np.float32) / 255
+            im = render(C[val[k]], Kd, w1, h1)[0]
+            ps.append(10 * np.log10(1 / max(float(((im - g1) ** 2).mean()), 1e-10)))
+        if ps: metrics.update(heldout_psnr_1280_raw=round(float(np.mean(ps)), 2), heldout_psnr_1280_views=len(ps))
+    except Exception as e: metrics['psnr_1280_error'] = str(e)[:200]; print('1280 check failed:', e, flush=True)
     if os.environ.get('QA_FULL') and os.path.isdir(os.path.join(os.environ['QA_FULL'], 'images')):
         try: metrics.update(full_size(os.environ['QA_FULL'], render, out, Parser, Dataset))
         except Exception as e: metrics['fullsize_error'] = str(e)[:200]; print('full-size check failed:', e, flush=True)

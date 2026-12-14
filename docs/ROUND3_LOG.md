@@ -1461,3 +1461,14 @@ and judge 3 found blur reads as hiding defects on a real capture.
   PlayCanvas, hand places). Nothing public: Epic Stars, teamCookie(), SpatialX, CodeManiacs, ChipsNCookies, mcarkade, Triple
   Musketeer, Kirk-Innovations, TESSERACTION. None publishes an AI assistant that acts in the scene, painted spot repair, or
   adding a room as a product feature. Threats: Splats on picture score and joining videos; teamFaah() and Hustlers on AR.
+- 14 Dec: rivals' code read (3 readers). How their scores are measured:
+  Splats 30.08 dB = held-out, raw, at 1280x720 (Brush --max-resolution 1280), no colour fit; better source video (4K120, ProRes);
+  their 32.14 dB is README-only. Claudus 29.15 = every 20th frame held out, masked, 1600 px, raw. StarDust: trains on all frames,
+  no held-out score. Sher110106 23.72 = same protocol as ours. CheckMate: no score at all. Kaish: no score; "60 FPS" is a hard-coded
+  string. We already train MCMC + bilateral grid (the main Brush/StarDust settings). AR: none of Ply, teamFaah, Hustlers has an on-device
+  accuracy number; Ply locks an ArUco sheet through WebXR camera-access (code proprietary, not copied); teamFaah never detects its QR.
+- 14 Dec built: scripts/route_eval.mjs (Claudus-style all-pairs check: every ordered pair of places, normal and step-free, each route
+  sampled every 2.5 cm against the walkable grid and step height, clearance, detour, ms). Live tours: switch room 30/30 clean,
+  station 210/210, kitchen 12/12, kitchen+family 2/2 (step-free 0/2: the joined doorway reads as a step, to check), local LOD copy 182/182.
+  All with 0.25 m body radius kept (min clearance 0.3 m). v3_qa.py now also writes heldout_psnr_1280_raw (rivals' protocol) on the
+  next run.

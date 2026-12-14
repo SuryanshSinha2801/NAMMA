@@ -581,7 +581,7 @@ for n_ in list(S):                               # 11 Dec: how many splats the t
     except Exception as e: say('churn not read:', type(e).__name__, str(e)[:100])
 if TIMES:                                        # minutes of pure training per model, beside its held-out scores
     keys = ('heldout_psnr_exposure_fair', 'heldout_ssim_exposure_fair', 'heldout_psnr', 'heldout_ssim', 'heldout_lpips', 'needle_fraction', 'pass',
-            'fullsize_psnr_raw', 'fullsize_detail_psnr_raw')
+            'fullsize_psnr_raw', 'fullsize_detail_psnr_raw', 'heldout_psnr_1280_raw')
     runs = {n: dict(t, **{k: S.get(n, {}).get(k) for k in keys}) for n, t in TIMES.items()}
     json.dump(dict(frames=len(os.listdir(f'{D}/images')), fused_grid=FBG, dense=bool(DENSE_NPZ), bench=BENCH_OUT, runs=runs,
                    reference=os.environ.get('SPEED_REF', '')), open(f'{O}/speed_report.json', 'w'), indent=1)
