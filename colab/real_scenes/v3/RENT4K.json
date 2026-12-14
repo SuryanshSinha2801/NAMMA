@@ -1,4 +1,4 @@
-{"n": 1, "mode": "probe",
+{"n": 2, "mode": "run",
  "note": "15 Dec (owner: rented 5090, 'real 4K, not compromised'): DL3DV-Benchmark #44 (411 real 4K photos, DL3DV's cameras; non-commercial, testing only). base = 1,440 px, 1.5 M splats; 4k = whole 3,840 px photos. No colour grid. Scored at full 4K on every 8th photo. probe = list the account only (spends nothing); run = rent.",
  "scene": "389a460ca1995e0658e85fe8e6b520b4e88b370cd6710dfe728b1564bba31aee",
  "image": "gridshare/ubuntu:latest", "min_vram_gb": 30, "disk_gb": 24, "max_rate": 95, "max_min": 80,
