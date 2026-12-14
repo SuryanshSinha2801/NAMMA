@@ -1,8 +1,8 @@
 {
- "n": 13,
+ "n": 14,
  "backend": "kaggle",
  "source": "dl3dv-video:d961728dc5b54ceb70018b4d433041737a51957ebe9f90747097b777c0879f73",
- "kernel": "namma-family-solo",
+ "kernel": "namma-family-solo2",
  "only_if_idle": true,
  "env": {
   "NAMMA_REF": "round3/finale",

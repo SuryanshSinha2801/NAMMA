@@ -65,7 +65,12 @@ if globals().get('NAMMA_FETCH'):
     say(f'inputs fetched: {_n} files, {sum(os.path.getsize(os.path.join(a, f)) for a, _, fs in os.walk(INP) for f in fs) / 1e9:.2f} GB in {time.time() - _t:.0f} s')
 INP = os.environ.get('NAMMA_INPUT', '/kaggle/input')
 REF = os.environ.get('NAMMA_REF', 'claude/wonderful-cori-i3fn41')                           # a test run can take the code of another branch
-sh(f'git clone -q --depth 1 -b {REF} https://github.com/RazyAnas/NAMMA {W}/repo', check=True)
+_pack = next(iter(glob.glob(f'{INP}/namma-code/**/code.pack', recursive=True)), None)    # 14 Dec: the repo is private; gh_run.py
+if _pack:                                                                                   # sends the code as a Kaggle dataset
+    import tarfile; os.makedirs(f'{W}/repo', exist_ok=True)
+    with tarfile.open(_pack, 'r:*') as _t: _t.extractall(f'{W}/repo')
+    say('code from the code pack:', _pack[len(INP):])
+else: sh(f'git clone -q --depth 1 -b {REF} https://github.com/RazyAnas/NAMMA {W}/repo', check=True)
 F = f'{W}/repo/colab/real_scenes/final'; sys.path.insert(0, F)
 import budget
 CLK = budget.Clock(T0, path=f'{O}/budget.json'); say(f'session budget: done by {CLK.deadline_h:.2f} h (Kaggle stops at {budget.HARD_H:.0f} h)')

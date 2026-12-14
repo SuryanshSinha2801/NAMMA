@@ -227,6 +227,14 @@ else:
         if src.startswith(('reuse:', 'patch:')):
             assert f'{FROM}/{src[6:]}' != KID, 'reuse/patch: the job must not overwrite the run it starts from (use another kernel name)'
             meta['kernel_sources'].append(f'{FROM}/{src[6:]}')
+        # 14 Dec: the repo is private now, so the job can no longer `git clone` it. The code it needs (colab/real_scenes/final,
+        # v3, scripts: ~3 MB) goes with each run as a private Kaggle dataset <account>/namma-code; run.py unpacks it.
+        try:
+            os.makedirs('codepack', exist_ok=True)
+            subprocess.run('git archive --format=tar HEAD colab/real_scenes/final colab/real_scenes/v3 scripts | gzip -9 > codepack/code.pack', shell=True, check=True)
+            kaggle_io.push_dataset('codepack', f'{KU}/namma-code', 'namma-code', f'code {os.environ.get("GITHUB_SHA", "")[:8]}', say)
+            meta['dataset_sources'] = list(meta.get('dataset_sources') or []) + [f'{KU}/namma-code']
+        except Exception as e: say('code pack failed (the job will try git clone):', type(e).__name__, str(e)[:160])
         fetch = None
         if not cfg.get('attach'):                 # 12 Dec: attached inputs keep a GPU job queued for hours; the job fetches them
             fetch = kaggle_io.links(meta.get('dataset_sources') or [], meta.get('kernel_sources') or [], say, TOKENS)   # itself instead
