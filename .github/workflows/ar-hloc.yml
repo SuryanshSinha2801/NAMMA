@@ -23,7 +23,7 @@ jobs:
           pip install -q "numpy<2" -e hloc "lightglue @ git+https://github.com/cvg/LightGlue" huggingface_hub fastapi uvicorn python-multipart pillow
           python -c "import hloc, lightglue, pycolmap; print('hloc ok, pycolmap', pycolmap.__version__)"
           mkdir -p ex/datasets && curl -sL https://raw.githubusercontent.com/nerfstudio-project/gsplat/v1.5.3/examples/datasets/normalize.py -o ex/datasets/normalize.py
-      - name: Fetch the run's map (its Kaggle job output: sfm_work and frames are not in the results dataset)
+      - name: "Fetch the run's map from its Kaggle job output (sfm_work and frames are not in the results dataset)"
         env:
           KT1: ${{ secrets.KAGGLE_TOKEN }}
           KT2: ${{ secrets.KAGGLE_TOKEN_BACKUP }}
