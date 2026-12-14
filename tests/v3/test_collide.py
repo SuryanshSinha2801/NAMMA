@@ -155,4 +155,4 @@ def test_low_floor_patches_go_so_the_slab_is_the_only_floor():
     inside = (p[:, 0] > 0.3) & (p[:, 0] < 5.7) & (p[:, 2] > 0.3) & (p[:, 2] < 2.9)
     assert not ((p[:, 1] > 0.005) & (p[:, 1] < 0.15) & inside & ~((np.abs(p[:, 0] - 5.5) < 0.2) & (np.abs(p[:, 2] - 0.5) < 0.2))).any()
     assert solid_at(m, 3.0, 3.4, y=0.45, r=0.1)                                         # the sofa's seat is still there to stand on
-    assert solid_at(m, 5.5, 0.5, y=0.3, r=0.1)                                          # the bin too
+    assert solid_at(m, 5.5, 0.5, y=0.3, r=0.16)                                         # the bin too (its sides are 12.5 cm out)
