@@ -1629,3 +1629,13 @@ third account (49322512098) picked it and pushed the Kaggle job. Result pending.
 **Paint fix proof:** run 18 (FASTRUN, `namma-paintfix`, first account, queued behind run 17): run 11's damage test (hole cut
 where the middle of the old walk looks, the original video as the clip) but the bad spot is painted with the tour's 0.2 m
 brush (`PATCH_REGION=hole_paint`: the cut surface as dabs, then the same PATCH_PAINT path). Pass as run 11. Pending.
+- **Link check on the phone, after the fix (21:04 IST):** server restarted (49322180940); the tour's ar_server.json now holds the
+  public tunnel address (it resolved about 50 s after publishing); /health from the laptop: ready, 800 map cameras, NetVLAD
+  top-8, CPU. In the app (1.0.18), "Open the check page again" -> **Ready**; "Start checking" -> the phone's camera sent pictures
+  and the server answered **"Not linked here"** 4 of 4: correct, the phone was in the owner's room, not the house. Proven: app ->
+  request -> server for the right tour -> camera pictures -> answers. Not proven: a "Linked" from a phone standing in a built
+  room (needs a filmed place; the server side locates held-out frames 40/40, run 49208106295).
+- **Run 17 (floater filter on a real model, switch room, fast recipe):** the gated filter removed **239,882 of 1,000,000 splats
+  (24 %)**: low opacity 238,683, free space 1,190, huge 5, outliers 4, walk bubble 0; held-out PSNR 27.270 -> 27.265 dB (gate
+  0.1 dB). So a quarter of the file goes for no measurable loss. Held-out 26.86 raw / 29.60 fair, SSIM 0.94, LPIPS 0.113 (52
+  views); first rivals'-protocol number `heldout_psnr_1280_raw` = 26.73 dB. Splats' 30.08 is on another scene: not like for like.
