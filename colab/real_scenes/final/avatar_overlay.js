@@ -89,13 +89,16 @@
   function tick(dt) {
     const a = app(), cam = a && a.root.findComponents('camera')[0]; if (!AV.ent || !cam) return;
     const show = AV.on && walkMode(); AV.ent.enabled = show;
-    if (!show) { AV.eye = null; last = null; if (AV.crouch) setCrouch(false); crouchBtn(false); return; }
+    if (!show) { AV.eye = null; last = null; AV.fyS = null; if (AV.crouch) setCrouch(false); crouchBtn(false); return; }
     crouchBtn(true);
     const ce = cam.entity, p = ce.getPosition(), f = ce.forward, ex = p.x, ey = p.y, ez = p.z;
     const fl = Math.hypot(f.x, f.z) || 1; AV.eye = { x: ex, y: ey, z: ez, fx: f.x / fl, fz: f.z / fl };
     const w = window.nammaWalk, air = !!(w && w._grounded === false), hit = air ? null : ray(ex, ey, ez, 0, -1, 0, 3.5);
     // feet: the floor under you; in the air, the same distance below the eye as on the last floor (so a jump lifts the person)
-    if (hit && ey - hit.y < 3) AV.off = ey - hit.y; const fy = ey - (AV.off || ((w && w.eyeHeight) || 1.3) + ((w && w.hoverHeight) || 0.2));
+    if (hit && ey - hit.y < 3) AV.off = ey - hit.y; const fy0 = ey - (AV.off || ((w && w.eyeHeight) || 1.3) + ((w && w.hoverHeight) || 0.2));
+    // 15 Dec (owner: the avatar vibrates walking on the floor): feet and the camera behind follow the floor over ~0.1 s, not
+    // every frame's bump; in the air, or a real level change (> 35 cm: onto a sofa, a step down), they follow at once
+    const fy = (air || AV.fyS == null || Math.abs(fy0 - AV.fyS) > 0.35) ? (AV.fyS = fy0) : (AV.fyS += (fy0 - AV.fyS) * Math.min(1, dt * 10));
     // facing: the way it walks (GTA: the person turns to the direction of travel, the camera stays where you put it)
     let sp = 0; if (last && dt > 0) { const vx = ex - last[0], vz = ez - last[1]; sp = Math.hypot(vx, vz) / dt;
       if (sp > 0.2) { const want = Math.atan2(vx, vz) * 180 / Math.PI, d = ((want - AV.yaw + 540) % 360) - 180; AV.yaw += d * Math.min(1, dt * 10); } }

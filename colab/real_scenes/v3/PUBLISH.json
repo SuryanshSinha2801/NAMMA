@@ -1,7 +1,7 @@
 {
- "run": "20261213-1711",
- "dst": "tour_paint2",
- "url_name": "tour_paint2_url.txt",
+ "run": "20261211-1840",
+ "dst": "tour_floor",
+ "url_name": "tour_floor_url.txt",
  "check": false,
  "prune": false,
  "keep": [
@@ -18,10 +18,11 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 66,
+ "n": 67,
  "rebuild": false,
  "from": "tour",
  "how": "",
- "note": "14 Dec: copy of the joined house tour: outline fills one gap-free sheet (plane through the clicked points), points over empty space allowed, buttons 'Upload video' and 'Remove'. Earlier copies not changed.",
- "head": true
+ "note": "15 Dec (owner: the avatar vibrates walking on the floor): copy of run 7's switch room with the collision rebuilt (collide.ground_clutter: the room mesh's floor patches 3-15 cm above the slab removed, the slab is the floor) and the page's current code (avatar feet and camera follow the floor over ~0.1 s). Earlier copies not changed.",
+ "head": true,
+ "collision": true
 }

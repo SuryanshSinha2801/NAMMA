@@ -138,3 +138,21 @@ def test_take_apart_gets_the_room_back_from_a_published_file(tmp_path):
     rep, chk = collide.rebuild(str(tour), say=lambda *a: None)
     assert chk['ok'] and rep['open_freed_m'] == 4.0 and os.path.exists(tour / 'collision_check.json') and os.path.exists(tour / 'nav.json')
     assert json.load(open(tour / 'collision.json'))['rule'] == 'seen'
+
+
+def test_low_floor_patches_go_so_the_slab_is_the_only_floor():
+    """15 Dec (owner: the avatar vibrates walking on the floor): the room mesh's floor lies in patches 3-15 cm above the slab;
+    they go, so the walker stands on one flat floor. A sofa (taller than a step) and the bin stay."""
+    rng = np.random.RandomState(0); tiles = []
+    for x in np.arange(0.5, 5.5, 0.3):
+        for z in np.arange(0.5, 3.5, 0.3):
+            h = rng.uniform(0.03, 0.12); t = trimesh.Trimesh([[x, h, z], [x + 0.2, h + 0.02, z], [x, h, z + 0.2]], [[0, 1, 2]], process=False); tiles.append(t)
+    sofa = trimesh.creation.box(extents=(1.6, 0.45, 0.8)); sofa.apply_translation([3.0, 0.225, 3.4])
+    mesh = trimesh.util.concatenate([room(), sofa] + tiles)
+    m, rep = build(mesh=mesh)
+    assert rep['floor_faces'] >= len(tiles)
+    p = navgrid.sample_triangles(np.asarray(m.triangles, float), 0.04)
+    inside = (p[:, 0] > 0.3) & (p[:, 0] < 5.7) & (p[:, 2] > 0.3) & (p[:, 2] < 2.9)
+    assert not ((p[:, 1] > 0.005) & (p[:, 1] < 0.15) & inside & ~((np.abs(p[:, 0] - 5.5) < 0.2) & (np.abs(p[:, 2] - 0.5) < 0.2))).any()
+    assert solid_at(m, 3.0, 3.4, y=0.45, r=0.1)                                         # the sofa's seat is still there to stand on
+    assert solid_at(m, 5.5, 0.5, y=0.3, r=0.1)                                          # the bin too

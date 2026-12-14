@@ -58,6 +58,19 @@ def specks(vertices, faces, floor=0.0, max_size=0.30, max_area=0.05, gap=0.25, l
     return bad[lab]
 
 
+STEP = 0.15                   # what a walker steps over (navgrid.Y_LO); the walker floats 0.2 m above the floor anyway
+
+
+def ground_clutter(vertices, faces, floor=0.0, step=STEP):
+    """Faces lying wholly within `step` of the floor (15 Dec; owner: "collision on the floor makes the avatar vibrate while
+    walking"). The room mesh's own floor is a patchwork 3-15 cm above the flat slab (run 7 and run 19 tours: median 5 cm,
+    neighbouring 5 cm cells up to 9-13 cm apart at the 99th percentile), so the walker kept stepping between slab and patches.
+    The slab is the floor: these faces go. A step, a sofa, a table is taller than `step` and keeps all its faces that reach above it."""
+    V, F = np.asarray(vertices, float), np.asarray(faces, np.int64)
+    if not len(F): return np.zeros(0, bool)
+    return V[F][:, :, 1].max(1) < floor + step
+
+
 def dense(path, step=0.1):
     """The walk sampled every `step` m (a jump over 3 m is a new place, not joined)."""
     P = np.asarray(path, float).reshape(-1, 3)
@@ -168,12 +181,12 @@ def assemble(lo, hi, walls, mesh, path, height=2.5, say=print):
     """lo, hi: room box; walls: dict(walls=[[x0, z0, x1, z1]], open=[...], outline=...) or None; mesh: trimesh of the room
     (tour metres, cut to the box) or None; path: filmed camera positions (n, 3). -> (list of trimesh parts, report dict)."""
     rep = dict(rule='seen', radius=RADIUS, walls_plan=0, walls_boxed_m=0.0, walls_by_mesh_m=0.0, open_freed_m=0.0, door_cuts=0,
-               specks_faces=0, tunnel_faces=0, mesh_faces=0)
+               specks_faces=0, tunnel_faces=0, floor_faces=0, mesh_faces=0)
     parts = [slab(lo, hi)] + fence(lo, hi, height); pts = None
     if mesh is not None and len(mesh.faces):
         V, F = np.asarray(mesh.vertices, float), np.asarray(mesh.faces, np.int64)
-        bad = specks(V, F); cut = tunnel(V, F, path) & ~bad
-        rep.update(specks_faces=int(bad.sum()), tunnel_faces=int(cut.sum()))
+        bad = specks(V, F); cut = tunnel(V, F, path) & ~bad; low = ground_clutter(V, F) & ~bad & ~cut
+        rep.update(specks_faces=int(bad.sum()), tunnel_faces=int(cut.sum()), floor_faces=int(low.sum())); cut = cut | low
         if (bad | cut).any():
             mesh = mesh.copy(); mesh.update_faces(~(bad | cut)); mesh.remove_unreferenced_vertices()
         rep['mesh_faces'] = int(len(mesh.faces))
