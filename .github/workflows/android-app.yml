@@ -8,6 +8,8 @@ on:
     branches: [claude/wonderful-cori-i3fn41]
     paths: [app/android/**, .github/workflows/android-app.yml]
   workflow_dispatch:
+    inputs:
+      quick: {description: "true: skip the real-video calibration download (about 20 min); unit tests still run", default: "false"}
 concurrency:
   group: android-app
   cancel-in-progress: true
@@ -40,6 +42,7 @@ jobs:
           python-version: "3.11"
       - run: pip install -q huggingface_hub imageio-ffmpeg && ln -s "$(python -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg && ffmpeg -version | head -1
       - name: Real video for the video check (the hotel room that gave run 4) + worse copies
+        if: inputs.quick != 'true'
         env:
           QUALITY_DIR: ${{ github.workspace }}/quality
         run: |
