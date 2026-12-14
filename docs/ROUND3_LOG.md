@@ -1594,3 +1594,38 @@ further: step-aware routes and the step-free switch (NoGrass has no stairs or ac
 210 pairs), routes across two joined rooms, turn-by-turn naming places. The 1280 px raw score is the like-for-like picture
 number against Splats (30.08 dB raw at 1280, from a 4K120 ProRes source); our first value comes from run 17.
 
+
+### 14 Dec, night: "a recipe better than best, with proof"; "prove" the room job and paint-fix (owner)
+**Recipe research (pages opened today; only same-codebase reruns against 3DGS-MCMC counted).** Our `best` = gsplat 1.5.3 MCMC +
+colour grid + depth loss, ~84 steps per training view, 1.89 M splats (31 Oct house: 24.15 raw / 27.62 fair).
+| Method | Gain over MCMC, same codebase | Code | Usable by us |
+|---|---|---|---|
+| Confidence-aware densification (arXiv 2610.13541, Oct 2026) | +0.34 dB at 2 M (24 scenes); 27.84 vs 27.30 at 500 k (Mip-NeRF 360) | not released | no |
+| Birth-Death selection (arXiv 2610.34344) | +0.33 dB at 100 k; **-0.45 dB at 2 M** (Tanks and Temples) | GitHub, no licence stated | no (worse at our size) |
+| ImprovedGS+ (arXiv 2603.08661) | +0.15 dB at 1 M (28.79 vs 28.64, 6 runs) | LichtFeld Studio (own C++) | no: other software |
+| SalientGS (arXiv 2607.11285) | +0.10 dB at 1.5 M (own ablation); also changes SfM and poses | GitHub | no |
+| Faster-GS (CVPR 2026) | +0.03 dB (a speed paper) | Apache | no gain |
+| More splats (gsplat paper) | 2 M -> 3 M: +0.12 dB | ours | our own test 26 Oct: 3 M 29.39 vs 1.5 M 29.55 (worse) |
+| PPISP (CVPR 2026) | paper +2.5 dB vs colour grid | ours (11 Dec) | the tour cannot show it: 20.76 vs 22.68 as shown |
+**Verdict:** no released recipe is proven to beat `best` by more than ~0.3 dB at our splat count, so none is worth a GPU run
+before filming. The recipe lever the owner saw is real but already ours: steps per view (fast 9 -> `best` 84) moved the house
+from 24.60 to 27.62 fair. Found in our own code: the 31 Oct `best` ran 72 k steps but stopped refreshing splats at 25 k (47 k
+steps without a refresh); fixed since (refresh until 5/6 of the steps), not yet measured.
+
+**Accounts:** the second account's family-room job has been QUEUED on Kaggle since 05:13 UTC (10 h). A third token
+(`KAGGLE_TOKEN_BACKUP2` = farazuddinkhan) was added today; `room.yml` and `kaggle-status` can now use it (`account=third`).
+
+**Link check from the app, pressed on the phone (namma-latest 1.0.17):** the app's request (linkcheck/20261214-151059-7c04)
+started ar-hloc (49318304430), the map was served and the address written into the tour; the page opened inside the app.
+Two bugs found and fixed: (1) the written address was the runner's own `http://127.0.0.1:8300` (the quick tunnel gave no
+address within 45 s and serve_ar.py fell back silently): now 3 tunnel tries and nothing published without a public address;
+(2) "Use a photo" did nothing inside the app (the web view had no file picker): added, APK 1.0.18 installed. Server restarted
+with the fix (49322180940). The phone then locked; the check from the phone itself waits for it to be unlocked.
+
+**Room job end to end with real footage:** `room-proof.yml` cut the house video's last room (905-1041 s: from inside the built
+family room into the gym), staged it in namma-rooms exactly as the app does (job 20261214-152948-6b9d); `room.yml` on the
+third account (49322512098) picked it and pushed the Kaggle job. Result pending.
+
+**Paint fix proof:** run 18 (FASTRUN, `namma-paintfix`, first account, queued behind run 17): run 11's damage test (hole cut
+where the middle of the old walk looks, the original video as the clip) but the bad spot is painted with the tour's 0.2 m
+brush (`PATCH_REGION=hole_paint`: the cut surface as dabs, then the same PATCH_PAINT path). Pass as run 11. Pending.
