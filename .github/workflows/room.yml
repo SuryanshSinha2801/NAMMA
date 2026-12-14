@@ -9,11 +9,13 @@ on:
     branches: [round3/finale]
     paths: [colab/real_scenes/v3/rooms/*.json]
   workflow_dispatch:
+    inputs:
+      account: {description: "Kaggle account for the GPU job: second (default), first or third", default: second}
 concurrency:
   group: namma-room
   cancel-in-progress: false
 env:
-  KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_TOKEN_BACKUP || secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN }}   # the GPU job: second account
+  KAGGLE_API_TOKEN: ${{ inputs.account == 'third' && secrets.KAGGLE_TOKEN_BACKUP2 || inputs.account == 'first' && (secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN) || (secrets.KAGGLE_TOKEN_BACKUP || secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN) }}   # the GPU job: second account unless started by hand (14 Dec: second account's queue stuck)
   KAGGLE_FROM_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN }}   # a tour built on the first account is read with its token
   HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}         # the app's account: namma-rooms holds the videos
   HF_SPACE_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}

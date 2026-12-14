@@ -12,12 +12,12 @@ jobs:
     timeout-minutes: 10
     strategy:
       matrix:
-        account: [first, second]
+        account: [first, second, third]
     steps:
       - run: pip install -q kaggle==2.2.5
       - name: Kaggle job status
         env:
-          KAGGLE_API_TOKEN: ${{ matrix.account == 'first' && secrets.KAGGLE_TOKEN || secrets.KAGGLE_TOKEN_BACKUP }}
+          KAGGLE_API_TOKEN: ${{ matrix.account == 'first' && secrets.KAGGLE_TOKEN || matrix.account == 'third' && secrets.KAGGLE_TOKEN_BACKUP2 || secrets.KAGGLE_TOKEN_BACKUP }}
         run: |
           python - <<'PY'
           import subprocess
@@ -27,6 +27,6 @@ jobs:
               r = subprocess.run(['kaggle', *a], capture_output=True, text=True); return (r.stdout + r.stderr).strip()
           print('account', u)
           print(kg('kernels', 'list', '--mine', '--sort-by', 'dateRun', '--page-size', '6', '--csv')[-1200:])
-          for k in ("namma-floaters", "namma-family-solo2-r3", "namma-family-solo2"):
+          for k in ("namma-floaters", "namma-family-solo2-r3"):
               print(k, '->', kg('kernels', 'status', f'{u}/{k}')[-160:])
           PY
