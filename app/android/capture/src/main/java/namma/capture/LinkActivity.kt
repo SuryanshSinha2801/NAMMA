@@ -3,11 +3,14 @@ package namma.capture
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
+import android.net.Uri
 import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -19,6 +22,7 @@ import android.widget.LinearLayout
 class LinkActivity : Activity() {
     private lateinit var web: WebView
     private var pending: PermissionRequest? = null
+    private var picked: ValueCallback<Array<Uri>>? = null                                   // "Use a photo": the page's file input
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(b: Bundle?) {
@@ -43,6 +47,11 @@ class LinkActivity : Activity() {
                         else { pending = r; requestPermissions(arrayOf(Manifest.permission.CAMERA), 3) }
                     }
                 }
+                // "Use a photo" (14 Dec): a WebView opens no file picker by itself; without this the button did nothing
+                override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
+                    picked?.onReceiveValue(null); picked = cb
+                    return try { startActivityForResult(p.createIntent(), 4); true } catch (e: Exception) { picked = null; false }
+                }
             }
         }
         root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -53,6 +62,12 @@ class LinkActivity : Activity() {
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
         val r = pending ?: return; pending = null
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) r.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else r.deny()
+    }
+
+    @Deprecated("Activity result for the photo picker")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        if (code != 4) { super.onActivityResult(code, result, data); return }
+        picked?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data)); picked = null
     }
 
     override fun onDestroy() { web.destroy(); super.onDestroy() }
