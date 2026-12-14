@@ -30,17 +30,17 @@ def make_app(locate, key, info, origin='*', reports=os.path.join(HERE, 'ar_repor
     def health(): return dict(ready=True, **info)
 
     @app.post('/locate')
-    def where(image: UploadFile = File(...), K: str = Form(...), x_namma_key: str = Header(None)):
+    def where(image: UploadFile = File(...), K: str = Form('auto'), x_namma_key: str = Header(None)):
         check(x_namma_key); raw = image.file.read()
         if len(raw) > 4_000_000: raise HTTPException(413, 'picture too large')
-        k = np.array(json.loads(K), float)
-        if k.shape != (3, 3): raise HTTPException(400, 'K must be 3x3')
+        k = None if K == 'auto' else np.array(json.loads(K), float)            # 'auto': a browser camera with an unknown lens
+        if k is not None and k.shape != (3, 3): raise HTTPException(400, 'K must be 3x3 or auto')
         if not lock.acquire(blocking=False): raise HTTPException(429, 'busy with another picture')
         try:
             from PIL import Image
             t0 = time.time(); T = locate(np.asarray(Image.open(io.BytesIO(raw)).convert('RGB')), k)
             if T is None: raise HTTPException(422, 'not located')          # hloc: too few matches; the page just tries the next picture
-            return dict(T_w2c=np.asarray(T, float).round(6).tolist(), seconds=round(time.time() - t0, 2))
+            return dict(T_w2c=np.asarray(T, float).round(6).tolist(), seconds=round(time.time() - t0, 2), inliers=int(getattr(getattr(locate, '__self__', None), 'last_inliers', 0) or 0))
         finally: lock.release()
 
     @app.post('/report')

@@ -1559,6 +1559,8 @@ def build(run, tour, public, st='npx --no-install splat-transform'):
     open(f'{tour}/index.html', 'w').write(html)
     arp = ar_page()                                                                        # on-site AR for this tour (needs a server: scripts/ar/serve_ar.py)
     if arp: open(f'{tour}/ar.html', 'w').write(arp)
+    lc = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'link_check.html')     # 14 Dec: add-a-room filming check (same server)
+    if arp and os.path.exists(lc): shutil.copy(lc, f'{tour}/link.html')
     info = json.load(open(f'{tour}/tour.json')); info.update(smears_removed=int(bad.sum()), collision='collisionUrl' in boot, nav=nav, scene_mb=round((sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(os.path.dirname(out)) for f in fs) if fmt == 'lod' else os.path.getsize(out)) / 1e6, 1), format=fmt, sh_bands=sh)
     json.dump(info, open(f'{tour}/tour.json', 'w'), indent=1); print('TOUR', json.dumps(info), flush=True)
     return info
