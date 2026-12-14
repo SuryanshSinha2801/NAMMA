@@ -1,0 +1,30 @@
+# Rented-GPU 4K test (owner 15 Dec): v3/rent4k_gh.py rents one GridShare GPU (GPU_API secret), runs final/rent4k.{sh,py} over SSH,
+# copies the results back and always stops the machine. Start: change "n" in colab/real_scenes/v3/RENT4K.json and push to
+# round3/finale. "mode": "probe" only lists the account's machines (spends nothing); "run" rents. Results: private HF dataset.
+name: rent4k
+on:
+  push:
+    branches: [round3/finale]
+    paths: [colab/real_scenes/v3/RENT4K.json]
+  workflow_dispatch:
+concurrency:
+  group: rent4k
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/v3
+            colab/real_scenes/final
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install -q huggingface_hub numpy opencv-python-headless
+      - name: Rent, run, stop
+        env:
+          GPU_API: ${{ secrets.GPU_API }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+        run: python colab/real_scenes/v3/rent4k_gh.py

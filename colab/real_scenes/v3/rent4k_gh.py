@@ -1,0 +1,117 @@
+"""Rented-GPU 4K test, GitHub side (.github/workflows/rent4k.yml, settings in v3/RENT4K.json; owner 15 Dec: "real 4K, not compromised").
+mode "probe": lists the GridShare account's machines and keys (spends nothing).
+mode "run":   DL3DV-Benchmark #44's 4K photos + DL3DV's solved cameras are prepared on THIS runner (PNG -> JPEG q95: 5.3 GB -> ~1 GB;
+              a 1,440 px copy for the base model) -> a one-time SSH key (made here, deleted at the end) -> one GPU machine with
+              >= min_vram_gb, refused if its hourly rate is above max_rate -> data and final/rent4k.{sh,py} copied over SSH -> the
+              job is watched -> out/ copied back -> the machine is ALWAYS stopped (also on errors and at max_min) ->
+              hf://datasets/<user>/namma-v3-out/rent4k/<time>/. No token ever goes to the machine; the API key stays on this runner."""
+import json, os, shutil, subprocess, sys, time, urllib.request, urllib.error
+V = os.path.dirname(os.path.abspath(__file__)); FIN = os.path.join(os.path.dirname(V), 'final'); sys.path.insert(0, V); sys.path.insert(0, FIN)
+cfg = json.load(open(f'{V}/RENT4K.json')); T0 = time.time(); STAMP = time.strftime('%Y%m%d-%H%M'); OUT = os.path.abspath('out')
+API = 'https://gridshare.in'; KEY = os.environ.get('GPU_API', '')
+
+
+def say(*a): print(f'[{(time.time() - T0) / 60:5.1f} min]', *a, flush=True)
+
+
+def api(method, path, body=None):
+    req = urllib.request.Request(API + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={'Authorization': f'Bearer {KEY}', 'Content-Type': 'application/json', 'User-Agent': 'namma-rent4k'})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r: t = r.read().decode(); return r.status, (json.loads(t) if t.strip() else {})
+    except urllib.error.HTTPError as e: return e.code, e.read().decode()[:500]
+
+
+def brief(m): return {k: m.get(k) for k in ('id', 'status', 'image', 'gpu_count', 'gpu_name', 'gpu', 'vram_gb', 'rate_per_hr_inr', 'total_cost_inr', 'created_at') if k in m}
+
+
+if not cfg.get('n'): say('RENT4K.json n = 0: nothing to do'); sys.exit(0)
+assert KEY, 'GPU_API secret missing'
+st, inst = api('GET', '/v1/instances/'); say('machines now:', st, [brief(m) for m in (inst if isinstance(inst, list) else inst.get('instances', inst.get('data', [])) if isinstance(inst, dict) else [])] if st == 200 else inst)
+if cfg.get('mode') != 'run':
+    st, keys = api('GET', '/buyers/ssh-keys/'); say('ssh keys:', st, len(keys) if isinstance(keys, list) else keys)
+    L = inst if isinstance(inst, list) else next((v for v in inst.values() if isinstance(v, list)), []) if isinstance(inst, dict) else []
+    if L: say('fields of a machine record (names only: a record can hold a login password):', sorted(L[0]), sorted(L[0].get('ssh') or {}))
+    sys.exit(0)
+
+# 1 inputs, on this runner (free), before any money is spent
+tok = os.environ.get('HF_TOKEN'); assert tok, 'HF_TOKEN missing (DL3DV is gated)'
+import cv2, numpy as np, thin_model
+from huggingface_hub import snapshot_download
+S = cfg['scene']; R = 'DL3DV/DL3DV-Benchmark'
+d = snapshot_download(R, repo_type='dataset', token=tok, local_dir='dl', allow_patterns=[f'{S}/nerfstudio/colmap/sparse/0/cameras.bin', f'{S}/nerfstudio/colmap/sparse/0/images.bin',
+                                                                                         f'{S}/nerfstudio/colmap/sparse/0/points3D.bin', f'{S}/nerfstudio/images/*'])
+src = f'{d}/{S}/nerfstudio'; W = os.path.abspath('w'); say('downloaded', len(os.listdir(f'{src}/images')), 'photos')
+cams, ims, pts = thin_model.read_model(f'{src}/colmap/sparse/0'); say('cameras:', {k: (v[0], v[1], v[2]) for k, v in cams.items()}, len(ims), 'posed photos,', len(pts), 'points')
+for k in ('data_4k', 'data_base'): os.makedirs(f'{W}/{k}/images', exist_ok=True)
+have = {os.path.splitext(f)[0]: f for f in os.listdir(f'{src}/images')}; n = 0
+for im in ims.values():
+    stem = os.path.splitext(os.path.basename(im['name']))[0]
+    if stem not in have: continue
+    img = cv2.imread(f'{src}/images/{have[stem]}'); h, w = img.shape[:2]; k = cfg['long_base'] / max(h, w)
+    cv2.imwrite(f'{W}/data_4k/images/{stem}.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    cv2.imwrite(f'{W}/data_base/images/{stem}.jpg', cv2.resize(img, (round(w * k), round(h * k)), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 95])
+    os.remove(f'{src}/images/{have[stem]}'); im['name'] = f'{stem}.jpg'; n += 1
+ims = {i: im for i, im in ims.items() if im['name'].endswith('.jpg')}
+for k in ('data_4k', 'data_base'): thin_model.write_model(f'{W}/{k}/sparse/0', cams, ims, pts)
+say('photos ready:', n, 'at', f'{w}x{h}', 'and', cfg['long_base'], 'px;', {k: round(sum(os.path.getsize(f'{W}/{k}/images/{f}') for f in os.listdir(f'{W}/{k}/images')) / 1e6) for k in ('data_4k', 'data_base')}, 'MB')
+shutil.rmtree('dl', ignore_errors=True)
+os.makedirs(f'{W}/code/shim', exist_ok=True)
+for f in ('rent4k.sh', 'rent4k.py', 'gsplat_warm.py'): shutil.copy(f'{FIN}/{f}', f'{W}/code/{f}')
+shutil.copy(f'{FIN}/fused_ssim_shim/fused_ssim.py', f'{W}/code/shim/fused_ssim.py')
+json.dump({k: cfg[k] for k in ('steps', 'cap_base', 'cap_4k', 'keep_ply', 'max_min')}, open(f'{W}/cfg.json', 'w'))
+
+# 2 rent: one-time key, one machine; everything after this point ends with the machine stopped
+key = os.path.abspath('k'); subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', f'namma-rent4k-{STAMP}', '-f', key], check=True)
+pub = open(key + '.pub').read().strip(); kid = iid = None; t_run = None; result = 'not started'
+SSH = lambda port, alias: ['ssh', '-i', key, '-p', str(port), '-o', f'HostKeyAlias={alias}', '-o', 'CheckHostIP=no', '-o', 'StrictHostKeyChecking=accept-new',
+                           '-o', 'ServerAliveInterval=30', '-o', 'ConnectTimeout=30', '-o', 'BatchMode=yes', 'root@relay.gridshare.in']
+try:
+    st, k = api('POST', '/buyers/ssh-keys/', dict(label=f'namma-rent4k-{STAMP}', public_key=pub)); kid = k.get('id') if isinstance(k, dict) else None; say('ssh key added:', st)
+    body = dict(image=cfg['image'], label=f'namma-rent4k-{STAMP}', gpu_count=1, min_vram_gb=cfg['min_vram_gb'], disk_gb=cfg['disk_gb'], ssh_pubkey=pub, env={}, exposed_ports=[])
+    st, m = api('POST', '/v1/instances/', body); say('machine requested:', st, brief(m) if isinstance(m, dict) else m)
+    assert st in (200, 201, 202) and isinstance(m, dict) and m.get('id'), f'could not rent: {m}'
+    iid = m['id']
+    for _ in range(60):                                                                       # up to 20 min to start
+        st, m = api('GET', f'/v1/instances/{iid}')
+        if isinstance(m, dict) and m.get('status') in ('running', 'error', 'stopped'): break
+        time.sleep(20)
+    say('machine:', brief(m)); assert m.get('status') == 'running', f'machine did not start: {m.get("status")}'
+    rate = float(m.get('rate_per_hr_inr') or 0); assert rate <= cfg['max_rate'], f'rate {rate} above max_rate {cfg["max_rate"]}: refused'
+    sh = m['ssh']; ssh = SSH(sh['port'], sh['host_key_alias']); t_run = time.time()
+    for _ in range(20):                                                                       # sshd can lag the status
+        if subprocess.run(ssh + ['nvidia-smi -L'], capture_output=True, text=True).returncode == 0: break
+        time.sleep(15)
+    say('GPU:', subprocess.run(ssh + ['nvidia-smi --query-gpu=name,memory.total --format=csv,noheader; df -h / | tail -1'], capture_output=True, text=True).stdout.strip())
+    t = time.time(); r = subprocess.run(f'tar cf - -C {W} . | {" ".join(ssh)} "mkdir -p /root/w && tar xf - -C /root/w"', shell=True)
+    assert r.returncode == 0, 'copy to the machine failed'; say(f'inputs copied in {(time.time() - t) / 60:.1f} min')
+    subprocess.run(ssh + ['nohup bash /root/w/code/rent4k.sh > /dev/null 2>&1 &'], check=True); say('job started on the machine')
+    seen = 0
+    while (time.time() - t_run) / 60 < cfg['max_min']:
+        time.sleep(60); r = subprocess.run(ssh + ['cat /root/w/out/log.txt 2>/dev/null; echo; test -f /root/w/out/DONE && echo __DONE__'], capture_output=True, text=True)
+        if r.returncode: say('could not reach the machine:', r.stderr[-150:]); continue
+        lines = [x for x in r.stdout.splitlines() if x.strip() and x != '__DONE__']
+        for x in lines[seen:]: print('   machine', x, flush=True)
+        seen = max(seen, len(lines))
+        if '__DONE__' in r.stdout: result = 'finished'; break
+    else: result = f'stopped at max_min {cfg["max_min"]}'
+    os.makedirs(OUT, exist_ok=True)
+    subprocess.run(f'{" ".join(ssh)} "tar cf - -C /root/w out" | tar xf - -C {os.path.dirname(OUT)}', shell=True)
+    say('results copied back:', os.listdir(OUT))
+finally:
+    if iid:
+        st, m = api('DELETE', f'/v1/instances/{iid}'); say('MACHINE STOPPED:', st)
+        for _ in range(6):
+            st2, m2 = api('GET', f'/v1/instances/{iid}')
+            if not isinstance(m2, dict) or m2.get('status') != 'running': break
+            time.sleep(10)
+        say('final machine state:', brief(m2) if isinstance(m2, dict) else (st2, m2))
+    if kid: say('ssh key removed:', api('DELETE', f'/buyers/ssh-keys/{kid}')[0])
+    os.path.exists(key) and os.remove(key)
+    if t_run: say(f'machine time ~{(time.time() - t_run) / 60:.0f} min; run: {result}')
+for f in ('report.json', 'log.txt'):
+    if os.path.exists(f'{OUT}/{f}'): print(f'==== {f}\n' + ''.join(open(f'{OUT}/{f}', errors='ignore').readlines()[-120:]), flush=True)
+from huggingface_hub import HfApi
+api_ = HfApi(token=tok); repo = f"{api_.whoami()['name']}/namma-v3-out"; dst = f'rent4k/{STAMP}'
+if os.path.isdir(OUT): api_.upload_folder(folder_path=OUT, path_in_repo=dst, repo_id=repo, repo_type='dataset'); say(f'results: hf://datasets/{repo}/{dst}')
+sys.exit(0 if result == 'finished' and os.path.exists(f'{OUT}/report.json') else f'run: {result}')
