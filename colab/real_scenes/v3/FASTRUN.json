@@ -1,21 +1,20 @@
 {
- "n": 18,
- "backend": "kaggle",
- "source": "patch:namma-speed",
- "clip": "kaggle:suryanshsinha28/namma-in-20261116-132659-2f21",
- "from_user": "suryanshsinha28",
- "kernel": "namma-paintfix",
+ "n": 19,
+ "source": "kaggle:namma-in-20261116-132659-2f21",
+ "kernel": "namma-nogrid",
  "only_if_idle": true,
  "env": {
   "NAMMA_REF": "round3/finale",
-  "PATCH_SIM": "hole",
-  "PATCH_STEPS": "4000",
-  "PATCH_OLD": "1",
-  "PATCH_CLIP_PAD": "0.01",
-  "PATCH_REGION": "hole_paint",
-  "PATCH_PAINT_M": "0.2"
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "NFRAMES": "auto",
+  "LONG": "1440",
+  "OBJECTS": "1",
+  "FAST_FRAMES": "420",
+  "FAST_SPV": "77",
+  "VARIANTS": "[[\"full\", 28000, 1500000, \"fbg+dense+prior\"], [\"challenger\", 28000, 1500000, \"nobg+dense+prior\"]]"
  },
- "scene": "paint proof (owner 14 Dec: 'proven it does fix with clip?'): run 11 again (switch room, run 7's model; hole cut where the middle of the old walk looks; the 'clip' = that stretch of the original video), but the bad spot is PAINTED (the cut surface as 0.2 m brush dabs, the tour's default brush) instead of a marked circle, so the painted-area path must heal real damage",
- "how": "Pass, as run 11: spot healed on clip frames never trained on (>= before), old views of the spot back to >= before, far views unchanged (>= 40 dB vs the old model); only splats near the dabs retrained.",
- "note": "run 18. Run 11 (circle): 33.24 -> 21.97 (hole) -> 38.17 dB at the spot; old views 30.29 -> 25.69 -> 30.59."
+ "scene": "recipe test (owner 14 Dec: 'the best recipe possible, proven'): the switch room's own video, run 7's settings exactly (420 frames, 1.5 M splats, 77 steps per training view, dense start, room prior), two models side by side on the two T4s: full = run 7's recipe with the colour grid; challenger = the same without the colour grid (plain gsplat MCMC, as the rivals Splats and rpk train)",
+ "how": "Same frames, cameras and held-out views (every 8th) for both. Judged on what the tour shows: plain held-out PSNR, LPIPS, and the rivals' 1280 px raw protocol (heldout_psnr_1280_raw). The challenger replaces full only if plain PSNR >= full + 0.2 dB and LPIPS not worse (run.py). Why: in every run so far the plain score is 2.7-3.8 dB under the exposure-fair one; rpk measured the per-frame colour maps costing 0.5-2.1 dB on exposure-locked video.",
+ "note": "run 19. Run 7 (same video, grid): 30.09 dB exposure-fair, SSIM 0.946; run 17 (fast recipe, grid): 26.86 plain, 26.73 at 1280 raw."
 }

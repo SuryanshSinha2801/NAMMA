@@ -1639,3 +1639,22 @@ brush (`PATCH_REGION=hole_paint`: the cut surface as dabs, then the same PATCH_P
   (24 %)**: low opacity 238,683, free space 1,190, huge 5, outliers 4, walk bubble 0; held-out PSNR 27.270 -> 27.265 dB (gate
   0.1 dB). So a quarter of the file goes for no measurable loss. Held-out 26.86 raw / 29.60 fair, SSIM 0.94, LPIPS 0.113 (52
   views); first rivals'-protocol number `heldout_psnr_1280_raw` = 26.73 dB. Splats' 30.08 is on another scene: not like for like.
+
+### 14 Dec, 21:30 IST: recipe research, round 2 (owner: "the best recipe possible, proven, open code"), and run 19
+- **Where we stand on the rivals' own numbers** (docs/pitch/_src/rivals): Matrix 29.12 dB (half-size frames), Claudus 29.15
+  (masked, grey SSIM), Splats 30.08 (1280 px, raw, another scene), rpk 30.2 on a 7-min room. Ours: run 7 30.09 exposure-fair,
+  but the picture the tour shows scores 26.86 (run 17) and 26.73 at the rivals' 1280 px raw protocol. On the honest number
+  we are about 3 dB behind; on the fair number we tie. The gap is colour, not detail.
+- **Our own evidence that the colour grid causes it:** plain score 2.7-3.8 dB under exposure-fair in every run; run 5's grid
+  model at 28k steps showed 22.68 where the 7k preview showed 26.02 (the grid lets splat colours drift as training goes on);
+  rpk measured the per-frame colour maps costing 0.5-2.1 dB and turned them off; the app locks exposure, white balance and
+  focus before REC (RecordActivity toggleLock).
+- **Checked and not taken:** EvenSplat (arXiv 2610.01876: 1.5-5 dB over PPISP on exposure-varying scenes) has no code and
+  needs its own illumination network at render time. PPISP (NVIDIA, Apache-2.0, already wired): +1.9 dB fair on run 5, but
+  its tone curve and lens shading are applied after the splats are drawn; the repo has no bake/export (read 14 Dec), and
+  lens shading depends on pixel position, so it cannot go into splat colours exactly. Densification papers: under 0.3 dB at
+  our size (earlier entry today).
+- **Run 19 (FASTRUN n=19, kernel namma-nogrid):** run 7's recipe on the same video, two models side by side: `full` with the
+  colour grid, `challenger` without it (plain gsplat MCMC). Same frames, cameras and held-out views. The challenger ships only
+  if the tour's picture scores >= +0.2 dB with LPIPS not worse. Queued behind run 18 (kaggle-gpu group). Not a guess at the
+  answer: if the grid-off model loses, the grid stays and the result is logged.
