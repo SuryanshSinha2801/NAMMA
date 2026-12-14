@@ -1751,3 +1751,7 @@ views (every 8th, never trained) for both models; run 7's recipe (28,028 steps, 
   (or SAM mask + RANSAC plane, as MirrorGaussian). Proof: Mirror-NeRF's real scenes (public, with mirror masks), mirror-area
   PSNR before/after against the published 3DGS -> Mirror-3DGS gain. Limits: flat mirrors only; in a joined building the
   mirrored copy would stand in the next room's space.
+- Checked after the floor copy (tour-publish 49369321395): the rebuilt files went to the stored copy `20261211-1840/tour_floor`
+  ("copy of tour kept as tour_floor"); run 7's stored tour and its public folder are unchanged (its collision.glb still has
+  78,600 faces, measured after). The same run's side upload of the collision editor to the first Space failed with "Storage
+  limit reached (1 GB)" and changed nothing; the run passed. The first Space `namma-tour` is full.
