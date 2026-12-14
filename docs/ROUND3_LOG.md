@@ -1493,3 +1493,11 @@ and judge 3 found blur reads as hiding defects on a real capture.
   Hosted fallback: MultiSet web SDK (Android Chrome, splat .ply + poses upload, vendor claims sub-5 cm; 30-day trial, watermark;
   owner must sign up). Immersal: free tier 100 images/map, web sample needs Pro. Niantic/Vuforia/ARCore anchors: native only.
   STDLoc best numbers (0.76 cm 7-Scenes) but needs new training per scene = experiment; not chosen.
+- 14 Dec built: AR look-around lock (owner: "Yes, build it"). scripts/ar/hloc_locate.py = hloc localisation against the run's own
+  map (NetVLAD top-8 -> ALIKED+LightGlue -> PnP/RANSAC, >= 40 inliers), pose returned in tour room metres (one similarity from the
+  map's cameras, same chain as make_tour.plan). serve_ar.py --run uses it (422 when not located), writes {server,key} to a file;
+  workflow ar-hloc.yml (ARHLOC.json): fetch the map from the run's Kaggle job (sfm_work/images are not in the results dataset),
+  NetVLAD weights from the private Kaggle copy, held-out test, mode serve = server + cloudflared tunnel on a GitHub runner,
+  address only into the tour folder's ar_server.json. ar_page.html: reads ./ar_server.json, locks by itself when >= 3 pictures
+  agree within 12 cm (taps stay as fallback), re-checks every 15 s and blends drift corrections by halves (>= 3 of last 6 agree).
+  AR maths tests 17/17 pass; page loads in the simulator without errors.
