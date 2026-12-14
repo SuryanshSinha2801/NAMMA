@@ -1485,3 +1485,11 @@ and judge 3 found blur reads as hiding defects on a real capture.
   room: no wall splat removed, 40/40 floaters, a costly step undone). Not yet run on a real model.
 - 14 Dec owner: proprietary LICENSE added (all rights reserved, no AI training/indexing/scraping/TDM, judges may evaluate for the competition only, third-party licences untouched), README section rewritten, new tour pages get <meta name=robots content=noindex,nofollow,noarchive,noai,noimageai>. Both GitHub repos (RazyAnas/NAMMA, SuryanshSinha2801/NAMMA) are already private. Licence is on round3/finale only until merged to main.
 - 14 Dec owner: block every crawler/AI. robots.txt (all bots + 37 named AI/data crawlers: Disallow /), ai.txt, /.well-known/tdmrep.json (TDM reserved), LICENSE.txt added to the repo root and uploaded to the root of all 5 tour Spaces (workflow space-root.yml; tour_publish.root_files does it on every publish). Checked live: ai.txt, tdmrep.json, LICENSE.txt are served; robots.txt is NOT: the static.hf.space host serves Hugging Face's own robots.txt (User-agent: * Allow: /), so per-page <meta name=robots noindex,noai> (new tours + Space index page) is what crawlers see. Old tour pages lack the meta tag (not touched).
+- 14 Dec AR relocalisation research (no markers). Best proven for our setup: our own hloc model on a server (7-Scenes 95.7 % within
+  5 cm/5 deg, Cambridge 11 cm median; Apache-2.0) + WebXR page fusing several fixes with the phone's own tracking. Proof of the
+  web form: CMU OpenFLAME (hloc server + WebXR, fix every 1 s, >=3 fixes, average of best 5: median 7.2 cm / 3 deg; repo has no
+  licence, reference only). Multi-frame gain: LaMAR phone queries 54 % -> 69 % within 10 cm/1 deg. Fusion recipe as in Niantic
+  VPS2 temporal fusion, MultiSet background relocalisation (every 30 s), MobileARLoc (3 fixes, geometric median, reject > 0.4 m/4 deg).
+  Hosted fallback: MultiSet web SDK (Android Chrome, splat .ply + poses upload, vendor claims sub-5 cm; 30-day trial, watermark;
+  owner must sign up). Immersal: free tier 100 images/map, web sample needs Pro. Niantic/Vuforia/ARCore anchors: native only.
+  STDLoc best numbers (0.76 cm 7-Scenes) but needs new training per scene = experiment; not chosen.
