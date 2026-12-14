@@ -1829,3 +1829,19 @@ Same frames, cameras and held-out views for both, 28k steps, 1.5M splats. No gri
 
 After floater clean-up the shipped model is 32.37 (1.04M splats). Run 19 (switch room) said the same: no grid 30.68 vs grid 26.87.
 So two scenes agree: drop the grid on the tour's picture. The tour fell back to the second Space (the first is full at 1 GB).
+
+**Run 21 (big.yml 49366247088, third account, success): run 19 again on the switch room's app upload, with the one-map colour
+correction (`final/colour_bake.py`, fitted on 48 training views, kept only if held-out plain PSNR rises >= 0.1 dB).**
+
+| Switch room, 52 held out | plain | 1280 raw | LPIPS | exposure-fair | view colour swing (rms) | colour map: before -> after | kept |
+|---|---|---|---|---|---|---|---|
+| **no grid (shipped)** | **30.95** | **30.67** | 0.105 | - | 0.061 | 30.958 -> 30.956 | no |
+| colour grid | 26.94 | 26.80 | 0.106 | 30.00 | 0.049 | 26.941 -> 27.023 | no (+0.08 < 0.1) |
+
+Shipped after floater clean-up: 31.42. The one-map colour correction does nothing measurable on either model: the owner's "walls
+weird, colours weird" is not a global colour cast. The no-grid model's colour swings more with viewing angle (0.061 vs 0.049),
+which is the sheen seen off the path. Tour: …/20261214-1858-e95661fbad2c333a40ab/ (Space 2). Eye check of spot 5's wall not
+done yet (the owner was using the browser pane).
+
+**Mirror proof, first try (49388219481) failed before the GPU step:** Google Drive refused one photo after ~100 downloads. Now a
+refused photo is skipped (rooms need >= 20 photo+mask pairs); restarted as 49389901090.
