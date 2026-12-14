@@ -1483,3 +1483,4 @@ and judge 3 found blur reads as hiding defects on a real capture.
   <= 0.10 dB (Sher's gate); wired into v3_qa.py before model.ply/model.splat export (QA_FLOATERS=0 turns it off); metrics gain
   floaters{} and heldout_psnr_web_raw (the score of the model the tour ships). tests/v3/test_floater_filter.py passes (synthetic
   room: no wall splat removed, 40/40 floaters, a costly step undone). Not yet run on a real model.
+- 14 Dec owner: proprietary LICENSE added (all rights reserved, no AI training/indexing/scraping/TDM, judges may evaluate for the competition only, third-party licences untouched), README section rewritten, new tour pages get <meta name=robots content=noindex,nofollow,noarchive,noai,noimageai>. Both GitHub repos (RazyAnas/NAMMA, SuryanshSinha2801/NAMMA) are already private. Licence is on round3/finale only until merged to main.
