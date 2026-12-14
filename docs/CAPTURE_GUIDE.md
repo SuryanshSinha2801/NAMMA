@@ -63,6 +63,20 @@ Upload the video to Kaggle as a new **private** dataset (kaggle.com -> Datasets 
 `namma-room-2026-10-26`) and tell Claude the name. Claude starts the run (`colab/real_scenes/v3/RUN.json`, source
 `kaggle:anasrazy/<name>`) and sends the tour link after checking it.
 
+## Add a room (or a wing, or a floor) to a finished model
+Measured 13-14 Dec: the family room was added to the finished kitchen this way; 400/400 frames placed, 55 frames shared through
+the doorway, the kitchen unchanged, one tour. Two station clips that shared only ~3 s of an exit could NOT be joined.
+1. **Same phone, same lens, same video settings and the same lights** as the first video (exposure and focus locked).
+2. **Start inside the part that is already built**, 3-5 m before the doorway, and film 5-10 s there with the doorway and
+   something unique in view (a sign, a switch board). This is what places the new video: it must see what the old one saw.
+3. **Walk slowly through the doorway into the new room**, then film the new room with the usual three loops.
+4. **End by walking back out through the same doorway** into the built part for 3-5 s.
+5. **One new video per room or wing.** For a new floor, start on the landing or stair of the built floor.
+6. Send it. The job places the new frames into the existing camera map (old cameras held fixed) and stops instead of
+   publishing if fewer than 70 % of the new frames are placed, fewer than 10 frames link through the doorway, or the path jumps.
+   Only the new room and the doorway are trained; the rest of the building, its places and routes stay as they were.
+7. Open the joined tour, walk through the doorway both ways, and check the floor plan shows both rooms connected.
+
 ## One spot came out badly: re-film only that spot
 If the tour shows one bad corner (blurred, a hole, floating specks, or something moved), you do not film the whole floor again.
 1. Same phone, held the same way (landscape or portrait), same video setting as the first walk.
