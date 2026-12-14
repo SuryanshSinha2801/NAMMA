@@ -18,9 +18,17 @@ def sh(c, check=False):
     r = subprocess.run(c, shell=True, executable='/bin/bash'); assert r.returncode == 0 or not check, f'failed: {c[:200]}'; return r.returncode
 
 
-INP = os.path.dirname((glob.glob('/kaggle/input/**/scenes.zip', recursive=True) or [''])[0]); assert INP, 'no scenes.zip in the inputs'
-sys.path.insert(0, INP); import mirror, thin_model                                                     # final/mirror.py, as pushed with the inputs
-shutil.unpack_archive(f'{INP}/scenes.zip', f'{W}/scenes')
+INP = os.path.dirname((glob.glob('/kaggle/input/**/mirror.py', recursive=True) or [''])[0]); assert INP, 'no mirror.py in the inputs'
+sys.path.insert(0, INP); import mirror, thin_model                                         # final/mirror.py, as pushed with the inputs
+# Kaggle unpacks a .zip it is given (run 49389901090 failed looking for scenes.zip): use the folder, or unpack the zip if it is still one
+zp = glob.glob('/kaggle/input/**/scenes.zip', recursive=True)
+if zp and os.path.isfile(zp[0]): shutil.unpack_archive(zp[0], f'{W}/scenes')
+else:
+    tj = glob.glob('/kaggle/input/**/transforms.json', recursive=True); assert tj, 'no rooms (transforms.json) in the inputs'
+    os.makedirs(f'{W}/scenes', exist_ok=True)
+    for t in tj:
+        if not os.path.exists(f'{W}/scenes/{os.path.basename(os.path.dirname(t))}'): os.symlink(os.path.dirname(t), f'{W}/scenes/{os.path.basename(os.path.dirname(t))}')
+print('rooms in the inputs:', sorted(os.listdir(f'{W}/scenes')), flush=True)
 
 PKGS = 'ninja gsplat==1.5.3 viser tyro "torchmetrics[image]" tensorboard tensorly scikit-learn "imageio[ffmpeg]" pyyaml matplotlib splines plyfile scikit-image trimesh opencv-python-headless'
 sh(f'git clone -q --depth 1 -b v1.5.3 https://github.com/nerfstudio-project/gsplat {W}/gsplat; touch {W}/gsplat/examples/datasets/__init__.py; '

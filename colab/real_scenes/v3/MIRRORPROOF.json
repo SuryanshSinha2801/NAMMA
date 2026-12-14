@@ -1,5 +1,5 @@
 {
- "n": 3,
+ "n": 4,
  "note": "15 Dec: proof of the mirror fix on Mirror-NeRF's three real rooms (51 photos each, every 8th held out)",
  "account": "first",
  "scenes": [
@@ -12,5 +12,6 @@
  "cap": 1000000,
  "wait_min": 160,
  "job_min": 180,
- "collect_only": true
+ "collect_only": false,
+ "reuse_dataset": true
 }
