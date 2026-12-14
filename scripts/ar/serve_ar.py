@@ -39,6 +39,7 @@ def make_app(locate, key, info, origin='*', reports=os.path.join(HERE, 'ar_repor
         try:
             from PIL import Image
             t0 = time.time(); T = locate(np.asarray(Image.open(io.BytesIO(raw)).convert('RGB')), k)
+            if T is None: raise HTTPException(422, 'not located')          # hloc: too few matches; the page just tries the next picture
             return dict(T_w2c=np.asarray(T, float).round(6).tolist(), seconds=round(time.time() - t0, 2))
         finally: lock.release()
 
@@ -71,18 +72,24 @@ def drsvpt(base, device, up='y'):
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(); ap.add_argument('--tour'); ap.add_argument('--port', type=int, default=8300); ap.add_argument('--device', default='cpu')
-    ap.add_argument('--up', default='y', choices=['y', 'z']); ap.add_argument('--tunnel', action='store_true'); ap.add_argument('--fake', action='store_true'); a = ap.parse_args()
+    ap.add_argument('--up', default='y', choices=['y', 'z']); ap.add_argument('--tunnel', action='store_true'); ap.add_argument('--fake', action='store_true')
+    ap.add_argument('--run', help='hloc against this run results folder (14 Dec, replaces DRS-VPT)'); ap.add_argument('--examples', help="gsplat's examples dir (datasets/normalize.py)")
+    ap.add_argument('--url-file', help='write {server, key} here once the tunnel is up (the page reads ./ar_server.json)'); a = ap.parse_args()
     key = os.environ.get('NAMMA_AR_KEY') or secrets.token_urlsafe(12)
     base = a.tour.rsplit('/', 1)[0] + '/' if a.tour else None; origin = '/'.join(a.tour.split('/')[:3]) if a.tour else '*'
     if a.fake: locate, info = (lambda img, K: np.eye(4)), dict(points=0, device='fake')
+    elif a.run:
+        import hloc_locate; L = hloc_locate.HlocLocator(a.run, a.examples); locate, info = L.locate, L.info
     else: assert base, 'give --tour <link>'; locate, info = drsvpt(base, a.device, a.up)
     app = make_app(locate, key, info, origin); public = f'http://127.0.0.1:{a.port}'
     if a.tunnel:
         sys.path.insert(0, os.path.join(HERE, '..')); import serve_render
         _proc, url = serve_render.start_tunnel(a.port); public = url or public
+    if a.url_file: json.dump(dict(server=public, key=key), open(a.url_file, 'w'))
     link = f'{base}ar.html#s={public}&k={key}' if base else f'{public} key {key}'
-    print('phone link (keep it private):', link, flush=True)
-    if a.tunnel and base:
+    if a.url_file: print('server up; address and key written to', os.path.basename(a.url_file), flush=True)   # public CI logs: never the link
+    else: print('phone link (keep it private):', link, flush=True)
+    if a.tunnel and base and not a.url_file:
         try: serve_render.print_qr(link)
         except Exception: pass
     import uvicorn; uvicorn.run(app, host='0.0.0.0' if not a.tunnel else '127.0.0.1', port=a.port, log_level='warning')
