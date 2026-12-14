@@ -1658,3 +1658,22 @@ brush (`PATCH_REGION=hole_paint`: the cut surface as dabs, then the same PATCH_P
   colour grid, `challenger` without it (plain gsplat MCMC). Same frames, cameras and held-out views. The challenger ships only
   if the tour's picture scores >= +0.2 dB with LPIPS not worse. Queued behind run 18 (kaggle-gpu group). Not a guess at the
   answer: if the grid-off model loses, the grid stays and the result is logged.
+
+### 15 Dec, 00:10 IST: run 18 (paint proof) and the gym room proof
+- **Run 18, paint proof (fast.yml 49319416834, Kaggle suryanshsinha28/namma-paintfix-r2):** run 11 again, but the damaged
+  spot was PAINTED: 83 brush dabs (0.2 m) over the 32,082 cut splats, 3,895 clip points on them; 4,000 steps, 4.9 min.
+  | | before | with hole | after | pass rule |
+  |---|---|---|---|---|
+  | spot, clip frames never trained on | 33.32 | 22.03 | **37.42** | >= before: yes (+4.1) |
+  | old views of the spot (fair) | 30.29 | 25.69 | **30.22** | >= before: 0.07 dB under (run 11's circle: 30.59) |
+  | all held-out views (plain / fair) | 29.11 / 31.31 | 26.90 / 28.14 | **29.55 / 31.76** | yes |
+  | far views vs the old model | | 25.7, 26.4, 65.7 | **48.6, 47.9, 53.4** | >= 40 dB: yes |
+  Only the painted region was retrained (14,653 -> 25,113 splats there, 1 % of the model). Verdict: painting a damaged spot
+  and adding a clip heals it; the old views come back to within 0.07 dB of the undamaged model (not above it, as run 11 did).
+- **Gym room proof (room.yml 49322512098, third account, job 20261214-152948-6b9d): ROOM NOT ADDED, by its own check.**
+  Queued 15 min, re-pushed, ran 44 min. Everything in the join passed: 400 of 400 new frames placed (NetVLAD), 139 doorway
+  frames linked to the building, reprojection 1.14 px, the 800 old cameras unmoved (2e-14) and none lost. One check failed:
+  the largest step between neighbouring new frames is 94.4 x the median step (limit 6). Not known yet whether that is one
+  misplaced frame, a pause in the walk (tiny median), or a real wrong join: the report keeps no per-frame positions. The tour
+  was not changed. Next (for approval): log the biggest steps and their frames, and treat a single frame that jumps out and
+  back as one bad frame to drop, then run it again (about 70 min of GPU).
