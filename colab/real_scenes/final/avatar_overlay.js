@@ -51,7 +51,10 @@
     if (!AV.inner) return; const s = AV.ht / AV.base[1]; AV.inner.setLocalScale(s, s, s); AV.inner.setLocalPosition(0, -AV.base[0] * s, 0); }
 
   // pose of clip c at time t into out[i] (4 numbers per channel)
-  function sample(c, t, out) { const q = t % c.dur;
+  // 15 Dec (owner: the walk "gets stuck after a walk, not continuous"): the clips' keys run from 1/30 s to dur and the last
+  // pose is the first one again, so looping over the whole dur held that pose an extra 33 ms every cycle; loop over the keys only
+  function sample(c, t, out) { if (c.len == null) { c.t0 = Math.min(...c.ch.map((h) => h.t[0])); c.len = Math.max(1e-3, c.dur - c.t0); }
+    const q = c.t0 + t % c.len;
     c.ch.forEach((h, i) => { const T = h.t, n = T.length, k = h.rot ? 4 : 3; let j = 0;
       if (q <= T[0]) j = 0; else if (q >= T[n - 1]) j = n - 2; else { let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m] <= q) lo = m; else hi = m; } j = lo; }
       const j1 = Math.min(j + 1, n - 1), u = T[j1] > T[j] ? Math.max(0, Math.min(1, (q - T[j]) / (T[j1] - T[j]))) : 0, o = out[i] || (out[i] = [0, 0, 0, 1]);
@@ -85,11 +88,11 @@
     const t = e.target; if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return; setCrouch(!AV.crouch); });
 
   // every frame, inside the engine's update, right after the viewer has put the camera at the walker's eye
-  let last = null, moveT = 0;
+  let last = null, moveT = 0, hist = [], T = 0;
   function tick(dt) {
     const a = app(), cam = a && a.root.findComponents('camera')[0]; if (!AV.ent || !cam) return;
     const show = AV.on && walkMode(); AV.ent.enabled = show;
-    if (!show) { AV.eye = null; last = null; AV.fyS = null; if (AV.crouch) setCrouch(false); crouchBtn(false); return; }
+    if (!show) { AV.eye = null; last = null; hist = []; AV.fyS = null; if (AV.crouch) setCrouch(false); crouchBtn(false); return; }
     crouchBtn(true);
     const ce = cam.entity, p = ce.getPosition(), f = ce.forward, ex = p.x, ey = p.y, ez = p.z;
     const fl = Math.hypot(f.x, f.z) || 1; AV.eye = { x: ex, y: ey, z: ez, fx: f.x / fl, fz: f.z / fl };
@@ -100,7 +103,12 @@
     // every frame's bump; in the air, or a real level change (> 35 cm: onto a sofa, a step down), they follow at once
     const fy = (air || AV.fyS == null || Math.abs(fy0 - AV.fyS) > 0.35) ? (AV.fyS = fy0) : (AV.fyS += (fy0 - AV.fyS) * Math.min(1, dt * 10));
     // facing: the way it walks (GTA: the person turns to the direction of travel, the camera stays where you put it)
-    let sp = 0; if (last && dt > 0) { const vx = ex - last[0], vz = ez - last[1]; sp = Math.hypot(vx, vz) / dt;
+    // speed over the last 0.25 s, not one frame: the walker moves in fixed physics steps, so one frame shows no move and the
+    // next a double one (15 Dec, steady 2.5 m/s walk: 0.17 to 43 m/s frame by frame), which flipped walk / idle / run and the
+    // clip's pace every frame. A jump of over 1.5 m in one frame (a spot, a teleport) starts the window again.
+    if (last && Math.hypot(ex - last[0], ez - last[1]) > 1.5) hist = [];
+    T += dt; hist.push([T, ex, ez]); while (hist.length > 2 && T - hist[1][0] >= 0.25) hist.shift();
+    let sp = 0; const h0 = hist[0], span = T - h0[0]; if (span > 0.03) { const vx = ex - h0[1], vz = ez - h0[2]; sp = Math.hypot(vx, vz) / span;
       if (sp > 0.2) { const want = Math.atan2(vx, vz) * 180 / Math.PI, d = ((want - AV.yaw + 540) % 360) - 180; AV.yaw += d * Math.min(1, dt * 10); } }
     last = [ex, ez];
     AV.ent.setPosition(ex, fy, ez); AV.ent.setEulerAngles(0, AV.yaw, 0);
