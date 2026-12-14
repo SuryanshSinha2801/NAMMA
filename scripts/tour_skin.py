@@ -15,8 +15,19 @@ def block():
     return f'{A}<style id="nm2-css">\n{rd("ui_skin.css")}</style>\n<script>\n{rd("ui_skin.js")}</script>{B}'
 
 
+# fixes to code already in published pages (each old text is gone once applied, so running again changes nothing)
+FIXES = [
+    # 14 Dec, owner: cinematic focus off by default; only the visitor's Settings choice turns it on (poi_overlay.js, same change)
+    ("{ const KEY = 'nammaFocus', q = new URLSearchParams(location.search), coarse = matchMedia('(pointer: coarse)').matches;\n"
+     "  let on = q.get('focus') === '1'; try { if (!q.has('focus')) on = localStorage.getItem(KEY) === '1'; } catch (e) {}",
+     "{ const KEY = 'nammaFocus2', q = new URLSearchParams(location.search), coarse = matchMedia('(pointer: coarse)').matches;\n"
+     "  let on = false; try { on = q.get('focus') !== '0' && localStorage.getItem(KEY) === '1'; } catch (e) {}"),
+]
+
+
 def apply(html):
-    html = re.sub(re.escape(A) + '.*?' + re.escape(B), '', html, flags=re.S)
+    for old, new in FIXES: html = html.replace(old, new)
+    html = re.sub(re.escape(A) + '.*?' + re.escape(B) + r'\n?', '', html, flags=re.S)
     i = html.rfind('</body>')
     if i < 0: raise SystemExit('no </body> in the page')
     return html[:i] + block() + '\n' + html[i:]

@@ -755,10 +755,11 @@ drawPins(); drawDots();
 // The engine's own depth of field (CameraFrame.dof, PlayCanvas 2.23), on the viewer's post-effect frame, which
 // make_tour.patch_js exposes as window.nammaCF; the splats write depth (scene.gsplat.sceneDepthWrite) so the blur knows how far
 // each pixel is. The focus distance follows the solid surface under the screen centre (collision mesh ray), eased so it does
-// not jump. Off by default (Settings > Cinematic focus, or ?focus=1). The post-effect frame exists only when the picture
-// quality is Balanced or High (hpr=1), so on Low the switch says so. Off while the overview shows.
-{ const KEY = 'nammaFocus', q = new URLSearchParams(location.search), coarse = matchMedia('(pointer: coarse)').matches;
-  let on = q.get('focus') === '1'; try { if (!q.has('focus')) on = localStorage.getItem(KEY) === '1'; } catch (e) {}
+// not jump. Off by default: only the visitor's own Settings > Cinematic focus turns it on (14 Dec, owner: off by default; a
+// link's ?focus=1 used to turn it on and save "on" in the browser, so new key). ?focus=0 still turns it off. The post-effect frame
+// exists only when the picture quality is Balanced or High (hpr=1), so on Low the switch says so. Off while the overview shows.
+{ const KEY = 'nammaFocus2', q = new URLSearchParams(location.search), coarse = matchMedia('(pointer: coarse)').matches;
+  let on = false; try { on = q.get('focus') !== '0' && localStorage.getItem(KEY) === '1'; } catch (e) {}
   let cur = 2.5, tm = 0;
   const wb = await getJson('./walls.json'), box = wb && Array.isArray(wb.box) && wb.box.length === 6 ? wb.box : null;
   const boxHit = (r) => { if (!box) return null; let t = Infinity;                               // no collision attached (fly mode): the room box's wall ahead
