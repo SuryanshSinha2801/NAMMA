@@ -1,0 +1,31 @@
+name: Tour Spaces, no crawling or AI (root files)
+# Uploads robots.txt, ai.txt, LICENSE.txt and .well-known/tdmrep.json (colab/real_scenes/v3/space_root) to the root of the
+# public tour Spaces. Tour folders are not touched. Runs on a push that changes these files, or by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: [round3/finale]
+    paths: ['colab/real_scenes/v3/space_root/**', '.github/workflows/space-root.yml']
+jobs:
+  root:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q huggingface_hub
+      - name: Upload to each tour Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          HF_SPACE_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}
+        run: |
+          python - <<'P'
+          import os, sys
+          sys.path.insert(0, 'colab/real_scenes/v3'); import tour_publish as T
+          from huggingface_hub import HfApi
+          done = 0
+          for tok in (os.environ.get('HF_SPACE_TOKEN'), os.environ.get('HF_TOKEN')):
+              if not tok: continue
+              api = HfApi(token=tok); user = api.whoami()['name']
+              for sp in [s.id for s in api.list_spaces(author=user) if s.id.split('/')[1].startswith('namma-tour')]:
+                  T.root_files(api, sp); done += 1; print('root files in a tour Space', done, flush=True)   # no names: public log
+          print('Spaces updated:', done)
+          P
