@@ -1373,6 +1373,8 @@ def head(html, fmt, bud=4, levels=False, poster=None):
     html = html.replace("from './index.js';", f"from './index.js?v={cache}';", 1)
     html = re.sub(r'("collisionUrl"\s*:\s*")\./collision\.glb(?:\?[^"]*)?(")',
                   lambda m: m.group(1) + f'./collision.glb?v={cache}' + m.group(2), html, count=1)
+    if 'name="robots"' not in html:                                                 # 14 Dec owner: no indexing, no AI use (LICENSE)
+        html = html.replace('<head>', '<head>\n    <meta name="robots" content="noindex, nofollow, noarchive, noai, noimageai">', 1)
     return html.replace('<head>', '<head>\n    <script>(function(){var q=new URLSearchParams(location.search);' + pre +
                         'history.replaceState(null,"",location.pathname+"?"+q.toString()+location.hash);})();</script>' +
                         cover, 1)
