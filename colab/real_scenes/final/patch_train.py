@@ -88,6 +88,10 @@ if ROOM:   # the region = the new room itself: the 3D points only its frames see
     inv_ = inv_.reshape(-1); paint = np.stack([np.bincount(inv_, sxyz[:, i]) / cnt_ for i in range(3)], 1)
     region = (paint.min(0) - hp, paint.max(0) + hp)
     say(f'new room: {len(sxyz)} new points -> {len(paint)} dabs, brush {hp:.4f} scene units; old splats near them may change (the doorway)')
+    if os.environ.get('PATCH_DENSE') and os.path.exists(os.environ['PATCH_DENSE']):   # dense start (dense_init.py on the new room's frames,
+        dz = np.load(os.environ['PATCH_DENSE']); dx, dc = dz['xyz'].astype(np.float32), dz['rgb'].astype(np.uint8)   # building world):
+        kd = near(dx, paint, 1.5 * hp); sxyz, srgb = np.concatenate([sxyz, dx[kd]]), np.concatenate([srgb, dc[kd]])   # only where the new room is
+        say(f'dense start: {int(kd.sum())} of {len(dx)} depth points inside the new room added to the seeds ({len(sxyz)} seeds)')
 if os.environ.get('PATCH_SPOT'):                                                      # the spot the admin marked in the tour (pois.json
     x, y, z, rr_ = map(float, os.environ['PATCH_SPOT'].split(','))                    # `fixes`, room metres) -> this model's world: the
     lv = f'{DATA}/full/level.json'; assert os.path.exists(lv), 'PATCH_SPOT needs the old run\'s full/level.json'   # tour's own map, inverted

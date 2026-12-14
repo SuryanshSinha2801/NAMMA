@@ -73,6 +73,21 @@ def run(g):
         sh('find $(python -c "import importlib.util, os; print(os.path.dirname(importlib.util.find_spec(\'gsplat\').origin))") -exec touch -d "2000-01-01" {} +')
     sh(f'python {F}/gsplat_warm.py', check=True)
     env = (f'PATCH_HOLE={hole} ' if hole else '') + ('PATCH_KIND=room PATCH_OLD=1 PATCH_LIGHT=0 ' if ROOM else '')
+    if ROOM and os.environ.get('ROOM_DENSE', '1') == '1':                             # dense start for the new room (14 Dec: without it
+        try:                                                                           # the family room scored 22.5 dB, the kitchen 27.5)
+            import norm_fix; rd = f'{W}/room_data'; shutil.rmtree(rd, ignore_errors=True); os.makedirs(f'{rd}/images')
+            shutil.copytree(f'{reg}/merged/sparse', f'{rd}/sparse')
+            for f_ in glob.glob(f'{R0}/images/*.jpg') + glob.glob(f'{new}/*.jpg'): os.symlink(os.path.abspath(f_), f'{rd}/images/{os.path.basename(f_)}')
+            Tn0 = norm_fix.norm_of(R0)
+            if Tn0 is None:
+                __import__('sys').path.insert(0, EX); from datasets.colmap import Parser as _P0; Tn0 = _P0(R0, factor=1, normalize=True, test_every=8).transform
+            norm_fix.save(rd, Tn0); t_d = time.time()
+            sh(f"cd {EX} && DENSE_ONLY_PREFIX={rid}_ PYTHONPATH={EX}:{F}:$PYTHONPATH python {F}/dense_init.py {rd} {W}/room_dense {int(os.environ.get('DENSE_EVERY', 2))} 2>&1 | grep -v 'it/s' | tail -6")
+            if os.path.exists(f'{W}/room_dense/dense.npz'):
+                env += f'PATCH_DENSE={W}/room_dense/dense.npz '; shutil.copy(f'{W}/room_dense/dense_report.json', f'{O}/patch/room_dense_report.json')
+                say(f'dense start for the new room in {(time.time() - t_d) / 60:.1f} min')
+            else: say('dense start for the new room made no points: sparse start')
+        except Exception as e: say('dense start for the new room failed, sparse start:', str(e)[:200])
     rc = sh(f'cd {EX} && {env}PYTHONUNBUFFERED=1 PYTHONPATH={EX}:{F}:$PYTHONPATH python {F}/patch_train.py {R0} {R0}/full/model.ply {reg} {new} {O}/patch')
     assert rc == 0 and os.path.exists(f'{O}/patch/model.ply'), 'the local retraining failed (see the log above)'
     train_min = (time.time() - t) / 60
