@@ -194,9 +194,9 @@ def leave_out_test(L, n=40, gap=1, long=640, quality=85):
 if __name__ == '__main__':
     import argparse
     ap = argparse.ArgumentParser(); ap.add_argument('run'); ap.add_argument('examples'); ap.add_argument('--test', type=int, default=40); ap.add_argument('--out')
-    ap.add_argument('--leave-out', action='store_true'); ap.add_argument('--top-k', type=int, default=8)
+    ap.add_argument('--leave-out', action='store_true'); ap.add_argument('--gap', type=int, default=1); ap.add_argument('--top-k', type=int, default=8)
     a = ap.parse_args(); t0 = time.time(); L = HlocLocator(a.run, a.examples, top_k=a.top_k)
     print('MAP', json.dumps(L.info), 'ready in', round(time.time() - t0, 1), 's', flush=True)
-    rep = leave_out_test(L, a.test) if a.leave_out else held_out_test(L, a.test); rep['map'] = L.info
+    rep = leave_out_test(L, a.test, gap=a.gap) if a.leave_out else held_out_test(L, a.test); rep['map'] = L.info
     print('HLOC TEST', json.dumps({k: v for k, v in rep.items() if k != 'rows'}), flush=True)
     if a.out: json.dump(rep, open(a.out, 'w'), indent=1)
