@@ -1,7 +1,7 @@
 {
  "run": "20261213-1711",
- "dst": "tour_paint",
- "url_name": "tour_paint_url.txt",
+ "dst": "tour_paint2",
+ "url_name": "tour_paint2_url.txt",
  "check": false,
  "prune": false,
  "keep": [
@@ -18,10 +18,10 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 65,
+ "n": 66,
  "rebuild": false,
  "from": "tour",
  "how": "",
- "note": "14 Dec: copy of the joined house tour (kitchen + family room) with the paint fix: the paint toolbar was hidden (a line inside a comment); new Outline tool (click around a bad area, click the first point to fill) and a brush that starts and stops with a tap. The original tour is not changed.",
+ "note": "14 Dec: copy of the joined house tour: outline fills one gap-free sheet (plane through the clicked points), points over empty space allowed, buttons 'Upload video' and 'Remove'. Earlier copies not changed.",
  "head": true
 }

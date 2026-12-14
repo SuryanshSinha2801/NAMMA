@@ -519,11 +519,11 @@ if (admin) {
       if (Array.isArray(f.pts)) { b.title = 'Tap to paint more or erase'; b.textContent = f.pts.length ? `Area ${i + 1} · ${(2 * f.r * scale.k).toFixed(1)} m` : `Area ${i + 1} · not painted yet`; b.onclick = () => setPaint(f); }
       else { b.title = 'Tap to change the size'; b.textContent = `Spot ${i + 1} · ${fixSizeName(f.r)}`; b.onclick = () => { f.r = nextFixSize(f.r); dirty = true; keep(); mark(); fixList(); }; }
       const g = document.createElement('button'); g.className = 'nm-pill'; g.textContent = 'How to film'; g.onclick = () => fixCard(f);
-      const x = document.createElement('button'); x.className = 'nm-pill'; x.textContent = 'Done'; x.title = 'Remove this spot (fixed, or not needed)';
+      const x = document.createElement('button'); x.className = 'nm-pill'; x.textContent = 'Remove'; x.title = 'Remove this area (fixed, or not needed)';
       x.onclick = () => { fixes = fixes.filter((y) => y !== f); if (cardId === f.id) closeCard(); dirty = true; keep(); mark(); fixList(); };
       const sc = document.createElement('button'); sc.className = 'nm-pill'; const j = fixJobs[f.id], ready = j && !j.started && j.stage === 'uploaded';   // uploaded, not started
-      sc.textContent = ready ? 'Start fix' : j && j.started ? 'Send another clip' : 'Send clip';
-      sc.title = 'Send a short video of this spot: only this area is rebuilt, as a new copy of the tour';
+      sc.textContent = ready ? 'Start fix' : j && j.started ? 'Upload another video' : 'Upload video';
+      sc.title = 'Choose the short video you filmed of this area (How to film). It is uploaded, and only this area is rebuilt from it, as a new copy of the tour';
       sc.onclick = () => (ready ? startFix(f) : pickClip(f));
       x.onclick = ((rm) => () => { if (painting && painting.f === f) setPaint(null); rm(); })(x.onclick);
       row.append(b, g, sc, x); L.appendChild(row);
@@ -553,7 +553,7 @@ if (admin) {
     fixBtn.classList.toggle('on', !!f); fixBtn.textContent = f ? 'Painting…' : 'Paint a bad area'; document.body.classList.toggle('nm-paint', !!f);
     if (cur) cur.style.display = 'none'; keep(); mark(); fixList();
     if (f) say(f.pts.length ? 'Outline or brush more, or Erase. Done painting when finished.' : 'Click around the bad area in the 3D view; click the first point again to fill it.');
-    else if (was && was.pts.length) say('Area kept in this browser (Save to the live tour keeps it for good). Film it (How to film), then Send clip.'); };
+    else if (was && was.pts.length) say('Area kept in this browser (Save to the live tour keeps it for good). Film it (How to film), then Upload video.'); };
   fixBtn.onclick = () => { if (painting) { setPaint(null); return; } const c = camC(), e = c && c.entity.getPosition(); const f = makePaint(e ? [e.x, e.y, e.z] : null, brush); fixes.push(f); setPaint(f); };
   $('nm-apdone').onclick = () => setPaint(null);
   const pickAt = (sx, sy) => { const r = rayAt(sx, sy); if (!r) return null; const p = surfaceAt(sx, sy); if (p) return p; const h = hitOfRay(r); return h.how === 'ahead' ? null : h.pos; };
@@ -566,19 +566,33 @@ if (admin) {
     const f = painting.f, ch = erase ? paintErase(f, p, brush) > 0 : paintAdd(f, p, brush); if (ch) dirty = true; };
   const onCanvas = (e) => painting && e.target && e.target.tagName === 'CANVAS';
   const inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+  // 14 Dec (owner: "if something is fully blank how will the outline help", "connect the dots"): the outline is filled as one
+  // sheet: a plane fitted through the clicked points, covered edge to edge with dabs half a brush apart, so the rebuilt region
+  // has no gaps even over a hole (the fix job grows new splats there from the new video's own 3D points). The brush grows with
+  // the area so a big outline stays within PAINT_MAX.
   const fillOutline = () => { const f = painting && painting.f; if (!f || outl.length < 3) { say('Click at least 3 points around the area.'); return; }
-    const P = outl.map((q) => project(q[0], q[1], q[2])); if (P.some((q) => !q)) { say('Part of the outline is behind you: turn to see all of it, then close it.'); return; }
-    const xs = P.map((q) => q[0]), ys = P.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    const st = Math.max(6, Math.sqrt((x1 - x0) * (y1 - y0) / 500)); let n = 0, m = 0;     // about 500 samples whatever the size
-    for (let y = y0 + st / 2; y < y1; y += st) for (let x = x0 + st / 2; x < x1; x += st) { if (!inPoly(x, y, P)) continue; m++; const p = pickAt(x, y); if (p && (erase ? paintErase(f, p, brush) > 0 : paintAdd(f, p, brush))) n++; }
-    for (const q of outl) if (!erase && paintAdd(f, q, brush)) n++;
+    const n0 = outl.length, c = [0, 1, 2].map((k) => outl.reduce((a, q) => a + q[k], 0) / n0), X = outl.map((q) => q.map((v, k) => v - c[k]));
+    const C = [0, 1, 2].map((i) => [0, 1, 2].map((j) => X.reduce((a, q) => a + q[i] * q[j], 0)));          // covariance -> plane by power iteration
+    const mul = (M, v) => M.map((r) => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]), nrm = (v) => { const L = Math.hypot(...v) || 1; return v.map((x) => x / L); };
+    let u = nrm([1, 0.3, 0.2]); for (let i = 0; i < 50; i++) u = nrm(mul(C, u));                        // first axis
+    let v = nrm([-u[1], u[0] + 0.1, 0.4]); for (let i = 0; i < 50; i++) { v = mul(C, v); const d = v[0] * u[0] + v[1] * u[1] + v[2] * u[2]; v = nrm(v.map((x, k) => x - d * u[k])); }   // second axis
+    const P = X.map((q) => [q[0] * u[0] + q[1] * u[1] + q[2] * u[2], q[0] * v[0] + q[1] * v[1] + q[2] * v[2]]);
+    let area = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) area += (P[j][0] + P[i][0]) * (P[j][1] - P[i][1]); area = Math.abs(area / 2);
+    const need = 2 * Math.sqrt(area / (PAINT_MAX - f.pts.length - 20 || 1)), b = [0.1, 0.2, 0.4].find((x) => x >= Math.max(brush, need)) || 0.4;
+    const st = b * 0.51, xs = P.map((q) => q[0]), ys = P.map((q) => q[1]); let n = 0;
+    for (let y = Math.min(...ys); y <= Math.max(...ys) + 1e-6; y += st) for (let x = Math.min(...xs); x <= Math.max(...xs) + 1e-6; x += st) {
+      if (!inPoly(x, y, P)) continue; const q = [0, 1, 2].map((k) => c[k] + x * u[k] + y * v[k]);
+      if (erase ? paintErase(f, q, b) > 0 : paintAdd(f, q, b)) n++; }
+    for (const q of outl) if (!erase && paintAdd(f, q, b)) n++;                                           // and the outline itself
     outl = []; dirty = true; keep(); mark(); fixList();
-    say(n ? (erase ? `Removed ${n} patches.` : `Area filled: ${f.pts.length} patches. Outline more, or Done painting.`) : 'Nothing under that outline: outline the surface itself, not the empty air.'); };
+    say(n ? (erase ? `Removed ${n} patches.` : `Area filled edge to edge (${(area * scale.k * scale.k).toFixed(1)} m², ${f.pts.length} patches). Outline more, or Done painting.`) : 'Nothing filled: click points further apart.'); };
   addEventListener('keydown', (e) => { if (!painting || tool !== 'outline') return; if (e.key === 'Enter') fillOutline(); else if (e.key === 'Backspace' && outl.length) { e.preventDefault(); outl.pop(); } });
   window.addEventListener('pointerdown', (e) => { if (!onCanvas(e) || e.button !== 0 || !e.isPrimary) return; e.stopPropagation(); e.preventDefault();
     if (tool === 'outline') { const cv = e.target.getBoundingClientRect(), sx = e.clientX - cv.left, sy = e.clientY - cv.top;
       const a = outl.length >= 3 && project(outl[0][0], outl[0][1], outl[0][2]); if (a && Math.hypot(a[0] - sx, a[1] - sy) < 16) { fillOutline(); return; }
-      const p = pickAt(sx, sy); if (!p) { say('No surface there: click on the wall or floor itself.'); return; } outl.push(p);
+      let p = pickAt(sx, sy);
+      if (!p && outl.length) { const r = rayAt(sx, sy), dd = outl.reduce((a, q) => a + Math.hypot(q[0] - r.o[0], q[1] - r.o[1], q[2] - r.o[2]), 0) / outl.length; p = r.d.map((x, k) => r.o[k] + x * dd); }   // empty air (a hole): at the depth of the other points
+      if (!p) { say('Start on a surface next to the bad area (its edge). Later points can be over the empty part.'); return; } outl.push(p);
       say(outl.length < 3 ? `Point ${outl.length}. Keep clicking around the area.` : `Point ${outl.length}. Click the first point (or press Enter) to fill.`); return; }
     if (latch) { latch = false; stroke = false; keep(); mark(); fixList(); say('Stopped. Click again to paint more.'); return; }
     stroke = true; down = { x: e.clientX, y: e.clientY, t: performance.now() }; try { e.target.setPointerCapture(e.pointerId); } catch (x) {} dab(e); }, true);
