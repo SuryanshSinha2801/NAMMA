@@ -1,7 +1,7 @@
 {
  "run": "20261211-1840",
- "dst": "tour_walk",
- "url_name": "tour_walk_url.txt",
+ "dst": "tour_walk2",
+ "url_name": "tour_walk2_url.txt",
  "check": false,
  "prune": false,
  "keep": [
@@ -18,11 +18,11 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 68,
+ "n": 69,
  "rebuild": false,
  "from": "tour_floor",
  "how": "",
- "note": "15 Dec (owner: the walk animation 'gets stuck after a walk, not continuous'): copy of tour_floor (run 7's switch room, flat floor collision) with the page's current code: the avatar reads its speed over 0.25 s instead of one frame (walk/idle/run and the clip pace no longer flip frame by frame) and its clips loop without the 33 ms hold. Earlier copies not changed.",
+ "note": "15 Dec (owner: the walk animation 'gets stuck after a walk, not continuous'): copy of tour_floor (run 7's switch room, flat floor collision) with the page's current code: the avatar's clips loop over their keys only (the walk held its first pose an extra 33 ms every cycle). tour_walk (0.25 s speed window) replaced by this: the window made the person keep walking 0.35 s after stopping. Earlier copies not changed.",
  "head": true,
  "collision": false
 }

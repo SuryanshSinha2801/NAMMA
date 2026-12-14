@@ -30,7 +30,7 @@ jobs:
       - run: (sudo apt-get update -qq >/dev/null 2>&1; sudo apt-get install -y -q mesa-vulkan-drivers libvulkan1 vulkan-tools >/dev/null 2>&1 && (vulkaninfo --summary 2>/dev/null | grep -i deviceName)) || echo 'software Vulkan not installed (only the floater filter needs it)'   # software Vulkan (lavapipe): the floater filter needs a graphics device
       - run: pip install -q huggingface_hub numpy scipy pillow plyfile trimesh fast-simplification opencv-python-headless playwright==1.49.1 && python -m playwright install --with-deps chromium
       - name: Collision tests (15 Dec, a new tour copy only if they pass)
-        run: pip install -q pytest && python -m pytest -q --confcutdir=tests/v3 tests/v3/test_collide.py -p no:cacheprovider
+        run: pip install -q pytest && python -m pytest -q --confcutdir=tests/v3 tests/v3/test_collide.py tests/v3/test_mirror.py -p no:cacheprovider
       - name: Publish
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
