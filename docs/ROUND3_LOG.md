@@ -1818,3 +1818,14 @@ a scene with a mirror).
   (gsplat MCMC), every 8th photo held out; the mirror is found from the training photos' mirror masks (wall ring around the mask
   → plane, mask rays on the plane → outline, the way an admin would mark it); then bake; PSNR of held-out photos before / after:
   whole photo, inside the mirror, outside it. Results pending.
+
+**Run 20 (fast.yml 49363581400, success): colour grid vs none, second scene (house video's kitchen, 400 frames, 50 held out).**
+Same frames, cameras and held-out views for both, 28k steps, 1.5M splats. No grid won again:
+
+| Kitchen | plain held-out PSNR | at 1280 raw | LPIPS | exposure-fair |
+|---|---|---|---|---|
+| **no grid (shipped)** | **31.98** | **31.20** | **0.069** | - |
+| colour grid | 27.69 | 27.36 | 0.074 | 30.36 |
+
+After floater clean-up the shipped model is 32.37 (1.04M splats). Run 19 (switch room) said the same: no grid 30.68 vs grid 26.87.
+So two scenes agree: drop the grid on the tour's picture. The tour fell back to the second Space (the first is full at 1 GB).
