@@ -162,6 +162,23 @@ def keep_pois(api, sp, folder, tour_dir, say=print, fetch=_live_pois, repo_file=
     return len(m['pois'])
 
 
+def mirrors_from(api, user, results_repo, run, url_name, tour_dir, fetch=_live_pois):
+    """PUBLISH.json env TOUR_MIRRORS_FROM = the url_name of the copy where the admin marked mirrors (and maybe places): its live
+    pois.json is merged into the tour being built (live wins, as keep_pois), so the build bakes those mirrors (make_tour.build,
+    final/mirror.py) and makes their glass solid (collide.assemble). -> how many mirrors the tour now has; never fails the publish."""
+    try:
+        cur = previous(api, user, results_repo, f'{run}/{url_name}')
+        if not cur: return 'no such link'
+        sp, folder = cur; live = fetch(api, sp, f'{folder}/pois.json')
+    except Exception as e: return 'live places not read: ' + str(e)[:150]
+    local = os.path.join(tour_dir, 'pois.json'); built = None
+    try: built = json.load(open(local)) if os.path.exists(local) else None
+    except (OSError, ValueError): pass
+    m = merge_pois(live, built) or {'version': 1, 'pois': []}
+    if isinstance(live, dict) and live.get('mirrors'): m['mirrors'] = live['mirrors']
+    json.dump(m, open(local, 'w'), indent=1); return len(m.get('mirrors') or [])
+
+
 def switch_on(tour_dir, cfg=None):
     """The assistant (chat + voice, final/agent_overlay.js) is in every page but stays off without agent.json beside it. Until
     10 Dec only deploy-tour.yml wrote that file, so every tour this publish made had no assistant and the owner found it
@@ -277,6 +294,8 @@ if __name__ == '__main__':
     d = snapshot_download(repo, repo_type='dataset', allow_patterns=[f'{run}/{get}/*', f'{run}/{get}/**'] + extra, local_dir='pub', token=tok)
     tour = os.path.join(d, run, get); assert os.path.exists(f'{tour}/index.html'), f'no built tour in {repo}/{run}/{get}'
     if fp or co or rb or hd or rs: sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'final')); import make_tour
+    mf = os.environ.get('TOUR_MIRRORS_FROM')                                              # 15 Dec: mirrors marked in a published copy
+    if mf: print('mirrors from', mf, ':', mirrors_from(api, user, repo, run, mf, tour), flush=True)
     if rs:                                                                                # spots at the exact filmed poses (make_tour.respot)
         import subprocess
         if not os.path.isdir('gsplat'): subprocess.run('git clone -q --depth 1 -b v1.5.3 https://github.com/nerfstudio-project/gsplat gsplat', shell=True, check=True)

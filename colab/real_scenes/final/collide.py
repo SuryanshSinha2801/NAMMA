@@ -59,6 +59,7 @@ def specks(vertices, faces, floor=0.0, max_size=0.30, max_area=0.05, gap=0.25, l
 
 
 STEP = 0.15                   # what a walker steps over (navgrid.Y_LO); the walker floats 0.2 m above the floor anyway
+MIRROR_DEPTH = 6.0            # how far behind a marked mirror the fake room is cut (metres)
 
 
 def ground_clutter(vertices, faces, floor=0.0, step=STEP):
@@ -177,20 +178,31 @@ def sample(mesh_tri, step=0.08):
 
 
 # ---- the collision of a tour
-def assemble(lo, hi, walls, mesh, path, height=2.5, say=print):
+def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None):
     """lo, hi: room box; walls: dict(walls=[[x0, z0, x1, z1]], open=[...], outline=...) or None; mesh: trimesh of the room
-    (tour metres, cut to the box) or None; path: filmed camera positions (n, 3). -> (list of trimesh parts, report dict)."""
+    (tour metres, cut to the box) or None; path: filmed camera positions (n, 3); mirrors: the admin's marked mirrors (pois.json
+    `mirrors`: corners + inside, tour metres) or None: each one's glass is a solid box down to the floor and the room mesh seen only
+    through it (the fake room 3DGS learns behind a mirror) is cut (final/mirror.py). -> (list of trimesh parts, report dict)."""
     rep = dict(rule='seen', radius=RADIUS, walls_plan=0, walls_boxed_m=0.0, walls_by_mesh_m=0.0, open_freed_m=0.0, door_cuts=0,
-               specks_faces=0, tunnel_faces=0, floor_faces=0, mesh_faces=0)
+               specks_faces=0, tunnel_faces=0, floor_faces=0, mesh_faces=0, mirrors=0, mirror_faces=0)
+    mir = []
+    if mirrors:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import mirror
+        mir = [mirror.frame(m['corners'], m['inside']) for m in mirrors]
     parts = [slab(lo, hi)] + fence(lo, hi, height); pts = None
     if mesh is not None and len(mesh.faces):
         V, F = np.asarray(mesh.vertices, float), np.asarray(mesh.faces, np.int64)
         bad = specks(V, F); cut = tunnel(V, F, path) & ~bad; low = ground_clutter(V, F) & ~bad & ~cut
+        for m in mir:                                                                      # the fake room behind each mirror
+            fake = mirror.seen_through(V[F].mean(1), m, MIRROR_DEPTH) & ~bad & ~cut & ~low; rep['mirror_faces'] += int(fake.sum()); low = low | fake
         rep.update(specks_faces=int(bad.sum()), tunnel_faces=int(cut.sum()), floor_faces=int(low.sum())); cut = cut | low
         if (bad | cut).any():
             mesh = mesh.copy(); mesh.update_faces(~(bad | cut)); mesh.remove_unreferenced_vertices()
         rep['mesh_faces'] = int(len(mesh.faces))
         if len(mesh.faces): parts.append(mesh); pts = sample(mesh.triangles)
+    import trimesh
+    for m in mir:                                                                          # the glass: solid, down to the floor
+        gv, gf = mirror.glass_box(m, floor=float(min(lo[1], 0.0))); parts.append(trimesh.Trimesh(gv, gf, process=False)); rep['mirrors'] += 1
     if walls:
         segs = [list(map(float, s)) for s in walls.get('walls', [])]; rep['walls_plan'] = len(segs)
         rep['open_freed_m'] = round(float(sum(np.hypot(s[2] - s[0], s[3] - s[1]) for s in walls.get('open', []))), 2)
@@ -340,6 +352,15 @@ def places_of(tour):
     return out
 
 
+def mirrors_of(tour):
+    """The admin's marked mirrors of a tour folder (pois.json `mirrors`, as poi_core.readMirrors keeps them), or []."""
+    try: j = json.load(open(f'{tour}/pois.json'))
+    except (OSError, ValueError): return []
+    ok = lambda v: isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) and np.isfinite(x) for x in v)
+    return [dict(corners=m['corners'], inside=m['inside']) for m in (j.get('mirrors') or [])[:20]
+            if isinstance(m, dict) and isinstance(m.get('corners'), list) and 4 <= len(m['corners']) <= 12 and all(map(ok, m['corners'])) and ok(m.get('inside'))]
+
+
 def box_of(tour):
     if os.path.exists(f'{tour}/plan.json'): b = json.load(open(f'{tour}/plan.json'))['box']
     else: rb = json.load(open(f'{tour}/tour.json'))['room_box']; b = list(rb[0]) + list(rb[1])
@@ -368,7 +389,7 @@ def rebuild(tour, say=print):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import navgrid
     lo, hi = box_of(tour); wj = json.load(open(f'{tour}/walls.json')) if os.path.exists(f'{tour}/walls.json') else None
     mesh = take_apart(trimesh.load(f'{tour}/collision.glb', force='mesh'))
-    parts, rep = assemble(lo, hi, wj, mesh, navgrid.camera_path(tour), float((wj or {}).get('height', 2.5)), say)
+    parts, rep = assemble(lo, hi, wj, mesh, navgrid.camera_path(tour), float((wj or {}).get('height', 2.5)), say, mirrors_of(tour))
     trimesh.util.concatenate(parts).export(f'{tour}/collision.glb'); json.dump(rep, open(f'{tour}/collision.json', 'w'), indent=1)
     say('nav grid:', navgrid.write(tour)); return rep, check(tour, say)
 

@@ -369,3 +369,24 @@ test('next instruction in words: turns with landmarks, facing the wrong way, the
   assert.equal(C.nextTurn([[0, 0, 0], [2, 0, 0], [2, 0, 2]], [0, 0], [1, 0], [], null, (x) => x * 2).text, 'In 4 m, turn right');   // the taped scale
   assert.equal(C.nextTurn([[0, 0, 0]], [0, 0], [1, 0], [], null), null);
 });
+
+// ---- mirrors (15 Dec): marked corners -> plane check, kept in pois.json, bad entries dropped ----
+test('mirror: four corners on a wall make a mirror; a corner clicked through the glass is caught', () => {
+  const wall = [[2, 0.6, -0.5], [2, 0.6, 0.5], [2, 1.8, 0.5], [2, 1.8, -0.5]];
+  const f = C.mirrorFit(wall, [0, 1.5, 0]); assert.ok(f.off < 1e-9 && f.worst === -1 && Math.abs(f.area - 1.2) < 1e-6 && Math.abs(Math.abs(f.n[0]) - 1) < 1e-6);
+  const m = C.makeMirror(wall, [0, 1.5, 0], 0); assert.ok(m && m.corners.length === 4 && m.inside[0] === 0);
+  const through = wall.map((q, i) => (i === 2 ? [2.6, q[1], q[2]] : q));                 // the third click went into the fake room
+  const g = C.mirrorFit(through, [0, 1.5, 0]); assert.ok(g.off > C.MIRROR_FLAT && g.worst === 2);
+  assert.equal(C.makeMirror(through, [0, 1.5, 0]), null);                                // and is not saved
+  for (let k = 0; k < 4; k++) assert.equal(C.mirrorFit(wall.map((q, i) => (i === k ? [2.4, q[1], q[2]] : q)), [0, 1.5, 0]).worst, k);   // whichever corner it was
+  assert.equal(C.makeMirror(wall.slice(0, 3), [0, 1.5, 0]), null);                       // three points: a slip could not be seen
+  assert.equal(C.makeMirror(wall, null), null);                                           // the room side is needed
+});
+test('mirror: saved with the places and read back; broken entries never break the tour', () => {
+  const m = C.makeMirror([[2, 0.6, -0.5], [2, 0.6, 0.5], [2, 1.8, 0.5], [2, 1.8, -0.5]], [0, 1.5, 0], 0);
+  const file = C.poisFile([], 0, [], { mirrors: [m] }); assert.equal(file.mirrors.length, 1);
+  assert.deepEqual(C.readMirrors(JSON.parse(JSON.stringify(file)))[0].corners, m.corners);
+  assert.equal(C.poisFile([], 0, [], { mirrors: [] }).mirrors, undefined);
+  assert.equal(C.readMirrors({ mirrors: [{ id: 'x', corners: [[1, 2]], inside: [0, 0, 0] }, null, 5, { id: 3 }] }).length, 0);
+  assert.equal(C.readMirrors(null).length, 0);
+});

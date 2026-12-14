@@ -16,13 +16,13 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 // nav0 = the grid as published; nav = the one routes use (nav0 with any test obstacles blocked out, see 'test obstacles')
 let nav = null, nav0 = null, navJ = null; { const j = await getJson('./nav.json'); if (j && j.grid && typeof DecompressionStream !== 'undefined') { try { nav = nav0 = await decodeNav(j); navJ = j; } catch (e) { console.warn('nav.json unreadable: no routes', e); } } }
 const live = await getJson('./pois.json'), DRAFT = 'nammaPois:' + location.pathname;
-let scale = scaleOf(live), checks = readChecks(live), fixes = readFixes(live); const M = (x) => x * scale.k;                 // metres shown = the model's x the taped scale (poi_core: accuracy)
+let scale = scaleOf(live), checks = readChecks(live), fixes = readFixes(live), mirrors = readMirrors(live); const M = (x) => x * scale.k;                 // metres shown = the model's x the taped scale (poi_core: accuracy)
 const index = new SpatialIndex(); let pois = [], dirty = false, base = (live && live.updated) || null, removed = (live && Array.isArray(live.removed) ? live.removed.filter((x) => typeof x === 'string') : []);
 obs.forEach((x) => { if (x.lo && x.hi) index.insert({ id: 'o:' + x.id, lo: x.lo, hi: x.hi, obj: x }); });
 { let list = readPois(live);
-  if (admin) { try { const d = JSON.parse(store.get(DRAFT) || 'null'); if (d && d.dirty && Array.isArray(d.pois)) { list = readPois(d); dirty = true; base = d.base || base; if (Array.isArray(d.removed)) removed = d.removed; scale = scaleOf(d); checks = readChecks(d); fixes = readFixes(d); } } catch (e) {} }   // unsaved edits survive a reload
+  if (admin) { try { const d = JSON.parse(store.get(DRAFT) || 'null'); if (d && d.dirty && Array.isArray(d.pois)) { list = readPois(d); dirty = true; base = d.base || base; if (Array.isArray(d.removed)) removed = d.removed; scale = scaleOf(d); checks = readChecks(d); fixes = readFixes(d); mirrors = readMirrors(d); } } catch (e) {} }   // unsaved edits survive a reload
   pois = list; pois.forEach((p) => index.insert({ id: p.id, pos: p.pos, poi: p })); }
-const keep = () => { if (admin) store.set(DRAFT, dirty ? JSON.stringify({ dirty: true, base, pois, removed, scale: scale.taped ? scale : undefined, checks, fixes }) : null); };
+const keep = () => { if (admin) store.set(DRAFT, dirty ? JSON.stringify({ dirty: true, base, pois, removed, scale: scale.taped ? scale : undefined, checks, fixes, mirrors }) : null); };
 const byId = (id) => pois.find((p) => p.id === id);
 let ring = null, qhits = new Set(), obstacles = [], gl = null;
 let ownWalk = 0;                                                                              // when the page itself last switched to walk mode                              // spatial search circle, its hits; test obstacles; the glide
@@ -437,7 +437,7 @@ const api = window.nammaPoi = { version: 1, admin, onArrive: [],
   nearest: (pos, max) => index.nearest(pos, max == null ? Infinity : max), within: (pos, r) => index.within(pos, r),
   pick: (sx, sy) => { const r = rayAt(sx, sy); return r ? index.rayPick(r.o, r.d, 30) : null; },
   measure: { on: setMeasure, tap: measureTap, state: () => ({ on: msOn, a: msA, b: msB, raw: msRaw(), shown: msRaw() == null ? null : M(msRaw()) }) }, accuracy: () => accuracy(scale, checks),
-  onChange: (fn) => { listeners.push(fn); }, route: () => (goal ? { goal, length: R ? R.len : null, points: R ? R.pts : null } : null), file: () => poisFile(pois, Date.now(), removed, { scale, checks, fixes }) };
+  onChange: (fn) => { listeners.push(fn); }, route: () => (goal ? { goal, length: R ? R.len : null, points: R ? R.pts : null } : null), file: () => poisFile(pois, Date.now(), removed, { scale, checks, fixes, mirrors }) };
 
 // ---- admin (?admin=1): drop / edit / move / delete, save to the live tour ----
 let panel = null;
@@ -467,6 +467,12 @@ if (admin) {
         <div class="r"><button class="nm-pill" id="nm-aerase" aria-pressed="false">Erase</button><button class="nm-pill" id="nm-aundo">Undo point</button><button class="nm-pill" id="nm-apdone">Done painting</button></div></div>
       <div class="list" id="nm-afixl"></div>
       <label id="nm-aghl" style="display:none">GitHub token, to start fixes (kept in this browser only)<input id="nm-agh" type="password" autocomplete="off" placeholder="github_pat_..."></label></div>
+    <div class="sec"><b style="color:var(--nm-light)">Mirrors</b>
+      <div class="st">3D shows a mirror as a blurry room behind the wall, and people can walk into it. Mark each mirror: the next rebuild puts the real room's reflection there and makes the glass solid.</div>
+      <div class="r"><button class="nm-pill" id="nm-amir">Mark a mirror</button></div>
+      <div id="nm-amirbar" style="display:none;flex-direction:column;gap:6px"><div class="st" id="nm-amirst">Click the 4 corners of the glass, on its frame (not on the reflection), then click the first corner again.</div>
+        <div class="r"><button class="nm-pill" id="nm-amirundo">Undo corner</button><button class="nm-pill" id="nm-amirx">Cancel</button></div></div>
+      <div class="list" id="nm-amirl"></div></div>
     <div class="sec"><b style="color:var(--nm-light)">Collision</b>
       <label style="flex-direction:row;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="nm-acol" style="width:auto;flex:none">Show what walk mode bumps into (objects and walls)</label>
       <div class="r"><button class="nm-pill" id="nm-aedit">Collision editor ↗</button></div>
@@ -555,7 +561,7 @@ if (admin) {
     if (cur) cur.style.display = 'none'; keep(); mark(); fixList();
     if (f) say(f.pts.length ? 'Outline or brush more, or Erase. Done painting when finished.' : 'Click around the bad area in the 3D view; click the first point again to fill it.');
     else if (was && was.pts.length) say('Area kept in this browser (Save to the live tour keeps it for good). Film it (How to film), then Upload video.'); };
-  fixBtn.onclick = () => { if (painting) { setPaint(null); return; } const c = camC(), e = c && c.entity.getPosition(); const f = makePaint(e ? [e.x, e.y, e.z] : null, brush); fixes.push(f); setPaint(f); };
+  fixBtn.onclick = () => { if (mirroring) setMirror(false); if (painting) { setPaint(null); return; } const c = camC(), e = c && c.entity.getPosition(); const f = makePaint(e ? [e.x, e.y, e.z] : null, brush); fixes.push(f); setPaint(f); };
   $('nm-apdone').onclick = () => setPaint(null);
   const pickAt = (sx, sy) => { const r = rayAt(sx, sy); if (!r) return null; const p = surfaceAt(sx, sy); if (p) return p; const h = hitOfRay(r); return h.how === 'ahead' ? null : h.pos; };
   const showCur = (sx, sy, p) => { if (!cur) { cur = document.createElement('div'); cur.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:5;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.6)'; document.querySelector('.nm-ui').appendChild(cur); }
@@ -604,6 +610,43 @@ if (admin) {
     stroke = false; down = null; keep(); mark(); fixList();
     const ev = window.viewer && window.viewer.events; if (ev) [0, 60, 400].forEach((ms) => setTimeout(() => { try { ev.fire('navigateCancel'); } catch (x) {} }, ms)); }, true);
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && painting) setPaint(null); });
+  // ---- mirrors (15 Dec, owner: "people get inside it and the 3dgs is bad there in mirror. marking with edit tool is fine"). Click
+  // the glass's corners on its frame; poi_core.mirrorFit checks the corners lie on one wall: a click that went through the glass
+  // lands in the fake room behind it and is taken back with a note. Saved with the places (key `mirrors`); final/mirror.py uses it.
+  let mirroring = null;                                                                  // corners clicked so far, while marking
+  const mirBtn = $('nm-amir'), mirBar = $('nm-amirbar'), mirSt = (t) => { $('nm-amirst').textContent = t; say(t); };
+  const mirList = () => { const L = $('nm-amirl'); L.textContent = '';
+    mirrors.forEach((m, i) => { const row = document.createElement('div'); row.className = 'r'; const f = mirrorFit(m.corners, m.inside);
+      const b = document.createElement('button'); b.className = 'nm-pill'; b.textContent = `Mirror ${i + 1} · ${f ? (f.area * scale.k * scale.k).toFixed(1) : '?'} m²`;
+      b.title = 'Outlined in blue in the 3D view'; b.disabled = true;
+      const x = document.createElement('button'); x.className = 'nm-pill'; x.textContent = 'Remove';
+      x.onclick = () => { mirrors = mirrors.filter((y) => y !== m); dirty = true; keep(); mark(); mirList(); };
+      row.append(b, x); L.appendChild(row); });
+    if (!mirrors.length) L.innerHTML = '<div class="st">No mirrors marked.</div>'; };
+  const setMirror = (on) => { if (on && painting) setPaint(null); if (on && placing) setPlacing(false);
+    mirroring = on ? [] : null; mirBar.style.display = on ? 'flex' : 'none'; mirBtn.classList.toggle('on', on); mirBtn.textContent = on ? 'Marking…' : 'Mark a mirror';
+    document.body.classList.toggle('nm-painting', on);                                   // the photo strip and search stay away (clicks land on the view)
+    if (on) { const vs = window.viewer && window.viewer.state; try { if (vs && vs.cameraMode === 'anim') { vs.animationPaused = true; vs.cameraMode = 'fly'; } } catch (x) {}
+      mirSt('Stand in front of the mirror. Click the 4 corners of the glass, on its frame (not on the reflection), then click the first corner again.'); } };
+  mirBtn.onclick = () => setMirror(!mirroring);
+  $('nm-amirx').onclick = () => { setMirror(false); say('Mirror not marked.'); };
+  $('nm-amirundo').onclick = () => { if (mirroring && mirroring.length) mirroring.pop(); };
+  const mirDone = () => { const c = camC(), e = c && c.entity.getPosition(), inside = e ? [e.x, e.y, e.z] : null;
+    if (mirroring.length < 4) { mirSt('Click all 4 corners first.'); return; }
+    const f = mirrorFit(mirroring, inside);
+    if (f && f.off > MIRROR_FLAT) { const k = f.worst; if (k >= 0) { mirroring.splice(k, 1); mirSt(`Corner ${k + 1} went through the glass into the reflection. Click it again, on the frame.`); }
+      else { mirroring = []; mirSt('The corners are not on one wall. Click the 4 corners again, on the frame.'); } return; }
+    const m = makeMirror(mirroring, inside); if (!m) { mirSt('Too small to be a mirror. Click the 4 corners again.'); mirroring = []; return; }
+    mirrors.push(m); dirty = true; keep(); mark(); setMirror(false); mirList();
+    say(`Mirror ${mirrors.length} marked (${(f.area * scale.k * scale.k).toFixed(1)} m²). Save to the live tour; the next rebuild fixes it.`); };
+  addEventListener('keydown', (e) => { if (!mirroring) return; if (e.key === 'Escape') setMirror(false); else if (e.key === 'Enter') mirDone(); else if (e.key === 'Backspace' && mirroring.length) { e.preventDefault(); mirroring.pop(); } });
+  window.addEventListener('pointerdown', (e) => { if (!mirroring || !e.target || e.target.tagName !== 'CANVAS' || e.button !== 0 || !e.isPrimary) return;
+    e.stopPropagation(); e.preventDefault(); const cv = e.target.getBoundingClientRect(), sx = e.clientX - cv.left, sy = e.clientY - cv.top;
+    const a = mirroring.length >= 4 && project(mirroring[0][0], mirroring[0][1], mirroring[0][2]); if (a && Math.hypot(a[0] - sx, a[1] - sy) < 16) { mirDone(); return; }
+    const p = pickAt(sx, sy); if (!p) { mirSt('No surface there: click on the mirror\'s frame.'); return; } mirroring.push(p);
+    mirSt(mirroring.length < 4 ? `Corner ${mirroring.length}. Click the next corner.` : `Corner ${mirroring.length}. Click the first corner again (or press Enter) to finish.`);
+    const ev = window.viewer && window.viewer.events; if (ev) [0, 60, 400].forEach((ms) => setTimeout(() => { try { ev.fire('navigateCancel'); } catch (x) {} }, ms)); }, true);
+  setTimeout(mirList, 0);
   // send a clip of a marked spot (13 Dec): the video, the spot and status 'uploaded' go to the private HF dataset <you>/namma-fixes
   // in one commit; a file with the job id only (no links, no tokens) is committed to the repository, which starts
   // .github/workflows/fix.yml (v3/fix_inbox.py): only the spot is retrained and published as a NEW copy of this tour. Its
@@ -674,7 +717,16 @@ if (admin) {
         g2.save(); pc.style.opacity = '1'; g2.globalAlpha = 1; g2.strokeStyle = '#fff'; g2.lineWidth = 2.5 * dpr; g2.setLineDash([8 * dpr, 6 * dpr]); g2.beginPath();
         P.forEach((q, i) => (i ? g2.lineTo(q[0], q[1]) : g2.moveTo(q[0], q[1]))); if (outl.hover) g2.lineTo((o.left + outl.hover[0]) * dpr, (o.top + outl.hover[1]) * dpr); g2.stroke(); g2.setLineDash([]);
         P.forEach((q, i) => { g2.beginPath(); g2.arc(q[0], q[1], (i ? 5 : 9) * dpr, 0, 6.2832); g2.fillStyle = i ? '#fff' : '#ff8a3d'; g2.fill(); g2.strokeStyle = '#111'; g2.lineWidth = 1.5 * dpr; g2.stroke(); }); g2.restore(); }
-      else pc.style.opacity = '.45'; };
+      else pc.style.opacity = '.45';
+      const poly = (pts, dash, close) => { const P = pts.map((q) => project(q[0], q[1], q[2])); if (P.some((q) => !q || q[2] > 40)) return null;
+        const Q = P.map((q) => [(o.left + q[0]) * dpr, (o.top + q[1]) * dpr]); g2.save(); g2.globalAlpha = 1; g2.strokeStyle = '#5ad1ff'; g2.lineWidth = 2.5 * dpr; g2.setLineDash(dash ? [8 * dpr, 6 * dpr] : []);
+        g2.beginPath(); Q.forEach((q, i) => (i ? g2.lineTo(q[0], q[1]) : g2.moveTo(q[0], q[1]))); if (close) g2.closePath(); g2.stroke(); g2.setLineDash([]); g2.restore(); return Q; };
+      if (admin) mirrors.forEach((m) => { const c = m.corners, cx = [0, 1, 2].map((k) => c.reduce((a, q) => a + q[k], 0) / c.length), f = mirrorFit(c, m.inside);   // ordered around the centre
+        const n = f ? f.n : [0, 0, 1], h0 = [-n[2], 0, n[0]], hl = Math.hypot(...h0), h = hl > 0.3 ? h0.map((x) => x / hl) : [1, 0, 0], vv = hl > 0.3 ? [0, 1, 0] : [0, 0, 1];   // along the wall, and up
+        const ang = (q) => { const d = q.map((v, k) => v - cx[k]); return Math.atan2(d[0] * vv[0] + d[1] * vv[1] + d[2] * vv[2], d[0] * h[0] + d[1] * h[1] + d[2] * h[2]); };
+        poly(c.slice().sort((p, q) => ang(p) - ang(q)), false, true); });
+      if (mirroring && mirroring.length) { pc.style.opacity = '1'; const Q = poly(mirroring, true, false);
+        if (Q) Q.forEach((q, i) => { g2.beginPath(); g2.arc(q[0], q[1], (i ? 5 : 9) * dpr, 0, 6.2832); g2.fillStyle = i ? '#fff' : '#5ad1ff'; g2.fill(); g2.strokeStyle = '#111'; g2.lineWidth = 1.5 * dpr; g2.stroke(); }); } };
     drawFixes = () => { drawPaint(); const ids = new Set(fixes.map((f) => f.id));
       for (const [id, el] of rings) if (!ids.has(id)) { el.remove(); rings.delete(id); }
       fixes.forEach((f, i) => { let el = rings.get(f.id); if (!el) { el = document.createElement('div'); el.className = 'nm-fixring'; el.style.cssText = 'position:absolute;left:0;top:0;border:2px dashed #ff8a3d;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.35);color:#fff;font:600 12px/1 system-ui;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px #000'; layer.appendChild(el); rings.set(f.id, el); }
@@ -734,7 +786,7 @@ if (admin) {
   // save. 1) straight to the live tour: one commit of pois.json to the Space through the Hub API (@huggingface/hub in the page,
   //    the way v3/collision_editor.html applies collision edits), signed in with Hugging Face or with a pasted write token;
   // 2) always possible: download pois.json (see the note it shows).
-  const out = () => new Blob([JSON.stringify(poisFile(pois, Date.now(), removed, { scale, checks, fixes }), null, 1)], { type: 'application/json' });
+  const out = () => new Blob([JSON.stringify(poisFile(pois, Date.now(), removed, { scale, checks, fixes, mirrors }), null, 1)], { type: 'application/json' });
   $('nm-adl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(out()); a.download = 'pois.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     say(`Downloaded. To put it live without signing in here: upload it as ${file} in the tour Space (Files tab), or commit it as colab/real_scenes/v3/pois/<run>.json and republish the tour.`); };
   const hub = () => import(HUB);
@@ -743,7 +795,7 @@ if (admin) {
       try { sessionStorage.setItem('nammaAdmin', '1'); } catch (e) {} location.href = url; }
     catch (e) { say('Sign-in is not available here (' + (e.message || e) + '). Paste a write token below, or download the file.'); } };
   $('nm-atok').onchange = (e) => { const v = e.target.value.trim(); e.target.value = ''; if (!v) return; token = v; store.set('nammaHf', JSON.stringify({ t: v })); mark(); say('Token kept in this browser only.'); };
-  $('nm-apub').onclick = async () => { if (!pois.length && !fixes.length && !live) { say('Nothing to save yet.'); return; } if (!token) { say('Sign in first (or paste a write token), or use Download.'); return; }
+  $('nm-apub').onclick = async () => { if (!pois.length && !fixes.length && !mirrors.length && !live) { say('Nothing to save yet.'); return; } if (!token) { say('Sign in first (or paste a write token), or use Download.'); return; }
     const b = $('nm-apub'); b.disabled = true;
     try { const h = await hub(); let name = spaceI.value.trim();
       if (!name) { const me = await h.whoAmI({ accessToken: token }), sub = location.hostname.split('.')[0], u = (me.name || '').toLowerCase();    // owner-space.static.hf.space
@@ -751,7 +803,7 @@ if (admin) {
       if (!/^[\w.-]+\/[\w.-]+$/.test(name)) throw new Error('fill in the Space as owner/name');
       spaceI.value = name; store.set('nammaSpace', name);
       const now = await getJson('./pois.json'); if (now && now.updated && base && now.updated !== base && !confirm('The live places changed since you opened this page. Replace them with yours?')) { say('Not saved.'); return; }
-      say('Saving ...'); const body = poisFile(pois, Date.now(), removed, { scale, checks, fixes });
+      say('Saving ...'); const body = poisFile(pois, Date.now(), removed, { scale, checks, fixes, mirrors });
       await h.uploadFiles({ repo: { type: 'space', name }, accessToken: token, files: [{ path: file, content: new Blob([JSON.stringify(body, null, 1)], { type: 'application/json' }) }],
         commitTitle: `Places: ${pois.length} in ${folder || 'tour'}` });
       dirty = false; base = body.updated; keep(); mark(); say(`Saved ${pois.length} places to ${name}/${file}. Visitors see them after the Space refreshes (about a minute).`); }

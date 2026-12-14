@@ -56,7 +56,7 @@ def test_bake_swaps_the_fake_room_for_the_mirrored_real_one_and_leaves_the_rest(
     fake = splats(500, [2.3, 0.8, -0.3], [3.5, 1.6, 0.3])                 # the blurry room 3DGS learned behind the glass
     beside = splats(200, [2.3, 0.2, 3.5], [3.0, 2.0, 4.5])                # behind the wall, far to the side: not seen through the glass
     s = {k: np.concatenate([room[k], fake[k], beside[k]]) for k in room}
-    out, rep = mirror.bake(s, [dict(corners=CORNERS, inside=[0, 1.5, 0])], depth=2.0)
+    out, rep = mirror.bake(s, [dict(corners=CORNERS, inside=[0, 1.5, 0])], depth=2.0, min_alpha=0)
     X = out['means']
     def has(blob): return np.isin(X.view([('', X.dtype)] * 3), blob['means'].view([('', X.dtype)] * 3)).ravel()
     assert not has(fake).any(), 'the fake room is gone'
@@ -72,3 +72,31 @@ def test_glass_box_reaches_the_floor_and_sits_behind_the_glass():
     V, F = mirror.glass_box(M, floor=0.0)
     assert np.isclose(V[:, 1].min(), 0.0) and np.isclose(V[:, 1].max(), 1.8)
     assert (V[:, 0] >= 2 - 1e-9).all() and np.isclose(V[:, 0].max(), 2.05) and F.shape == (12, 3)
+
+
+def test_bake_ply_writes_a_3dgs_file_with_every_column_carried(tmp_path):
+    """The build's path (make_tour.build): a 3DGS .ply in tour metres -> the baked .ply; extra columns follow their splat."""
+    plyfile = __import__('pytest').importorskip('plyfile')
+    room = splats(800, [-2, 0, -2], [1.9, 2.5, 2]); fake = splats(100, [2.3, 0.8, -0.3], [3.5, 1.6, 0.3])
+    s = {k: np.concatenate([room[k], fake[k]]) for k in room}; n = len(s['means'])
+    cols = ['x', 'y', 'z', 'nx'] + [f'f_dc_{i}' for i in range(3)] + [f'f_rest_{i}' for i in range(45)] + ['opacity'] + [f'scale_{i}' for i in range(3)] + [f'rot_{i}' for i in range(4)]
+    a = np.zeros(n, dtype=[(c, '<f4') for c in cols])
+    for i, c in enumerate('xyz'): a[c] = s['means'][:, i]
+    a['nx'] = np.arange(n)                                                                # an extra column: the splat's own number
+    for i in range(3): a[f'f_dc_{i}'] = s['sh0'][:, 0, i]
+    rest = s['shN'].transpose(0, 2, 1).reshape(n, -1)
+    for i in range(45): a[f'f_rest_{i}'] = rest[:, i]
+    a['opacity'] = s['opacities']
+    for i in range(3): a[f'scale_{i}'] = s['scales'][:, i]
+    for i in range(4): a[f'rot_{i}'] = s['quats'][:, i]
+    plyfile.PlyData([plyfile.PlyElement.describe(a, 'vertex')]).write(str(tmp_path / 'in.ply'))
+    rep = mirror.bake_ply(str(tmp_path / 'in.ply'), str(tmp_path / 'out.ply'), [dict(corners=CORNERS, inside=[0, 1.5, 0])], depth=2.0)
+    w = plyfile.PlyData.read(str(tmp_path / 'out.ply'))['vertex'].data
+    assert rep[0]['removed'] == 100 and len(w) == 800 + rep[0]['mirrored_in'] and rep[0]['mirrored_in'] > 0
+    src = w['nx'].astype(int); assert (src < 800).all()                                    # every splat left is the room or a copy of it
+    new = len(w) - 800; i = src[-new:]
+    assert np.allclose(w['x'][-new:], 4 - a['x'][i], atol=1e-5) and np.allclose(w['y'][-new:], a['y'][i])
+    d = np.array([[0.3, 0.5, 0.81]]); d /= np.linalg.norm(d)                                # the copy's colour = the room's along the mirrored ray
+    got = mirror.sh_basis(d) @ np.stack([w[f'f_rest_{k}'][-new:] for k in range(45)], 1).reshape(new, 3, 15).transpose(0, 2, 1)[0]
+    want = mirror.sh_basis(d @ np.diag([-1.0, 1, 1])) @ rest[i[0]].reshape(3, 15).T
+    assert np.allclose(got, want, atol=1e-4)

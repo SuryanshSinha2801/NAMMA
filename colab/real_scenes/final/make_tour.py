@@ -1087,7 +1087,7 @@ def collision(run, tour, faces=int(os.environ.get('TOUR_COLLISION_FACES', 80000)
         if m is not None: parts.append(m)
     else:
         parts, rep = collide.assemble(lo, hi, wj, m, ng.camera_path(tour), float((wj or {}).get('height', max(2.5, float(hi[1])))),
-                                      lambda *a: print(*a, flush=True))
+                                      lambda *a: print(*a, flush=True), collide.mirrors_of(tour))
         json.dump(rep, open(f'{tour}/collision.json', 'w'), indent=1)
     if parts:
         trimesh.util.concatenate(parts).export(f'{tour}/collision.glb')
@@ -1514,6 +1514,17 @@ def build(run, tour, public, st='npx --no-install splat-transform'):
     # (27 Oct rebuild: dark walls and ceiling in the viewer), so SH1 stays the default; TOUR_SH=3 for all bands (91 MB vs 37.5 MB
     # for 1.5M splats). TOUR_FORMAT=sog gives base colour only at ~11 bytes/splat (-2.8 dB).
     fmt = os.environ.get('TOUR_FORMAT', 'cply')
+    # 15 Dec: mirrors the admin marked (pois.json `mirrors`, tour metres): the model is moved into tour metres first (the same
+    # -r -t -s as below), the fake room behind each mirror is swapped for the real room mirrored (final/mirror.py), and the
+    # result is written without moving it again.
+    import collide; mir = collide.mirrors_of(tour)
+    if mir:
+        import mirror
+        c = f'{st} -w -g cpu {tour}/clean.ply -r {E[0]:.6f},{E[1]:.6f},{E[2]:.6f} -t {t[0]:.6f},{t[1]:.6f},{t[2]:.6f} -s {s:.6f} -N {tour}/tour_t.ply'
+        print(c, flush=True); subprocess.run(c, shell=True, check=True)
+        print('mirrors:', json.dumps(mirror.bake_ply(f'{tour}/tour_t.ply', f'{tour}/clean.ply', mir)), flush=True); os.remove(f'{tour}/tour_t.ply')
+        json.dump(dict(mirrors=len(mir)), open(f'{tour}/mirrors_baked.json', 'w'))
+        E, t, s = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], 1.0
     # 30 Oct, measured in the real conversion on run 4 and run 6 held-out photos: all 3 bands -0.02 dB vs the trained model, band 1
     # only -2.2 / -2.4 dB. The "dark walls" of 27 Oct came from the room crop and smear filter (both gone), so all bands is the default.
     out, sh = (f'{tour}/scene.compressed.ply', int(os.environ.get('TOUR_SH', 3))) if fmt == 'cply' else (f'{tour}/scene.sog', 0)

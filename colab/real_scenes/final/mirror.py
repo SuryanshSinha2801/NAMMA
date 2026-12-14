@@ -105,22 +105,41 @@ def reflect(s, m, keep):
                 sh0=s['sh0'][keep], shN=np.einsum('ij,njc->nic', W, s['shN'][keep]) if W is not None else s['shN'][keep])
 
 
-def bake(s, mirrors, depth=None, spread=2.75):
+def bake(s, mirrors, depth=None, spread=2.75, with_index=False, min_alpha=0.02):
     """s: splat dict (numpy). mirrors: [dict(corners=[[x,y,z]...], inside=[x,y,z])]. -> (new splat dict, report). For each mirror:
     the splats seen only through it (and those on the glass) go; the real room's splats whose mirror image falls in that space
-    are added, mirrored."""
-    s = {k: np.asarray(v) for k, v in s.items()}; rep = []
+    are added, mirrored (only those not almost invisible: opacity above `min_alpha`). with_index: also the source row of every
+    output splat (a mirrored one points at the splat it copies), so other columns of a file can follow."""
+    s = {k: np.asarray(v) for k, v in s.items()}; rep = []; idx = np.arange(len(s['means']))
     for mk in mirrors:
         m = frame(mk['corners'], mk['inside']); X = s['means']; d = (X - m['c']) @ m['n']
         front = d > 0.03
         D = depth or float(min(6.0, 0.6 * np.percentile(d[front & _in_poly(np.stack([(X - m['c']) @ m['u'], (X - m['c']) @ m['v']], 1), m['poly'], d * spread)], 95))) if front.any() else 3.0
         gone = seen_through(X, m, D, spread) | on_glass(X, m)
-        img = X - 2 * d[:, None] * m['n']; src = front & seen_through(img, m, D, spread)
+        img = X - 2 * d[:, None] * m['n']; src = front & seen_through(img, m, D, spread) & (s['opacities'] > np.log(min_alpha / (1 - min_alpha)))
         new = reflect(s, m, src)
-        s = {k: np.concatenate([s[k][~gone], new[k].astype(s[k].dtype)]) for k in s}
+        s = {k: np.concatenate([s[k][~gone], new[k].astype(s[k].dtype)]) for k in s}; idx = np.concatenate([idx[~gone], idx[src]])
         rep.append(dict(depth_m=round(D, 2), removed=int(gone.sum()), mirrored_in=int(src.sum()), width_m=round(float(np.ptp(m['poly'][:, 0])), 2),
                         height_m=round(float(np.ptp(m['poly'][:, 1])), 2)))
-    return s, rep
+    return (s, rep, idx) if with_index else (s, rep)
+
+
+def bake_ply(src, dst, mirrors, **kw):
+    """A 3DGS .ply (float columns: x y z, f_dc_*, f_rest_* channel-major, opacity, scale_*, rot_*; any others are carried along)
+    in the same frame as the mirror marks -> the baked .ply. -> report list."""
+    from plyfile import PlyData, PlyElement
+    v = PlyData.read(src)['vertex'].data; g = lambda *c: np.stack([v[k].astype(np.float64) for k in c], 1)
+    rest = sorted([k for k in v.dtype.names if k.startswith('f_rest_')], key=lambda k: int(k[7:])); K = len(rest) // 3
+    s = dict(means=g('x', 'y', 'z'), quats=g('rot_0', 'rot_1', 'rot_2', 'rot_3'), scales=g('scale_0', 'scale_1', 'scale_2'),
+             opacities=v['opacity'].astype(np.float64), sh0=g('f_dc_0', 'f_dc_1', 'f_dc_2')[:, None, :],
+             shN=g(*rest).reshape(len(v), 3, K).transpose(0, 2, 1) if K else np.zeros((len(v), 0, 3)))
+    out, rep, idx = bake(s, mirrors, with_index=True, **kw)
+    w = v[idx].copy(); put = lambda cols, a: [w.__setitem__(k, a[:, i]) for i, k in enumerate(cols)]
+    put(('x', 'y', 'z'), out['means']); put(('rot_0', 'rot_1', 'rot_2', 'rot_3'), out['quats']); put(('scale_0', 'scale_1', 'scale_2'), out['scales'])
+    w['opacity'] = out['opacities']; put(('f_dc_0', 'f_dc_1', 'f_dc_2'), out['sh0'][:, 0])
+    if K: put(rest, out['shN'].transpose(0, 2, 1).reshape(len(w), -1))
+    PlyData([PlyElement.describe(w, 'vertex')]).write(dst)
+    return rep
 
 
 def glass_box(m, floor=None, thick=0.05):
