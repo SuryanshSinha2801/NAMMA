@@ -1,8 +1,8 @@
 {
- "n": 12,
+ "n": 13,
  "backend": "kaggle",
  "source": "dl3dv-video:d961728dc5b54ceb70018b4d433041737a51957ebe9f90747097b777c0879f73",
- "kernel": "namma-room1b",
+ "kernel": "namma-family-solo",
  "only_if_idle": true,
  "env": {
   "NAMMA_REF": "round3/finale",
@@ -14,10 +14,10 @@
   "FAST_CAP": "1000000",
   "FAST_KIND": "fbg+res0.5_0.6+dense",
   "NFRAMES": "400",
-  "VIDEO_FROM": "640",
-  "VIDEO_TO": "790"
+  "VIDEO_FROM": "778",
+  "VIDEO_TO": "930"
  },
- "scene": "add-a-room proof, room 1 (13 Dec, docs/ROOMS_PLAN.md): the KITCHEN of the house video (~10:40-13:10, ending in the hall); room 2 = the family room (~12:58-15:30) added to it. The first 5 min (office, bedroom) were badly filmed (owner, 13 Dec)",
+ "scene": "family room ALONE (14 Dec, owner wants both rooms shown separately before the joined tour): same house video, the family-room clip (778-930 s) used for room 2, built as its own model with the kitchen's recipe (fast, 15k steps, 1 M cap, dense, 400 frames)",
  "how": "set n to a new number and push to round3/finale: .github/workflows/big.yml -> gh_run.py -> Kaggle (backend kaggle: second account, KAGGLE_TOKEN_BACKUP) or Modal (backend modal: MODAL_TOKEN_ID / MODAL_TOKEN_SECRET) -> v3/run.py",
  "note": "one video, one model (owner, 13 Dec); piece 1 is FASTRUN n 12 (IMG_5012 alone); then splatreg joins them (join.yml). | two-video test, rerun (13 Dec): the first run joined both videos into one camera solve (68/68 frames, one piece) but the model failed (14.76 dB): only 68 frames for a 16 m concourse (fast preset: 3.3 frames per second of walking) and the dense start found no frame agreeing with its 7.6 k points, so training started sparse. Now 150 frames (7.4 per second, the switch room's 6). Pass: one piece, held-out score well above 14.76 dB, the tour walks from the first video's area into the second's. | two-"
 }
