@@ -88,7 +88,9 @@ try:
     subprocess.run(ssh + ['nohup bash /root/w/code/rent4k.sh > /dev/null 2>&1 &'], check=True); say('job started on the machine')
     seen = 0
     while (time.time() - t_run) / 60 < cfg['max_min']:
-        time.sleep(60); r = subprocess.run(ssh + ['cat /root/w/out/log.txt 2>/dev/null; echo; test -f /root/w/out/DONE && echo __DONE__'], capture_output=True, text=True)
+        time.sleep(60); r = subprocess.run(ssh + ['cat /root/w/out/log.txt 2>/dev/null; echo; if test -f /root/w/out/DONE; then echo __DONE__; fi'], capture_output=True, text=True)
+        # (15 Dec, run 49400023863: the check was `test -f DONE && echo`, which exits 1 while training, so every look was
+        #  reported as "could not reach the machine" and the progress lines were lost; the run itself was not affected)
         if r.returncode: say('could not reach the machine:', r.stderr[-150:]); continue
         lines = [x for x in r.stdout.splitlines() if x.strip() and x != '__DONE__']
         for x in lines[seen:]: print('   machine', x, flush=True)
