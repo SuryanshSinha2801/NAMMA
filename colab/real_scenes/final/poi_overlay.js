@@ -548,6 +548,7 @@ if (admin) {
   const setPaint = (f) => { const was = painting && painting.f; if (was && !was.pts.length) fixes = fixes.filter((y) => y !== was);   // an area left empty is dropped
     if (fixing) setFixing(false); if (placing) setPlacing(false);
     painting = f ? { f } : null; erase = false; stroke = latch = false; outl = []; brushUi(); toolUi();
+    document.body.classList.toggle('nm-painting', !!painting);   // 14 Dec: the photo strip and search stay away while painting (clicks land on the view)
     if (f) { const vs = window.viewer && window.viewer.state; try { if (vs && vs.cameraMode === 'anim') { vs.animationPaused = true; vs.cameraMode = 'fly'; } } catch (x) {} }   // the flythrough would move the surface under the brush
     paintBar.style.display = f ? 'flex' : 'none';
     fixBtn.classList.toggle('on', !!f); fixBtn.textContent = f ? 'Painting…' : 'Paint a bad area'; document.body.classList.toggle('nm-paint', !!f);

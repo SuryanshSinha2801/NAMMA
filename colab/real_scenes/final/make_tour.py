@@ -166,7 +166,7 @@ OVERLAY = """<style>
   #nm-hits{position:absolute;top:100%;left:0;right:0;margin:6px 0 0;flex-direction:column;max-height:50vh}
   #nm-route{top:calc(max(16px,env(safe-area-inset-top)) + 60px);z-index:31}                 /* under the search box; above the open floor plan (phone: "Take me there" was behind it) */
   #nm-strip,#nm-ms{transition:opacity .4s}
-  body.nm-idle #nm-strip,body.nm-idle #nm-ms,body.nm-idle #nm-find{opacity:0;pointer-events:none}   /* ours leave with the viewer's own bar after a few idle seconds */
+  body.nm-idle #nm-strip,body.nm-idle #nm-ms,body.nm-idle #nm-find,body.nm-painting #nm-strip,body.nm-painting #nm-find{opacity:0;pointer-events:none}   /* ours leave with the viewer's own bar after a few idle seconds */
   #nm-help .go{min-height:48px;font-size:15px;font-weight:600;background:var(--nm-acc);color:#111;border-color:transparent}
   #nm-twind{border-top:1px solid rgba(255,255,255,.1);padding-top:10px} #nm-twind summary{cursor:pointer;color:var(--nm-text);font-size:13px;min-height:28px}
   #nm-twind:not(:has(#nm-twin>*)){display:none}
