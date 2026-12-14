@@ -1677,3 +1677,22 @@ brush (`PATCH_REGION=hole_paint`: the cut surface as dabs, then the same PATCH_P
   misplaced frame, a pause in the walk (tiny median), or a real wrong join: the report keeps no per-frame positions. The tour
   was not changed. Next (for approval): log the biggest steps and their frames, and treat a single frame that jumps out and
   back as one bad frame to drop, then run it again (about 70 min of GPU).
+
+### 15 Dec, 00:45 IST: run 19 result: no colour grid = +3.8 dB in the tour (switch room)
+fast.yml 49329185794, Kaggle suryanshsinha28/namma-nogrid-r2, 95 min video to tour. Same 419 frames, cameras and 52 held-out
+views (every 8th, never trained) for both models; run 7's recipe (28,028 steps, 1.5 M splats, dense start, room prior).
+| Model | Plain held-out (the tour's picture) | Rivals' 1280 px raw | Exposure-fair | SSIM | LPIPS | Training |
+|---|---|---|---|---|---|---|
+| Colour grid (`full_base`, run 7's recipe) | 26.87 | 26.73 | 29.98 | 0.943 | 0.106 | 61.3 min |
+| **No grid (`full`, shipped)** | **30.68** | **30.41** | not measured | **0.945** | **0.105** | 57.7 min |
+- The grid-off model's plain picture (30.68) beats the grid model even after the grid model's colours are matched per photo
+  (29.98). Every number is better or equal, and it trains 6 % faster. Floater filter: 417,784 low-opacity splats removed,
+  web model 30.95 on its 30 check views.
+- Against the rivals' own claims (other scenes, so indicative only): Splats 30.08 (1280 raw), rpk 30.2, Claudus 29.15,
+  Matrix 29.12. On their own protocol we now score 30.41.
+- Tour (new copy, nothing earlier touched): namma-tour-2 folder 20261214-1631-13509ed14c368d79c9b7, opened in the browser:
+  loads, 6 spots, 6 objects, 65.8 MB scene, panels sharp, colours natural.
+- Why: the app locks exposure, white balance and focus, so there is little per-frame colour change to absorb; the grid then
+  only lets the splat colours drift away from the photos.
+- Not changed yet: the default recipe still uses the grid. Run 20 repeats the test on the house video's kitchen (another
+  camera, no exposure lock) before the default changes (for approval).

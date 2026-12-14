@@ -1,20 +1,22 @@
 {
- "n": 19,
- "source": "kaggle:namma-in-20261116-132659-2f21",
- "kernel": "namma-nogrid",
+ "n": 20,
+ "backend": "kaggle",
+ "source": "dl3dv-video:d961728dc5b54ceb70018b4d433041737a51957ebe9f90747097b777c0879f73",
+ "kernel": "namma-nogrid2",
  "only_if_idle": true,
  "env": {
   "NAMMA_REF": "round3/finale",
   "FAST": "1",
   "FAST_DEPS": "1",
-  "NFRAMES": "auto",
   "LONG": "1440",
   "OBJECTS": "1",
-  "FAST_FRAMES": "420",
+  "NFRAMES": "400",
+  "VIDEO_FROM": "640",
+  "VIDEO_TO": "790",
   "FAST_SPV": "77",
   "VARIANTS": "[[\"full\", 28000, 1500000, \"fbg+dense+prior\"], [\"challenger\", 28000, 1500000, \"nobg+dense+prior\"]]"
  },
- "scene": "recipe test (owner 14 Dec: 'the best recipe possible, proven'): the switch room's own video, run 7's settings exactly (420 frames, 1.5 M splats, 77 steps per training view, dense start, room prior), two models side by side on the two T4s: full = run 7's recipe with the colour grid; challenger = the same without the colour grid (plain gsplat MCMC, as the rivals Splats and rpk train)",
- "how": "Same frames, cameras and held-out views (every 8th) for both. Judged on what the tour shows: plain held-out PSNR, LPIPS, and the rivals' 1280 px raw protocol (heldout_psnr_1280_raw). The challenger replaces full only if plain PSNR >= full + 0.2 dB and LPIPS not worse (run.py). Why: in every run so far the plain score is 2.7-3.8 dB under the exposure-fair one; rpk measured the per-frame colour maps costing 0.5-2.1 dB on exposure-locked video.",
- "note": "run 19. Run 7 (same video, grid): 30.09 dB exposure-fair, SSIM 0.946; run 17 (fast recipe, grid): 26.86 plain, 26.73 at 1280 raw."
+ "scene": "recipe test, second scene (15 Dec): run 19 again (colour grid vs none, run 7's quality recipe, two models side by side) on the KITCHEN of the house test video (DL3DV, run 14's clip 640-790 s, 400 frames): another camera, not filmed with our app's exposure lock, where a colour grid should help most",
+ "how": "Same as run 19: same frames, cameras and held-out views for both; judged on the tour's picture (plain held-out PSNR, LPIPS, heldout_psnr_1280_raw). The challenger ships only if plain >= full + 0.2 dB with LPIPS not worse.",
+ "note": "run 20. Run 19 (switch room): no grid 30.68 plain / 30.41 at 1280 raw / LPIPS 0.105 vs grid 26.87 / 26.73 / 0.106."
 }
