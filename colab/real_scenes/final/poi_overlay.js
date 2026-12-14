@@ -628,7 +628,7 @@ if (admin) {
     document.body.classList.toggle('nm-painting', on);                                   // the photo strip and search stay away (clicks land on the view)
     if (on) { const vs = window.viewer && window.viewer.state; try { if (vs && vs.cameraMode === 'anim') { vs.animationPaused = true; vs.cameraMode = 'fly'; } } catch (x) {}
       mirSt('Stand in front of the mirror. Click the 4 corners of the glass, on its frame (not on the reflection), then click the first corner again.'); } };
-  mirBtn.onclick = () => setMirror(!mirroring);
+  mirBtn.onclick = () => { setMirror(!mirroring); mirBtn.blur(); };
   $('nm-amirx').onclick = () => { setMirror(false); say('Mirror not marked.'); };
   $('nm-amirundo').onclick = () => { if (mirroring && mirroring.length) mirroring.pop(); };
   const mirDone = () => { const c = camC(), e = c && c.entity.getPosition(), inside = e ? [e.x, e.y, e.z] : null;
@@ -639,7 +639,9 @@ if (admin) {
     const m = makeMirror(mirroring, inside); if (!m) { mirSt('Too small to be a mirror. Click the 4 corners again.'); mirroring = []; return; }
     mirrors.push(m); dirty = true; keep(); mark(); setMirror(false); mirList();
     say(`Mirror ${mirrors.length} marked (${(f.area * scale.k * scale.k).toFixed(1)} m²). Save to the live tour; the next rebuild fixes it.`); };
-  addEventListener('keydown', (e) => { if (!mirroring) return; if (e.key === 'Escape') setMirror(false); else if (e.key === 'Enter') mirDone(); else if (e.key === 'Backspace' && mirroring.length) { e.preventDefault(); mirroring.pop(); } });
+  // Enter and Escape are taken here: otherwise the still-focused "Mark a mirror" button also gets Enter and switches marking off (15 Dec)
+  addEventListener('keydown', (e) => { if (!mirroring) return; if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); }
+    if (e.key === 'Escape') setMirror(false); else if (e.key === 'Enter') mirDone(); else if (e.key === 'Backspace' && mirroring.length) { e.preventDefault(); mirroring.pop(); } });
   window.addEventListener('pointerdown', (e) => { if (!mirroring || !e.target || e.target.tagName !== 'CANVAS' || e.button !== 0 || !e.isPrimary) return;
     e.stopPropagation(); e.preventDefault(); const cv = e.target.getBoundingClientRect(), sx = e.clientX - cv.left, sy = e.clientY - cv.top;
     const a = mirroring.length >= 4 && project(mirroring[0][0], mirroring[0][1], mirroring[0][2]); if (a && Math.hypot(a[0] - sx, a[1] - sy) < 16) { mirDone(); return; }
