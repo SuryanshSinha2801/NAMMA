@@ -1850,3 +1850,16 @@ refused photo is skipped (rooms need >= 20 photo+mask pairs); restarted as 49389
 The second tour Space is now full too (runs 20 and 21 filled it; "Storage limit reached, 1 GB"), so the publisher moved on to a
 third Space, `anasrazy1/namma-tour-3`, by itself. Checked: page, scene and files served; the Enter fix is in the page. Owner tried
 the tool on tour_mirror and outlined a window (2.6 m², not saved): a window is not a mirror; the bake would wipe the outside view.
+
+## 15 Dec, early morning IST: rented-GPU 4K test built (owner: "real 4K, not compromised"; GridShare RTX 5090, GPU_API secret)
+- Room: DL3DV-Benchmark #44 (our 37 m² test room; non-commercial, testing only). DL3DV ships it as **411 real 3,840 px photos with
+  solved cameras** (nerfstudio/images + colmap/sparse/0), so no camera solve and no video decoding on paid time.
+- `rent4k.yml` → `v3/rent4k_gh.py`: photos prepared on the free runner (PNG → JPEG q95, 5.3 GB → ~1 GB; a 1,440 px copy), then a
+  one-time SSH key, one machine (>= 30 GB GPU memory, refused above Rs 95/h), data copied over SSH, `final/rent4k.sh` (PyTorch
+  2.7.1 cu128, gsplat 1.5.3 built for the 5090) and `final/rent4k.py` run there, results copied back, **machine always stopped**
+  (also on errors and at max_min = 80), key deleted, results to the private HF dataset (rent4k/<time>). No token on the machine.
+- Test: base (1,440 px, 1.5 M splats) vs 4k (whole 3,840 px photos, 4 M splats), both 20k steps, no colour grid; both scored on
+  every 8th photo AT FULL 4K (PSNR, SSIM, LPIPS, PSNR of the most detailed 1,024 px square) + crops photo | base | 4k.
+  A time budget cuts training early and keeps the last saved model (every 5k steps).
+- Probe (49399650104, spends nothing): API key works; the owner's first machine is stopped (Rs 4.97 spent); 0 SSH keys.
+- Not run yet: waits for the owner (balance about Rs 120; the run can use up to ~Rs 119).
