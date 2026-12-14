@@ -170,4 +170,4 @@ API at `http://127.0.0.1:8000/docs`, viewer at `http://127.0.0.1:8000/viewer/`. 
 
 ## License and use
 
-This repository has no license file yet. Do not assume redistribution rights for bundled sample media, third-party models or generated outputs, and check the applicable licences before publishing results.
+Copyright (c) 2026 Team Tron. **All rights reserved.** This is proprietary software, not open source. No one may use, copy, modify, distribute or build on any part of it without written permission from all of its authors. See [LICENSE](LICENSE) for the full terms. Third-party components keep their own licences.
