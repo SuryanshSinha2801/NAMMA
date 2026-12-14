@@ -84,7 +84,13 @@ if __name__ == '__main__':
     app = make_app(locate, key, info, origin); public = f'http://127.0.0.1:{a.port}'
     if a.tunnel:
         sys.path.insert(0, os.path.join(HERE, '..')); import serve_render
-        _proc, url = serve_render.start_tunnel(a.port); public = url or public
+        url = None
+        for k in range(3):                       # 14 Dec: a quick tunnel that is slow to answer once published 127.0.0.1, which no
+            _proc, url = serve_render.start_tunnel(a.port)   # phone can reach; try again, and never publish a local address
+            if url: break
+            _proc.kill(); print(f'tunnel try {k + 1}: no public address yet', flush=True); time.sleep(10)
+        if not url: sys.exit('no public tunnel address after 3 tries: nothing published')
+        public = url
     if a.url_file: json.dump(dict(server=public, key=key), open(a.url_file, 'w'))
     link = f'{base}ar.html#s={public}&k={key}' if base else f'{public} key {key}'
     if a.url_file: print('server up; address and key written to', os.path.basename(a.url_file), flush=True)   # public CI logs: never the link
