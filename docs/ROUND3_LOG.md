@@ -1501,3 +1501,9 @@ and judge 3 found blur reads as hiding defects on a real capture.
   address only into the tour folder's ar_server.json. ar_page.html: reads ./ar_server.json, locks by itself when >= 3 pictures
   agree within 12 cm (taps stay as fallback), re-checks every 15 s and blends drift corrections by halves (>= 3 of last 6 agree).
   AR maths tests 17/17 pass; page loads in the simulator without errors.
+- 14 Dec AR hloc held-out test (kitchen map, 400 frames, GitHub CPU runner, run 49208106295): 40/40 located, 40/40 within 5 cm/5 deg,
+  median 0.3 cm / 0.03 deg, 11 s per picture on CPU (first 17 s; models cached). Optimistic by construction: the tested frames'
+  own observations helped make the map's 3D points, and they come from the same video and camera. Proves the chain (retrieval,
+  matching, PnP, room-coordinate transform: fit residual 8e-15 m) works end to end; it is NOT the accuracy a phone will get
+  (LaMAR: about 54 % of single phone pictures within 10 cm). Real number: a phone at a filmed room + taped cross. CPU speed
+  too slow for a 3-picture lock (~30 s); a Kaggle T4 server or fewer look-alikes needed.
