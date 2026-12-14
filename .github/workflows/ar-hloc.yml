@@ -48,7 +48,8 @@ jobs:
         if: ${{ !contains(github.event.head_commit.message, 'skip-test') }}
         run: |
           R=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json'))['run'])"); N=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json')).get('test_frames',40))")
-          cd scripts/ar && python hloc_locate.py ../../res_run ../../ex --test $N --out ../../hloc_test.json 2>&1 | grep -v "^\[" | tail -30
+          LO=$(python -c "import json;print('--leave-out' if json.load(open('colab/real_scenes/v3/ARHLOC.json')).get('leave_out') else '')"); TK=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json')).get('top_k',8))")
+          cd scripts/ar && python hloc_locate.py ../../res_run ../../ex --test $N $LO --top-k $TK --out ../../hloc_test.json 2>&1 | grep -v "^\[" | tail -30
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: hloc_test, path: hloc_test.json, if-no-files-found: ignore }

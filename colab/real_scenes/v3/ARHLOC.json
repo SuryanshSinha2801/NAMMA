@@ -1,11 +1,13 @@
 {
- "n": 9,
+ "n": 10,
  "run": "20261213-1555",
  "mode": "test",
- "test_frames": 40,
+ "test_frames": 30,
  "note": "mode test: held-out hloc localisation check on a GitHub runner (CPU). mode serve: location server + tunnel for 'minutes', address written to the tour folder's ar_server.json (tour = folder on a tour Space)",
  "minutes": 120,
  "tour": "",
  "kernel": "namma-room1c",
- "account": "first"
+ "account": "first",
+ "leave_out": true,
+ "top_k": 8
 }
