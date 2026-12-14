@@ -1507,3 +1507,19 @@ and judge 3 found blur reads as hiding defects on a real capture.
   matching, PnP, room-coordinate transform: fit residual 8e-15 m) works end to end; it is NOT the accuracy a phone will get
   (LaMAR: about 54 % of single phone pictures within 10 cm). Real number: a phone at a filmed room + taped cross. CPU speed
   too slow for a 3-picture lock (~30 s); a Kaggle T4 server or fewer look-alikes needed.
+- 14 Dec AR, unknown lens (as from a browser camera; focal estimated by PnP): leave-out kitchen test 10/10 within 5 cm, median
+  0.6 cm, 7.9 s per picture on CPU (run 49212659663). Harder leave-out with the lens known: 170 frames removed (+-8 around each
+  test frame), 10/10 within 5 cm, median 0.6 cm (run 49211276655). Same video and camera, so a real phone will be worse.
+- 14 Dec built: link check (colab/real_scenes/final/link_check.html -> link.html beside ar.html in every new tour and in head
+  publishes). Before filming a new room: plain phone camera, a picture every 0.7 s to the location server (K=auto), green
+  "Linked to the building" when 3 of the last 5 are placed within 0.5 m, nearest place named. Tested in the browser against a
+  stand-in server (misses -> partly -> linked). Capture guide: new section "Add a room to a finished model".
+- 14 Dec fixed: paint a bad area. The toolbar's display line had slipped into a comment (brush sizes, Erase, Done never shown).
+  New Outline tool (default): click points around the area, click the first point (or Enter) to fill: screen samples inside
+  -> surface dabs, same data for the fix job. Brush: a tap starts painting that follows the pointer with no button held
+  (tap-to-click trackpads), another tap stops; a held drag still works. Tested on a local copy (outline filled a 1.1 m area on
+  the cabinets; tap-brush painted while moving, stopped on the second tap). New copy of the joined house tour, tour_paint:
+  namma-tour-2 20261213-1711-43448f54a7bc251158bf (toolbar shows, link.html served). Original 1711-6693 unchanged.
+- 14 Dec: repo was private for a while: Kaggle `git clone` failed (family room alone, run 49211080860, error after 2 min).
+  gh_run.py now also sends the code as a private Kaggle dataset <account>/namma-code (code.pack, ~3 MB); run.py unpacks it,
+  else clones. Owner made the repo public again. Family room alone retried (run 49213766573, kernel namma-family-solo2).
