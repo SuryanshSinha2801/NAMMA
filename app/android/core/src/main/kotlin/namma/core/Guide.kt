@@ -31,6 +31,24 @@ object Guide {
             "Doorways: slowly through the middle, once in and once out; go a bit beyond the edge"),
     )
 
+    /** Add a room to a finished model (docs/CAPTURE_GUIDE.md, "Add a room"; measured 13-14 Dec: the family room onto the kitchen). */
+    val roomChecklist = listOf(
+        "Same phone, same lens and the same lights as the first video",
+        "Stand INSIDE the part that is already built, 3-5 m before the doorway to the new room",
+        "The doorway and something unique (a sign, a switch board) are in view at the start",
+        "One new video for this room only; you will walk back out through the same doorway at the end",
+        "Nobody walks through while you film",
+    )
+
+    /** The passes when adding a room: start in the built part, the usual laps in the new room, back out the same doorway. */
+    val roomPasses = listOf(
+        Pass("Start in the built part", "Film the built part for ten seconds, with the doorway in view. Then walk slowly through the doorway.",
+            "5-10 s in the part already built, doorway and something unique in view; then slowly through the middle of the doorway"),
+    ) + passes.subList(0, 4) + listOf(
+        Pass("Back out the same doorway", "Walk back out through the same doorway into the built part, and film it for a few seconds. Then tap stop.",
+            "Slowly back through the same doorway; 3-5 s in the built part; then STOP"),
+    )
+
     /** Always on screen while recording. */
     val rules = listOf(
         "Walk, don't pan: zoom with your feet",

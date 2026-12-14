@@ -165,7 +165,10 @@ else:
             rc, st = kg('datasets', 'status', cds, check=False)
             if rc or not st.strip().lower().endswith('ready'):
                 os.makedirs('clip_in', exist_ok=True)
-                shutil.move(hf_hub_download(repo_, path_, repo_type='dataset', token=os.environ.get('INBOX_HF_TOKEN') or os.environ.get('HF_TOKEN'), local_dir='clip_dl'), 'clip_in/video.mp4')
+                tok_ = os.environ.get('INBOX_HF_TOKEN') or os.environ.get('HF_TOKEN')
+                if path_.endswith('.json'):                                                   # the Capture app's upload in parts (add a room)
+                    import inbox; inbox.assemble(repo_, path_, 'clip_in/video.mp4', tok_)
+                else: shutil.move(hf_hub_download(repo_, path_, repo_type='dataset', token=tok_, local_dir='clip_dl'), 'clip_in/video.mp4')
                 say('clip', f"{os.path.getsize('clip_in/video.mp4') / 1e6:.0f} MB")
                 json.dump(dict(title=cds.split('/')[1], id=cds, licenses=[dict(name='other')]), open('clip_in/dataset-metadata.json', 'w'))
                 say(kg('datasets', 'create', '-p', 'clip_in', '-q')[1][-200:]); kaggle_io.wait_ready(cds, say)

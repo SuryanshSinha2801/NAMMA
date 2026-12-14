@@ -26,6 +26,8 @@
             </intent-filter>
         </activity>
         <activity android:name=".SetupActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".AddRoomActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".LinkActivity" android:exported="false" />
         <activity
             android:name=".RecordActivity"
             android:exported="false"

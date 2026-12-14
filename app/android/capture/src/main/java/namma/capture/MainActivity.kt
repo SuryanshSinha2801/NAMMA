@@ -28,6 +28,8 @@ class MainActivity : Activity() {
         // live coverage (16 Nov): the scanned surfaces painted on the picture while filming; ARCore, main lens, 1080p
         root.addView(Ui.wide(Ui.button(this, "◉  Record with live coverage (beta)", Ui.ACCENT) { startActivity(Intent(this, ScanActivity::class.java)) }, this, 8))
         root.addView(Ui.wide(Ui.button(this, "See how live coverage looks (demo room)", Ui.CARD) { startActivity(Intent(this, ScanActivity::class.java).putExtra("demo", true)) }, this, 8))
+        // add a room (14 Dec): one more room of a building whose tour is done; only that room is built, a new tour link with both
+        root.addView(Ui.wide(Ui.button(this, "＋  Add a room to a building", Ui.ACCENT) { startActivity(Intent(this, AddRoomActivity::class.java)) }, this, 8))
         val r = Ui.row(this)
         r.addView(Ui.button(this, "Settings", Ui.CARD) { startActivity(Intent(this, SetupActivity::class.java)) })
         r.addView(Ui.gap(this, 0).apply { layoutParams = LinearLayout.LayoutParams(Ui.dp(this@MainActivity, 8), 1) })
@@ -70,6 +72,7 @@ class MainActivity : Activity() {
         for (j in jobs) {
             val c = Ui.card(this)
             c.addView(Ui.text(this, j.name, 17f, bold = true))
+            if (j.room) c.addView(Ui.text(this, "Room added to a building", 13f, Ui.ACCENT))
             c.addView(Ui.text(this, fmt.format(Date(j.created)) + "  ·  " + (j.total shr 20) + " MB", 13f, Ui.DIM))
             val state = when {
                 j.upload != "sent" && j.error != null -> "Upload paused (${j.error}); it continues by itself"
@@ -79,6 +82,9 @@ class MainActivity : Activity() {
             c.addView(Ui.text(this, state, 15f, if (j.stage == "failed") Ui.WARN else Ui.TEXT))
             quality(j)?.let { (v, sc) -> c.addView(Ui.text(this, "Video check: $v ($sc/100)", 13f, if (v == "good") Ui.ACCENT else Ui.WARN)) }
             j.link?.let { l -> c.addView(Ui.wide(Ui.button(this, "Open the 3D tour") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(l))) }, this)) }
+            if (j.stage == "done" && j.link != null) c.addView(Ui.wide(Ui.button(this, "＋  Add a room to this building", Ui.CARD) {
+                startActivity(Intent(this, AddRoomActivity::class.java).putExtra(AddRoomActivity.EXTRA_TOUR, j.link).putExtra(AddRoomActivity.EXTRA_NAME, j.name))
+            }, this))
             if (j.upload != "sent" || j.stage in setOf("done", "failed")) c.addView(Ui.wide(Ui.button(this, "Delete from phone", Ui.CARD) {
                 AlertDialog.Builder(this).setMessage("Delete ${j.name} from this phone?" + if (j.upload != "sent") " It is not uploaded yet." else "")
                     .setPositiveButton("Delete") { _, _ -> Store.remove(this, j.id); render() }.setNegativeButton("Keep", null).show()

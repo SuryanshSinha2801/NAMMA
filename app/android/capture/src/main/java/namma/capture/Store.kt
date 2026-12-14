@@ -9,6 +9,8 @@ import java.io.File
 class LocalJob(val id: String, val name: String, val video: String, val created: Long) {
     var upload = "waiting"; var sent = 0L; var total = 0L; var error: String? = null
     var stage: String? = null; var link: String? = null; var reason: String? = null; var updated: String? = null
+    var kind = "tour"; var addTo: String? = null                     // "room": a room added to the tour at addTo (14 Dec)
+    val room get() = kind == "room"
 
     val file get() = File(video)
     val meta get() = File(file.parentFile, "$id.meta.json")
@@ -16,13 +18,14 @@ class LocalJob(val id: String, val name: String, val video: String, val created:
 
     fun json(): JSONObject = JSONObject().put("id", id).put("name", name).put("video", video).put("created", created).put("upload", upload)
         .put("sent", sent).put("total", total).putOpt("error", error).putOpt("stage", stage).putOpt("link", link).putOpt("reason", reason)
-        .putOpt("updated", updated)
+        .putOpt("updated", updated).put("kind", kind).putOpt("addTo", addTo)
 
     companion object {
         fun from(j: JSONObject) = LocalJob(j.getString("id"), j.getString("name"), j.getString("video"), j.getLong("created")).apply {
             upload = j.optString("upload", "waiting"); sent = j.optLong("sent"); total = j.optLong("total")
             error = j.optString("error").ifEmpty { null }; stage = j.optString("stage").ifEmpty { null }
             link = j.optString("link").ifEmpty { null }; reason = j.optString("reason").ifEmpty { null }; updated = j.optString("updated").ifEmpty { null }
+            kind = j.optString("kind", "tour"); addTo = j.optString("addTo").ifEmpty { null }
         }
     }
 }

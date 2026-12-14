@@ -39,6 +39,7 @@ import namma.core.Coach
 import namma.core.Guide
 import namma.core.Jobs
 import namma.core.Quality
+import namma.core.Tour
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -72,6 +73,9 @@ class RecordActivity : Activity(), SensorEventListener {
     @Volatile private var turnSince = 0.0; @Volatile private var elevation = Double.NaN; private var lastGyro = 0L
     @Volatile private var stepsSince = 0.0; private var stepSensor = false; private var totalSteps = 0
     private var camReady = false
+    private val roomOf by lazy { intent.getStringExtra(EXTRA_ROOM_OF) }                 // add a room to this tour (14 Dec)
+    private val roomName by lazy { intent.getStringExtra(EXTRA_ROOM_NAME) ?: "the building" }
+    private val passList get() = if (roomOf != null) Guide.roomPasses else Guide.passes
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -146,9 +150,10 @@ class RecordActivity : Activity(), SensorEventListener {
 
     private fun makeChecklist(): View {
         val c = Ui.column(this, 20).apply { setBackgroundColor(Ui.BG) }
-        c.addView(Ui.text(this, "Before you film", 24f, bold = true))
-        c.addView(Ui.text(this, "Tick each one. A room takes about 2 minutes, a flat about 3; up to 10 minutes per floor.", 14f, Ui.DIM))
-        val boxes = Guide.checklist.map { s -> CheckBox(this).apply { text = s; textSize = 16f; setTextColor(Ui.TEXT); setPadding(8, 16, 8, 16) } }
+        c.addView(Ui.text(this, if (roomOf != null) "Add a room to $roomName" else "Before you film", 24f, bold = true))
+        c.addView(Ui.text(this, if (roomOf != null) "Tick each one. Start in the built part, film the new room, end back in the built part."
+            else "Tick each one. A room takes about 2 minutes, a flat about 3; up to 10 minutes per floor.", 14f, Ui.DIM))
+        val boxes = (if (roomOf != null) Guide.roomChecklist + Guide.checklist.take(5) else Guide.checklist).map { s -> CheckBox(this).apply { text = s; textSize = 16f; setTextColor(Ui.TEXT); setPadding(8, 16, 8, 16) } }
         boxes.forEach { c.addView(it) }
         c.addView(Ui.wide(Ui.text(this, "While filming the app tells you what to do: three passes per room, and it warns you when you turn too fast, " +
             "aim at the floor, the picture blurs, or the light changes.", 14f, Ui.DIM), this, 12))
@@ -195,15 +200,17 @@ class RecordActivity : Activity(), SensorEventListener {
     }
 
     private fun showPass() {
-        val p = Guide.passes[pass]
-        passTitle.text = "Room $room · ${p.title}"
+        val p = passList[pass]
+        passTitle.text = if (roomOf != null) "New room · ${p.title}" else "Room $room · ${p.title}"
         tip.text = p.tip + "\n" + Guide.rules.joinToString("\n") { "· $it" }
         passLog.put(JSONObject().put("room", room).put("pass", p.title).put("t", (SystemClock.elapsedRealtime() - startedAt) / 1000.0))
         say(p.say, speak = true, warn = false, show = false)
     }
 
     private fun nextPass() {
-        if (pass < Guide.passes.size - 1) pass++ else { room++; pass = 0 }
+        if (pass < passList.size - 1) pass++
+        else if (roomOf != null) { say("That was the last step: tap STOP", speak = true, warn = false); return }   // one room per video
+        else { room++; pass = 0 }
         showPass()
     }
 
@@ -289,7 +296,7 @@ class RecordActivity : Activity(), SensorEventListener {
             else -> "This take will most likely give a bad model. Record again instead of spending GPU hours on it."
         }, 15f))
         box.addView(Ui.text(this, q.words(), 14f, Ui.DIM))
-        val name = EditText(this).apply { setText("Room ${java.text.SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(java.util.Date())}"); setSelectAllOnFocus(true); setTextColor(Ui.TEXT) }
+        val name = EditText(this).apply { setText((if (roomOf != null) "New room " else "Room ") + "${java.text.SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(java.util.Date())}"); setSelectAllOnFocus(true); setTextColor(Ui.TEXT) }
         box.addView(Ui.text(this, "Name (${seconds / 60} min ${seconds % 60} s)", 14f, Ui.DIM)); box.addView(name)
         val nm = { name.text.toString().ifBlank { "Room" } }
         val d = AlertDialog.Builder(this).setView(ScrollView(this).apply { addView(box) }).setCancelable(false)
@@ -301,8 +308,9 @@ class RecordActivity : Activity(), SensorEventListener {
     }
 
     private fun save(f: File, name: String, seconds: Long, q: Quality.Report, list: List<Quality.Sample>, forced: Boolean) {
-        val j = LocalJob(job, name, f.path, System.currentTimeMillis()).apply { total = f.length() }
+        val j = LocalJob(job, name, f.path, System.currentTimeMillis()).apply { total = f.length(); if (roomOf != null) { kind = "room"; addTo = roomOf } }
         val meta = JSONObject().put("name", name).put("preset", "best").put("seconds", seconds).put("rooms", room)
+        Tour.parse(roomOf)?.let { t -> meta.put("kind", "room").put("space", t.space).put("folder", t.folder).put("building", roomName) }
             .put("device", "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
             .put("camera", JSONObject().put("lens", rig.lens).put("zoom", rig.zoom.toDouble()).put("width", rig.size.width).put("height", rig.size.height)
                 .put("fps", 30).put("bitrate", rig.bitrate).put("codec", if (rig.hevc) "hevc" else "h264").put("locked", rig.locked)
@@ -329,4 +337,6 @@ class RecordActivity : Activity(), SensorEventListener {
     }
 
     override fun onDestroy() { listen(false); rig.quit(); tts?.shutdown(); worker.quitSafely(); super.onDestroy() }
+
+    companion object { const val EXTRA_ROOM_OF = "room_of"; const val EXTRA_ROOM_NAME = "room_name" }
 }

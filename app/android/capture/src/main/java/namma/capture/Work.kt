@@ -20,6 +20,22 @@ object Work {
         return hub.ensureDataset(Pipeline.INBOX).also { p.edit().putString("inbox", it).apply() }
     }
 
+    /** Added rooms go to their own dataset (room.yml reads it), so the inbox pipeline never takes one for a new building. */
+    private fun rooms(ctx: Context, hub: Hub): String {
+        val p = Store.prefs(ctx); p.getString("rooms", null)?.let { return it }
+        return hub.ensureDataset(Pipeline.ROOMS).also { p.edit().putString("rooms", it).apply() }
+    }
+
+    private fun repoOf(ctx: Context, hub: Hub, j: LocalJob) = if (j.room) rooms(ctx, hub) else inbox(ctx, hub)
+
+    /** Ask for the location server of a tour (the link check before filming a new room): ar-hloc.yml serves its map ~60 min. */
+    fun linkCheck(ctx: Context, tour: namma.core.Tour) {
+        val gh = GitHub(Secrets(ctx).github ?: error("no GitHub token (Settings)"), branch = Pipeline.ROOM_BRANCH)
+        val id = Jobs.newId()
+        gh.putFile("${Pipeline.LINK_DIR}/$id.json", JSONObject().put("space", tour.space).put("folder", tour.folder).put("minutes", 60)
+            .put("at", Jobs.isoNow()).toString(1).toByteArray(), "link check $id: location server for a new room (skip-test)")
+    }
+
     fun pending(ctx: Context) = Store.all(ctx).filter { it.upload != "sent" && it.file.exists() }
 
     /** Send every unsent recording. stop() pauses between parts. onChange: after each progress step. True = nothing left. */
@@ -27,9 +43,9 @@ object Work {
         if (!lock.tryLock()) return false                                      // the service or the check job is already on it
         try {
             val s = Secrets(ctx); val hub = Hub(s.hf ?: return false); val gh = GitHub(s.github ?: return false)
-            val repo = inbox(ctx, hub)
             for (j in pending(ctx)) {
                 if (stop()) return false
+                val repo = repoOf(ctx, hub, j)
                 val up = Upload(j.file, j.state, j.id); up.prepare()
                 Store.update(ctx, j.id) { it.upload = "sending"; it.total = up.total; it.sent = up.sent; it.error = null }
                 val meta = if (j.meta.exists()) JSONObject(j.meta.readText()) else JSONObject().put("name", j.name)
@@ -47,7 +63,9 @@ object Work {
                 }
                 if (!done) return false
                 Store.update(ctx, j.id) { it.upload = "sent"; it.stage = "uploaded"; it.error = null; it.sent = it.total }
-                gh.trigger(j.id, "uploaded"); Store.prefs(ctx).edit().putLong("lastKick", System.currentTimeMillis()).apply()
+                if (j.room) GitHub(s.github!!, branch = Pipeline.ROOM_BRANCH).putFile("${Pipeline.ROOM_DIR}/${j.id}.json",
+                    JSONObject().put("job", j.id).put("at", Jobs.isoNow()).toString(1).toByteArray(), "room: ${j.id} (uploaded)")
+                else { gh.trigger(j.id, "uploaded"); Store.prefs(ctx).edit().putLong("lastKick", System.currentTimeMillis()).apply() }
                 Store.all(ctx).find { it.id == j.id }?.let(onChange)
             }
             return true
@@ -56,13 +74,13 @@ object Work {
 
     /** Read status.json of every sent job that is not finished; re-trigger the pipeline if a job waits and nothing runs. */
     fun refresh(ctx: Context) {
-        val s = Secrets(ctx); val hub = Hub(s.hf ?: return); val gh = GitHub(s.github ?: return); val repo = inbox(ctx, hub)
+        val s = Secrets(ctx); val hub = Hub(s.hf ?: return); val gh = GitHub(s.github ?: return)
         val open = Store.all(ctx).filter { it.upload == "sent" && it.stage !in Pipeline.FINAL }
         if (open.isEmpty()) return
-        for (j in open) Status.parse(hub.readText(repo, "${j.id}/status.json"))?.let { st ->
+        for (j in open) Status.parse(hub.readText(repoOf(ctx, hub, j), "${j.id}/status.json"))?.let { st ->
             Store.update(ctx, j.id) { it.stage = st.stage; it.link = st.link; it.reason = st.reason; it.updated = st.updated }
         }
-        val waiting = Store.all(ctx).filter { it.upload == "sent" && it.stage in Pipeline.ACTIVE }
+        val waiting = Store.all(ctx).filter { it.upload == "sent" && it.stage in Pipeline.ACTIVE && !it.room }   // rooms: room.yml
         val p = Store.prefs(ctx); val now = System.currentTimeMillis()
         if (waiting.isNotEmpty() && Jobs.needsKick(waiting.map { it.stage }, gh.activeRuns(), p.getLong("lastKick", 0), now)) {
             gh.trigger(waiting.first().id, "check"); p.edit().putLong("lastKick", now).apply()
