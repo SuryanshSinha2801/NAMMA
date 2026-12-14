@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 45
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
-      GITHUB_TEST_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GITHUB_TEST_TOKEN: ${{ inputs.quick != 'true' && secrets.GITHUB_TOKEN || '' }}   # quick builds skip the GitHub API test
       UPLOAD_TEST_OUT: ${{ github.workspace }}/upload-test
     steps:
       - uses: actions/checkout@v4
