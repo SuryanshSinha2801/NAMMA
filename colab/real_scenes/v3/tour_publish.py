@@ -325,8 +325,10 @@ if __name__ == '__main__':
         open(f'{tour}/index.html', 'w').write(h)
         arp = make_tour.ar_page()                                                           # the on-site AR page beside it
         if arp: open(f'{tour}/ar.html', 'w').write(arp)
+        lc = os.path.join(os.path.dirname(make_tour.__file__), 'link_check.html')       # 14 Dec: add-a-room filming check
+        if arp and os.path.exists(lc): shutil.copy(lc, f'{tour}/link.html')
         print('page start options updated', flush=True)
-        for x in ('index.html', 'ar.html', 'index.js', 'index.js.gzb', 'avatar.glb', 'settings.json', 'overlay.json', 'tour.json'):     # page + repaired spots / fov kept with the run
+        for x in ('index.html', 'ar.html', 'link.html', 'index.js', 'index.js.gzb', 'avatar.glb', 'settings.json', 'overlay.json', 'tour.json'):     # page + repaired spots / fov kept with the run
             if os.path.exists(f'{tour}/{x}'): api.upload_file(path_or_fileobj=f'{tour}/{x}', path_in_repo=f'{run}/{src}/{x}', repo_id=repo, repo_type='dataset')
     if not os.path.exists(f'{tour}/overview.json'):                                       # the overview: room as a coloured mesh (13 Dec)
         try:

@@ -461,9 +461,10 @@ if (admin) {
     <div class="sec"><b style="color:var(--nm-light)">Spots to re-film</b>
       <div class="st">Smudged, blurred or changed since filming? Paint over it, film a short clip there, send it: only what you painted is rebuilt.</div>
       <div class="r"><button class="nm-pill" id="nm-afix">Paint a bad area</button></div>
-      <div id="nm-apaint" style="display:none;flex-direction:column;gap:6px"><div class="st" id="nm-apst">Drag over the bad surface. Right-drag or the keys to look around.</div>
+      <div id="nm-apaint" style="display:none;flex-direction:column;gap:6px"><div class="st" id="nm-apst">Outline: click around the bad area, then click the first point again. Brush: click once to start, move over the surface, click again to stop.</div>
+        <div class="r" role="group" aria-label="Paint tool"><button class="nm-pill on" id="nm-aoutl" aria-pressed="true">Outline</button><button class="nm-pill" id="nm-abrush" aria-pressed="false">Brush</button></div>
         <div class="r" role="group" aria-label="Brush size"><button class="nm-pill" data-b="0.1">Small brush</button><button class="nm-pill" data-b="0.2">Medium</button><button class="nm-pill" data-b="0.4">Large</button></div>
-        <div class="r"><button class="nm-pill" id="nm-aerase" aria-pressed="false">Erase</button><button class="nm-pill" id="nm-apdone">Done painting</button></div></div>
+        <div class="r"><button class="nm-pill" id="nm-aerase" aria-pressed="false">Erase</button><button class="nm-pill" id="nm-aundo">Undo point</button><button class="nm-pill" id="nm-apdone">Done painting</button></div></div>
       <div class="list" id="nm-afixl"></div>
       <label id="nm-aghl" style="display:none">GitHub token, to start fixes (kept in this browser only)<input id="nm-agh" type="password" autocomplete="off" placeholder="github_pat_..."></label></div>
     <div class="sec"><b style="color:var(--nm-light)">Collision</b>
@@ -531,18 +532,27 @@ if (admin) {
   // paint a bad area (13 Dec, owner: "why circle, why not a brush to paint on that surface"): drag on the 3D view; each dab is the
   // surface under the pointer (the collision mesh, as the measure tool), kept half a brush apart (poi_core: paintAdd, paintErase).
   // The left button / one finger paints; right-drag and the keys still move the view. Only the painted surface is rebuilt.
-  let painting = null, brush = 0.2, erase = false, stroke = false, lastDab = 0, cur = null;
+  // 14 Dec (owner: "brush is not dragging with trackpad", "point click make frame"): two tools. OUTLINE (default): click points
+  // around the bad area; clicking the first point again (or Enter) fills it: the screen inside the outline is sampled and each
+  // sample's surface becomes a dab, the same data as the brush. BRUSH: a tap starts painting that follows the pointer with no
+  // button held (tap-to-click trackpads), another tap stops; a real drag still paints while held.
+  let painting = null, brush = 0.2, erase = false, stroke = false, lastDab = 0, cur = null, tool = 'outline', latch = false, down = null, outl = [];
   const paintBar = $('nm-apaint'), eraseBtn = $('nm-aerase');
+  const toolUi = () => { $('nm-aoutl').classList.toggle('on', tool === 'outline'); $('nm-aoutl').setAttribute('aria-pressed', tool === 'outline'); $('nm-abrush').classList.toggle('on', tool === 'brush'); $('nm-abrush').setAttribute('aria-pressed', tool === 'brush'); $('nm-aundo').style.display = tool === 'outline' ? '' : 'none'; };
+  $('nm-aoutl').onclick = () => { tool = 'outline'; latch = stroke = false; toolUi(); say('Click around the bad area; click the first point again to fill it.'); };
+  $('nm-abrush').onclick = () => { tool = 'brush'; outl = []; toolUi(); say('Click once to start painting, move over the surface, click again to stop.'); };
+  $('nm-aundo').onclick = () => { outl.pop(); };
   const brushUi = () => { paintBar.querySelectorAll('[data-b]').forEach((x) => x.classList.toggle('on', +x.dataset.b === brush)); eraseBtn.classList.toggle('on', erase); eraseBtn.setAttribute('aria-pressed', String(erase)); };
   paintBar.querySelectorAll('[data-b]').forEach((x) => { x.onclick = () => { brush = +x.dataset.b; brushUi(); }; });
   eraseBtn.onclick = () => { erase = !erase; brushUi(); };
   const setPaint = (f) => { const was = painting && painting.f; if (was && !was.pts.length) fixes = fixes.filter((y) => y !== was);   // an area left empty is dropped
     if (fixing) setFixing(false); if (placing) setPlacing(false);
-    painting = f ? { f } : null; erase = false; stroke = false; brushUi();
-    if (f) { const vs = window.viewer && window.viewer.state; try { if (vs && vs.cameraMode === 'anim') { vs.animationPaused = true; vs.cameraMode = 'fly'; } } catch (x) {} }   // the flythrough would move the surface under the brush paintBar.style.display = f ? 'flex' : 'none';
+    painting = f ? { f } : null; erase = false; stroke = latch = false; outl = []; brushUi(); toolUi();
+    if (f) { const vs = window.viewer && window.viewer.state; try { if (vs && vs.cameraMode === 'anim') { vs.animationPaused = true; vs.cameraMode = 'fly'; } } catch (x) {} }   // the flythrough would move the surface under the brush
+    paintBar.style.display = f ? 'flex' : 'none';
     fixBtn.classList.toggle('on', !!f); fixBtn.textContent = f ? 'Painting…' : 'Paint a bad area'; document.body.classList.toggle('nm-paint', !!f);
     if (cur) cur.style.display = 'none'; keep(); mark(); fixList();
-    if (f) say(f.pts.length ? 'Paint more, or Erase. Done painting when finished.' : 'Drag over the bad surface in the 3D view.');
+    if (f) say(f.pts.length ? 'Outline or brush more, or Erase. Done painting when finished.' : 'Click around the bad area in the 3D view; click the first point again to fill it.');
     else if (was && was.pts.length) say('Area kept in this browser (Save to the live tour keeps it for good). Film it (How to film), then Send clip.'); };
   fixBtn.onclick = () => { if (painting) { setPaint(null); return; } const c = camC(), e = c && c.entity.getPosition(); const f = makePaint(e ? [e.x, e.y, e.z] : null, brush); fixes.push(f); setPaint(f); };
   $('nm-apdone').onclick = () => setPaint(null);
@@ -552,12 +562,31 @@ if (admin) {
     const rad = Math.max(4, Math.min(innerWidth / 2, Math.hypot(a[0] - b[0], a[1] - b[1]))), cv = view(), o = cv ? cv.getBoundingClientRect() : { left: 0, top: 0 };
     cur.style.display = 'block'; cur.style.borderColor = erase ? '#ff5a5a' : '#fff'; cur.style.width = cur.style.height = Math.round(2 * rad) + 'px';
     cur.style.transform = `translate(${Math.round(o.left + a[0] - rad)}px,${Math.round(o.top + a[1] - rad)}px)`; };
-  const dab = (e) => { const cv = e.target.getBoundingClientRect(), sx = e.clientX - cv.left, sy = e.clientY - cv.top, p = pickAt(sx, sy); showCur(sx, sy, p); if (!p || !stroke) return;
+  const dab = (e) => { const cv = e.target.getBoundingClientRect(), sx = e.clientX - cv.left, sy = e.clientY - cv.top, p = pickAt(sx, sy); showCur(sx, sy, p); if (!p || !(stroke || latch)) return;
     const f = painting.f, ch = erase ? paintErase(f, p, brush) > 0 : paintAdd(f, p, brush); if (ch) dirty = true; };
   const onCanvas = (e) => painting && e.target && e.target.tagName === 'CANVAS';
-  window.addEventListener('pointerdown', (e) => { if (!onCanvas(e) || e.button !== 0 || !e.isPrimary) return; e.stopPropagation(); e.preventDefault(); stroke = true; try { e.target.setPointerCapture(e.pointerId); } catch (x) {} dab(e); }, true);
-  window.addEventListener('pointermove', (e) => { if (!onCanvas(e)) return; if (stroke) { e.stopPropagation(); e.preventDefault(); } const t = performance.now(); if (t - lastDab < 25) return; lastDab = t; dab(e); }, true);
-  window.addEventListener('pointerup', (e) => { if (!stroke) return; stroke = false; e.stopPropagation(); keep(); mark(); fixList();
+  const inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+  const fillOutline = () => { const f = painting && painting.f; if (!f || outl.length < 3) { say('Click at least 3 points around the area.'); return; }
+    const P = outl.map((q) => project(q[0], q[1], q[2])); if (P.some((q) => !q)) { say('Part of the outline is behind you: turn to see all of it, then close it.'); return; }
+    const xs = P.map((q) => q[0]), ys = P.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const st = Math.max(6, Math.sqrt((x1 - x0) * (y1 - y0) / 500)); let n = 0, m = 0;     // about 500 samples whatever the size
+    for (let y = y0 + st / 2; y < y1; y += st) for (let x = x0 + st / 2; x < x1; x += st) { if (!inPoly(x, y, P)) continue; m++; const p = pickAt(x, y); if (p && (erase ? paintErase(f, p, brush) > 0 : paintAdd(f, p, brush))) n++; }
+    for (const q of outl) if (!erase && paintAdd(f, q, brush)) n++;
+    outl = []; dirty = true; keep(); mark(); fixList();
+    say(n ? (erase ? `Removed ${n} patches.` : `Area filled: ${f.pts.length} patches. Outline more, or Done painting.`) : 'Nothing under that outline: outline the surface itself, not the empty air.'); };
+  addEventListener('keydown', (e) => { if (!painting || tool !== 'outline') return; if (e.key === 'Enter') fillOutline(); else if (e.key === 'Backspace' && outl.length) { e.preventDefault(); outl.pop(); } });
+  window.addEventListener('pointerdown', (e) => { if (!onCanvas(e) || e.button !== 0 || !e.isPrimary) return; e.stopPropagation(); e.preventDefault();
+    if (tool === 'outline') { const cv = e.target.getBoundingClientRect(), sx = e.clientX - cv.left, sy = e.clientY - cv.top;
+      const a = outl.length >= 3 && project(outl[0][0], outl[0][1], outl[0][2]); if (a && Math.hypot(a[0] - sx, a[1] - sy) < 16) { fillOutline(); return; }
+      const p = pickAt(sx, sy); if (!p) { say('No surface there: click on the wall or floor itself.'); return; } outl.push(p);
+      say(outl.length < 3 ? `Point ${outl.length}. Keep clicking around the area.` : `Point ${outl.length}. Click the first point (or press Enter) to fill.`); return; }
+    if (latch) { latch = false; stroke = false; keep(); mark(); fixList(); say('Stopped. Click again to paint more.'); return; }
+    stroke = true; down = { x: e.clientX, y: e.clientY, t: performance.now() }; try { e.target.setPointerCapture(e.pointerId); } catch (x) {} dab(e); }, true);
+  window.addEventListener('pointermove', (e) => { if (!onCanvas(e)) return; if (tool === 'outline') { const cv = e.target.getBoundingClientRect(); outl.hover = [e.clientX - cv.left, e.clientY - cv.top]; return; }
+    if (stroke) { e.stopPropagation(); e.preventDefault(); } const t = performance.now(); if (t - lastDab < 25) return; lastDab = t; dab(e); }, true);
+  window.addEventListener('pointerup', (e) => { if (!stroke) return; e.stopPropagation();
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6 && performance.now() - down.t < 350) { latch = true; down = null; say('Painting: move over the surface. Click again to stop.'); return; }   // a tap: keep painting with no button held
+    stroke = false; down = null; keep(); mark(); fixList();
     const ev = window.viewer && window.viewer.events; if (ev) [0, 60, 400].forEach((ms) => setTimeout(() => { try { ev.fire('navigateCancel'); } catch (x) {} }, ms)); }, true);
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && painting) setPaint(null); });
   // send a clip of a marked spot (13 Dec): the video, the spot and status 'uploaded' go to the private HF dataset <you>/namma-fixes
@@ -625,7 +654,12 @@ if (admin) {
       g2.fillStyle = '#ff8a3d'; fixes.forEach((f) => { if (!isPaint(f)) return; g2.beginPath();
         f.pts.forEach((q) => { const a = project(q[0], q[1], q[2]), b = a && project(q[0], q[1] + f.b, q[2]); if (!a || !b || a[2] > 40) return;
           const rad = Math.max(2, Math.hypot(a[0] - b[0], a[1] - b[1])) * dpr, x = (o.left + a[0]) * dpr, y = (o.top + a[1]) * dpr; g2.moveTo(x + rad, y); g2.arc(x, y, rad, 0, 6.2832); });
-        g2.fill(); }); };
+        g2.fill(); });
+      if (painting && outl.length) { const P = outl.map((q) => project(q[0], q[1], q[2])).filter(Boolean).map((q) => [(o.left + q[0]) * dpr, (o.top + q[1]) * dpr]);
+        g2.save(); pc.style.opacity = '1'; g2.globalAlpha = 1; g2.strokeStyle = '#fff'; g2.lineWidth = 2.5 * dpr; g2.setLineDash([8 * dpr, 6 * dpr]); g2.beginPath();
+        P.forEach((q, i) => (i ? g2.lineTo(q[0], q[1]) : g2.moveTo(q[0], q[1]))); if (outl.hover) g2.lineTo((o.left + outl.hover[0]) * dpr, (o.top + outl.hover[1]) * dpr); g2.stroke(); g2.setLineDash([]);
+        P.forEach((q, i) => { g2.beginPath(); g2.arc(q[0], q[1], (i ? 5 : 9) * dpr, 0, 6.2832); g2.fillStyle = i ? '#fff' : '#ff8a3d'; g2.fill(); g2.strokeStyle = '#111'; g2.lineWidth = 1.5 * dpr; g2.stroke(); }); g2.restore(); }
+      else pc.style.opacity = '.45'; };
     drawFixes = () => { drawPaint(); const ids = new Set(fixes.map((f) => f.id));
       for (const [id, el] of rings) if (!ids.has(id)) { el.remove(); rings.delete(id); }
       fixes.forEach((f, i) => { let el = rings.get(f.id); if (!el) { el = document.createElement('div'); el.className = 'nm-fixring'; el.style.cssText = 'position:absolute;left:0;top:0;border:2px dashed #ff8a3d;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.35);color:#fff;font:600 12px/1 system-ui;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px #000'; layer.appendChild(el); rings.set(f.id, el); }
