@@ -46,8 +46,8 @@ jobs:
           assert re.fullmatch(r'[0-9a-f]{64}', scene) and re.fullmatch(r'[\w.-]+/[\w.-]+', E['SPACE']) and re.fullmatch(r'[\w-]+', E['FOLDER'])
           sub = next(k for k in [f'{i}K' for i in range(1, 12)] if api.file_exists(vr, f'{k}/{scene}/video.mp4', repo_type='dataset'))
           src = hf_hub_download(vr, f'{sub}/{scene}/video.mp4', repo_type='dataset', token=tok, local_dir='dl')
-          dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', src],
-                                     capture_output=True, text=True).stdout.strip() or 0)
+          m = re.search(r'Duration: (\d+):(\d+):([\d.]+)', subprocess.run(['ffmpeg', '-i', src], capture_output=True, text=True).stderr)
+          dur = int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3])                 # no ffprobe on the runner: ffmpeg's own header line
           a, b = float(E['FROM_S']), min(float(E['TO_S']), dur)
           print(f'video {dur:.1f} s; clip {a:.0f}-{b:.0f} s', flush=True)
           subprocess.run(['ffmpeg', '-v', 'error', '-ss', str(a), '-to', str(b), '-i', src, '-an', '-c:v', 'libx264', '-crf', '17',
