@@ -1714,3 +1714,40 @@ views (every 8th, never trained) for both models; run 7's recipe (28,028 steps, 
 - Also fixed: gh_run.py named every app job given as `<job>/video.json` "namma-in-video" on Kaggle, so a second such job
   would have reused the first one's video. Now the job folder names it. big.yml can now run on the third account
   (BIGRUN.json "account": "third").
+
+### 15 Dec, 03:30 IST: floor shake fixed and proven; mirror research
+- **Owner:** "collision mapping on floor causing avatar to frequently vibrate while walking on floor".
+- **Cause, measured** (collision.glb read into memory, scratch scripts glbread.py / floorbump.py / walkprofile.py): the
+  collision floor was the flat slab PLUS the room mesh's own floor, a patchwork lying 3-15 cm above the slab (median 5 cm)
+  over ~10 % of the floor. The walker stood on whichever was higher, so it stepped up and down all the time.
+- **Fix:** `collide.ground_clutter`: mesh faces lying wholly within 15 cm of the floor (navgrid's step height; the walker
+  floats 0.2 m anyway) are dropped, the slab is the floor; anything taller (steps, sofas, tables, bins) keeps its faces.
+  `avatar_overlay.js`: the avatar's feet and the camera behind it follow the floor over ~0.1 s, at once when airborne or for a
+  real level change (> 35 cm). New test in tests/v3/test_collide.py; tour-publish.yml now runs the collision tests first
+  (two of my own test mistakes were caught there and fixed: a plan wall box counted as floor, a probe too small for the bin).
+- **Proof, the filmed walk of the switch room (47.1 m, ground under the body every 2 cm):**
+  | | run 7 tour (before) | new copy (after) |
+  |---|---|---|
+  | total up-and-down | 9.44 m | 0.00 m |
+  | height steps > 1 cm / > 3 cm | 233 / 75 | 0 / 0 |
+  | biggest step | 10.9 cm | 0 |
+  Floor-level mesh faces 10,165 -> 660 (the rest are tops of real objects 15-25 cm). New copy: namma-tour-2 folder
+  20261211-1840-b33d0d351f26d8242e06 (run 7's switch room, collision rebuilt, current page code), opened in the browser:
+  walk mode, grounded, eye 1.40 m, no errors. Every new tour gets the flat floor (make_tour.collision -> collide.assemble).
+  Not checked: the feel on a phone; a hidden browser pane gave too few frames to time the walk live.
+- **Mirror research** (papers read 15 Dec; numbers as published, PSNR dB):
+  | Method | Result vs plain 3DGS | Code | Output |
+  |---|---|---|---|
+  | Mirror-3DGS (VCIP 2024) | real scenes 22.55 -> 25.93 (+3.38); mirror area only 21.99 -> 24.53 | none official (2 unofficial) | two renders fused by mask |
+  | MirrorGaussian (ECCV 2024) | Coffee-House 25.83 -> 26.66, Meeting-Room 28.82 -> 30.63, Market 28.29 -> 28.35, Lounge 30.10 -> 31.10; 155 FPS | none | real + mirrored splats, mask |
+  | Gaussian Splatting in Mirrors (BMVC 2024) | Market 29.97, Lounge 28.69 (own checkpoints) | yes, no licence | needs the true mirror mask at view time |
+  | ReflectiveGS (2025) | +1.59 over 3DGS on its own 5 scenes | none | not stated |
+  | Ref-Unlock (2025) | generic reflections, no masks | linked | two-branch renderer |
+  None of them outputs plain splats our viewer can draw. All the mirror-specific ones rest on one idea: a flat mirror shows
+  the room reflected across the mirror plane. Proposed for us (for approval): bake that idea into the splats: remove the
+  blurry "room behind the mirror" 3DGS learns, put an exact reflected copy of the room's own splats there (positions,
+  rotations and view-dependent colour mirrored), clipped to the space behind the mirror. A flat mirror is optically a window
+  into the mirrored room, so a plain viewer shows it right from every angle. Mirror marked by its corners in the tour editor
+  (or SAM mask + RANSAC plane, as MirrorGaussian). Proof: Mirror-NeRF's real scenes (public, with mirror masks), mirror-area
+  PSNR before/after against the published 3DGS -> Mirror-3DGS gain. Limits: flat mirrors only; in a joined building the
+  mirrored copy would stand in the next room's space.
