@@ -130,9 +130,16 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
     os.makedirs(f'{Wd}/code'); os.makedirs(f'{Wd}/input/namma-code')
     subprocess.run('git archive --format=tar HEAD colab/real_scenes/final colab/real_scenes/v3 scripts | gzip -9 > ' + f'{Wd}/input/namma-code/code.pack', shell=True, check=True)
     shutil.copy(f'{V}/kagglebox.sh', f'{Wd}/code/kagglebox.sh'); json.dump(dict(skip=R['back_skip']), open(f'{Wd}/code/back.json', 'w'))
-    if weights and env.get('REUSE') != '1':                       # the camera solve's NetVLAD weights (530 MB): our private copy
-        rc, o = kg('datasets', 'download', weights, '-p', f'{Wd}/input/namma-weights', '--unzip', check=False)
-        say('camera-solve weights:', 'our copy goes with the job' if rc == 0 else 'no copy (the machine downloads them itself)')
+    WP = 'weights/VGG16-NetVLAD-Pitts30K.mat'; have_w = False
+    if env.get('REUSE') != '1':                                   # the camera solve's NetVLAD weights (530 MB): a private copy the machine
+        try:                                                      # fetches by link (over the SSH relay they took 8 minutes, 15 Dec)
+            if not hf.file_exists(res_repo, WP, repo_type='dataset') and weights:
+                rc, o = kg('datasets', 'download', weights, '-p', 'rent_wts', '--unzip', check=False)
+                mats = [os.path.join(d, f) for d, _, fs in os.walk('rent_wts') for f in fs if f.endswith('.mat')] if rc == 0 else []
+                if mats: hf.upload_file(path_or_fileobj=mats[0], path_in_repo=WP, repo_id=res_repo, repo_type='dataset', commit_message='camera-solve weights (NetVLAD, MIT)')
+            have_w = hf.file_exists(res_repo, WP, repo_type='dataset')
+        except Exception as e: say('weights copy:', type(e).__name__, str(e)[:120])
+        say('camera-solve weights:', 'our private copy, fetched by the machine' if have_w else 'no copy (the machine downloads them itself)')
     # nothing is rented until every link has been made and tried once
     def links():
         f = []; info = {}
@@ -140,6 +147,7 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             repo_, path_ = src[3:].split(':', 1); e, vi = video_entry(repo_, path_, tok); f.append(e); info['videos'] = vi
         if cfg.get('prep'):
             e, k = prep_entry(res_repo, cfg['prep'], tok); f.append(e); info['prep'] = f"{cfg['prep']} ({k} shards)"
+        if have_w: f.append(dict(dir='namma-weights', files=[[os.path.basename(WP), hf_links(res_repo, [WP], tok)[0]]]))
         return f, info
     fetch, info = links(); say('inputs the machine fetches itself:', info); assert fetch, 'nothing to fetch: name a video (source hf:...) or a prep run'
 

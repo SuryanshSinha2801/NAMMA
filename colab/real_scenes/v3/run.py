@@ -69,7 +69,7 @@ if globals().get('NAMMA_FETCH'):
                         with open(f'{_dst}.piece', 'rb') as _p:
                             for _b in iter(lambda: _p.read(8 << 20), b''): _o.write(_b); _h.update(_b)
                         os.remove(f'{_dst}.piece')
-                assert os.path.getsize(_dst) == _f.get('size', os.path.getsize(_dst)), f"{_f['name']}: the pieces do not add up to the video's size"
+                assert os.path.getsize(_dst) == (_f.get('size') or os.path.getsize(_dst)), f"{_f['name']}: the pieces do not add up to the video's size"
                 assert not _f.get('sha256') or _h.hexdigest() == _f['sha256'], f"{_f['name']}: the joined video differs from the one uploaded"
                 _n += 1
         elif 'tar' in _x:                        # an earlier prep run's frames + cameras, packed (v3/rent_gpu.py)
