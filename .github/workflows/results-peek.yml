@@ -15,7 +15,7 @@ jobs:
     steps:
       - name: Look
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
           FOLDER: ${{ inputs.path }}
         run: |
           pip -q install huggingface_hub opencv-python-headless numpy
