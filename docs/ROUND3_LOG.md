@@ -2132,8 +2132,8 @@ better gpu").** Pages opened today: ArtiFixer repo, docs, issues, model card, li
 - Running (49511922883, Kaggle, free): holes of the room filled, then the hidden-photo test against real photos.
 
 ### 15 Dec, 16:10 IST: us against the other finalists, scored on the official lines (owner's request)
-- Method: their public repos re-read today (Ply, Matrix, rpk and teamFaah pushed since 13 Dec), and nine live tours opened and
-  turned around four times from the start point, ours included. Splats' demo link is dead (410). Scores are my own judgement.
+- Method: their public repos re-read today (Ply, Matrix, rpk and teamFaah pushed since 13 Dec), and ten live tours of eight
+  teams opened, ours included; nine were turned round from the start point (NoGrass's did not turn in this check). Splats' demo link is dead (410). Scores are my own judgement.
   Pitch and Q&A (20) cannot be scored. Capture 20, reconstruction 20, viewer 20, search and routes 20, AR 10 = out of 90:
   Ply 17/15/17/18/7 = 74; NAMMA 17/15/17/16/5 = 70; rpk 18/12/15/17/7 = 69; NoGrass 16/12/16/14/5 = 63;
   Matrix 15/12/14/15/5 = 61; StarDust 15/12/15/15/4 = 61; Claudus 14/13/14/15/0 = 56; Splats 13/15/13/14/0 = 55;
