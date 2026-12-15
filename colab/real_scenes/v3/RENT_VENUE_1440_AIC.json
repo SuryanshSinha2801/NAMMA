@@ -1,0 +1,43 @@
+{
+ "n": 1,
+ "backend": "rent",
+ "source": "prep",
+ "prep": "venue-full",
+ "kernel": "namma-rent",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "rent": {
+  "provider": "aic",
+  "offers": [
+   "rtx-6000ada",
+   "l40s",
+   "rtx-pro-5000",
+   "rtx-pro-4000",
+   "a40"
+  ],
+  "min_vram_gb": 20,
+  "min_cores": 16,
+  "max_rate": 200,
+  "disk_gb": 150,
+  "carry": true,
+  "hard_min": 960,
+  "stall_min": 30,
+  "streams": 16,
+  "need_min": 120
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "LONG": "1440",
+  "OBJECTS": "1",
+  "FAST_SPV": "77",
+  "FIT_H": "6.0",
+  "DEADLINE_H": "11.5",
+  "VARIANTS": "[[\"full\", 28000, 4000000, \"fbg+dense+prior\"]]",
+  "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
+ },
+ "scene": "VENUE, step 2a (rented machine): the owner's recipe (run 7: 1,440 px, colour grid on, dense start, room prior, 77 steps per training view) on the venue's frames and cameras (prep 'venue'), up to 4 M splats (checked against the card's memory by a dry run). Then mesh, object layer, tour. At AIC Cloud, with no 6-hour limit (the run is handed on between GitHub jobs), so the full 77 steps per view are trained.",
+ "how": "The safe model. Judge by the tour itself off the filmed path, then held-out PSNR / LPIPS."
+}

@@ -1,0 +1,56 @@
+{
+ "n": 2,
+ "backend": "rent",
+ "source": "hf:clasher777/Raj:IMG_5305.MOV,IMG_5306.MOV",
+ "video_token": "HF_VENUE_DATA",
+ "kernel": "namma-rent",
+ "prep_name": "venue-full",
+ "places": "off",
+ "rent": {
+  "provider": "aic",
+  "offers": [
+   "rtx-pro-4000",
+   "rtx-pro-5000",
+   "l40s",
+   "a40"
+  ],
+  "min_vram_gb": 20,
+  "min_cores": 24,
+  "max_rate": 130,
+  "disk_gb": 150,
+  "carry": true,
+  "hard_min": 900,
+  "stall_min": 30,
+  "streams": 16,
+  "need_min": 120,
+  "back_skip": [
+   "sfm_work/matches*",
+   "sfm_work/pairs*",
+   "sfm_work/sfm/*",
+   "snapshot/*"
+  ]
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "PREP_STOP": "1",
+  "FAST": "1",
+  "NFRAMES": "auto",
+  "LONG": "1440",
+  "SFM_CAP": "2200",
+  "SFM_LIMIT_MIN": "420",
+  "DEADLINE_H": "11.0",
+  "FULL_RES": "1",
+  "FULL_FIRST": "1",
+  "KEEP_FULL": "1",
+  "FRAME_EXACT": "1",
+  "FULL_STRICT": "1",
+  "HDR_CURVE": "hable",
+  "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
+ },
+ "scene": "VENUE (the auditorium), full-quality step 1 at the second provider, AIC Cloud (16 Dec: the first has had no big GPU since 02:20). The same job as RENT_VENUE_PREP.json: every frame once, 2,200 frames, HDR converted on the chosen 4K frames before the solve, 4K frames kept. Machine: the 96-core RTX PRO 4000 first (the camera solve is processor work), else the 48 GB cards. No 6-hour limit: the run is handed on between GitHub jobs. Stored as prep 'venue-full'; then both trainings start, each on its own machine.",
+ "how": "Pass: 2,200 of 2,200 full-size frames; one model with at least 95 % of the frames, frames of both videos in it; reprojection near 1.2 px.",
+ "then": [
+  "RENT_VENUE_1440_AIC.json",
+  "RENT_VENUE_4K_AIC.json"
+ ]
+}

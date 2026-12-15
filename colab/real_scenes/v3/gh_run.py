@@ -245,6 +245,9 @@ else:
         import rent_gpu
         t_push = time.time(); stage('training')
         s = rent_gpu.run(cfg, env, src, MRUN, kg, say, OUT, weights=WDS if WDS in datasets else None)
+        if s == 'carry':                               # the job on the machine is still working at this GitHub job's limit: the workflow's next job takes over
+            if os.environ.get('GITHUB_OUTPUT'): open(os.environ['GITHUB_OUTPUT'], 'a').write(f"carry={rent_gpu.LAST.get('carry')}\n")
+            say('handed on: the next job collects the results'); sys.exit(0)
         if rent_gpu.LAST.get('retry') and os.environ.get('GITHUB_OUTPUT'):          # no machine was rented (none free, wallet low): the workflow starts this job again later
             open(os.environ['GITHUB_OUTPUT'], 'a').write(f"retry={rent_gpu.LAST['retry']}\nfallback={cfg.get('fallback') or ''}\nfallback_after={int(cfg.get('fallback_after') or 99)}\n")
         os.environ['BUILD_WHERE'] = 'A rented GPU machine (GridShare), started from GitHub Actions; hosted free on Hugging Face'

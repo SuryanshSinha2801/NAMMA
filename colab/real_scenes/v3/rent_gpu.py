@@ -147,6 +147,73 @@ def store_prep(out, name, hf, res_repo, say=print, skip=None):
     say(f'PREP STORED as "{name}": {n} parts, {gb:.2f} GB (private results dataset, prep/{name})'); shutil.rmtree(sd, ignore_errors=True)
 
 
+# ---- AIC Cloud (16 Dec): marketplace machines from a rupee wallet. Its documented API has no GPU calls; the calls below are the
+# ones its own dashboard makes, which also answer to an API key (AICLOUD_GPU_API). A machine's record can hold a login password:
+# records are never printed, only the fields named in aic_brief.
+AIC = 'https://api.aiccloud.in'
+
+
+def aic(method, path, body=None):
+    req = urllib.request.Request(AIC + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={'Authorization': f"Bearer {os.environ.get('AICLOUD_GPU_API', '')}", 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'namma-rent'})
+    try:
+        with urllib.request.urlopen(req, timeout=90) as r: t = r.read().decode(); return r.status, (json.loads(t) if t.strip() else {})
+    except urllib.error.HTTPError as e:
+        t = e.read().decode(errors='replace')[:400]
+        try: return e.code, json.loads(t)
+        except Exception: return e.code, t
+    except Exception as e: return 0, f'{type(e).__name__}: {str(e)[:200]}'
+
+
+def aic_brief(m): return {k: (str(m.get(k))[:8] if k == 'id' else m.get(k)) for k in ('id', 'status', 'display_name', 'gpu_name', 'cpu_cores', 'cpu_ram_mb', 'disk_gb', 'hourly_price_paise') if k in m}
+
+
+def aic_list():
+    st, d = aic('GET', '/api/v1/cloud-gpu'); return (d.get('instances') or []) if isinstance(d, dict) else []
+
+
+def aic_offers(R):
+    """The live offers that fit this job, best first: the settings' "offers" (parts of an offer id, in order of preference), enough
+    GPU memory, disk and processor cores, under max_rate, and not hosted in China (Hugging Face downloads are unreliable there)."""
+    with urllib.request.urlopen(urllib.request.Request('https://aiccloud.in/api/public/gpu-plans', headers={'User-Agent': 'namma-rent'}), timeout=60) as r: plans = json.load(r).get('plans') or []
+    pref = [x.lower() for x in (R.get('offers') or ['rtx-pro-5000', 'l40s', 'rtx-6000ada', 'a40'])]
+    rank = lambda p: next((i for i, x in enumerate(pref) if x in str(p.get('id')).lower()), None)
+    ok = [p for p in plans if rank(p) is not None and 'CN' not in str(p.get('country')) and (p.get('disk_gb') or 0) >= R['disk_gb'] and (p.get('gpu_memory_mb') or 0) >= R['min_vram_gb'] * 1000
+          and (p.get('custom_hourly_price_paise') or 10 ** 9) / 100 <= R['max_rate'] and (p.get('vcpus') or 0) >= int(R.get('min_cores') or 8)]
+    return sorted(ok, key=lambda p: (rank(p), p.get('custom_hourly_price_paise') or 0))
+
+
+def aic_destroy(iid, say=print):
+    for k in range(6):
+        st, d = aic('DELETE', f'/api/v1/cloud-gpu?id={iid}')
+        if st not in (200, 202, 204): st2, d2 = aic('DELETE', f'/api/v1/cloud-gpu/{iid}'); st = st2 if st2 in (200, 202, 204) else st
+        left = [m for m in aic_list() if str(m.get('id')) == str(iid) and m.get('status') not in ('destroyed', 'deleted', 'terminated')]
+        say('MACHINE DESTROYED:' if not left else 'destroy asked, still listed:', st, [m.get('status') for m in left])
+        if not left: return True
+        time.sleep(15)
+    say('CHECK THE MACHINE BY HAND AT AIC CLOUD: it still shows in the list'); return False
+
+
+# ---- a run longer than one GitHub job (6 h): the watching job hands the machine on to the next one. What the next job needs (which
+# machine, how to log in, when it started) is kept in the PRIVATE results dataset while the run lasts, and removed at its end.
+def state_save(hf, res_repo, name, key, st):
+    hf.upload_file(path_or_fileobj=key, path_in_repo=f'keys/run-{name}.key', repo_id=res_repo, repo_type='dataset', commit_message=f'run {name}: hand-over')
+    hf.upload_file(path_or_fileobj=json.dumps(st).encode(), path_in_repo=f'keys/run-{name}.json', repo_id=res_repo, repo_type='dataset', commit_message=f'run {name}: hand-over')
+
+
+def state_load(hf, res_repo, name, key):
+    from huggingface_hub import hf_hub_download
+    st = json.load(open(hf_hub_download(res_repo, f'keys/run-{name}.json', repo_type='dataset', token=hf.token, local_dir='rent_state', force_download=True)))
+    open(key, 'wb').write(open(hf_hub_download(res_repo, f'keys/run-{name}.key', repo_type='dataset', token=hf.token, local_dir='rent_state', force_download=True), 'rb').read()); os.chmod(key, 0o600)
+    return st
+
+
+def state_clear(hf, res_repo, name):
+    for f in (f'keys/run-{name}.key', f'keys/run-{name}.json'):
+        try: hf.delete_file(f, repo_id=res_repo, repo_type='dataset', commit_message=f'run {name}: ended')
+        except Exception: pass
+
+
 def manual_machine():
     """A machine someone started by hand (any provider that gives root SSH: 16 Dec, AIC Cloud has no API for its GPUs), from the
     workflow's inputs (MANUAL_HOST, MANUAL_PORT, MANUAL_USER; masked in the log). None: rent one ourselves."""
@@ -188,11 +255,12 @@ def shard_plan(files, limit=700e6):
 
 def run(cfg, env, src, name, kg, say, out, weights=None):
     """Rent, run, collect, stop. Returns 'complete' or 'error: ...' (the words gh_run.py reads from a Kaggle status)."""
-    assert os.environ.get('GPU_API') or manual_machine(), 'add the repository secret GPU_API (GridShare)'
     tok = os.environ.get('HF_TOKEN'); assert tok, 'HF_TOKEN missing (the inputs are in private datasets)'
     from huggingface_hub import HfApi
     hf = HfApi(token=tok); res_repo = f"{hf.whoami()['name']}/namma-v3-out"; R = dict(DEF, **(cfg.get('rent') or {})); T0 = time.time()
-    label = f'namma-run-{name}'; Wd = os.path.abspath('rentw'); shutil.rmtree(Wd, ignore_errors=True)
+    PROV = str(R.get('provider') or 'gridshare'); ATT = (os.environ.get('ATTACH') or '').strip(); name = ATT or name; KEEP = False
+    assert manual_machine() or os.environ.get('AICLOUD_GPU_API' if PROV == 'aic' else 'GPU_API'), f'the secret for the provider {PROV} is missing'
+    label = f"namma-{'long' if R.get('carry') else 'run'}-{name}"; Wd = os.path.abspath('rentw'); shutil.rmtree(Wd, ignore_errors=True)
     os.makedirs(f'{Wd}/code'); os.makedirs(f'{Wd}/input/namma-code')
     subprocess.run('git archive --format=tar HEAD colab/real_scenes/final colab/real_scenes/v3 scripts | gzip -9 > ' + f'{Wd}/input/namma-code/code.pack', shell=True, check=True)
     shutil.copy(f'{V}/kagglebox.sh', f'{Wd}/code/kagglebox.sh'); json.dump(dict(skip=R['back_skip']), open(f'{Wd}/code/back.json', 'w'))
@@ -221,7 +289,8 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
     key = os.path.abspath('rentkey'); [os.remove(x) for x in (key, key + '.pub') if os.path.exists(x)]
     MAN = manual_machine()                        # a machine someone started by hand at any provider (16 Dec): address from the workflow's inputs
     kid = iid = None; t_run = None; result = 'error: not started'
-    if MAN:
+    if ATT: STATE = state_load(hf, res_repo, ATT, key); PROV = STATE.get('provider', PROV); say(f'taking over the running job {ATT} ({PROV}, machine started {(time.time() - STATE["t_run"]) / 60:.0f} min ago)')
+    elif MAN:
         open(key, 'wb').write(open(manual_key(hf, res_repo), 'rb').read()); os.chmod(key, 0o600)
         say('MACHINE STARTED BY HAND: this job cannot stop it. Destroy it at the provider when the job has finished.')
     else:
@@ -229,7 +298,10 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
     SSH = lambda port, alias: ['ssh', '-i', key, '-p', str(port), '-o', f'HostKeyAlias={alias}', '-o', 'CheckHostIP=no', '-o', 'StrictHostKeyChecking=accept-new',
                                '-o', 'ServerAliveInterval=30', '-o', 'ConnectTimeout=30', '-o', 'BatchMode=yes', 'root@relay.gridshare.in']
     try:
-        if MAN:
+        if ATT:
+            ssh = STATE['ssh']; sshs = ' '.join(ssh); t_run = STATE['t_run']; iid = STATE.get('iid'); kid = STATE.get('kid'); rate = float(STATE.get('rate') or 0)
+            assert subprocess.run(ssh + ['true'], capture_output=True, text=True, timeout=120).returncode == 0, 'the machine of this run does not answer any more'
+        elif MAN:
             ssh = ['ssh', '-i', key, '-p', str(MAN['port']), '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR',
                    '-o', 'ServerAliveInterval=30', '-o', 'ConnectTimeout=30', '-o', 'BatchMode=yes', f"{MAN.get('user') or 'root'}@{MAN['host']}"]
             sshs = ' '.join(ssh); t_run = time.time()
@@ -239,6 +311,34 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             else: raise AssertionError('could not log in to the machine (is our public key in it, are the address and port right, is it running?)')
             busy = subprocess.run(ssh + ['pgrep -f "kagglebox.sh|/kaggle/temp/run.py" | head -1'], capture_output=True, text=True).stdout.strip()
             assert not busy, 'another job of ours is still running on this machine: wait for it, or start this one on another machine'
+        elif PROV == 'aic':
+            need = float(R.get('need_min') or 60); assert runner_left() > min(need, 120) + 25, 'too little of this GitHub job is left to start a machine'
+            offers = aic_offers(R); say('offers that fit:', [(p.get('id'), p.get('vcpus'), round((p.get('gpu_memory_mb') or 0) / 1024), 'GB', (p.get('custom_hourly_price_paise') or 0) / 100, p.get('country')) for p in offers][:6])
+            if not offers: LAST['retry'] = 'no GPU free'; raise AssertionError('no offer at AIC Cloud fits this job right now')
+            m = None
+            for p in offers[:4]:
+                st, d = aic('POST', '/api/v1/cloud-gpu', dict(offerId=p['id'], displayName=label, image=R.get('aic_image') or 'nvidia/cuda:12.4.1-cudnn-devel-ubuntu22.04', diskGb=int(R['disk_gb']), sshKey=pub))
+                msg = (d.get('error') if isinstance(d, dict) else str(d)) or ''
+                say('machine requested:', p.get('id'), st, str(msg)[:160] if st not in (200, 201, 202) else 'accepted')
+                if st in (200, 201, 202): rate = (p.get('custom_hourly_price_paise') or 0) / 100; break
+                if st in (401, 403, 404, 405): raise AssertionError(f'AIC Cloud does not let this key launch GPU machines ({st}): start one by hand and pass its address')
+                if st == 402 or any(w in str(msg).lower() for w in ('wallet', 'balance', 'insufficient', 'funds')): LAST['retry'] = 'wallet too low'; raise AssertionError(f'AIC Cloud wallet too low: {str(msg)[:160]}')
+            else: LAST['retry'] = 'no GPU free'; raise AssertionError('none of the fitting offers could be launched')
+            for _ in range(80):                                                                    # image pull + start: up to 20 min
+                m = next((x for x in aic_list() if x.get('display_name') == label), None)
+                if m: iid = m.get('id')
+                if m and m.get('status') == 'running' and m.get('ssh_host') and m.get('ssh_port'): break
+                if m and m.get('status') in ('error', 'failed', 'destroyed'): break
+                time.sleep(15)
+            say('machine:', aic_brief(m or {})); assert m and m.get('status') == 'running' and m.get('ssh_host'), 'the machine did not start in 20 min'
+            LAST.pop('retry', None)
+            ssh = ['ssh', '-i', key, '-p', str(m['ssh_port']), '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR',
+                   '-o', 'ServerAliveInterval=30', '-o', 'ConnectTimeout=30', '-o', 'BatchMode=yes', f"root@{m['ssh_host']}"]
+            sshs = ' '.join(ssh); t_run = time.time()
+            for _ in range(40):
+                if subprocess.run(ssh + ['nvidia-smi -L'], capture_output=True, text=True).returncode == 0: break
+                time.sleep(15)
+            else: raise AssertionError('the machine runs but does not accept our login')
         else:
             st, k = api('POST', '/buyers/ssh-keys/', dict(label=label, public_key=pub)); kid = k.get('id') if isinstance(k, dict) else None; say('ssh key added:', st)
             need = float(R.get('need_min') or 60)                                                     # minutes of machine this job needs at the very least
@@ -263,18 +363,23 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             for _ in range(20):                                                                    # sshd can lag the status
                 if subprocess.run(ssh + ['nvidia-smi -L'], capture_output=True, text=True).returncode == 0: break
                 time.sleep(15)
-        say('GPU:', subprocess.run(ssh + ['nvidia-smi --query-gpu=name,memory.total --format=csv,noheader; nproc; free -g | awk \'/Mem/{print $2" GB RAM"}\'; df -h / | tail -1'],
-                                   capture_output=True, text=True).stdout.strip().replace('\n', ' | '))
-        fetch, _ = links()                                                                     # fresh links: they last about an hour
-        open(f'{Wd}/code/run.py', 'w').write(prelude(open(f'{V}/run.py').read(), env, fetch))
-        t = time.time(); r = subprocess.run(f'tar cf - -C {Wd} . | {sshs} "rm -rf /root/w /kaggle/working /kaggle/temp/v3 /kaggle/temp/input /kaggle/temp/run.py; mkdir -p /root/w && tar xf - -C /root/w"', shell=True)   # (a machine used before: nothing of the earlier job may remain)
-        assert r.returncode == 0, 'copy to the machine failed'; say(f'code and settings copied in {(time.time() - t) / 60:.1f} min; job settings', env)
-        os.remove(f'{Wd}/code/run.py')                                                         # it holds the links
-        subprocess.run(ssh + ['nohup bash /root/w/code/kagglebox.sh > /dev/null 2>&1 &'], check=True); say('job started on the machine')
+        if not ATT:
+            say('GPU:', subprocess.run(ssh + ['nvidia-smi --query-gpu=name,memory.total --format=csv,noheader; nproc; free -g | awk \'/Mem/{print $2" GB RAM"}\'; df -h / | tail -1'],
+                                       capture_output=True, text=True).stdout.strip().replace('\n', ' | '))
+            fetch, _ = links()                                                                     # fresh links: they last about an hour
+            open(f'{Wd}/code/run.py', 'w').write(prelude(open(f'{V}/run.py').read(), env, fetch))
+            t = time.time(); r = subprocess.run(f'tar cf - -C {Wd} . | {sshs} "rm -rf /root/w /kaggle/working /kaggle/temp/v3 /kaggle/temp/input /kaggle/temp/run.py; mkdir -p /root/w && tar xf - -C /root/w"', shell=True)   # (a machine used before: nothing of the earlier job may remain)
+            assert r.returncode == 0, 'copy to the machine failed'; say(f'code and settings copied in {(time.time() - t) / 60:.1f} min; job settings', env)
+            os.remove(f'{Wd}/code/run.py')                                                         # it holds the links
+            subprocess.run(ssh + ['nohup bash /root/w/code/kagglebox.sh > /dev/null 2>&1 &'], check=True); say('job started on the machine')
+            if R.get('carry'):
+                state_save(hf, res_repo, name, key, dict(provider='manual' if MAN else PROV, ssh=ssh, t_run=t_run, iid=iid, kid=kid, rate=locals().get('rate') or 0, label=label)); say('this run may outlast one GitHub job: its hand-over note is stored')
         # watch: the job's own log (progress bars left out), and whether the machine is working at all (GPU, CPU, growing logs)
         seen, last_bytes, idle, tick = 0, -1, 0, 0
         while True:
             mins = (time.time() - t_run) / 60
+            if R.get('carry') and runner_left() < 22 and mins < R['hard_min']:                   # the job goes on; the next GitHub job takes over the watching
+                result = 'carry'; break
             if mins > R['hard_min'] or runner_left() < 22:                                       # 22 min: packing, pulling the outputs, stopping
                 result = f"error: stopped at the safety limit ({mins:.0f} min of machine, {runner_left():.0f} min of this GitHub job left)"; break
             time.sleep(60); tick += 1
@@ -295,12 +400,15 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             except ValueError: load = 0.0
             working = util >= 5 or b != last_bytes or load > 1.5; idle = 0 if working else idle + 1; last_bytes = b
             if tick % 5 == 0:
-                c_ = api('GET', f'/v1/instances/{iid}')[1] if iid else None; cost = c_.get('total_cost_inr') if isinstance(c_, dict) else 'not known (by-hand machine)'
+                c_ = api('GET', f'/v1/instances/{iid}')[1] if iid and PROV == 'gridshare' else None
+                cost = c_.get('total_cost_inr') if isinstance(c_, dict) else (round(max(mins / 60, 1) * float(locals().get('rate') or 0)) if PROV == 'aic' else 'not known (by-hand machine)')
                 print(f'   watch {mins:5.0f} min  GPU {util:>3} %  mem {g[1] if len(g) > 1 else "?"} MiB  CPU load {load}  cost so far Rs {cost}', flush=True)
-            if tick % 5 == 0 and float(R.get('min_balance') or 0) > 0 and iid:                      # another job of ours shares the wallet: stop before it runs dry
+            if tick % 5 == 0 and float(R.get('min_balance') or 0) > 0 and iid and PROV == 'gridshare':                      # another job of ours shares the wallet: stop before it runs dry
                 w_ = api('GET', '/buyers/wallet')[1]; bal = w_.get('total_inr', w_.get('balance_inr')) if isinstance(w_, dict) else None
                 if isinstance(bal, (int, float)) and bal < float(R['min_balance']): result = f"error: stopped, the GPU wallet is down to Rs {bal:.0f} (limit Rs {R['min_balance']}): top it up and start this job again"; break
             if idle >= R['stall_min']: result = f"error: stopped, the machine did nothing for {R['stall_min']} min (GPU idle, CPU idle, logs not growing)"; break
+        if result == 'carry':
+            KEEP = True; LAST['carry'] = name; say(f'{mins:.0f} min of machine so far, the job is still working: handed on to the next GitHub job'); return 'carry'
         # outputs: shards made by the machine, pulled over several connections
         os.makedirs(out, exist_ok=True); bk = os.path.abspath('rent_back'); shutil.rmtree(bk, ignore_errors=True); os.makedirs(bk)
         if result != 'done' and MAN:                                                           # a by-hand machine keeps running: end our job on it
@@ -338,7 +446,12 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
     except Exception as e:
         result = f'error: {type(e).__name__}: {str(e)[:300]}'; say('RENT FAILED:', result)
     finally:
-        if iid:
+        if KEEP: return 'carry'
+        if ATT or R.get('carry'): state_clear(hf, res_repo, name)
+        if iid and PROV == 'aic':
+            LAST['cost_inr'] = round(max((time.time() - (t_run or time.time())) / 3600, 1.0) * float(locals().get('rate') or 0)); say('cost of this machine: about Rs', LAST['cost_inr'], '(first hour charged in full)')
+            aic_destroy(iid, say)
+        if iid and PROV == 'gridshare':
             try: LAST['cost_inr'] = float((api('GET', f'/v1/instances/{iid}')[1] or {}).get('total_cost_inr') or 0); say('cost of this machine: Rs', LAST['cost_inr'])
             except Exception: pass
             for _ in range(5):
@@ -346,13 +459,13 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
                 except Exception as e: say('stop call failed, again:', str(e)[:100]); time.sleep(10)
         try:                                       # the provider can move a job to a new machine id with the same label: stop those too
             for _ in range(5):
-                live = [] if MAN else [x for x in machines() if str(x.get('label', '')).startswith(label) and x.get('status') not in ('stopped', 'error', 'deleted', 'terminated')]
-                if MAN or not live: say('a by-hand machine: not ours to stop' if MAN else 'no machine of this job is left running'); break
+                live = [] if (MAN or PROV != 'gridshare') else [x for x in machines() if str(x.get('label', '')).startswith(label) and x.get('status') not in ('stopped', 'error', 'deleted', 'terminated')]
+                if MAN or not live: say('a by-hand machine: not ours to stop' if MAN and not iid else 'no machine of this job is left running'); break
                 for x in live: say('stopping', str(x.get('id'))[:8], x.get('status'), api('DELETE', f"/v1/instances/{x['id']}")[0])
                 time.sleep(15)
             else: say('CHECK THE MACHINES BY HAND (gpu-status / gpu-stop): one still shows as running')
         except Exception as e: say('CHECK THE MACHINES BY HAND:', str(e)[:100])
-        if kid: say('ssh key removed:', api('DELETE', f'/buyers/ssh-keys/{kid}')[0])
+        if kid and PROV == 'gridshare': say('ssh key removed:', api('DELETE', f'/buyers/ssh-keys/{kid}')[0])
         for x in (key, key + '.pub'):
             if os.path.exists(x): os.remove(x)
         shutil.rmtree(Wd, ignore_errors=True)

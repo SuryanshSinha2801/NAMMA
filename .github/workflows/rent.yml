@@ -28,11 +28,15 @@ on:
         description: settings files to run after this one on the same by-hand machine, comma-separated
         required: false
         default: ""
+      attach:
+        description: take over a run that outlasted its GitHub job (set by the job itself)
+        required: false
+        default: ""
 permissions:
   contents: read
   actions: write
 concurrency:
-  group: rent-${{ inputs.cfg }}-${{ inputs.host != '' && 'hand' || 'rented' }}
+  group: rent-${{ inputs.cfg }}-${{ inputs.host != '' && 'hand' || 'rented' }}-${{ inputs.attach }}
   cancel-in-progress: false
 env:
   KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN }}   # only for our copy of the camera solve's weights
@@ -40,6 +44,8 @@ env:
   HF_SPACE_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}
   GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
   GPU_API: ${{ secrets.GPU_API }}
+  AICLOUD_GPU_API: ${{ secrets.AICLOUD_GPU_API }}   # second provider (16 Dec): settings with "provider": "aic"
+  ATTACH: ${{ inputs.attach }}
   HF_VENUE_DATA: ${{ secrets.HF_VENUE_DATA }}   # read access to the venue's own videos (another account); named by a job's "video_token"
   RUN_JSON: colab/real_scenes/v3/${{ inputs.cfg }}
 jobs:
@@ -48,6 +54,7 @@ jobs:
     timeout-minutes: 358             # GitHub ends a hosted runner at 360 min; rent_gpu.py stops the machine itself before that (RUNNER_MIN)
     outputs:
       retry: ${{ steps.go.outputs.retry }}
+      carry: ${{ steps.go.outputs.carry }}
       fallback: ${{ steps.go.outputs.fallback }}
       fallback_after: ${{ steps.go.outputs.fallback_after }}
       then: ${{ steps.go.outputs.then }}
@@ -85,6 +92,19 @@ jobs:
             out/*/metrics.json
             out/tour/tour.json
           if-no-files-found: ignore
+  # the job on the machine outlasted this GitHub job (a hosted job ends at 6 h): the same settings again, only to watch and collect
+  carry:
+    needs: run
+    if: needs.run.result == 'success' && needs.run.outputs.carry != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}", CARRY: "${{ needs.run.outputs.carry }}" }
+        run: |
+          H=$(jq -r '.inputs.host // ""' "$GITHUB_EVENT_PATH"); P=$(jq -r '.inputs.port // "22"' "$GITHUB_EVENT_PATH"); Q=$(jq -r '.inputs.queue // ""' "$GITHUB_EVENT_PATH")
+          [ -n "$H" ] && echo "::add-mask::$H" && echo "::add-mask::$P"
+          echo "the run $CARRY is still working: the next job takes over"
+          gh workflow run rent.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f cfg="${{ inputs.cfg }}" -f attach="$CARRY" -f host="$H" -f port="$P" -f queue="$Q"
   # no machine was rented (none free, or the wallet too low): the same job again in 10 minutes, without anyone awake
   again:
     needs: run
@@ -107,7 +127,7 @@ jobs:
   # on its own machine. A by-hand machine: one after another on that machine (the first now, the rest handed on as its queue).
   next:
     needs: run
-    if: needs.run.result == 'success' && (needs.run.outputs.then != '' || inputs.queue != '')
+    if: needs.run.result == 'success' && needs.run.outputs.carry == '' && (needs.run.outputs.then != '' || inputs.queue != '')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

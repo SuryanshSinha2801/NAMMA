@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - env: { GPU_API: "${{ secrets.GPU_API }}" }
+      - env: { GPU_API: "${{ secrets.GPU_API }}", AIC: "${{ secrets.AICLOUD_GPU_API }}" }
         run: |
           python3 - <<'PY'
           import json, os, urllib.request, urllib.error, datetime
@@ -30,6 +30,22 @@ jobs:
               except Exception: age = -1
               ours = str(m.get('label', '')).startswith('namma-')
               print('machine', str(m.get('id'))[:8], m.get('status'), 'label ours' if ours else 'label not ours', f'age {age:.0f} min', 'cost', m.get('total_cost_inr'), 'rate', m.get('rate_per_hr_inr'))
-              if ours and age > LIMIT: print('  older than any job of ours can be: STOPPING', api('DELETE', f"/v1/instances/{m['id']}"))
+              lim = 1000 if str(m.get('label', '')).startswith('namma-long-') else LIMIT       # a run that is handed on between jobs: up to 16.5 h
+              if ours and age > lim: print('  older than any job of ours can be: STOPPING', api('DELETE', f"/v1/instances/{m['id']}"))
           w = api('GET', '/buyers/wallet'); print('wallet Rs', w.get('total_inr', w.get('balance_inr')))
+          if os.environ.get('AIC'):                                                           # the second provider (16 Dec)
+              def aic(m, p):
+                  r = urllib.request.Request('https://api.aiccloud.in' + p, method=m, headers={'Authorization': 'Bearer ' + os.environ['AIC'], 'User-Agent': 'namma-sweep', 'Accept': 'application/json'})
+                  try:
+                      t = urllib.request.urlopen(r, timeout=60).read().decode(); return json.loads(t) if t.strip() else {}
+                  except urllib.error.HTTPError as e: return {'http': e.code}
+              d = aic('GET', '/api/v1/cloud-gpu')
+              for m in (d.get('instances') or []):
+                  nm = str(m.get('display_name', '')); t0 = str(m.get('created_at') or '')
+                  try: age = (now - datetime.datetime.fromisoformat(t0.replace('Z', '+00:00'))).total_seconds() / 60
+                  except Exception: age = -1
+                  print('AIC machine', str(m.get('id'))[:8], m.get('status'), 'ours' if nm.startswith('namma-') else 'not ours', f'age {age:.0f} min', 'Rs/h', (m.get('hourly_price_paise') or 0) / 100)
+                  lim = 1000 if nm.startswith('namma-long-') else LIMIT
+                  if nm.startswith('namma-') and age > lim: print('  older than any job of ours can be: DESTROYING', aic('DELETE', f"/api/v1/cloud-gpu?id={m['id']}"))
+              print('AIC wallet Rs', (d.get('wallet_balance_paise') or 0) / 100, '| spending Rs/h', (d.get('total_burn_paise_per_hour') or 0) / 100)
           PY
