@@ -2015,3 +2015,13 @@ progress.txt within minutes; final: held-out at FULL 4K drawn by a standard rend
 Next (owner): fix the floaters at unseen angles with a model on the rented GPU (research of commercial-licence fixers first).
 - Run 49463759354 did not start: GridShare refused the machine (402, wallet Rs 39.15, needs Rs 53 = 1 h in advance). No machine,
   no cost; SSH key removed. Waits for the owner to top up the wallet; the same config re-runs with one push.
+- Wallet topped up by the owner; the trainer A/B started (49467315192).
+
+**Floaters at unseen angles (15 Dec).** Owner: "dont waste money, use whats proven and checked before hand" -> this test runs on
+Kaggle's free GPU (`floater.yml`, v3/FLOATER.json, final/rent_fix.py + floater_kaggle.py), nothing is rented for it. Truth for
+unseen angles: four whole stretches of the path (64 photos, the ones farthest from every other camera) are hidden from training.
+Compared: our trainer alone, and the same model after 3 rounds of NVIDIA Fixer (render off the path -> Fixer -> learn only what
+Fixer changed, its colours first matched to the render). Method published (Difix3D+, about +0.8 dB over 3DGS on DL3DV in its
+table); Fixer's code is Apache-2.0, weights NVIDIA Open Model License (commercial use allowed). Depth guide (Depth Anything 3) and carving
+are written but off: papers disagree on monocular depth. Free smoke check (`rentfix-smoke.yml`) found two failures before any
+GPU time: Fixer and DA3 break each other's packages (now separate environments), and Fixer misses pandas outside Kaggle.

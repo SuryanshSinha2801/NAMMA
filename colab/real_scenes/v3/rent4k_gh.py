@@ -7,7 +7,7 @@ mode "run":   DL3DV-Benchmark #44's 4K photos + DL3DV's solved cameras are prepa
               hf://datasets/<user>/namma-v3-out/rent4k/<time>/. No token ever goes to the machine; the API key stays on this runner."""
 import json, os, shutil, subprocess, sys, time, urllib.request, urllib.error
 V = os.path.dirname(os.path.abspath(__file__)); FIN = os.path.join(os.path.dirname(V), 'final'); sys.path.insert(0, V); sys.path.insert(0, FIN)
-cfg = json.load(open(f'{V}/RENT4K.json')); T0 = time.time(); STAMP = time.strftime('%Y%m%d-%H%M'); OUT = os.path.abspath('out')
+cfg = json.load(open(f"{V}/{os.environ.get('RENT_CFG', 'RENT4K.json')}")); T0 = time.time(); STAMP = time.strftime('%Y%m%d-%H%M'); OUT = os.path.abspath('out')
 API = 'https://gridshare.in'; KEY = os.environ.get('GPU_API', '')
 
 
@@ -26,8 +26,9 @@ def brief(m): return {k: m.get(k) for k in ('id', 'status', 'image', 'gpu_count'
 
 
 if not cfg.get('n'): say('RENT4K.json n = 0: nothing to do'); sys.exit(0)
-assert KEY, 'GPU_API secret missing'
-st, inst = api('GET', '/v1/instances/'); say('machines now:', st, [brief(m) for m in (inst if isinstance(inst, list) else inst.get('instances', inst.get('data', [])) if isinstance(inst, dict) else [])] if st == 200 else inst)
+KAG = cfg.get('where') == 'kaggle'                       # free: the same job on Kaggle's GPU, no machine is rented
+assert KEY or KAG, 'GPU_API secret missing'
+st, inst = (0, []) if KAG else api('GET', '/v1/instances/'); KAG or say('machines now:', st, [brief(m) for m in (inst if isinstance(inst, list) else inst.get('instances', inst.get('data', [])) if isinstance(inst, dict) else [])] if st == 200 else inst)
 if cfg.get('mode') != 'run':
     st, keys = api('GET', '/buyers/ssh-keys/'); say('ssh keys:', st, len(keys) if isinstance(keys, list) else keys)
     L = inst if isinstance(inst, list) else next((v for v in inst.values() if isinstance(v, list)), []) if isinstance(inst, dict) else []
@@ -80,6 +81,19 @@ if FIX:
     for f in ('rent_fix.py', 'fix_workers.py', 'dense_init.py', 'densify.py', 'fixer_lib.py'): shutil.copy(f'{FIN}/{f}', f'{W}/code/{f}')
     shutil.copytree(f'{FIN}/fixer_shim', f'{W}/code/fixer_shim', dirs_exist_ok=True); open(f'{W}/code/main.txt', 'w').write('rent_fix.py')
 json.dump({k: cfg.get(k) for k in (('variants', 'long', 'keep_ply', 'reference', 'fix') if AB else ('iterations', 'runs', 'max_min', 'keep_ply') if LITE else ('steps', 'cap_base', 'cap_4k', 'keep_ply', 'max_min'))}, open(f'{W}/cfg.json', 'w'))
+
+if KAG:
+    import kaggle_io
+    ku = kaggle_io.account(cfg); ds, kid = f'{ku}/namma-floater-in', f'{ku}/namma-floater'; b = kaggle_io.busy(ku, say); assert not b, f'Kaggle is busy with {b}: try later'
+    os.makedirs('kin', exist_ok=True); subprocess.run(['tar', 'cf', 'kin/w.bin', '-C', W, '.'], check=True); shutil.rmtree(W)
+    kaggle_io.push_dataset('kin', ds, 'namma-floater-in', f'floater {STAMP}', say)
+    kaggle_io.push_kernel(kid, 'namma-floater', f'{FIN}/floater_kaggle.py', dict(fetch=kaggle_io.links([ds], [], say)), [], say)
+    st = kaggle_io.wait_kernel(kid, 'kout', say, minutes=300); O = 'kout/out'
+    for f in ('log.txt', 'report.json'):
+        if os.path.exists(f'{O}/{f}'): print(f'==== {f}\n' + open(f'{O}/{f}', errors='ignore').read()[-9000:], flush=True)
+    from huggingface_hub import HfApi
+    h = HfApi(token=tok); repo = f"{h.whoami()['name']}/namma-v3-out"; h.upload_folder(folder_path='kout', path_in_repo=f'floater/{STAMP}', repo_id=repo, repo_type='dataset')
+    say(f'results: hf://datasets/{repo}/floater/{STAMP}', st[-80:]); ok = os.path.exists(f'{O}/report.json') and json.load(open(f'{O}/report.json')).get('ok'); sys.exit(0 if ok else 'not finished')
 
 # 2 rent: one-time key, one machine; everything after this point ends with the machine stopped
 key = os.path.abspath('k'); subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', f'namma-rent4k-{STAMP}', '-f', key], check=True)

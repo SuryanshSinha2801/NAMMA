@@ -1,0 +1,28 @@
+{
+ "n": 1,
+ "where": "kaggle",
+ "mode": "run",
+ "trainer": "floater_fix",
+ "scene": "389a460ca1995e0658e85fe8e6b520b4e88b370cd6710dfe728b1564bba31aee",
+ "long": 1440,
+ "keep_ply": true,
+ "note": "15 Dec, owner: fix floaters at unseen angles; spend nothing until proven. Free Kaggle GPU; only NVIDIA Fixer rounds (Difix3D+ method, commercial licence).",
+ "fix": {
+  "do": [
+   "fixer"
+  ],
+  "base": {
+   "strategy": "mcmc",
+   "args": "--strategy.cap-max 1500000",
+   "steps": 20000
+  },
+  "block": 16,
+  "blocks": 4,
+  "rounds": 3,
+  "views": 120,
+  "fix_steps": 1500,
+  "fix_weight": 0.3,
+  "thr": 0.08,
+  "fix_lr": 0.3
+ }
+}

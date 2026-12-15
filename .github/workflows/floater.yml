@@ -1,0 +1,30 @@
+# Floaters at unseen angles (owner 15 Dec), on Kaggle's free GPU: v3/rent4k_gh.py with v3/FLOATER.json prepares the photos, runs
+# final/rent_fix.py there and stores the results in the private HF dataset (floater/<time>/). Rents nothing.
+# Start: change "n" in v3/FLOATER.json and push to round3/finale.
+name: floater
+on:
+  push:
+    branches: [round3/finale]
+    paths: [colab/real_scenes/v3/FLOATER.json]
+concurrency:
+  group: kaggle-gpu
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/v3
+            colab/real_scenes/final
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install -q kaggle==2.2.5 six huggingface_hub numpy opencv-python-headless
+      - name: Run on Kaggle
+        env:
+          RENT_CFG: FLOATER.json
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN }}
+        run: python colab/real_scenes/v3/rent4k_gh.py

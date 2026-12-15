@@ -23,6 +23,7 @@ def say(*a):
 def save(): rep['total_min'] = round((time.time() - T0) / 60, 1); json.dump(rep, open(f'{OUT}/report.json', 'w'), indent=1)
 
 
+NGPU = len(subprocess.run(['nvidia-smi', '-L'], capture_output=True, text=True).stdout.strip().splitlines()); os.environ['CUDA_VISIBLE_DEVICES'] = '0'      # gsplat would split the splats over two GPUs
 import cv2, numpy as np
 LONG = cfg.get('long') or 1440; D = f'{W}/data_{LONG}'
 os.makedirs(f'{D}/images', exist_ok=True); shutil.copytree(f'{W}/data/sparse', f'{D}/sparse', dirs_exist_ok=True)
@@ -157,9 +158,10 @@ def ssim_map(a, b, win=11):
     return (((2 * ma * mb + 1e-4) * (2 * cv + 9e-4)) / ((ma ** 2 + mb ** 2 + 1e-4) * (va + vb + 9e-4)))[0].mean(0)
 
 
-def fixer_rounds(S, name):
+def fixer_start():
+    """Fixer in its own process (and on the second GPU if there is one); proven on one real photo before any training time is spent."""
     import fix_workers
-    py, ev = fix_workers.env('fixer', W); wk = f'{CODE}/fix_workers.py'; el = open(f'{W}/res_fixer.log', 'w')
+    py, ev = fix_workers.env('fixer', W); ev = {**ev, 'CUDA_VISIBLE_DEVICES': str(NGPU - 1)}; wk = f'{CODE}/fix_workers.py'; el = open(f'{W}/res_fixer.log', 'w')
     subprocess.run([py, wk, 'fixer-setup', f'{W}/fx', f'{CODE}/fixer_shim'], env=ev, stdout=el, stderr=el, check=True)
     P = subprocess.Popen([py, wk, 'fixer', f'{W}/fx', f'{CODE}/fixer_shim'], env=ev, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=el, text=True)
 
@@ -171,6 +173,12 @@ def fixer_rounds(S, name):
 
     def fix(rgb):
         Image.fromarray(rgb).save(f'{W}/fi.png'); P.stdin.write(f'{W}/fi.png\t{W}/fo.png\n'); P.stdin.flush(); wait('OK'); return np.asarray(Image.open(f'{W}/fo.png').convert('RGB'))
+    a = photo(tr[0]); t = time.time(); b = fix(a); d = float(np.abs(a.astype(np.float32) - b).mean()); say(f'Fixer check on a clean photo: {time.time() - t:.1f} s, mean change {d:.1f} of 255'); assert d < 25, 'Fixer returns a broken picture'
+    return fix, P
+
+
+def fixer_rounds(S, name):
+    fix, P = FIXER
     S = {k: torch.nn.Parameter(v.clone()) for k, v in S.items()}; k_ = F.get('fix_lr', 0.3); lrs = dict(means=1.6e-4 * par.scene_scale * 0.1, scales=5e-3, quats=1e-3, opacities=5e-2, sh0=2.5e-3, shN=2.5e-3 / 20)
     opt = torch.optim.Adam([dict(params=[S[n]], lr=lrs[n] * k_) for n in S], eps=1e-15)
     up = -np.median(C[:, :3, 1], 0); up /= np.linalg.norm(up); rng = np.random.default_rng(0)
@@ -202,7 +210,7 @@ def fixer_rounds(S, name):
                 loss = F.get('fix_weight', 0.3) * (((r - g).abs().mean(-1) * m).sum() + 0.2 * ((1 - ssim_map(r.clamp(0, 1), g)) * m).sum()) / m.sum()
             opt.zero_grad(); loss.backward(); opt.step()
         score(f'{name}_round{rnd + 1}', S)
-    P.stdin.close(); P.wait(60)
+    P.kill()
     return {k: v.detach() for k, v in S.items()}
 
 
@@ -212,6 +220,7 @@ def attempt(name, f):
         import traceback; rep['variants'].setdefault(name, {})['error'] = f'{type(e).__name__}: {str(e)[:300]}'; say(name, 'FAILED:', traceback.format_exc()[-1500:]); save(); gc.collect(); torch.cuda.empty_cache()
 
 
+FIXER = fixer_start() if 'fixer' in F.get('do', ['fixer']) else None
 M = {'base': load(train('base'))}; score('base', M['base'])
 DO = F.get('do', ['fixer'])                                   # carve / depth are off: papers disagree on depth guides (owner: only what is proven)
 if ('carve' in DO or 'depth' in DO) and attempt('depth', lambda: (depth_maps(), True)[1]):
