@@ -2025,3 +2025,15 @@ Fixer changed, its colours first matched to the render). Method published (Difix
 table); Fixer's code is Apache-2.0, weights NVIDIA Open Model License (commercial use allowed). Depth guide (Depth Anything 3) and carving
 are written but off: papers disagree on monocular depth. Free smoke check (`rentfix-smoke.yml`) found two failures before any
 GPU time: Fixer and DA3 break each other's packages (now separate environments), and Fixer misses pandas outside Kaggle.
+
+**Research 15 Dec (owner: "the window has buildings outside but they were not in the model"; "one more technology to fix it fully,
+solid but without losing the 3DGS effect").**
+- The trick on Nukxon (see 13 Dec entry): the outside is not splats. A six-sided far picture (cube map) is drawn behind the model,
+  so it shows only through the window and nothing hangs outside when one zooms out. Their rooms are also artist-made 3D scenes
+  rendered from chosen angles, not filmed; that is the main reason there are no floaters inside.
+- For the inside, the nearest published match is 3D Gaussian Flats (arXiv 2509.16423): walls, floor and tables become flat solid
+  splats on found planes, the rest stays normal splats. ScanNet++: picture as good as MCMC (27.01 vs 27.23 dB), depth error about
+  halved (0.10 vs 0.19), ~1 h per scene. The paper does not measure unseen angles. Built on Inria 3DGS code: idea only, not code.
+- Mesh + splats (arXiv 2506.06988): same picture quality, 18-35 % fewer splats; no claim for unseen angles, no code licence.
+- Depth guide: the paper that says naive depth guides hurt (arXiv 2604.05715, -0.5 dB) also gains +0.1 to +0.3 dB on ScanNet++
+  when the guide is used only where the geometry is uncertain. No code licence stated.
