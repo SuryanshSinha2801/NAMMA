@@ -61,11 +61,11 @@ class ScanActivity : Activity(), GLSurfaceView.Renderer {
     private val simLevel = ByteArray(sim.w * sim.h); private val simK = floatArrayOf(sim.fx, sim.fy, sim.px, sim.py); private var filmK = simK
     private var fpsAt = 0L; private var fpsFrames = 0
     private lateinit var title: TextView; private lateinit var timer: TextView; private lateinit var cue: TextView
-    private lateinit var tip: TextView; private lateinit var info: TextView; private lateinit var recBtn: android.widget.Button
+    private lateinit var tip: TextView; private lateinit var info: TextView; private lateinit var recBtn: android.widget.Button; private lateinit var lockBtn: android.widget.Button
     private lateinit var mini: ImageView
     private var tts: TextToSpeech? = null
     private val coach = Coach()
-    private var job = ""; private var file: File? = null; private var startedAt = 0L
+    private var job = ""; private var dir: File? = null; private var part = 1; private var stopArmed = 0L; private var lastSpace = 0L; private var startedAt = 0L
     private val worker = HandlerThread("scan-check").apply { start() }
     private val work = Handler(worker.looper)
     private var extractor = Quality.Extractor(); private val samples = ArrayList<Quality.Sample>()
@@ -107,6 +107,11 @@ class ScanActivity : Activity(), GLSurfaceView.Renderer {
             setRenderer(this@ScanActivity); renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
         }
         root.addView(glView, FrameLayout.LayoutParams(pw, ph, Gravity.CENTER))
+        glView.setOnTouchListener { _, e ->                                           // tap the picture: focus there and fix it
+            val r = rig; if (e.action == android.view.MotionEvent.ACTION_UP && r?.lens != null) { r.focusAt(e.x, e.y); say("Focusing there…", false, warn = false) }
+            true
+        }
+        rig?.onFocus = { runOnUiThread { label(); say("Focus locked at ${rig?.lens?.focusWords}", false, warn = false) } }
 
         val top = Ui.column(this, 8).apply { setBackgroundColor(0x99000000.toInt()) }
         title = Ui.text(this, if (demo) "Live coverage: demo room" else "Live coverage", 18f, bold = true); timer = Ui.text(this, "Starting…", 14f, Ui.DIM)
@@ -131,7 +136,9 @@ class ScanActivity : Activity(), GLSurfaceView.Renderer {
         mini = ImageView(this).apply { setBackgroundColor(0x99000000.toInt()); scaleType = ImageView.ScaleType.FIT_CENTER }
         col.addView(mini, LinearLayout.LayoutParams(Ui.dp(this, 132), Ui.dp(this, 132)))
         col.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-        recBtn = Ui.button(this, "●  REC", Ui.WARN) { if (recording) stopRec() else startRec() }
+        recBtn = Ui.button(this, "●  REC", Ui.WARN) { if (recording) askStop() else startRec() }
+        lockBtn = Ui.button(this, "LOCK", Ui.CARD) { toggleLock() }
+        if (!demo) col.addView(lockBtn, LinearLayout.LayoutParams(Ui.dp(this, 120), -2).apply { setMargins(0, 8, 0, 0) })
         col.addView(recBtn, LinearLayout.LayoutParams(Ui.dp(this, 120), -2).apply { setMargins(0, 8, 0, 8) })
         col.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         root.addView(col, FrameLayout.LayoutParams(-2, -1, Gravity.END))
@@ -154,7 +161,7 @@ class ScanActivity : Activity(), GLSurfaceView.Renderer {
             run {
                 r.hint = (r.sensorOrientation - rotationDeg() + 360) % 360; recBtn.isEnabled = true; recBtn.alpha = 1f
                 info.text = "main lens · ${r.size.width}x${r.size.height} ${if (r.hevc) "HEVC" else "H.264"} ${r.bitrate / 1_000_000} Mbps · 30 fps · " +
-                    "stabilisation off · exposure automatic · ${if (r.depth) "depth from ARCore" else "no depth on this phone: coverage from feature points (sparser)"}"
+                    "stabilisation off · room for ${Takes.minutesLeft(r.bitrate)} min · ${if (r.depth) "depth from ARCore" else "no depth on this phone: coverage from feature points (sparser)"}"
             }
         } catch (e: Exception) { opened = false; timer.text = "ARCore: ${e.message}"; say("Live coverage could not start: ${e.message}", false) }
     }
@@ -224,13 +231,14 @@ class ScanActivity : Activity(), GLSurfaceView.Renderer {
         runOnUiThread {
             val s = if (rec) (SystemClock.elapsedRealtime() - startedAt) / 1000 else 0
             timer.text = if (!rec) "Ready. Tap REC and walk." else
-                "REC  %d:%02d   ·   covered well %d%%   ·   %s to revisit".format(s / 60, s % 60, st.percent, area(st.weak, st.voxelM))
+                "REC  %d:%02d   ·   covered well %d%%   ·   %s to revisit   ·   saved: file %d".format(s / 60, s % 60, st.percent, area(st.weak, st.voxelM), part)
+            if (rec && !demo) space()
             if (rec && where != null && SystemClock.elapsedRealtime() - lastCueAt > 2500) tip.text = where
             else if (rec && where == null && st.seen > 500) tip.text = if (st.percent >= 80) "Well covered. Move on to what is not painted yet, or stop." else "Keep going: walk past each wall and look back at it from the other side."
             bmp?.let { mini.setImageDrawable(BitmapDrawable(resources, it).apply { isFilterBitmap = false }) }
             if (SystemClock.elapsedRealtime() - lastCueAt > 2500) cue.visibility = View.GONE
             if (!demo && recWanted && rig?.recording != true && SystemClock.elapsedRealtime() - startedAt > 3000) {   // the encoder never started
-                recWanted = false; recBtn.text = "●  REC"; file?.delete(); file = null
+                recWanted = false; recBtn.text = "●  REC"; label(); RecordActivity.filming = null; Store.remove(this, job); dir = null
             }
         }
     }
@@ -243,13 +251,52 @@ class ScanActivity : Activity(), GLSurfaceView.Renderer {
         if (demo) { simMap.clear(); simRec = true; startedAt = SystemClock.elapsedRealtime(); recBtn.text = "■  STOP"; return }
         val r = rig ?: return
         if (!r.tracking) { say("Wait until the phone knows where it is (move it slowly sideways)", false); return }
-        val dir = Takes.newFolder(this)
-        if (StatFs(dir.path).availableBytes < 2L shl 30) { say("Less than 2 GB free on the phone: free some space first", false); return }
-        job = Jobs.newId(); file = Takes.part(dir, 1)
-        r.start(file!!); recWanted = true
+        if (Takes.minutesLeft(r.bitrate) < 3) { say("The phone is almost full: free some space first", false); return }
+        val d = Takes.newFolder(this); if (!d.isDirectory) { say("Could not make the folder ${d.path}", false); return }
+        job = Jobs.newId(); dir = d; part = 1; stopArmed = 0L; lastSpace = 0L; RecordActivity.filming = job
+        Store.add(this, LocalJob(job, defaultName(), d.path, System.currentTimeMillis()).apply { upload = "recording"; side = Takes.side(this@ScanActivity).path })
+        r.start(Takes.PART_BYTES, { i -> Takes.part(d, i) }, onPart = { p -> part = p; Takes.announce(this, listOf(Takes.part(d, p - 1))) },
+            onBroken = { why -> runOnUiThread { if (recWanted) { stopRec(); say("Recording stopped ($why). Everything so far is saved. Tap REC to go on.", true) } } })
+        recWanted = true; label()
         startedAt = SystemClock.elapsedRealtime(); synchronized(samples) { samples.clear() }; extractor = Quality.Extractor()
         while (track.length() > 0) track.remove(0)
         recBtn.text = "■  STOP"; say("Recording. Walk slowly along the walls.", true, warn = false)
+    }
+
+    private fun defaultName() = "Room ${java.text.SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(java.util.Date())}"
+
+    /** Before filming: exposure (flicker-free), colour and focus. While filming: the focus only. */
+    private fun toggleLock() {
+        val r = rig ?: return; val l = r.lens
+        if (l == null) { say("This phone does not allow focus control in live coverage", false); return }
+        if (recWanted) {
+            val free = l.focus == Lens.Focus.FIXED; r.focus(free)
+            if (free) say("Focus is free. Go close, then tap Lock focus.", true, warn = false) else say("Focus locked at ${l.focusWords}", false, warn = false)
+        } else {
+            r.lock(!l.locked)
+            if (l.locked) { l.manual?.warn?.let { say(it, true) } ?: say("Locked: ${l.exposureInfo()}", false, warn = false) }
+        }
+        label()
+    }
+
+    private fun label() {
+        val l = rig?.lens
+        lockBtn.text = if (recWanted) (if (l?.focus == Lens.Focus.FIXED) "Unlock focus" else "LOCK FOCUS") else if (l?.locked == true) "UNLOCK" else "LOCK"
+    }
+
+    /** One accidental tap must not end a 20-minute take. */
+    private fun askStop() {
+        val t = SystemClock.elapsedRealtime()
+        if (demo || t - stopArmed < 4000) { stopRec(); return }
+        stopArmed = t; recBtn.text = "Tap again\nto STOP"
+        recBtn.postDelayed({ if (recWanted && SystemClock.elapsedRealtime() - stopArmed >= 4000) recBtn.text = "■  STOP" }, 4100)
+    }
+
+    /** Never run the phone full: the last file could not be closed. */
+    private fun space() {
+        val t = SystemClock.elapsedRealtime(); if (t - lastSpace < 10_000) return
+        lastSpace = t; val left = Takes.minutesLeft(rig?.bitrate ?: return)
+        if (left <= 0) { stopRec(); say("The phone is full. Everything so far is saved.", true) } else if (left <= 2) say("Only $left minutes of space left", true)
     }
 
     private fun stopRec() {
@@ -263,47 +310,54 @@ class ScanActivity : Activity(), GLSurfaceView.Renderer {
 
     /** The video file is closed (ArRig.stopped): check it, then name + upload. */
     private fun afterStop() {
-        val f = file ?: return; file = null; val seconds = (stoppedAt - startedAt) / 1000; val st = lastStats
-        if (!f.exists() || f.length() < 100_000) { say("The recording is empty, try again", false); f.delete(); return }
+        val d = dir ?: return; val id = job; dir = null; RecordActivity.filming = null; label(); val seconds = (stoppedAt - startedAt) / 1000; val st = lastStats
+        val fs = Takes.files(d); val bytes = fs.sumOf { it.length() }
+        Store.update(this, id) { it.upload = "saved"; it.total = bytes }; Takes.announce(this, fs)
+        if (bytes < 100_000) { say("The recording is empty, try again", false); Store.remove(this, id); return }
         work.post {
-            val list = synchronized(samples) { ArrayList(samples) }; val q = Quality.score(list, locked = true)   // exposure is automatic here by design
-            runOnUiThread { checked(f, seconds, q, list, st) }
+            val list = synchronized(samples) { ArrayList(samples) }; val q = Quality.score(list, locked = true)   // automatic exposure is fine here too
+            Store.all(this).find { it.id == id }?.let { j -> writeMeta(j, seconds, q, list, st) }            // before any question is asked
+            runOnUiThread { checked(id, d.name, fs.size, bytes, seconds, q, st) }
         }
     }
 
-    private fun checked(f: File, seconds: Long, q: Quality.Report, list: List<Quality.Sample>, st: Coverage.Stats?) {
+    private fun checked(id: String, folder: String, files: Int, bytes: Long, seconds: Long, q: Quality.Report, st: Coverage.Stats?) {
         val word = when (q.verdict) { Quality.GOOD -> "Good"; Quality.RISKY -> "Risky"; else -> "Bad" }
         val box = Ui.column(this, 20)
+        box.addView(Ui.text(this, "✓ Saved on this phone: Movies/NAMMA/$folder ($files files, ${bytes shr 20} MB)", 16f, Ui.ACCENT, true))
         box.addView(Ui.text(this, "Video check: $word (${q.score}/100)", 20f, if (q.good) Ui.ACCENT else Ui.WARN, true))
         if (st != null) box.addView(Ui.text(this, "Coverage: ${st.percent}% of the filmed surface was seen from three or more sides; " +
             "${area(st.weak, st.voxelM)} from one side only.", 15f, if (st.percent >= 60) Ui.TEXT else Ui.WARN))
         box.addView(Ui.text(this, q.words(), 14f, Ui.DIM))
-        val name = EditText(this).apply { setText("Room ${java.text.SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(java.util.Date())}"); setSelectAllOnFocus(true); setTextColor(Ui.TEXT) }
+        val name = EditText(this).apply { setText(defaultName()); setSelectAllOnFocus(true); setTextColor(Ui.TEXT) }
         box.addView(Ui.text(this, "Name (${seconds / 60} min ${seconds % 60} s)", 14f, Ui.DIM)); box.addView(name)
         val nm = { name.text.toString().ifBlank { "Room" } }
         val d = AlertDialog.Builder(this).setView(ScrollView(this).apply { addView(box) }).setCancelable(false)
-        if (q.verdict == Quality.BAD) d.setPositiveButton("Record again") { _, _ -> say("The first take is kept in Movies/NAMMA. Tap REC when ready.", true, warn = false) }
-            .setNeutralButton("Upload anyway") { _, _ -> save(f, nm(), seconds, q, list, st, forced = true) }
-        else d.setPositiveButton("Upload") { _, _ -> save(f, nm(), seconds, q, list, st, forced = false) }
-            .setNeutralButton("Keep on phone only") { _, _ -> Takes.announce(this, listOf(f)) }
+        if (q.verdict == Quality.BAD) d.setPositiveButton("Record again") { _, _ -> Store.rename(this, id, nm()); say("The first take is kept. Tap REC when ready.", true, warn = false) }
+            .setNeutralButton("Upload anyway") { _, _ -> upload(id, nm(), forced = true) }
+        else d.setPositiveButton("Upload") { _, _ -> upload(id, nm(), forced = false) }
+            .setNeutralButton("Keep on phone, upload later") { _, _ -> Store.rename(this, id, nm()); finish() }
         if (!isFinishing && !isDestroyed) d.show()
     }
 
-    private fun save(f: File, name: String, seconds: Long, q: Quality.Report, list: List<Quality.Sample>, st: Coverage.Stats?, forced: Boolean) {
+    private fun writeMeta(j: LocalJob, seconds: Long, q: Quality.Report, list: List<Quality.Sample>, st: Coverage.Stats?) {
         val r = rig ?: return
-        val j = LocalJob(job, name, f.parentFile!!.path, System.currentTimeMillis()).apply { total = f.length(); side = Takes.side(this@ScanActivity).path }
-        val meta = JSONObject().put("name", name).put("preset", namma.core.Pipeline.PRESET).put("seconds", seconds).put("rooms", 1)
+        val meta = JSONObject().put("name", j.name).put("preset", namma.core.Pipeline.PRESET).put("seconds", seconds).put("rooms", 1)
             .put("device", "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
             .put("camera", JSONObject().put("mode", "ar").put("lens", "main").put("zoom", 1.0).put("width", r.size.width).put("height", r.size.height)
-                .put("fps", 30).put("bitrate", r.bitrate).put("codec", if (r.hevc) "hevc" else "h264").put("locked", false)
-                .put("exposure", "automatic (ARCore)").put("manual_shutter", false).put("stabilisation", "off").put("orientation", "landscape"))
+                .put("fps", 30).put("bitrate", r.bitrate).put("codec", if (r.hevc) "hevc" else "h264").put("locked", r.lens?.locked == true)
+                .put("exposure", r.lens?.exposureInfo() ?: "automatic (ARCore)").put("manual_shutter", r.lens?.manual != null).put("stabilisation", "off").put("orientation", "landscape"))
             .put("cues", JSONObject(coach.counts.mapKeys { it.key.name }.mapValues { it.value }))
             .put("coverage", JSONObject().put("depth", r.depth).put("seen_voxels", st?.seen ?: 0).put("good_voxels", st?.good ?: 0).put("weak_voxels", st?.weak ?: 0)
                 .put("percent", st?.percent ?: 0).put("voxel_m", (st?.voxelM ?: 0f).toDouble()).put("track_columns", JSONArray(listOf("t", "x", "y", "z"))).put("track", track))
-            .put("quality", q.json().put("uploaded_anyway", forced))
+            .put("quality", q.json())
             .put("quality_samples", JSONObject().put("columns", JSONArray(Quality.COLUMNS)).put("rows", JSONArray(list.map { it.json() })))
         j.meta.writeText(meta.toString(1))
-        Store.add(this, j); Takes.announce(this, listOf(f)); UploadService.start(this); CheckJob.schedule(this)
+    }
+
+    private fun upload(id: String, name: String, forced: Boolean) {
+        Store.rename(this, id, name, forced); Store.update(this, id) { it.upload = "waiting" }
+        UploadService.start(this); CheckJob.schedule(this)
         say("Saved. Uploading in the background; you can close the app.", true, warn = false)
         glView.postDelayed({ finish() }, 1500)
     }

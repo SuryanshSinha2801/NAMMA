@@ -106,6 +106,11 @@ class RecordActivity : Activity(), SensorEventListener {
             override fun onSurfaceTextureUpdated(s: SurfaceTexture) {}
         }
 
+        texture.setOnTouchListener { v, e ->                                          // tap the picture: focus there and fix it
+            if (e.action == android.view.MotionEvent.ACTION_UP && rig.locked && rig.focusAt(e.x / v.width, e.y / v.height, rotationDeg() == 270)) say("Focusing there…", false, warn = false)
+            true
+        }
+        rig.onFocus = { runOnUiThread { focusLabel(true); say("Focus locked at ${rig.focusWords}", false, warn = false) } }
         val top = Ui.column(this, 8).apply { setBackgroundColor(0x99000000.toInt()) }
         passTitle = Ui.text(this, "Before you start", 18f, bold = true); timer = Ui.text(this, "", 14f, Ui.DIM)
         top.addView(passTitle); top.addView(timer)
@@ -178,7 +183,7 @@ class RecordActivity : Activity(), SensorEventListener {
     }
 
     private fun toggleLock() {
-        if (rig.recording) { say("The lock stays on while recording", false); return }
+        if (rig.recording) { toggleFocus(); return }
         val pick = rig.lock(!rig.locked)
         (lockBtn as android.widget.Button).text = if (rig.locked) "UNLOCK" else "LOCK"
         recBtn.isEnabled = rig.locked; recBtn.alpha = if (rig.locked) 1f else 0.4f
@@ -188,6 +193,15 @@ class RecordActivity : Activity(), SensorEventListener {
         }
         else tip.text = Guide.LOCK
     }
+
+    /** While filming the button frees and fixes the focus only; exposure and colour stay locked. */
+    private fun toggleFocus() {
+        val free = rig.focusFixed; rig.focus(free)
+        if (free) say("Focus is free. Go close, then tap Lock focus.", true, warn = false) else say("Focus locked at ${rig.focusWords}", false, warn = false)
+        focusLabel(!free)
+    }
+
+    private fun focusLabel(fixed: Boolean) { (lockBtn as android.widget.Button).text = if (!rig.recording) (if (rig.locked) "UNLOCK" else "LOCK") else if (fixed) "Unlock focus" else "LOCK FOCUS" }
 
     private fun startRec() {
         if (minutesLeft() < 3) { say("The phone is almost full: free some space first", false); return }
@@ -203,17 +217,13 @@ class RecordActivity : Activity(), SensorEventListener {
         })
         startedAt = SystemClock.elapsedRealtime(); pass = 0; room = 1; lastSpace = 0L; while (passLog.length() > 0) passLog.remove(0)
         synchronized(samples) { samples.clear() }; extractor = Quality.Extractor(); turnSince = 0.0; lastGyro = 0L; stepsSince = 0.0; totalSteps = 0
-        recBtn.text = "■  STOP"; lockBtn.alpha = 0.4f; nextBtn.visibility = View.VISIBLE
+        recBtn.text = "■  STOP"; focusLabel(true); nextBtn.visibility = View.VISIBLE
         showPass(); listen(true); tickUi()
     }
 
     private fun defaultName() = (if (roomOf != null) "New room " else "Room ") + java.text.SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(java.util.Date())
 
-    /** Minutes of video the free space holds at this bitrate, 1.5 GB kept free. */
-    private fun minutesLeft(): Long = try {
-        val free = StatFs(Environment.getExternalStorageDirectory().path).availableBytes - 1_500_000_000L
-        maxOf(0L, free * 8 / rig.bitrate / 60)
-    } catch (e: Exception) { 999L }
+    private fun minutesLeft() = Takes.minutesLeft(rig.bitrate)
 
     /** One accidental tap must not end a 20-minute take: STOP needs a second tap. */
     private fun askStop() {
@@ -306,7 +316,7 @@ class RecordActivity : Activity(), SensorEventListener {
         if (!rig.recording) return
         rig.stop(); listen(false); filming = null
         val d = dir ?: return; val id = job; val seconds = (SystemClock.elapsedRealtime() - startedAt) / 1000
-        recBtn.text = "●  REC"; lockBtn.alpha = 1f; nextBtn.visibility = View.GONE; cue.visibility = View.GONE
+        recBtn.text = "●  REC"; focusLabel(true); nextBtn.visibility = View.GONE; cue.visibility = View.GONE
         val fs = Takes.files(d); val bytes = fs.sumOf { it.length() }
         Store.update(this, id) { it.upload = "saved"; it.total = bytes }; Takes.announce(this, fs)
         if (bytes < 100_000) { say("The recording is empty, try again", false); Store.remove(this, id); return }
@@ -334,18 +344,11 @@ class RecordActivity : Activity(), SensorEventListener {
         box.addView(Ui.text(this, "Name (${seconds / 60} min ${seconds % 60} s)", 14f, Ui.DIM)); box.addView(name)
         val nm = { name.text.toString().ifBlank { "Room" } }
         val d = AlertDialog.Builder(this).setView(ScrollView(this).apply { addView(box) }).setCancelable(false)
-        if (q.verdict == Quality.BAD) d.setPositiveButton("Record again") { _, _ -> rename(id, nm()); say("The first take is kept. Go back to the entrance and tap REC when ready.", true, warn = false) }
+        if (q.verdict == Quality.BAD) d.setPositiveButton("Record again") { _, _ -> Store.rename(this, id, nm()); say("The first take is kept. Go back to the entrance and tap REC when ready.", true, warn = false) }
             .setNeutralButton("Upload anyway") { _, _ -> upload(id, nm(), forced = true) }
         else d.setPositiveButton("Upload") { _, _ -> upload(id, nm(), forced = false) }
-            .setNeutralButton("Keep on phone, upload later") { _, _ -> rename(id, nm()); finish() }
+            .setNeutralButton("Keep on phone, upload later") { _, _ -> Store.rename(this, id, nm()); finish() }
         if (!isFinishing && !isDestroyed) d.show()                      // STOP came from leaving the screen: no window to show it in
-    }
-
-    private fun rename(id: String, name: String, forced: Boolean = false) {
-        Store.update(this, id) { it.name = name }
-        Store.all(this).find { it.id == id }?.let { j ->
-            val m = JSONObject(j.meta.readText()).put("name", name); if (forced) m.optJSONObject("quality")?.put("uploaded_anyway", true); j.meta.writeText(m.toString(1))
-        }
     }
 
     private fun writeMeta(j: LocalJob, seconds: Long, q: Quality.Report, list: List<Quality.Sample>, forced: Boolean) {
@@ -364,7 +367,7 @@ class RecordActivity : Activity(), SensorEventListener {
     }
 
     private fun upload(id: String, name: String, forced: Boolean) {
-        rename(id, name, forced); Store.update(this, id) { it.upload = "waiting" }
+        Store.rename(this, id, name, forced); Store.update(this, id) { it.upload = "waiting" }
         UploadService.start(this); CheckJob.schedule(this)
         say("Saved. Uploading in the background; you can close the app.", true, warn = false)
         texture.postDelayed({ finish() }, 1500)

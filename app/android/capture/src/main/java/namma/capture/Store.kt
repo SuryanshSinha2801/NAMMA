@@ -49,6 +49,11 @@ object Takes {
 
     fun newFolder(ctx: Context): File = File(root(ctx), java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.US).format(java.util.Date())).apply { mkdirs() }
 
+    /** Minutes of video the free space holds at this bitrate, 1.5 GB kept free. */
+    fun minutesLeft(bitrate: Int): Long = try {
+        maxOf(0L, (android.os.StatFs(android.os.Environment.getExternalStorageDirectory().path).availableBytes - 1_500_000_000L) * 8 / bitrate / 60)
+    } catch (e: Exception) { 999L }
+
     fun part(dir: File, i: Int) = File(dir, "part_%02d.mp4".format(i))
 
     /** The files that hold video, in order (the recorder may leave an empty one it never reached). */
@@ -90,6 +95,13 @@ object Store {
     }
 
     fun prefs(ctx: Context) = ctx.getSharedPreferences("namma", Context.MODE_PRIVATE)
+
+    fun rename(ctx: Context, id: String, name: String, forced: Boolean = false) {
+        update(ctx, id) { it.name = name }
+        all(ctx).find { it.id == id }?.takeIf { it.meta.exists() }?.let { j ->
+            val m = JSONObject(j.meta.readText()).put("name", name); if (forced) m.optJSONObject("quality")?.put("uploaded_anyway", true); j.meta.writeText(m.toString(1))
+        }
+    }
 
     /** Takes left in "recording": the app or the phone died while filming. Every finished file is good; the last one may not be
      *  closed and is then left out of the upload (renamed, not deleted). */

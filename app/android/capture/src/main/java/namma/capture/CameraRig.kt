@@ -37,19 +37,19 @@ class CameraRig(private val ctx: Context, private val small: Boolean, private va
     private var previewSurface: Surface? = null
     private val recSurface: Surface = MediaCodec.createPersistentInputSurface()
     private var recorder: MediaRecorder? = null
-    @Volatile private var last: TotalCaptureResult? = null
+    @Volatile private var lens0: Lens? = null                                        // exposure, white balance, focus
 
     lateinit var id: String; private set
     lateinit var chars: CameraCharacteristics; private set
     var zoom = 1f; private set
     var size = Size(1920, 1080); private set
     var fovDeg = 0.0; private set
-    var locked = false; private set
+    val locked get() = lens0?.locked == true
     var recording = false; private set
     var bitrate = 24_000_000; private set
     var hevc = false; private set
     var hint = 0                                                                     // orientation hint, set by the screen
-    var manual: Exposure.Pick? = null; private set
+    val manual get() = lens0?.manual
     val preview = Size(1920, 1080)
     var lens = ""; private set
     @Volatile var stabilised = false; private set                                    // what the capture request really asks for
@@ -67,7 +67,7 @@ class CameraRig(private val ctx: Context, private val small: Boolean, private va
             val f = ch.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.minOrNull() ?: 4f
             C(i, ch, z, Math.toDegrees(2 * atan(w / (2.0 * f))) / z)                 // horizontal FOV of the sensor's long side
         }.maxByOrNull { it.fov }!!
-        id = c.id; chars = c.ch; zoom = c.zoom; fovDeg = c.fov
+        id = c.id; chars = c.ch; lens0 = Lens(c.ch); zoom = c.zoom; fovDeg = c.fov
         lens = if (zoom < 1f) "ultra-wide (${"%.1f".format(zoom)}x)" else "widest lens (${"%.0f".format(fovDeg)}°)"
         val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!
         val sizes = map.getOutputSizes(MediaRecorder::class.java).toList()
@@ -107,7 +107,7 @@ class CameraRig(private val ctx: Context, private val small: Boolean, private va
         }, handler)
     }
 
-    private fun request(): CaptureRequest {
+    private fun request(trigger: Boolean = false): CaptureRequest {
         val b = device!!.createCaptureRequest(CameraDevice.TEMPLATE_RECORD)
         b.addTarget(previewSurface!!); if (recording) b.addTarget(recSurface)
         b.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
@@ -118,49 +118,43 @@ class CameraRig(private val ctx: Context, private val small: Boolean, private va
         stabilised = false
         b.set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_DISABLED)            // no HDR scene mode
         if (Build.VERSION.SDK_INT >= 30 && zoom != 1f) b.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom)
-        if (locked) {
-            b.set(CaptureRequest.CONTROL_AWB_LOCK, true)
-            val m = manual
-            if (m != null) {                                                       // manual: the shutter picked at LOCK
-                b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
-                b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, m.ns); b.set(CaptureRequest.SENSOR_SENSITIVITY, m.iso)
-                b.set(CaptureRequest.SENSOR_FRAME_DURATION, 33_333_333L)
-            } else b.set(CaptureRequest.CONTROL_AE_LOCK, true)
-            val minFocus = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
-            val fd = lockedFocus
-            if (minFocus > 0f && fd != null) { b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF); b.set(CaptureRequest.LENS_FOCUS_DISTANCE, fd) }
-        } else b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
+        lens0?.apply(b)
+        if (trigger) b.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
         return b.build()
     }
 
-    private var lockedFocus: Float? = null
-
     private fun repeat() {
-        session?.setRepeatingRequest(request(), object : CameraCaptureSession.CaptureCallback() {
-            override fun onCaptureCompleted(s: CameraCaptureSession, r: CaptureRequest, result: TotalCaptureResult) { last = result }
-        }, handler)
+        val cb = object : CameraCaptureSession.CaptureCallback() {
+            override fun onCaptureCompleted(s: CameraCaptureSession, r: CaptureRequest, result: TotalCaptureResult) {
+                if (lens0?.seen(result) == true) { repeat(); onFocus?.invoke() }
+            }
+        }
+        try {
+            session?.setRepeatingRequest(request(), cb, handler)
+            if (lens0?.takeTrigger() == true) session?.capture(request(trigger = true), cb, handler)
+        } catch (e: Exception) { onInfo("Camera: ${e.message}") }
     }
+
+    /** Called (camera thread) when a tapped point is in focus and fixed. */
+    @Volatile var onFocus: (() -> Unit)? = null
 
     /** Fix exposure, white balance and focus as they are now (the user points at the brightest wall first). */
-    fun lock(on: Boolean): Exposure.Pick? {
-        lockedFocus = if (on) last?.get(CaptureResult.LENS_FOCUS_DISTANCE) else null
-        manual = null
-        val canManual = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.contains(CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) == true
-        val ns = last?.get(CaptureResult.SENSOR_EXPOSURE_TIME); val iso = last?.get(CaptureResult.SENSOR_SENSITIVITY)
-        val isoR = chars.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE); val nsR = chars.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
-        if (on && canManual && ns != null && iso != null && isoR != null && nsR != null)
-            manual = Exposure.pick(ns, iso, isoR.lower, isoR.upper, nsR.lower, minOf(nsR.upper, 33_333_333L),
-                if (last?.get(CaptureResult.STATISTICS_SCENE_FLICKER) == CaptureResult.STATISTICS_SCENE_FLICKER_60HZ) 60 else 50)
-        locked = on; handler.post { repeat() }
-        return manual
+    fun lock(on: Boolean): Exposure.Pick? { val p = lens0?.lock(on); handler.post { repeat() }; return p }
+
+    /** Focus only, also while filming: free it, or fix it where it is now. */
+    fun focus(free: Boolean) { lens0?.let { if (free) it.freeFocus() else it.fixFocus() }; handler.post { repeat() } }
+
+    /** Focus on a point of the landscape picture (0..1) and fix it there. flipped: the phone is held the other way up. */
+    fun focusAt(u: Float, v: Float, flipped: Boolean): Boolean {
+        val a = chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return false
+        val c = (9f / 16f) / (a.height().toFloat() / a.width()); val x = if (flipped) 1 - u else u; val y = if (flipped) 1 - v else v
+        val ok = lens0?.focusAt(x, (1 - c) / 2 + y * c) == true; if (ok) handler.post { repeat() }
+        return ok
     }
 
-    fun exposureInfo(): String {
-        manual?.let { return it.words }
-        val r = last ?: return ""
-        val t = r.get(CaptureResult.SENSOR_EXPOSURE_TIME)?.let { "1/${(1e9 / it).toInt()} s" } ?: "?"
-        return "$t, ISO ${r.get(CaptureResult.SENSOR_SENSITIVITY) ?: "?"}"
-    }
+    val focusFixed get() = lens0?.focus == Lens.Focus.FIXED
+    val focusWords get() = lens0?.focusWords ?: "?"
+    fun exposureInfo(): String = lens0?.exposureInfo() ?: ""
 
     private fun recorder(file: File): MediaRecorder {
         val m = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(ctx) else @Suppress("DEPRECATION") MediaRecorder()
@@ -178,17 +172,7 @@ class CameraRig(private val ctx: Context, private val small: Boolean, private va
      *  (setNextOutputFile). Every finished file plays on its own, so a crash or a dead battery costs at most the last one, and the
      *  4 GB limit of a single MP4 (about 11 minutes here) never applies. next(i) names file i; onPart: a file was finished. */
     fun start(partBytes: Long, next: (Int) -> File, onPart: (Int) -> Unit, onBroken: (String) -> Unit) {
-        var part = 1
-        val r = recorder(next(part)); r.setMaxFileSize(partBytes)
-        r.setOnInfoListener { m, what, _ ->
-            when (what) {
-                MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_APPROACHING ->
-                    try { m.setNextOutputFile(next(part + 1)) } catch (e: Exception) { onInfo("Next file: ${e.message}") }
-                MediaRecorder.MEDIA_RECORDER_INFO_NEXT_OUTPUT_FILE_STARTED -> { part++; onPart(part) }
-                MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED -> onBroken("the recorder could not open the next file")
-            }
-        }
-        r.setOnErrorListener { _, what, extra -> onBroken("recorder error $what/$extra") }
+        val r = recorder(next(1)); roll(r, partBytes, next, onPart, onBroken)
         r.prepare(); r.start(); recorder = r; recording = true; handler.post { repeat() }
     }
 
@@ -200,8 +184,22 @@ class CameraRig(private val ctx: Context, private val small: Boolean, private va
     }
 
     fun close() {
-        stop(); locked = false; lockedFocus = null; manual = null; session?.close(); session = null; device?.close(); device = null; previewSurface?.release(); previewSurface = null
+        stop(); lens0?.lock(false); session?.close(); session = null; device?.close(); device = null; previewSurface?.release(); previewSurface = null
     }
 
     fun quit() { close(); recSurface.release(); thread.quitSafely() }
+}
+
+/** Let a recorder go on in the next file whenever one is full (before prepare()). */
+internal fun roll(r: MediaRecorder, partBytes: Long, next: (Int) -> File, onPart: (Int) -> Unit, onBroken: (String) -> Unit) {
+    var part = 1; r.setMaxFileSize(partBytes)
+    r.setOnInfoListener { m, what, _ ->
+        when (what) {
+            MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_APPROACHING ->
+                try { m.setNextOutputFile(next(part + 1)) } catch (e: Exception) { android.util.Log.e("NammaRec", "next file", e) }
+            MediaRecorder.MEDIA_RECORDER_INFO_NEXT_OUTPUT_FILE_STARTED -> { part++; onPart(part) }
+            MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED -> onBroken("the recorder could not open the next file")
+        }
+    }
+    r.setOnErrorListener { _, what, extra -> onBroken("recorder error $what/$extra") }
 }
