@@ -321,13 +321,19 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
                 time.sleep(15)
             if not (m and m.get('status') == 'running' and m.get('ssh_host')): LAST['retry'] = 'no machine launched yet'; raise AssertionError(f'no running machine named "{nm}" at AIC Cloud yet')
             AD = m['id']; rate = (m.get('hourly_price_paise') or 0) / 100; say('machine found:', aic_brief(m))
-            ssh = ['ssh', '-i', key, '-p', str(m['ssh_port']), '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR',
-                   '-o', 'ServerAliveInterval=30', '-o', 'ConnectTimeout=30', '-o', 'BatchMode=yes', f"root@{m['ssh_host']}"]
-            sshs = ' '.join(ssh); t_run = time.time()
-            for _ in range(40):
-                if subprocess.run(ssh + ['nvidia-smi -L'], capture_output=True, text=True).returncode == 0: break
+            if m.get('ssh_private_key'):                    # the provider made its own login key for this machine (the dashboard offers it as a download):
+                k2 = key + '.theirs'; open(k2, 'w').write(str(m['ssh_private_key']).strip() + '\n'); os.chmod(k2, 0o600)   # it comes with the machine's record; used if ours was not put in. Never printed
+            mk = lambda kf: ['ssh', '-i', kf, '-p', str(m['ssh_port']), '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'IdentitiesOnly=yes',
+                             '-o', 'ServerAliveInterval=30', '-o', 'ConnectTimeout=30', '-o', 'BatchMode=yes', f"root@{m['ssh_host']}"]
+            ssh = None; t_run = time.time()
+            for _ in range(24):
+                for kf in [key] + ([key + '.theirs'] if m.get('ssh_private_key') else []):
+                    if subprocess.run(mk(kf) + ['nvidia-smi -L'], capture_output=True, text=True).returncode == 0: ssh = mk(kf); break
+                if ssh: break
                 time.sleep(15)
-            else: AD = None; raise AssertionError('the machine runs but does not accept our login: was it launched with our public key?')
+            if not ssh: AD = None; raise AssertionError('the machine runs but accepts neither our key nor its own')
+            if ssh[2] != key: shutil.copy(ssh[2], key); os.chmod(key, 0o600); ssh = mk(key); say('logged in with the key the provider made for this machine')
+            sshs = ' '.join(ssh)
             busy = subprocess.run(ssh + ['pgrep -f "kagglebox.sh|/kaggle/temp/run.py" | head -1'], capture_output=True, text=True).stdout.strip()
             if busy: AD = None; LAST['retry'] = 'the machine is busy with an earlier step'; raise AssertionError('an earlier step is still running on this machine')
         elif PROV == 'aic':
