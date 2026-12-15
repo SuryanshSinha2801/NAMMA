@@ -53,7 +53,7 @@ def assemble(repo, manifest_path, dst, token):
 def join_segments(seg, dst):
     """Video files of one take -> one MP4, streams copied (no quality lost); the files are removed. Stops if frames went missing."""
     import shutil
-    if not shutil.which('ffmpeg'): subprocess.run('sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg', shell=True, check=True, stdout=subprocess.DEVNULL)
+    if not (shutil.which('ffmpeg') and shutil.which('ffprobe')): subprocess.run('sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg', shell=True, check=True, stdout=subprocess.DEVNULL)
     def frames(f):
         r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', f], capture_output=True, text=True)
         return int(r.stdout.strip().strip(',') or 0)
