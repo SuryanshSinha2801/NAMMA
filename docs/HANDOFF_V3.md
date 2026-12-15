@@ -764,3 +764,9 @@ deploy-tour.yml inputs `thin` (40) and `lite` (25) control the sizes.
    (NOTES.md, 28 Nov), then Actions -> NAMMA Panorama to 3D -> Enable workflow.
 4. Anas's fork does not have this work: pull `SuryanshSinha2801/NAMMA` main before new work there, or the search code will
    conflict again.
+
+## Capture app, 15 Dec (1.0.22)
+Takes are saved as a row of files in `Movies/NAMMA/<date_time>/` and never deleted by the app; LOCK = 1/100 s + colour + focus; focus can be
+unlocked, tapped, locked and undone while filming, in both recorders (`Lens.kt`, shared by `CameraRig.kt` and `ArRig.kt`). Jobs go to
+`round3/finale` with preset `final` (`v3/PIPELINE.json`). Signed build: `android-app.yml` with `quick=true`. What is and is not tested on
+a phone: last section of `docs/ROUND3_LOG.md` for 15 Dec.

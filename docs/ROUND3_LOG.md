@@ -2141,3 +2141,44 @@ better gpu").** Pages opened today: ArtiFixer repo, docs, issues, model card, li
 - Rented card (run 6): no usable result. GridShare moved the job to a new machine id and our script watched only the old one. Found with
   gpu-status, stopped with the new gpu-stop.yml. Cost shown: Rs 12.72 and Rs 9.72 (at most Rs 22.44). The script now stops every machine with its label.
 - Notes about other finalists are no longer written here (this repo is public): `docs/pitch/LOG_RIVALS_PRIVATE.md`, not in git.
+
+### 15 Dec, 17:05 to 17:45 IST: capture app 1.0.22 for the 20-minute take (owner: safe on the phone, our final recipe, live coverage, focus while filming)
+
+**Done (both recorders, "Record a room" and live coverage, unless said otherwise)**
+- **Saving:** a take is a folder `Movies/NAMMA/<date_time>/part_01.mp4, part_02.mp4 ...`, a new file every 400 MB with no stop in between.
+  It is in the app's list from the first second; an interrupted take comes back as "saved". The app never deletes these videos.
+  STOP needs two taps; the app stops by itself before the phone is full. Upload now or later; several files go up as one take.
+- **Flicker after LOCK (owner's find):** our 1/500 s shutter under 50 Hz room lights. Now 1/100 s (1/120 at 60 Hz), ISO up to 6400,
+  1/50 s with a warning when too dark. Guide: quarter turn in 4 s, laps at eye level, tilted down, tilted up.
+- **LOCK** fixes exposure, colour and focus together, before or after REC. While filming: **Unlock focus**, then tap the picture (or go
+  close and tap LOCK FOCUS); **Undo focus** brings the old focus back. Exposure and colour stay locked.
+- **Live coverage** now uses ARCore's shared camera with ARCore's own streams, so the camera settings are ours (the 16 Nov failure came
+  from adding a recorder stream). A phone that refuses it falls back to ARCore alone, without focus control. 1080p, 40 Mbps.
+- **Recipe:** new default preset `final` in `v3/PIPELINE.json`: run 7's recipe (1,440 px, 1.5 M splats, `fbg+dense+prior`, 420 frames per
+  5 min, at most 1,000; 77 steps per view) plus run 8's 7,000-step preview beside it; the better one on held-out photos ships. The app
+  sends its jobs to `round3/finale`; `v3/inbox.py` joins the files of a take and stops if a frame is missing.
+
+**Measured**
+- Normal recorder, 4K, earlier build (1/500 s): first file closed at 398 MB / 50.9 s, recording went on in the second; longest gap between
+  frames inside a file 33 ms. Continuity across the change of file was not measured.
+- Live coverage, first build of it (before Undo): LOCK gave 1/100 s, ISO 1223; focus freed, tapped and locked again while filming, with
+  exposure unchanged. Brightness swing per picture line between frames: mean 0.3 %, max 1.6 % (normal recorder at 1/500 s: 13.5 / 15.7 %).
+  Different scenes, the new one with daylight, so this is not a strict before/after.
+- That recording: 1,423 frames in 68.6 s = **about 21 frames a second, not 30**; the preview ran at 30 when not recording. Cause not
+  found; heat is a guess (42 °C, Android thermal status 3 = severe).
+- CI run 49536019809: a take of 3 made-up files uploaded, interrupted, resumed and joined: 540 of 540 frames.
+
+**Not tested on a phone**
+- Undo focus, "Unlock focus first, then tap", and LOCK after REC (written after the phone test; they compile, nothing more).
+- The normal recorder since its lock code was moved into the shared `Lens.kt`, including the 1/100 s lock there.
+- The app killed while filming and the recovery; change of file in live coverage; a 20-minute recording; a real take uploaded from the phone.
+- The `final` preset on Kaggle, on any video.
+
+**State:** signed 1.0.22 ("namma-latest") installed over the old one at about 17:37, plus the test copy "NAMMA Capture DEV". Three test takes
+are on the phone in Movies/NAMMA (17-15-36, 17-23-31, 17-29-45); 17-23-31 may be the owner's, ask before deleting.
+
+**Correction:** where this log says our best room (switch room, run 7) was filmed with locked exposure: it was filmed in live coverage, which
+had automatic exposure then.
+
+**Next:** 1-minute trial on the phone (REC, LOCK, Unlock focus, tap, Undo focus, STOP, play from Gallery), then kill-and-recover, then the long
+take. After the upload: check that the inbox run starts on `round3/finale` with preset `final`.
