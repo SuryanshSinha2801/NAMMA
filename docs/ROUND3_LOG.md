@@ -2080,3 +2080,19 @@ recipe (run 7) adds were on: dense start points, room prior (flat floor/ceiling,
 room and lens differ too, so how much is the recipe and how much the footage is not measured. The held-out dB did not show it: those
 photos lie on the filmed path. **So the A/B ranks step counts and growth rules of the bare trainer only; it is no reason to change
 the venue recipe. The "set the venue to 30,000 steps" proposal is withdrawn; run 7's recipe stays as it is.**
+
+**Generative fix (NVIDIA Fixer) on unseen angles: finished, dropped** (free Kaggle T4, 102.7 min, floater run 49472903601; run 1
+crashed in our training for a missing fused_ssim). Hotel room #44, 64 photos hidden in 4 stretches, base MCMC 20k steps / 1.5 M
+splats, then 3 rounds of about 100 repaired off-path views, 1,500 steps each:
+| | PSNR | worst quarter | SSIM | LPIPS alex | photos better (PSNR / LPIPS) |
+|---|---|---|---|---|---|
+| base | 21.47 | 18.22 | 0.8557 | 0.3620 | |
+| + Fixer, 3 rounds | 21.66 | 18.28 | 0.8567 | 0.3559 | 36 / 52 of 64 |
+- +0.19 dB, 1.7 % better LPIPS. No control with the same 4,500 extra steps without Fixer, so even that may be plain extra training.
+- Blotches on flat areas of the 4 worst hidden photos (2-16 px unevenness, of 255; photo / base / Fixer): 1.06 / 0.88 / 1.02,
+  1.11 / 1.76 / 1.78, 1.18 / 1.98 / 2.37, 0.92 / 2.52 / 2.11. One worse, one better, one the same; the first is blurred in both.
+- Fixer changed only 2-3 % of the repaired views' pixels: it hardly touches this kind of smudge.
+- NOT looked at by eye: the pictures are in the private dataset (`floater/20261215-0540`); judged by scores and the measurements above.
+- The hidden photos are up to 0.14 brighter or darker than the render, so the absolute PSNR here is mostly exposure, not sharpness.
+- Unseen angles cost about 10 dB against the filmed path (31.6 at the same size, different split and step count): filming every
+  wall, corner and the ceiling is worth far more than any repair afterwards. Not used for the venue.
