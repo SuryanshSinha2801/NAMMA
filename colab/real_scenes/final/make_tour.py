@@ -454,7 +454,7 @@ OVERLAY = """<style>
       if (b.build_minutes) rows.push(['Video to 3D model', hm(b.build_minutes)]);
       if (b.room_m) rows.push(['Size', b.room_m[0] + ' × ' + b.room_m[1] + ' m' + (b.walkable_m2 ? ', ' + b.walkable_m2 + ' m² walkable' : '')]);
       if (b.psnr_db) rows.push(['Picture match to unseen frames', b.psnr_db + ' dB' + (b.splats ? ', ' + (b.splats / 1e6).toFixed(2) + ' M splats' : '')]);
-      rows.push(['Cost', '₹' + (b.cost_inr || 0) + ' (free GPUs, free hosting)']); }
+      rows.push(['Cost', b.cost_inr ? '₹' + b.cost_inr + ' (rented GPU, free hosting)' : '₹0 (free GPUs, free hosting)']); }
     if (A && A.scaled) rows.push(['Scale', 'taped: ' + (A.from.name || 'one length') + ' ' + A.from.taped + ' m']);
     if (A && A.n) rows.push(['Checked against a tape', A.n + ' length' + (A.n > 1 ? 's' : '') + ': mean ' + A.mean_abs_pct + ' %, worst ' + A.worst_cm + ' cm']);
     if (!rows.length) return; const el = document.getElementById('nm-twin'); window.nammaTwin = { build: b, accuracy: A };
@@ -1422,7 +1422,7 @@ def build_facts(info, budget=None, metrics=None, now=None):
     if isinstance(p, (int, float)): out['psnr_db'] = round(float(p), 2)
     if isinstance(metrics.get('heldout_ssim_exposure_fair') or metrics.get('heldout_ssim'), (int, float)): out['ssim'] = round(float(metrics.get('heldout_ssim_exposure_fair') or metrics['heldout_ssim']), 3)
     if isinstance(metrics.get('splats'), (int, float)): out['splats'] = int(metrics['splats'])
-    out.update(cost_inr=0, where='Free cloud GPUs (Kaggle, 2 x T4), started from GitHub Actions; hosted free on Hugging Face',
+    out.update(cost_inr=round(float(os.environ.get('BUILD_COST_INR') or 0)), where=os.environ.get('BUILD_WHERE') or 'Free cloud GPUs (Kaggle, 2 x T4), started from GitHub Actions; hosted free on Hugging Face',
                published=(now or datetime.datetime.now(datetime.timezone.utc)).strftime('%Y-%m-%dT%H:%M:%SZ'))
     return out
 

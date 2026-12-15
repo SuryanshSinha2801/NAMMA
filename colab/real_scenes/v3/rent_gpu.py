@@ -1,0 +1,266 @@
+"""A run of v3/run.py on a rented GPU machine instead of Kaggle (gh_run.py, "backend": "rent"; 15 Dec, the venue's two 4K videos).
+
+Why: Kaggle's T4s have 4 CPU cores, 16 GB of GPU memory and a 12 h limit; the rented machine (GridShare, GPU_API secret: an RTX
+5090 with 32 cores so far) reads 45 minutes of 4K video and trains a venue-sized model in a fraction of the time, and can train
+on whole 4K frames. The job is the SAME v3/run.py: v3/kagglebox.sh makes the machine look like a Kaggle session.
+
+  inputs   big files never pass through this runner or the slow SSH relay: the machine fetches them itself from the private
+           Hugging Face datasets through short-lived signed links made here (no token ever goes to the machine):
+             the videos      hf:<repo>:<job>/video.json  (the inbox format: one or several videos, each in pieces)
+             an earlier prep  <hf user>/namma-v3-out/prep/<name>/shards/*.tar  (frames + cameras: "prep": "<name>")
+           small things go over SSH: run.py with its settings, the code pack, the camera solve's weights
+  outputs  /kaggle/working packed into tar shards on the machine, pulled over several SSH connections at once, unpacked into
+           gh_run.py's out/ (so the tour is built and published on the runner exactly as after a Kaggle job).
+           A prep run (env PREP_STOP=1: frames + cameras only) also puts its shards in the private dataset under prep/<name>/.
+  safety   one-time SSH key (made here, deleted at the end); the machine is ALWAYS stopped, also on errors, when it has not
+           been working for stall_min minutes, and at hard_min (GitHub ends a runner at 6 h); machines the provider moved
+           are found by their label and stopped too. Refused above max_rate.
+Settings (the run's JSON, "rent": {...}): image, min_vram_gb, disk_gb, max_rate, stall_min, hard_min, back_skip, streams."""
+import json, os, shutil, subprocess, sys, time, urllib.request, urllib.error
+from concurrent.futures import ThreadPoolExecutor
+
+V = os.path.dirname(os.path.abspath(__file__)); FIN = os.path.join(os.path.dirname(V), 'final')
+API = 'https://gridshare.in'
+DEF = dict(image='gridshare/ubuntu:latest', wait_min=30, min_vram_gb=30, disk_gb=120, max_rate=95, stall_min=25, hard_min=330, streams=12,
+           back_skip=['images_full/*', 'sfm_work/matches*', 'sfm_work/pairs*', 'sfm_work/sfm/*', 'snapshot/*'])
+FIRST = 'import glob, json, os, shutil, subprocess, sys, time\n'
+LAST = {}                                           # what the last run cost (for the tour's build note)
+
+
+def api(method, path, body=None):
+    req = urllib.request.Request(API + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={'Authorization': f"Bearer {os.environ.get('GPU_API', '')}", 'Content-Type': 'application/json', 'User-Agent': 'namma-rent'})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r: t = r.read().decode(); return r.status, (json.loads(t) if t.strip() else {})
+    except urllib.error.HTTPError as e: return e.code, e.read().decode()[:500]
+    except Exception as e: return 0, f'{type(e).__name__}: {str(e)[:200]}'
+
+
+def brief(m): return {k: m.get(k) for k in ('id', 'status', 'gpu_name', 'gpu', 'vram_gb', 'rate_per_hr_inr', 'total_cost_inr', 'label') if k in m}
+
+
+def machines():
+    L = api('GET', '/v1/instances/')[1]
+    return L if isinstance(L, list) else next((v for v in L.values() if isinstance(v, list)), []) if isinstance(L, dict) else []
+
+
+# ---- signed links (made on the runner, used by the machine)
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k): return None
+
+
+def storage_link(url, token, hops=5):
+    """Where the Hub sends a download of this file: the signed storage link of its first redirect that leaves the Hub.
+    (huggingface_hub's own metadata call returns the Hub address itself for these files, 15 Dec.) The token is sent to the Hub only."""
+    op = urllib.request.build_opener(_NoRedirect)
+    for _ in range(hops):
+        req = urllib.request.Request(url, method='HEAD', headers={'Authorization': f'Bearer {token}'} if token else {})
+        try:
+            with op.open(req, timeout=60) as r: return None                       # answered directly: a small file kept in git, no storage link
+        except urllib.error.HTTPError as e:
+            if e.code not in (301, 302, 303, 307, 308): raise
+            loc = e.headers.get('Location') or ''
+        if loc.startswith('/'): url = 'https://huggingface.co' + loc; continue    # a redirect inside the Hub (renamed repo, cache): ask again
+        if loc.split('/')[2].endswith('huggingface.co'): url = loc; continue
+        return loc
+    return None
+
+
+def hf_links(repo, paths, token):
+    """A signed storage link for each file of a private dataset. The first and last are tried without the token (1 byte), so
+    links that would not work on the machine are found here, before any money is spent."""
+    from huggingface_hub import hf_hub_url
+    out = []
+    for p in paths:
+        loc = storage_link(hf_hub_url(repo, p, repo_type='dataset'), token)
+        assert loc, f'{p}: the Hub gave no storage link (a small text file? those go over SSH)'
+        out.append(loc)
+    for u in (out[:1] + out[-1:]):
+        with urllib.request.urlopen(urllib.request.Request(u, headers={'Range': 'bytes=0-0'}), timeout=60) as r: assert r.status in (200, 206), f'storage link answered {r.status}'
+    return out
+
+
+def video_entry(repo, manifest, token, dirname='namma-in-video'):
+    """The inbox's video.json -> what run.py fetches: each video's pieces, joined on the machine and checked."""
+    from huggingface_hub import hf_hub_download, HfApi
+    if manifest.endswith('.json'):
+        m = json.load(open(hf_hub_download(repo, manifest, repo_type='dataset', token=token, local_dir='rent_dl'))); vids = m.get('videos') or [m]
+    else:                                         # plain video files: "a.mov,b.mov", or a folder ("job/"): its videos in name order
+        fl = [x.strip() for x in manifest.split(',') if x.strip()]
+        if manifest.endswith('/'): fl = sorted(f for f in HfApi(token=token).list_repo_files(repo, repo_type='dataset') if f.startswith(manifest) and f.lower().endswith(('.mov', '.mp4')))
+        assert fl, f'no videos under {manifest}'; vids = [dict(name=os.path.basename(f), parts=[f]) for f in fl]
+    cat = []
+    for k, v in enumerate(vids):
+        ext = os.path.splitext(str(v.get('name') or ''))[1].lower() or '.mp4'
+        cat.append(dict(name=f'video{k + 1:02d}{ext}', size=v.get('size'), sha256=v.get('sha256'), urls=hf_links(repo, v['parts'], token)))
+    return dict(dir=dirname, cat=cat), [dict(name=c['name'], gb=round((c['size'] or 0) / 1e9, 2), pieces=len(c['urls'])) for c in cat]
+
+
+def prep_entry(repo, name, token):
+    """An earlier prep run's shards -> what run.py fetches and unpacks (frames + cameras, in the layout REUSE reads)."""
+    from huggingface_hub import HfApi
+    files = sorted(f for f in HfApi(token=token).list_repo_files(repo, repo_type='dataset') if f.startswith(f'prep/{name}/shards/') and f.endswith('.tar'))
+    assert files, f'no prep run named {name} in the results dataset'
+    return dict(dir=f'namma-prep-{name}', tar=hf_links(repo, files, token)), len(files)
+
+
+def prelude(code, env, fetch):
+    """run.py with this run's settings and input links in front, as gh_run.py prepares it for Kaggle."""
+    assert FIRST in code, 'run.py no longer starts with the import line the settings are placed after'
+    return code.replace(FIRST, FIRST + f'os.environ.update({json.dumps(env)})  # set by rent_gpu.py\n'
+                        + f'NAMMA_FETCH = {json.dumps(json.dumps(fetch))}  # input links (never printed)\n', 1)
+
+
+def shard_plan(files, limit=700e6):
+    """[(path, size)] -> lists of paths, each list at most `limit` bytes (one bigger file gets its own)."""
+    out, cur, n = [], [], 0
+    for p, s in files:
+        if cur and n + s > limit: out.append(cur); cur, n = [], 0
+        cur.append(p); n += s
+    if cur: out.append(cur)
+    return out
+
+
+def run(cfg, env, src, name, kg, say, out, weights=None):
+    """Rent, run, collect, stop. Returns 'complete' or 'error: ...' (the words gh_run.py reads from a Kaggle status)."""
+    assert os.environ.get('GPU_API'), 'add the repository secret GPU_API (GridShare)'
+    tok = os.environ.get('HF_TOKEN'); assert tok, 'HF_TOKEN missing (the inputs are in private datasets)'
+    from huggingface_hub import HfApi
+    hf = HfApi(token=tok); res_repo = f"{hf.whoami()['name']}/namma-v3-out"; R = dict(DEF, **(cfg.get('rent') or {})); T0 = time.time()
+    label = f'namma-run-{name}'; Wd = os.path.abspath('rentw'); shutil.rmtree(Wd, ignore_errors=True)
+    os.makedirs(f'{Wd}/code'); os.makedirs(f'{Wd}/input/namma-code')
+    subprocess.run('git archive --format=tar HEAD colab/real_scenes/final colab/real_scenes/v3 scripts | gzip -9 > ' + f'{Wd}/input/namma-code/code.pack', shell=True, check=True)
+    shutil.copy(f'{V}/kagglebox.sh', f'{Wd}/code/kagglebox.sh'); json.dump(dict(skip=R['back_skip']), open(f'{Wd}/code/back.json', 'w'))
+    WP = 'weights/VGG16-NetVLAD-Pitts30K.mat'; have_w = False
+    if env.get('REUSE') != '1':                                   # the camera solve's NetVLAD weights (530 MB): a private copy the machine
+        try:                                                      # fetches by link (over the SSH relay they took 8 minutes, 15 Dec)
+            if not hf.file_exists(res_repo, WP, repo_type='dataset') and weights:
+                rc, o = kg('datasets', 'download', weights, '-p', 'rent_wts', '--unzip', check=False)
+                mats = [os.path.join(d, f) for d, _, fs in os.walk('rent_wts') for f in fs if f.endswith('.mat')] if rc == 0 else []
+                if mats: hf.upload_file(path_or_fileobj=mats[0], path_in_repo=WP, repo_id=res_repo, repo_type='dataset', commit_message='camera-solve weights (NetVLAD, MIT)')
+            have_w = hf.file_exists(res_repo, WP, repo_type='dataset')
+        except Exception as e: say('weights copy:', type(e).__name__, str(e)[:120])
+        say('camera-solve weights:', 'our private copy, fetched by the machine' if have_w else 'no copy (the machine downloads them itself)')
+    # nothing is rented until every link has been made and tried once
+    def links():
+        f = []; info = {}
+        if src.startswith('hf:') and not (env.get('REUSE') == '1' and env.get('FULL_FROM_VIDEO') != '1'):
+            repo_, path_ = src[3:].split(':', 1); e, vi = video_entry(repo_, path_, tok); f.append(e); info['videos'] = vi
+        if cfg.get('prep'):
+            e, k = prep_entry(res_repo, cfg['prep'], tok); f.append(e); info['prep'] = f"{cfg['prep']} ({k} shards)"
+        if have_w: f.append(dict(dir='namma-weights', files=[[os.path.basename(WP), hf_links(res_repo, [WP], tok)[0]]]))
+        return f, info
+    fetch, info = links(); say('inputs the machine fetches itself:', info); assert fetch, 'nothing to fetch: name a video (source hf:...) or a prep run'
+
+    key = os.path.abspath('rentkey'); [os.remove(x) for x in (key, key + '.pub') if os.path.exists(x)]
+    subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', label, '-f', key], check=True)
+    pub = open(key + '.pub').read().strip(); kid = iid = None; t_run = None; result = 'error: not started'
+    SSH = lambda port, alias: ['ssh', '-i', key, '-p', str(port), '-o', f'HostKeyAlias={alias}', '-o', 'CheckHostIP=no', '-o', 'StrictHostKeyChecking=accept-new',
+                               '-o', 'ServerAliveInterval=30', '-o', 'ConnectTimeout=30', '-o', 'BatchMode=yes', 'root@relay.gridshare.in']
+    try:
+        st, k = api('POST', '/buyers/ssh-keys/', dict(label=label, public_key=pub)); kid = k.get('id') if isinstance(k, dict) else None; say('ssh key added:', st)
+        for k in range(max(1, int(R.get('wait_min', 30)))):                                       # 15 Dec: "no NVIDIA GPU available right now, try again shortly"
+            st, m = api('POST', '/v1/instances/', dict(image=R['image'], label=label, gpu_count=1, min_vram_gb=R['min_vram_gb'], disk_gb=R['disk_gb'], ssh_pubkey=pub, env={}, exposed_ports=[]))
+            if st != 503: break
+            if k % 5 == 0: say(f'no GPU free at the provider (asked {k + 1} times, once a minute, for up to {R.get("wait_min", 30)} min)')
+            time.sleep(60)
+        say('machine requested:', st, brief(m) if isinstance(m, dict) else m)
+        assert st in (200, 201, 202) and isinstance(m, dict) and m.get('id'), f'could not rent: {m}'
+        iid = m['id']
+        for _ in range(60):                                                                    # up to 20 min to start
+            st, m = api('GET', f'/v1/instances/{iid}')
+            if isinstance(m, dict) and m.get('status') in ('running', 'error', 'stopped'): break
+            time.sleep(20)
+        say('machine:', brief(m)); assert m.get('status') == 'running', f'machine did not start: {m.get("status")}'
+        rate = float(m.get('rate_per_hr_inr') or 0); assert rate <= R['max_rate'], f'rate {rate} above max_rate {R["max_rate"]}: refused'
+        sh_ = m['ssh']; ssh = SSH(sh_['port'], sh_['host_key_alias']); t_run = time.time(); sshs = ' '.join(ssh)
+        for _ in range(20):                                                                    # sshd can lag the status
+            if subprocess.run(ssh + ['nvidia-smi -L'], capture_output=True, text=True).returncode == 0: break
+            time.sleep(15)
+        say('GPU:', subprocess.run(ssh + ['nvidia-smi --query-gpu=name,memory.total --format=csv,noheader; nproc; free -g | awk \'/Mem/{print $2" GB RAM"}\'; df -h / | tail -1'],
+                                   capture_output=True, text=True).stdout.strip().replace('\n', ' | '))
+        fetch, _ = links()                                                                     # fresh links: they last about an hour
+        open(f'{Wd}/code/run.py', 'w').write(prelude(open(f'{V}/run.py').read(), env, fetch))
+        t = time.time(); r = subprocess.run(f'tar cf - -C {Wd} . | {sshs} "mkdir -p /root/w && tar xf - -C /root/w"', shell=True)
+        assert r.returncode == 0, 'copy to the machine failed'; say(f'code and settings copied in {(time.time() - t) / 60:.1f} min; job settings', env)
+        os.remove(f'{Wd}/code/run.py')                                                         # it holds the links
+        subprocess.run(ssh + ['nohup bash /root/w/code/kagglebox.sh > /dev/null 2>&1 &'], check=True); say('job started on the machine')
+        # watch: the job's own log (progress bars left out), and whether the machine is working at all (GPU, CPU, growing logs)
+        seen, last_bytes, idle, tick = 0, -1, 0, 0
+        while True:
+            mins = (time.time() - t_run) / 60
+            if mins > R['hard_min']: result = f"error: stopped at the {R['hard_min']} min safety limit (GitHub's runner limit)"; break
+            time.sleep(60); tick += 1
+            look = ("cat /root/w/out/log.txt /root/w/out/run.log 2>/dev/null | tr '\\r' '\\n' | grep -a -v -E 'it/s|s/it|%\\|' | tail -n +" + str(seen + 1) + " | head -400;"
+                    " echo __GPU__ $(nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader,nounits | head -1);"
+                    " echo __LOAD__ $(cut -d' ' -f1 /proc/loadavg);"
+                    " echo __BYTES__ $(cat /root/w/out/*.log /kaggle/temp/v3/*.log 2>/dev/null | wc -c);"
+                    " if test -f /root/w/out/DONE; then echo __DONE__; fi")
+            r = subprocess.run(ssh + [look], capture_output=True, text=True)
+            if r.returncode: say('could not reach the machine:', r.stderr[-150:]); continue
+            get = lambda tag: next((x[len(tag):].strip() for x in r.stdout.splitlines() if x.startswith(tag)), '')
+            lines = [x for x in r.stdout.splitlines() if x.strip() and not x.startswith('__')]
+            for x in lines: print('   machine', x[:300], flush=True)
+            seen += len(lines)
+            if '__DONE__' in r.stdout: result = 'done'; break
+            g = get('__GPU__').replace(',', ' ').split(); util = int(g[0]) if g and g[0].isdigit() else -1; b = int(get('__BYTES__') or 0)
+            try: load = float(get('__LOAD__') or 0)
+            except ValueError: load = 0.0
+            working = util >= 5 or b != last_bytes or load > 1.5; idle = 0 if working else idle + 1; last_bytes = b
+            if tick % 5 == 0:
+                cost = (api('GET', f'/v1/instances/{iid}')[1] or {}).get('total_cost_inr') if True else None
+                print(f'   watch {mins:5.0f} min  GPU {util:>3} %  mem {g[1] if len(g) > 1 else "?"} MiB  CPU load {load}  cost so far Rs {cost}', flush=True)
+            if idle >= R['stall_min']: result = f"error: stopped, the machine did nothing for {R['stall_min']} min (GPU idle, CPU idle, logs not growing)"; break
+        # outputs: shards made by the machine, pulled over several connections
+        os.makedirs(out, exist_ok=True); bk = os.path.abspath('rent_back'); shutil.rmtree(bk, ignore_errors=True); os.makedirs(bk)
+        if result != 'done':                                                                   # stopped by us: pack what there is
+            subprocess.run(ssh + ['cd /kaggle/working 2>/dev/null && python3 /root/w/code/pack.py'], capture_output=True, text=True, timeout=1200)
+        subprocess.run(f'{sshs} "tar cf - -C /root/w/out ." | tar xf - -C {bk}', shell=True)
+        for f in ('done.json', 'run.log', 'setup.log', 'log.txt'):
+            if os.path.exists(f'{bk}/{f}'): shutil.copy(f'{bk}/{f}', f'{out}/rent_{f}' if f != 'run.log' else f'{out}/run.log')
+        ls = subprocess.run(ssh + ['ls -l /root/w/back/part.* 2>/dev/null | awk \'{print $5, $9}\''], capture_output=True, text=True).stdout.split('\n')
+        shards = sorted((x.split()[1], int(x.split()[0])) for x in ls if len(x.split()) == 2); t = time.time()
+        def pull(s):
+            dst = f'{bk}/{os.path.basename(s[0])}'
+            for k in range(5):
+                r_ = subprocess.run(f'{sshs} "cat {s[0]}" > {dst}', shell=True)
+                if r_.returncode == 0 and os.path.getsize(dst) == s[1]: return True
+                time.sleep(10)
+            return False
+        with ThreadPoolExecutor(int(R['streams'])) as ex: got = list(ex.map(pull, shards))
+        gb = sum(s[1] for s in shards) / 1e9; dt = max(time.time() - t, 1)
+        say(f'outputs pulled: {sum(got)} of {len(shards)} parts, {gb:.2f} GB in {dt / 60:.1f} min ({gb * 1000 / dt:.1f} MB/s over {R["streams"]} connections)')
+        if shards and all(got): subprocess.run('cat ' + ' '.join(f'{bk}/{os.path.basename(s[0])}' for s in shards) + f' | tar xf - -C {out}', shell=True)
+        done = json.load(open(f'{bk}/done.json')) if os.path.exists(f'{bk}/done.json') else {}
+        if result == 'done': result = 'complete' if done.get('rc') == 0 and all(got) else f"error: run.py ended with exit {done.get('rc')}" if all(got) else 'error: some outputs could not be pulled'
+        if result == 'complete' and env.get('PREP_STOP') == '1' and os.path.exists(f'{out}/prep.json'):      # frames + cameras for later runs
+            pn = str(cfg.get('prep_name') or name); sd = os.path.abspath('rent_shards'); shutil.rmtree(sd, ignore_errors=True); os.makedirs(sd)
+            for s in shards: shutil.move(f'{bk}/{os.path.basename(s[0])}', f'{sd}/{os.path.basename(s[0])}.tar')   # parts of ONE tar stream, in name order
+            hf.create_repo(res_repo, repo_type='dataset', private=True, exist_ok=True)
+            hf.upload_folder(folder_path=sd, path_in_repo=f'prep/{pn}/shards', repo_id=res_repo, repo_type='dataset', commit_message=f'prep {pn}')
+            for f in ('prep.json', 'sfm_report.json', 'source.json', 'pick.json'):
+                if os.path.exists(f'{out}/{f}'): hf.upload_file(path_or_fileobj=f'{out}/{f}', path_in_repo=f'prep/{pn}/{f}', repo_id=res_repo, repo_type='dataset')
+            say(f'PREP STORED as "{pn}": {len(shards)} parts, {gb:.2f} GB (private results dataset, prep/{pn})')
+    except Exception as e:
+        result = f'error: {type(e).__name__}: {str(e)[:300]}'; say('RENT FAILED:', result)
+    finally:
+        if iid:
+            try: LAST['cost_inr'] = float((api('GET', f'/v1/instances/{iid}')[1] or {}).get('total_cost_inr') or 0); say('cost of this machine: Rs', LAST['cost_inr'])
+            except Exception: pass
+            for _ in range(5):
+                try: say('MACHINE STOPPED:', api('DELETE', f'/v1/instances/{iid}')[0]); break
+                except Exception as e: say('stop call failed, again:', str(e)[:100]); time.sleep(10)
+        try:                                       # the provider can move a job to a new machine id with the same label: stop those too
+            for _ in range(5):
+                live = [x for x in machines() if str(x.get('label', '')).startswith(label) and x.get('status') not in ('stopped', 'error', 'deleted', 'terminated')]
+                if not live: say('no machine of this job is left running'); break
+                for x in live: say('stopping', str(x.get('id'))[:8], x.get('status'), api('DELETE', f"/v1/instances/{x['id']}")[0])
+                time.sleep(15)
+            else: say('CHECK THE MACHINES BY HAND (gpu-status / gpu-stop): one still shows as running')
+        except Exception as e: say('CHECK THE MACHINES BY HAND:', str(e)[:100])
+        if kid: say('ssh key removed:', api('DELETE', f'/buyers/ssh-keys/{kid}')[0])
+        for x in (key, key + '.pub'):
+            if os.path.exists(x): os.remove(x)
+        shutil.rmtree(Wd, ignore_errors=True)
+        if t_run: say(f'machine time ~{(time.time() - t_run) / 60:.0f} min; run: {result}')
+    return result

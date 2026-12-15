@@ -116,7 +116,35 @@ def probe(video):
                 dur=float(j.get('format', {}).get('duration') or 0))
 
 
-def join_videos(videos, out, long_side=1440, say=print):
+def count(video):
+    """(frames, frames per second) of a video, or of a list of videos written by join_videos(link=True). From the files' own
+    index (ffprobe), not by reading every packet: 30 GB of 4K would take minutes. OpenCV cannot open a list at all."""
+    import json, subprocess
+    def one(v):
+        r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=nb_frames,avg_frame_rate,r_frame_rate',
+                            '-of', 'json', v], capture_output=True, text=True)
+        s_ = json.loads(r.stdout)['streams'][0]; fr = lambda x: (lambda a, b: float(a) / float(b) if float(b) else 0.0)(*(x or '0/1').split('/'))
+        n = int(s_.get('nb_frames') or 0)
+        if not n:
+            r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=nb_read_packets',
+                                '-of', 'json', v], capture_output=True, text=True); n = int(json.loads(r.stdout)['streams'][0]['nb_read_packets'])
+        return n, fr(s_.get('avg_frame_rate')) or fr(s_.get('r_frame_rate')) or 30.0
+    parts = listed(video)
+    if not parts: return one(video)
+    got = [one(v) for v in parts]; return sum(n for n, _ in got), got[0][1]
+
+
+def listed(video):
+    """The videos a join_videos(link=True) list names (full paths), [] for a plain video file."""
+    try:
+        with open(video, 'rb') as f: head = f.read(64)
+    except OSError: return []
+    if not head.startswith(b'ffconcat version'): return []
+    d = os.path.dirname(os.path.abspath(video))
+    return [os.path.join(d, ln.split(None, 1)[1].strip().strip("'")) for ln in open(video).read().splitlines() if ln.startswith('file ')]
+
+
+def join_videos(videos, out, long_side=1440, say=print, link=False):
     """Several videos of one venue (one per wing, CAPTURE_GUIDE row 4) -> one video, in the order given, so frame picking, the
     camera solve and everything after see one walk (12 Dec). Same phone, same settings: the streams are copied as they are (no
     quality lost, seconds). Different sizes, codecs or rotation: each is re-encoded to the first one's size (the T4's NVENC
@@ -135,6 +163,17 @@ def join_videos(videos, out, long_side=1440, say=print):
         r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst.name, *extra, out], capture_output=True, text=True)
         d = (probe(out) or {}).get('dur', 0) if r.returncode == 0 else 0
         return abs(d - t) <= max(1.0, 0.02 * t), (r.stderr or '')[-300:]
+    if same and link:                                 # 15 Dec, two 15 GB videos: no second copy. A list ffmpeg reads as one video
+        lp = os.path.splitext(out)[0] + '.ffconcat'; d = os.path.dirname(os.path.abspath(lp)); names = []
+        for n, v in enumerate(videos):                # (names beside the list, plain characters only: ffmpeg's own safety rule)
+            nm = f'part{n + 1:02d}{os.path.splitext(v)[1].lower() or ".mp4"}'; dst = os.path.join(d, nm)
+            if os.path.lexists(dst): os.remove(dst)
+            os.symlink(os.path.abspath(v), dst); names.append(nm)
+        open(lp, 'w').write('ffconcat version 1.0\n' + ''.join(f"file {nm}\nduration {i['dur']:.6f}\n" for nm, i in zip(names, info)))   # lengths: ffmpeg then knows the whole length and can seek
+        d_ = (probe(lp) or {}).get('dur', 0)
+        if abs(d_ - t) <= max(1.0, 0.02 * t):
+            say(f'{len(videos)} videos read as one, nothing copied: {t / 60:.1f} min'); return dict(video=lp, parts=parts, copied=True, linked=True)
+        say('reading the videos as one list failed, joining them into one file')
     if same:
         ok, err = concat(videos, ['-map', '0:v:0', '-c', 'copy'])
         if ok: say(f'joined {len(videos)} videos as they are: {t / 60:.1f} min'); return dict(video=out, parts=parts, copied=True)

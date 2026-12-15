@@ -55,7 +55,7 @@ EDITS = [
      '                    (torch.arange(width, device=self.device) + 0.5 + (_nm_off[1] if _nm_off else 0)) / (_nm_off[3] if _nm_off else width),\n'),
     ('            masks = data["mask"].to(device) if "mask" in data else None\n            height, width = pixels.shape[1:3]\n\n            torch.cuda.synchronize()\n',
      '            masks = data["mask"].to(device) if "mask" in data else None\n'
-     '            if os.environ.get("NM_CROP") and masks is None:  # fast_patch: held-out frames scored at L px like the other runs\n'
+     '            if (os.environ.get("NM_CROP") or os.environ.get("NM_EVAL_L")) and masks is None:  # fast_patch: held-out frames scored at L px like the other runs\n'
      '                import fast_patch; pixels, Ks, _ = fast_patch.shrink(pixels, Ks, fast_patch.base_scale(pixels.shape[1:3]))\n'
      '            height, width = pixels.shape[1:3]\n\n            torch.cuda.synchronize()\n'),
 ]
@@ -118,7 +118,7 @@ def crop_plan(max_steps, spec=None):
 
 def base_scale(hw, L=None):
     """Scale that brings a frame of size hw down to L px on its long side (never up)."""
-    L = L or int((os.environ.get('NM_CROP') or '0:0:1440').split(':')[2]); return min(1.0, L / max(hw))
+    L = L or int(os.environ.get('NM_EVAL_L') or (os.environ.get('NM_CROP') or '0:0:1440').split(':')[2]); return min(1.0, L / max(hw))
 
 
 def crop_step(pixels, Ks, step, plan, pts=None, tries=8, rng=None):
@@ -165,6 +165,7 @@ def recipe(kind, steps, fused=True, dense=None, full=None):
       thin<k>      train on every k-th training frame                           cache  frames kept in memory
       ppisp        PPISP camera model instead of the colour grid (the grid if PPISP is not installed)
       res<s>_<f>   s of full size for the first f of the steps                  dense  dense start points (if they were made)
+      full         train on the video's own full-size frames (run.py FULL_RES / a prep run's images_full), whole frames
     Returns None for a kind without any of them (the stock recipe), else env (text for the command line), flags, grid (the
     colour-grid flag), scaler (for --steps-scaler with --max-steps NOMINAL: exactly `steps` steps), notes, and data (the data
     folder with full-size frames when a crop token uses it, else None). `full`: that folder, if run.py made one."""
@@ -188,6 +189,10 @@ def recipe(kind, steps, fused=True, dense=None, full=None):
             if not full: notes.append('no full-size frames: whole frames only')
             elif 'ppisp' in kind.split('+'): notes.append('crops are not wired into PPISP: whole frames only')
             else: env['NM_CROP'] = f"{int(P)}:{float(f)}:{int(os.environ.get('LONG') or 1440)}"; data = full
+        elif t == 'full':                        # whole full-size frames from the first step (15 Dec: 4K video, rented 32 GB card)
+            fast = True
+            if full: data = full; env['NM_EVAL_L'] = str(int(os.environ.get('LONG') or 1440))   # held-out scores at the usual size: comparable with the
+            else: notes.append('no full-size frames: trained at the usual size')                # other runs, and the colour-matched score's solver fails on 8 M pixels
         elif t.startswith('res') and '_' in t:
             fast = True; s, f = t[3:].split('_'); env['NM_RES'] = f'{float(s)}:{float(f)}'
         elif t == 'dense':

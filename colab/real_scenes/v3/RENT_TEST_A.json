@@ -1,0 +1,26 @@
+{
+ "n": 1,
+ "backend": "rent",
+ "source": "hf:anasrazy/namma-inbox:twovid-20261213/",
+ "kernel": "namma-rent",
+ "prep_name": "test-twovid",
+ "places": "off",
+ "rent": {
+  "disk_gb": 60,
+  "hard_min": 100,
+  "stall_min": 20,
+  "min_vram_gb": 20,
+  "wait_min": 45
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "PREP_STOP": "1",
+  "FAST": "1",
+  "NFRAMES": "auto",
+  "LONG": "1440",
+  "SFM_CAP": "150",
+  "JOIN_COPY_GB": "0",
+  "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
+ },
+ "scene": "TEST of the rented-machine path (15 Dec), part A: frames + cameras only, from the two short 4K station videos of 13 Dec, stored as prep 'test-twovid'. Proves: signed links, the machine fetching and joining videos, two videos read as one, the camera solve on an RTX 50 card, shards back, machine stopped."
+}

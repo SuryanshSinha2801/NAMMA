@@ -59,9 +59,24 @@ if globals().get('NAMMA_FETCH'):
         _d = f"{INP}/{_x['dir']}"
         if 'zip' in _x:
             _get(_x['zip'], f'{_d}.zip'); shutil.unpack_archive(f'{_d}.zip', _d); os.remove(f'{_d}.zip'); _n += 1
-        else:
-            with ThreadPoolExecutor(16) as _p: list(_p.map(lambda f: _get(f[1], f"{_d}/{f[0]}"), _x['files']))
-            _n += len(_x['files'])
+        elif 'cat' in _x:                        # 15 Dec: a big video kept as pieces (the venue's 4K videos): piece after piece onto one file
+            import hashlib
+            for _f in _x['cat']:
+                _dst = f"{_d}/{_f['name']}"; os.makedirs(os.path.dirname(_dst), exist_ok=True); _h = hashlib.sha256()
+                with open(_dst, 'wb') as _o:
+                    for _k, _u in enumerate(_f['urls']):
+                        _get(_u, f'{_dst}.piece')
+                        with open(f'{_dst}.piece', 'rb') as _p:
+                            for _b in iter(lambda: _p.read(8 << 20), b''): _o.write(_b); _h.update(_b)
+                        os.remove(f'{_dst}.piece')
+                assert os.path.getsize(_dst) == (_f.get('size') or os.path.getsize(_dst)), f"{_f['name']}: the pieces do not add up to the video's size"
+                assert not _f.get('sha256') or _h.hexdigest() == _f['sha256'], f"{_f['name']}: the joined video differs from the one uploaded"
+                _n += 1
+        elif 'tar' in _x:                        # an earlier prep run's frames + cameras (v3/rent_gpu.py): ONE tar stream in parts, in this order
+            os.makedirs(_d, exist_ok=True)
+            with ThreadPoolExecutor(8) as _p: list(_p.map(lambda ku: _get(ku[1], f'{_d}.part{ku[0]:04d}'), list(enumerate(_x['tar']))))
+            _parts = ' '.join(f'{_d}.part{_k:04d}' for _k in range(len(_x['tar'])))
+            subprocess.run(f'cat {_parts} | tar xf - -C {_d} && rm -f {_parts}', shell=True, check=True, executable='/bin/bash'); _n += len(_x['tar'])
     say(f'inputs fetched: {_n} files, {sum(os.path.getsize(os.path.join(a, f)) for a, _, fs in os.walk(INP) for f in fs) / 1e9:.2f} GB in {time.time() - _t:.0f} s')
 INP = os.environ.get('NAMMA_INPUT', '/kaggle/input')
 REF = os.environ.get('NAMMA_REF', 'claude/wonderful-cori-i3fn41')                           # a test run can take the code of another branch
@@ -102,18 +117,21 @@ if os.environ.get('FAST') == '1' and not glob.glob(f'{INP}/**/gsplat_ext.tgz', r
     # no stored build of gsplat's CUDA code (speed run 1: 322 s of compiling AFTER the camera solve): compile it here, behind the
     # installs, while the frames are read and the cameras solved. The same call further down then takes seconds.
     deps += f'; python {F}/gsplat_warm.py'
+PREP_STOP = os.environ.get('PREP_STOP') == '1'   # 15 Dec: frames + cameras only (and the full-size frames), then stop: training runs elsewhere
+if PREP_STOP: deps = 'true'
 dep_proc = subprocess.Popen(deps, shell=True, executable='/bin/bash', stdout=open(f'{W}/deps.log', 'w'), stderr=subprocess.STDOUT)
 # FAST=1 (preset 'fast', plan of 26 Nov): a room in minutes. At most FAST_FRAMES frames for a 5-minute walk, one short
 # training with the fast recipe (final/fast_patch.py), a mesh from 100 cameras, mesh and object layer side by side.
 FAST = os.environ.get('FAST') == '1'
 if FAST: os.environ.setdefault('MESH_CAMS', '100'); os.environ.setdefault('MESH_VOXELS', '384')
+SFM_TORCH = os.environ.get('SFM_TORCH') or 'torch==2.1.2 torchvision==0.16.2 --index-url https://download.pytorch.org/whl/cu118'   # an RTX 50 card needs cu128 builds
 E = f'{W}/sfmenv/bin/python'; P = f'--python {E}'                                           # the camera solve's own Python (hloc)
 SFM_SETUP = (f'pip -q install uv 2>&1 | tail -1; unset UV_SYSTEM_PYTHON UV_PYTHON PIP_TARGET; uv venv -q -p 3.10 {W}/sfmenv && '
-             f'uv pip install -q {P} torch==2.1.2 torchvision==0.16.2 --index-url https://download.pytorch.org/whl/cu118 > {W}/sfm_pip.log 2>&1; '
+             f'uv pip install -q {P} {SFM_TORCH} > {W}/sfm_pip.log 2>&1; '
              f'git clone -q --recursive https://github.com/cvg/Hierarchical-Localization {W}/hloc && '
              f'uv pip install -q {P} "numpy<2" -e {W}/hloc "lightglue @ git+https://github.com/cvg/LightGlue" >> {W}/sfm_pip.log 2>&1; tail -3 {W}/sfm_pip.log')
 SFM_ENV = None                                   # FAST: installed while the frames are read (it was ~8 min of waiting before each solve)
-if FAST and os.environ.get('REUSE') != '1':
+if (FAST or PREP_STOP) and os.environ.get('REUSE') != '1':
     SFM_ENV = subprocess.Popen(SFM_SETUP, shell=True, executable='/bin/bash', stdout=open(f'{W}/sfm_env.log', 'w'), stderr=subprocess.STDOUT)
 
 def hf_token():
@@ -176,7 +194,8 @@ def joined(vids):
     """One video as it is; several (one per wing, 12 Dec) joined in name order into one walk (frames.join_videos)."""
     if len(vids) == 1: return vids[0]
     import frames as fr_; say('videos:', [os.path.basename(v) for v in vids])
-    j = fr_.join_videos(vids, f'{W}/joined.mp4', int(os.environ.get('LONG', 1440)), say=say)
+    big = sum(os.path.getsize(v) for v in vids) > float(os.environ.get('JOIN_COPY_GB', 4)) * 1e9     # 15 Dec: 30 GB is not copied
+    j = fr_.join_videos(vids, f'{W}/joined.mp4', int(os.environ.get('LONG', 1440)), say=say, link=big)
     json.dump(dict(source=[os.path.basename(v) for v in vids], parts=j['parts'], copied=j['copied']), open(f'{O}/source.json', 'w')); return j['video']
 
 def attached(name):
@@ -219,6 +238,22 @@ if REUSE:
     hits = glob.glob(f'{INP}/**/sparse/0/images.bin', recursive=True); assert hits, 'REUSE: no sparse/0/images.bin under /kaggle/input'
     R0 = os.path.dirname(os.path.dirname(os.path.dirname(hits[0]))); assert os.path.isdir(f'{R0}/images'), f'REUSE: no images/ in {R0}'
     t_fr = t_sfm = time.time(); VTOT = 0; frames_min = sfm_min = 0.0; n = take(int(os.environ.get('THIN', '1')))['frames']
+    if os.path.isdir(f'{R0}/images_full'):                                                  # 15 Dec: the same frames at the video's own size
+        os.makedirs(f'{DFULL}/images', exist_ok=True); k_ = 0
+        for nm in os.listdir(f'{D}/images'):
+            if os.path.exists(f'{R0}/images_full/{nm}'): os.symlink(f'{R0}/images_full/{nm}', f'{DFULL}/images/{nm}'); k_ += 1
+        if k_ == n: os.symlink(f'{D}/sparse', f'{DFULL}/sparse'); say('full-size frames of the earlier run:', k_)
+        else: say(f'only {k_} of {n} frames have a full-size copy: not used'); shutil.rmtree(DFULL, ignore_errors=True)
+    elif os.environ.get('FULL_FROM_VIDEO') == '1' and os.path.exists(f'{R0}/pick.json'):   # the earlier run kept no full-size frames (8 GB over a slow
+        t_fs = time.time(); src = source(); say('full-size frames: read again from', src)   # relay): the same frames again from the video, by the
+        os.makedirs(f'{W}/pick', exist_ok=True); shutil.copy(f'{R0}/pick.json', f'{W}/pick/pick.json')   # video frame numbers the earlier run noted
+        if os.environ.get('FIX_BANDS') != '0':
+            try: frames.find_bands(src)
+            except Exception as e: say('edge check failed:', str(e)[:160])
+        k_, fw, fh = frames.full_size(src, f'{W}/pick', f'{D}/images', f'{DFULL}/images')
+        if k_ == n and max(fw, fh) > LONG * 1.1: os.symlink(f'{D}/sparse', f'{DFULL}/sparse'); say(f'full-size frames: {k_} at {fw}x{fh} in {(time.time() - t_fs) / 60:.1f} min')
+        else: say(f'full-size frames: {k_} of {n} at {fw}x{fh}: not used'); shutil.rmtree(DFULL, ignore_errors=True)
+        CLK.mark('full-size frames', t_fs, frames=k_, size=f'{fw}x{fh}')
 else:
     src = source(); say('source', src)
     VTOT = 0
@@ -226,13 +261,17 @@ else:
     def plan_frames(v):
         """NFRAMES=auto: run 4's density (411 frames from 7398 video frames, one per 18) for any video length."""
         global NFRAMES, VTOT
-        import cv2; cap_ = cv2.VideoCapture(v); VTOT = int(cap_.get(cv2.CAP_PROP_FRAME_COUNT)); fps = cap_.get(cv2.CAP_PROP_FPS) or 30
+        try: VTOT, fps = frames.count(v)                                                      # from the files' own index (also a list of videos)
+        except Exception as e:
+            say('ffprobe could not count the frames, asking OpenCV:', str(e)[:120])
+            import cv2; cap_ = cv2.VideoCapture(v); VTOT = int(cap_.get(cv2.CAP_PROP_FRAME_COUNT)); fps = cap_.get(cv2.CAP_PROP_FPS) or 30
         # run 4's density by walking time (411 frames in 123 s), never more than the camera solve handles in its proven range
         # (31 Oct: 3,470 frames took 7.6 h of SfM and broke into 4 pieces; runs 4 / 6 solved 411 / 900 in minutes)
         # and never more than the solve is predicted to finish in its share of the session (budget.sfm_minutes)
         global FPS, CAP_N
         FPS = fps; CAP_N = min(int(os.environ.get('SFM_MAX', budget.SFM_MAX)), budget.sfm_max_frames(budget.sfm_budget_min(CLK.left_h())))
         if FAST and VTOT > 0: CAP_N = min(CAP_N, budget.fast_frame_cap(VTOT / fps, int(os.environ.get('FAST_FRAMES', 300))))
+        if os.environ.get('SFM_CAP'): CAP_N = int(os.environ['SFM_CAP'])   # 15 Dec, a 45-min venue on a 32-core rented machine: set by hand, beyond the T4's proven 1,000
         if NF.startswith('auto') and VTOT > 0: NFRAMES = budget.frame_count(VTOT / fps, CAP_N)
         say('video frames', VTOT, '-> frames to extract', NFRAMES, f'(camera solve: at most {CAP_N} frames)')
 
@@ -279,10 +318,11 @@ else:
         return os.path.exists(f'{W}/sfm/sfm/images.bin') and os.path.exists(f'{W}/sfm/sfm_report.json')
 
     count = lambda: len(glob.glob(f'{D}/images/*.jpg'))
-    lim = min(budget.sfm_timeout_min(n), max(30.0, CLK.left_h() * 60 * 0.4)); say(f'camera solve: {n} frames, predicted {budget.sfm_minutes(n):.0f} min, limit {lim:.0f} min')
+    LIM = float(os.environ.get('SFM_LIMIT_MIN') or 0)                                        # set by hand for a big solve
+    lim = min(LIM, max(20.0, CLK.left_h() * 60 - 20)) if LIM else min(budget.sfm_timeout_min(n), max(30.0, CLK.left_h() * 60 * 0.4)); say(f'camera solve: {n} frames, predicted {budget.sfm_minutes(n):.0f} min, limit {lim:.0f} min')
     ok = solve(lim); sfm_tries = [dict(frames=n, ok=ok)]
     if not ok and n > 80:                                                                        # out of time: 60 % of the frames
-        n = frames.thin_dir(f'{D}/images', int(n * 0.6)); lim = min(budget.sfm_timeout_min(n), max(30.0, CLK.left_h() * 60 * 0.4))
+        n = frames.thin_dir(f'{D}/images', int(n * 0.6)); lim = min(LIM, max(20.0, CLK.left_h() * 60 - 20)) if LIM else min(budget.sfm_timeout_min(n), max(30.0, CLK.left_h() * 60 * 0.4))
         say(f'camera solve gave no model in its time: again with {n} frames, limit {lim:.0f} min'); ok = solve(lim); sfm_tries.append(dict(frames=n, ok=ok))
     assert ok, 'camera solve failed: no COLMAP model (see the hloc log above)'
     r1 = json.load(open(f'{W}/sfm/sfm_report.json'))
@@ -313,6 +353,9 @@ else:
             else: os.symlink(f'{D}/sparse', f'{DFULL}/sparse'); say(f'full-size frames for crop training: {k} at {fw}x{fh} in {(time.time() - t_fs) / 60:.1f} min')
         except Exception as e: say('full-size frames failed, crops are off:', str(e)[:200]); shutil.rmtree(DFULL, ignore_errors=True)
         CLK.mark('full-size frames', t_fs, frames=k, size=f'{fw}x{fh}')
+        if os.environ.get('KEEP_FULL') == '1' and os.path.isdir(f'{DFULL}/images'):         # for a later run that trains on them
+            shutil.copytree(f'{DFULL}/images', f'{O}/images_full', dirs_exist_ok=True); say('full-size frames kept in the output:', len(os.listdir(f'{O}/images_full')))
+    if os.path.exists(f'{CAND}/pick.json'): shutil.copy(f'{CAND}/pick.json', f'{O}/pick.json')
     shutil.rmtree(CAND, ignore_errors=True)
     sfm_min = round((time.time() - t_sfm) / 60, 1); CLK.mark('cameras', t_sfm, tries=sfm_tries, predicted_min=round(budget.sfm_minutes(n), 1))
     try: shutil.copytree(f'{W}/sfm', f'{O}/sfm_work', dirs_exist_ok=True); shutil.copy(f'{W}/sfm.log', O)   # a retry continues from here
@@ -330,6 +373,10 @@ for x in ('cameras.bin', 'images.bin', 'points3D.bin'): shutil.copy(f'{W}/sfm/sf
 try: shutil.copytree(f'{D}/sparse', f'{O}/sparse', dirs_exist_ok=True); shutil.copytree(f'{D}/images', f'{O}/images', dirs_exist_ok=True)
 except Exception as e: say('could not keep frames + cameras early:', str(e)[:150])
 if not REUSE: R0 = O                                                                       # take(k) thins from the full set
+if PREP_STOP:
+    json.dump(dict(source=SOURCE, sfm=rep, frames=len(os.listdir(f'{O}/images')), full_size=len(os.listdir(f'{O}/images_full')) if os.path.isdir(f'{O}/images_full') else 0,
+                   minutes=round((time.time() - T0) / 60), frames_min=frames_min, sfm_min=sfm_min), open(f'{O}/prep.json', 'w'), indent=1)
+    CLK.note(done=True, minutes=round((time.time() - T0) / 60)); say('PREP DONE', open(f'{O}/prep.json').read()); raise SystemExit(0)
 
 # 3 splats: wait for the dependencies, reuse namma-prep's compiled gsplat if it matches (else it compiles, ~5 min)
 dep_proc.wait(); sh(f'grep -v "^\\s*$" {W}/deps.log | tail -8')
@@ -463,6 +510,28 @@ if os.environ.get('AUTO_STEPS') == '1':     # run 4's recipe for any size (~83.6
         ch = os.environ.get('CHALLENGER', '')                                               # recipe, kept only if it scores better
         if ch: VARIANTS.append(['challenger', steps, cap, ch]); SPS['challenger'] = plan['s_per_step']
     say('training', VARIANTS)
+
+if FASTP and os.environ.get('FIT_H') and not SPEED:   # 15 Dec, a rented card and frames of another size (whole 4K photos): the full
+    # model's splat cap and step count from a 700-step dry run of its own recipe on its own frames, instead of the T4's fixed numbers.
+    # Too much memory: fewer splats. Too slow for the hours given (FIT_H): fewer steps, with every schedule still run to its end.
+    import precheck; t_fit = time.time()
+    v0 = next(v for v in VARIANTS if v[0] == 'full'); kind0 = v0[3] if len(v0) > 3 else 'gs'; cap0 = v0[2]; dry0 = None
+    fr0 = fast_patch.recipe(kind0, v0[1], FBG, DENSE_NPZ, DFULL if os.path.isdir(f'{DFULL}/images') else None) or dict(env='', flags='', grid='--use-bilateral-grid', data=None)
+    precheck.setup(EX, fr0.get('data') or D, W, O, {}, PP); precheck.DEPTH = DEPTH
+    try: gb = float(subprocess.run('nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits', shell=True, capture_output=True, text=True).stdout.split()[0]) / 1024
+    except Exception: gb = 15.0
+    for _ in range(4):
+        dry0 = precheck.bench('fit', '0', cap0, fr0['flags'], env=fr0['env'] + (' ROOM_PRIOR=1' if 'prior' in kind0 else ''), grid=fr0['grid'])
+        pk = max(dry0['peak_mem_gb'].values() or [0])
+        if dry0['ok'] and pk <= 0.86 * gb: break
+        say(f"fit: {cap0} splats " + (f"peak {pk} GB of {gb:.0f}" if dry0['ok'] else f"failed (exit {dry0['exit']})") + ': fewer splats'); cap0 = int(cap0 * 0.75)
+    if not dry0['ok']: raise SystemExit(f"trainer dry run failed even with {cap0} splats (see bench_fit.log): nothing trained")
+    sps0 = dry0['s_per_step'] or 0.3; fits = int(float(os.environ['FIT_H']) * 3600 / budget.MARGIN / sps0); want = v0[1]; steps0 = max(7000, min(want, fits))
+    say(f"FIT: {cap0} splats (asked {v0[2]}), peak {max(dry0['peak_mem_gb'].values() or [0])} GB of {gb:.0f}, {sps0} s/step -> {steps0} steps"
+        + (f" (asked {want}: only {fits} fit {os.environ['FIT_H']} h; the schedules are shortened to match, not cut)" if steps0 < want else f" in about {steps0 * sps0 / 3600:.1f} h"))
+    VARIANTS = [[v[0], steps0, cap0] + list(v[3:]) if v[0] == 'full' else v for v in VARIANTS]; SPS['full'] = sps0
+    json.dump(dict(asked=dict(steps=want, cap=v0[2]), steps=steps0, cap=cap0, s_per_step=sps0, dry=dry0, gpu_gb=round(gb, 1), fit_h=float(os.environ['FIT_H']),
+                   data=fr0.get('data') or D), open(f'{O}/fit.json', 'w'), indent=1); push(f'{O}/fit.json', 'fit.json'); CLK.mark('fit', t_fit, steps=steps0, cap=cap0, s_per_step=sps0)
 
 TRAIN_END = CLK.train_deadline(mesh=MESH)                                                  # trainers stop themselves here (NM_DEADLINE)
 

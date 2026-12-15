@@ -1,0 +1,30 @@
+{
+ "n": 1,
+ "backend": "rent",
+ "source": "prep",
+ "prep": "venue",
+ "kernel": "namma-rent",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "rent": {
+  "disk_gb": 100,
+  "hard_min": 330,
+  "stall_min": 25,
+  "wait_min": 90
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "LONG": "1440",
+  "OBJECTS": "1",
+  "FAST_SPV": "77",
+  "FIT_H": "2.6",
+  "DEADLINE_H": "5.0",
+  "VARIANTS": "[[\"full\", 28000, 4000000, \"fbg+dense+prior\"]]",
+  "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
+ },
+ "scene": "VENUE, step 2a (rented machine): the owner's recipe (run 7: 1,440 px, colour grid on, dense start, room prior, 77 steps per training view) on the venue's frames and cameras (prep 'venue'), up to 4 M splats (checked against the card's memory by a dry run). Then mesh, object layer, tour.",
+ "how": "The safe model. Judge by the tour itself off the filmed path, then held-out PSNR / LPIPS."
+}

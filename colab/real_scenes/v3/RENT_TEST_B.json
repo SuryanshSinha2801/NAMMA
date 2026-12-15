@@ -1,0 +1,32 @@
+{
+ "n": 1,
+ "backend": "rent",
+ "source": "hf:anasrazy/namma-inbox:twovid-20261213/",
+ "prep": "test-twovid",
+ "kernel": "namma-rent",
+ "places": "off",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "rent": {
+  "disk_gb": 60,
+  "hard_min": 110,
+  "stall_min": 20,
+  "min_vram_gb": 20,
+  "wait_min": 45
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "LONG": "1440",
+  "FULL_FROM_VIDEO": "1",
+  "JOIN_COPY_GB": "0",
+  "FIT_H": "0.2",
+  "DEADLINE_H": "1.6",
+  "NO_MESH": "1",
+  "VARIANTS": "[[\"full\", 4000, 600000, \"fbg+dense+prior+full\"]]",
+  "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
+ },
+ "scene": "TEST of the rented-machine path, part B: whole-4K training from prep 'test-twovid' (frames read again from the two videos), a few thousand steps, then the tour. Proves the 4K path end to end; the model itself is not for viewing."
+}
