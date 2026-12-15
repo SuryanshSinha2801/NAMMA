@@ -372,7 +372,7 @@ OVERLAY = """<style>
     g.className = 'sse-settingsGroup'; g.id = 'nm-qgrp'; r1.className = 'sse-settingsRow'; r2.className = 'sse-settingsRow nm-qrow';
     a.style.cursor = 'default'; a.textContent = 'Picture quality'; b.id = 'nm-qv'; b.style.cssText = 'cursor:default;font-size:12px';
     b.textContent = NQ.pick === 'auto' ? 'Auto: ' + NQ.level : cap1(NQ.level); r1.append(a, b);
-    ['auto', 'low', 'balanced', 'high'].forEach((p) => { const x = document.createElement('button'); x.textContent = cap1(p); x.title = { auto: 'Fits this device and keeps it smooth', low: 'Half resolution: for small phones', balanced: 'Full resolution', high: 'Full resolution, best detail: for strong computers' }[p];
+    ['auto', 'low', 'balanced', 'high'].forEach((p) => { const x = document.createElement('button'); x.textContent = cap1(p); x.title = { auto: 'Fits this device and keeps it smooth', low: 'Fastest: half resolution', balanced: 'Full resolution', high: 'Full resolution, best detail: for strong computers' }[p];
       if (p === NQ.pick) x.className = 'nm-on'; x.onclick = (e) => { e.stopPropagation(); if (p !== NQ.pick) setLevel(p); }; r2.append(x); });
     g.append(r1, r2); sp.insertBefore(g, sp.firstChild);
     sp.querySelectorAll('.sse-settingsRow').forEach((r) => { if (/^\s*Performance Mode/i.test(r.textContent || '')) r.style.display = 'none'; }); };   // one quality control, ours (the level sets that switch)
@@ -395,7 +395,7 @@ OVERLAY = """<style>
       if (fps < 24) { good = 0; if (level !== 'low') { if (++bad >= 2) to('low', 'Picture quality lowered to keep it smooth. Change it in Settings (gear).'); }
         else if (fps < 20 && window.nammaLite && window.nammaModel === 'full' && ++slow >= 3) {   // half resolution was not enough: the lighter model
           slow = 0; try { sessionStorage.setItem('nammaModel', 'lite'); } catch (e) {} say('Switching to a lighter version of the room to keep it smooth…'); setTimeout(() => location.reload(), 1500); } }
-      else { bad = 0; slow = 0; if (fps > 50 && level === 'low' && !tried) { if (++good >= 5) { tried = true; to('balanced'); } } else good = 0; } };
+      else { bad = 0; slow = 0; if (fps > 50 && level === 'low' && !tried && !NQ.fast) { if (++good >= 5) { tried = true; to('balanced'); } } else good = 0; } };
     requestAnimationFrame(tick); }
   // Jump height (owner, 31 Oct: "on phone it sometimes jumps little"): while moving, the capsule brushes walls and furniture, and the
   // viewer reads any downward push-out as a ceiling and cancels the jump. Same check, but a ceiling only when the push is mostly
@@ -1269,17 +1269,20 @@ def head(html, fmt, bud=4, levels=False, poster=None):
     # 'auto' (default) = the device's level, lowered by the page itself if the frame rate stays low (OVERLAY: governor, kept
     # for the browser session). The visitor's own choice (Settings > Picture quality, or ?q=low|balanced|high|auto) is kept
     # in localStorage 'nammaLevel'. Touch devices still get gaming controls; one help card: ours.
+    # 15 Dec (owner: "optimised by default ... some grains but high fps we used to have early"): TOUR_START=fast makes Auto start every
+    # device on the fast level (half resolution, the default of 17-27 Nov) and stay there; Settings > Picture quality still goes up.
+    fast = os.environ.get('TOUR_START') == 'fast'
     pre += ('var L="balanced",P="auto",D="balanced",M=false;try{var ls=localStorage,ua=navigator.userAgent;'
             'M=/Mobi|Android|iPhone|iPad/.test(ua)||(navigator.maxTouchPoints>1&&/Macintosh/.test(ua));'
             'var mem=navigator.deviceMemory||8,co=navigator.hardwareConcurrency||4;'
-            'D=M?((mem<=4||co<=4)?"low":"balanced"):((co>=8&&mem>=8)?"high":"balanced");'
+            'D=M?((mem<=4||co<=4)?"low":"balanced"):((co>=8&&mem>=8)?"high":"balanced");' + ('D="low";' if fast else '') +
             'P=q.get("q")||ls.getItem("nammaLevel")||"auto";if(!/^(auto|low|balanced|high)$/.test(P))P="auto";'
             'if(q.get("q")&&P!==ls.getItem("nammaLevel")){ls.setItem("nammaLevel",P);sessionStorage.removeItem("nammaAuto");}'
             'L=P==="auto"?(sessionStorage.getItem("nammaAuto")||D):P;if(!/^(low|balanced|high)$/.test(L))L=D;'
             'ls.setItem("quality",{low:"performance",balanced:"default",high:"high"}[L]);'
             'ls.setItem("performanceMode",(L==="low"&&!%s)?"true":"false");'
             'if(ls.getItem("nammaQ")!=="5"){if(M)ls.setItem("gamingControls","true");ls.setItem("controlsPanelOpen","false");ls.setItem("nammaQ","5");}'
-            '}catch(e){}window.nammaQuality={pick:P,level:L,device:D,mobile:M,levels:%s};q.delete("q");'
+            '}catch(e){}window.nammaQuality={pick:P,level:L,device:D,mobile:M,levels:%s' + (',fast:true' if fast else '') + '};q.delete("q");'
             'if(!q.has("hpr"))q.set("hpr",L==="low"?"0":"1");') % (('true', 'true') if levels else ('false', 'false'))
     pre += MODEL_PICK + GAMEPAD_SHIM
     # The viewer draws the room while it streams in (pieces popping in behind the loading bar); hide the 3D view until the

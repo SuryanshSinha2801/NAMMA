@@ -1,8 +1,8 @@
 {
  "run": "20261211-1840",
- "dst": "tour_mirror2",
- "url_name": "tour_mirror2_url.txt",
- "check": false,
+ "dst": "tour_best",
+ "url_name": "tour_best_url.txt",
+ "check": true,
  "prune": false,
  "keep": [
   "20261025-2336-78b302e60a23f66548af",
@@ -18,11 +18,15 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 71,
- "rebuild": false,
- "from": "tour_mirror",
+ "n": 72,
+ "rebuild": true,
+ "from": "tour",
  "how": "",
- "note": "15 Dec: copy of tour_mirror with one fix to 'Mark a mirror': Enter no longer also presses the focused button (which switched marking off after a corner was caught going through the glass). Earlier copies not changed.",
- "head": true,
- "collision": false
+ "note": "15 Dec (owner: latest UI + best model, fast by default as early on): new copy of run 7's switch room: streamed in chunks (first picture 6.5-8.5 s on a throttled phone, against > 60 s for the single file), current page code (flat walking floor, avatar, overview, mark a mirror), every device starts on the fast level; Settings > Picture quality goes up to High. Earlier copies not changed.",
+ "head": false,
+ "collision": false,
+ "format": "lod",
+ "env": {
+  "TOUR_START": "fast"
+ }
 }

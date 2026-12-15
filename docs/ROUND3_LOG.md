@@ -2037,3 +2037,16 @@ solid but without losing the 3DGS effect").**
 - Mesh + splats (arXiv 2506.06988): same picture quality, 18-35 % fewer splats; no claim for unseen angles, no code licence.
 - Depth guide: the paper that says naive depth guides hurt (arXiv 2604.05715, -0.5 dB) also gains +0.1 to +0.3 dB on ScanNet++
   when the guide is used only where the geometry is uncertain. No code licence stated.
+
+### 15 Dec, 11:30 IST: which pipeline for the venue, and the fast default back (owner's question)
+- **Scores on our own pipeline, held-out photos of video-filmed places:** kitchen, no colour grid (run 20) 31.98 dB plain / 31.20 at
+  1280 raw; switch room, no grid (run 21) 30.95 / 30.67; switch room with grid (run 7) 26.95 plain / 30.09 exposure-fair.
+- **Looked at in the browser, turning on the spot:** the kitchen is photo-like along the walk, but turned 100 degrees to the left the
+  window side breaks into blobs (that way was hardly filmed in the clip used). The switch room of run 7, filmed with our app,
+  stays clean in the directions tried, with light streaks on one wall at close range. So coverage while filming decides more than the score.
+- **Recommended for the venue:** NAMMA app capture (locked exposure/white balance/focus) -> run 7's recipe (1,440 px, 28k steps,
+  1.5 M splats, dense start, room prior, colour grid ON: the owner rejected the no-grid walls).
+- **Fast by default:** `TOUR_START=fast` (make_tour.head) starts every device on half resolution, as 17-27 Nov; Settings goes up to
+  High. New copy `tour_best`: run 7's model, streamed, current page. Earlier tours unchanged.
+- Floater test run 1 (Kaggle, free, 49469299641): Fixer loaded and repaired a photo on the T4 (4.1 s); the base training stopped at
+  once because fused-ssim did not build there and the stand-in was not on the path. Fixed, run 2 = 49472903601.
