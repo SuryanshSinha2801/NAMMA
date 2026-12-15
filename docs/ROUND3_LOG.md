@@ -1900,3 +1900,23 @@ whole photo in 1. It loses on coarse errors: blurred 4 px, crop 1 scores 22.0 ag
 shift up to 0.047), and frames 313/321 drop to 24/22 in their detailed square. That is the pattern of an unfinished MCMC run:
 it was cut at 15k of 20k steps, where the learning rate (and MCMC's position noise, which follows it) has not run down, with 4 M
 splats fitting the same 359 photos. Verdict unchanged for the pitch; a full 4K run might close the gap but is not needed.
+
+**Research: how others train splats at 4K (15 Dec, owner asked before any new run).** Read: PennyGS (arXiv 2611.27525, Nov 2026),
+DashGaussian (CVPR 2025, 2503.18402), BoundedGS (2610.34233), Laplacian Frequency Hierarchies (2609.03334), Mip-Splatting (CVPR
+2024), SuperGS (2410.02571), LiteGS repo, LichtFeld Studio repo. (PennyGS table values came through a summarised read: check
+before quoting them in the pitch.)
+- Everyone trains 4K at full resolution for **30k steps with the learning-rate schedule run to the end**; LFH uses 45k at 4K.
+  Nobody cuts a run by the clock. Our 4K run: 15k of 20k, cut. That is the main gap, not resolution.
+- Best published 4K numbers (Tanks&Temples re-extracted at 4K, PennyGS's table, PSNR / SSIM / LPIPS, time on a 4090):
+  LiteGS 24.84 / 0.819 / 0.252, 8 min; PennyGS 24.35 / 0.813 / 0.258, 1.6 min (code not out); LichtFeld Studio 24.21 / 0.821 /
+  **0.236**, 7.4 min; DashGaussian 24.03 / 0.807 / 0.283, 15 min; Taming 23.62; Mip-Splatting 23.34, 87 min; FastGS 23.31.
+- Coarse to fine is the published form of "start low, then 4K" (DashGaussian): resolution rises on a schedule set from each
+  photo's frequency content, the splat count grows with it, the position learning rate is held until full resolution and only
+  then decays. It was faster than its base and +0.3 to +0.4 dB (24.03 against Taming's 23.62 at 4K).
+- No paper shows "train low, show at 4K" beating real 4K training; SuperGS: splats fitted at low resolution "too coarse" for
+  high-resolution views. Mip-Splatting's 3D filter is the fix when you must zoom past the training resolution.
+- Speed: those tools do 30k steps at 4K in about 8 min on a 4090; our gsplat run did 4.7 it/s (20k = 71 min) because it was
+  built for the wrong GPU (9.0 PTX on Blackwell) and fell back to the slow SSIM.
+- Licences: LiteGS = the Inria 3DGS licence (non-commercial, allowed for us with credit); LichtFeld Studio = GPLv3, has MCMC.
+Conclusion: our "1,440 px beats 4K" result reflects a cut-short, slow run, not 4K itself. Proposed next 4K try (not started):
+a full-length run with a 4K-capable trainer, both 1,440 px and 4K scored at full 4K on the same 52 photos.
