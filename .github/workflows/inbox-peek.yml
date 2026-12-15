@@ -1,0 +1,47 @@
+# Read-only look at one job of the app's private inbox and at the results folders made since it started: the capture's own
+# notes (meta.json), the job's stage, and the text files of its results so far (camera solve, time budget, scores).
+# Prints numbers and settings only: never a tour link (this log is public), no pictures. Changes nothing.
+name: inbox-peek
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: inbox job id, e.g. 20261215-121708-e9c3
+        required: true
+      since:
+        description: results folders from this name on, e.g. 20261215-13
+        required: true
+jobs:
+  peek:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Look
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          JOB: ${{ inputs.job }}
+          SINCE: ${{ inputs.since }}
+        run: |
+          pip -q install huggingface_hub
+          python3 - <<'PY'
+          import json, os, re
+          from huggingface_hub import HfApi, hf_hub_download
+          api = HfApi(); me = api.whoami()['name']; job = os.environ['JOB'].strip('/'); since = os.environ['SINCE']
+          def show(repo, path, cut=7000):
+              try: t = open(hf_hub_download(repo, path, repo_type='dataset', local_dir='peek')).read()
+              except Exception as e: print(f'==== {path}: not readable ({type(e).__name__})'); return
+              t = re.sub(r'https?://\S+', '<link hidden>', t)
+              print(f'==== {path} ({len(t)} chars)'); print(t[-cut:])
+          inbox = f'{me}/namma-inbox'; files = api.list_repo_files(inbox, repo_type='dataset')
+          mine = sorted(f for f in files if f.startswith(job + '/'))
+          print('inbox files of the job:', [f.split('/', 1)[1] for f in mine if '/parts/' not in f], '| video parts:', sum('/parts/' in f for f in mine))
+          for f in ('meta.json', 'status.json', 'video.json'):
+              if f'{job}/{f}' in mine: show(inbox, f'{job}/{f}', 5000 if f != 'video.json' else 1200)
+          res = f'{me}/namma-v3-out'; rf = api.list_repo_files(res, repo_type='dataset')
+          tops = sorted({f.split('/')[0] for f in rf if re.match(r'\d{8}-\d{4}$', f.split('/')[0]) and f.split('/')[0] >= since})
+          print('results folders since', since, ':', tops)
+          for t in tops:
+              fs = sorted(f for f in rf if f.startswith(t + '/')); print(f'---- {t}: {len(fs)} files:', [f.split("/", 1)[1] for f in fs][:60])
+              for f in fs:
+                  if f.endswith(('.json', '.txt')) and not f.endswith(('tour_url.txt', 'objects.json', 'regions.json', 'pois.json', 'nav.json')) and f.count('/') <= 2: show(res, f, 4500)
+          PY
