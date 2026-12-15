@@ -1,7 +1,7 @@
 {
- "n": 7,
+ "n": 8,
  "mode": "kaggle",
- "note": "Free GPU, fill only (14 min there). Real ceiling above the trays; only holes of 0.05 m2 and more; a fill stays only where the real photos agree.",
+ "note": "Fill kept strictly inside the hole (filmed splats all stay, 6 cm rim behind the surface); photos judge what is around it. Last try of this method.",
  "run": "20261211-1840",
  "image": "gridshare/ubuntu:latest",
  "min_vram_gb": 30,

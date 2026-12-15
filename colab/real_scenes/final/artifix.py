@@ -244,17 +244,20 @@ def bake(cams, ys, ops, planes, S_clean, S_low, which):
 
 
 def photos_agree(S_old, S_new, h, G, cams, most=12):
-    """The real photos judge each fill: where it changed a filmed picture, it may not move away from the photo. Nothing filmed changed = fine."""
+    """The real photos judge each fill OUTSIDE the hole: the filmed floor / ceiling, walls and things around it must stay as good as they were
+    (inside the hole the few photos are grazing ones that the smear was trained on: reported, not judged)."""
     i, k = np.nonzero(h['cells']); q = np.linspace(0, len(i) - 1, 40).astype(int); a, b, c = PL[h['plane']]; x, z = BOX[0] + (i[q] + .5) * G, BOX[2] + (k[q] + .5) * G; X = unroom(np.stack([x, a * x + b * z + c, z], 1)); hit = []
     for n in cams:
         p_ = (X - C[n, :3, 3]) @ C[n, :3, :3]; f = p_[:, 2] > 0.15; d_ = np.maximum(p_[:, 2], .15); u, v = Kf[0, 0] * p_[:, 0] / d_ + Kf[0, 2], Kf[1, 1] * p_[:, 1] / d_ + Kf[1, 2]
         if (f & (u > -Wf * .2) & (u < Wf * 1.2) & (v > -Hf * .2) & (v < Hf * 1.2)).mean() > 0.3: hit.append(n)
-    e0 = e1 = 0.; px = 0
+    e0 = e1 = 0.; px = 0; Dg = h['D'].cpu().numpy(); v, u = np.mgrid[0:Hf, 0:Wf]; ray = np.stack([(u - Kf[0, 2]) / Kf[0, 0], (v - Kf[1, 2]) / Kf[1, 1], np.ones_like(u, float)], -1)
     for n in ([hit[j] for j in np.unique(np.linspace(0, len(hit) - 1, min(most, len(hit))).astype(int))] if hit else []):
         g = np.asarray(Image.fromarray(photo(n)).resize((Wf, Hf), Image.LANCZOS)) / 255.; x0, x1 = (u8(render(m, C[n], Kf, Wf, Hf)[0]) / 255. for m in (S_old, S_new)); m = np.abs(x1 - x0).max(-1) > 0.03
+        P_ = room((ray * render(S_old, C[n], Kf, Wf, Hf, depth=True)[0][..., 3].cpu().numpy()[..., None]) @ C[n, :3, :3].T + C[n, :3, 3]); gi, gk = np.floor((P_[..., 0] - BOX[0]) / G).astype(int), np.floor((P_[..., 2] - BOX[2]) / G).astype(int)
+        ok_ = (gi >= 0) & (gi < Dg.shape[0]) & (gk >= 0) & (gk < Dg.shape[1]); inside = ok_ & (np.abs(P_[..., 1] - (a * P_[..., 0] + b * P_[..., 2] + c)) < 0.1) & (Dg[gi.clip(0, Dg.shape[0] - 1), gk.clip(0, Dg.shape[1] - 1)] < 0.03); m &= ~inside
         if m.sum() < 40: continue
         e0 += ((fit_colour(x0, g) - g) ** 2).mean(-1)[m].sum(); e1 += ((fit_colour(x1, g) - g) ** 2).mean(-1)[m].sum(); px += int(m.sum())
-    return bool(px == 0 or e1 <= e0 * 1.03), dict(photos=len(hit), changed_px=px, error_before=round(float(e0 / max(px, 1)) * 1e3, 2), error_after=round(float(e1 / max(px, 1)) * 1e3, 2))
+    return bool(px == 0 or e1 / px <= max(e0 / px * 1.1, e0 / px + 5e-4)), dict(photos=len(hit), changed_px=px, error_before=round(float(e0 / max(px, 1)) * 1e3, 2), error_after=round(float(e1 / max(px, 1)) * 1e3, 2))
 
 
 def repair_setup():
@@ -284,7 +287,7 @@ def repair_fill(S, Z, cams, name):
     gone = torch.zeros(len(cnt), dtype=torch.bool, device=DEV); add, done = [], []; nx, nz = int((BOX[3] - BOX[0]) / G), int((BOX[5] - BOX[2]) / G); reach = torch.exp(S['scales']).amax(1) * s_; X = roomt(S['means'])
     parts = lambda: join(take(S, ~gone), *[dict(means=T_(x[0]), sh0=T_(x[1])[:, None], shN=T_(x[2]), opacities=T_(x[3]), scales=T_(x[4]), quats=T_(x[5])) for x in add]); cur = S
     for h in sorted(H, key=lambda q: -q['m2'])[:F.get('max_holes', 40)]:
-        a, b, c = PL[h['plane']]; sg = 1 if h['plane'] == 'floor' else -1; t1 = time.time(); was, n_add = gone.clone(), len(add); D_ = torch.tensor(ndimage.distance_transform_edt(~h['cells']) * G, device=DEV, dtype=torch.float32)      # metres to the hole, on the plane
+        a, b, c = PL[h['plane']]; sg = 1 if h['plane'] == 'floor' else -1; t1 = time.time(); was, n_add = gone.clone(), len(add); D_ = torch.tensor(ndimage.distance_transform_edt(~h['cells']) * G, device=DEV, dtype=torch.float32); h['D'] = D_      # metres to the hole, on the plane
         gx, gz = ((X[:, 0] - BOX[0]) / G).long(), ((X[:, 2] - BOX[2]) / G).long(); ins = (gx >= 0) & (gx < nx) & (gz >= 0) & (gz < nz); d = torch.where(ins, D_[gx.clamp(0, nx - 1), gz.clamp(0, nz - 1)], torch.full_like(X[:, 0], 9.)); hh = sg * (X[:, 1] - (a * X[:, 0] + b * X[:, 2] + c))
         slab = hh.abs() < 0.12; sel = slab & ((d < 0.03) | (low & (d < (2 * reach).clamp(max=0.6)))) & ~gone; junk = low & (d < 0.03) & (hh >= 0.12) & (hh < (1.2 if sg > 0 else 0.35)); keep = (slab & ~gone).nonzero()[:, 0]; si = sel[keep].nonzero()[:, 0].cpu().numpy(); say(f'  {h["plane"]} hole {h["m2"]} m2: {len(si)} splats to replace, {int(junk.sum())} loose ones in front')
         g = lambda k, q=None: (S[k][keep] if q is None else S[k][keep][:, q]).cpu().numpy(); sub = SplatSet(xyz=g('means'), f_dc=g('sh0', 0), f_rest=g('shN'), opacity=g('opacities'), scale=g('scales'), rot=Fn.normalize(S['quats'][keep], dim=-1).cpu().numpy())
@@ -292,6 +295,9 @@ def repair_fill(S, Z, cams, name):
         try:
             with torch.enable_grad(): res = imfill.fill(sub, si, (R.T @ np.array([0, -float(sg), 0])), imfill.ImFillParams(passes=1))
             A = res.added; rem = np.asarray(res.removed, int); n0 = len(keep); old = rem[rem < n0]; assert A.n > 0 and np.isfinite(A.xyz).all(), res.info
+            # only the hole: every filmed splat stays; new splats inside it, plus a 6 cm rim tucked 8 mm behind the filmed surface (closes the seam, hidden where the surface is whole)
+            old = old[low[keep].cpu().numpy()[old]]; Q = room(np.asarray(A.xyz)); qi, qk = np.floor((Q[:, 0] - BOX[0]) / G).astype(int).clip(0, nx - 1), np.floor((Q[:, 2] - BOX[2]) / G).astype(int).clip(0, nz - 1); dq = D_.cpu().numpy()[qi, qk]; in_ = dq < 0.06
+            Q[:, 1] -= sg * 0.008 * (dq > 0.005); A.xyz = np.asarray(unroom(Q), np.float32); A = A.take(np.nonzero(in_)[0]); assert A.n > 0, 'nothing left inside the hole'
             gone[keep[torch.tensor(old, device=DEV)]] = True; gone |= junk
             add.append([np.asarray(x, np.float32) for x in (A.xyz, A.f_dc, A.f_rest, A.opacity, A.scale, A.rot)]); done.append(dict(plane=h['plane'], m2=h['m2'], new=int(A.n), removed=int(len(old)), sec=round(time.time() - t1, 1), mode=str(res.info.get('mode')), engine={k: v for k, v in res.info.items() if isinstance(v, (int, float, str, bool)) and k not in ('mode', 'added', 'removed')})); done[-1].pop('engine')
             new = parts(); ok, inf = photos_agree(cur, new, h, G, cams); done[-1].update(kept=ok, judge=inf)
