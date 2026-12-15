@@ -113,7 +113,8 @@ def score(name, S):
 
 def train(name, depth=False):
     b = F['base']; res = f'{W}/res_{name}'; st = b['steps']
-    env = f'NM_HIDE={W}/hide.json ' + (f'NM_DEPTH={W}/depth ' if depth else '')
+    shim = '' if subprocess.run([sys.executable, '-c', 'import fused_ssim'], capture_output=True).returncode == 0 else f'PYTHONPATH={CODE}/shim:$PYTHONPATH '      # fused-ssim did not build on Kaggle
+    env = shim + f'NM_HIDE={W}/hide.json ' + (f'NM_DEPTH={W}/depth ' if depth else '')
     c = (f'cd {EX} && {env} python3 simple_trainer.py {b["strategy"]} --data-dir {D} --data-factor 1 --result-dir {res} --max-steps {st} --eval-steps {st} --save-steps {st} '
          f'--ply-steps {st} --save-ply --disable-viewer --disable-video {b.get("args", "")} {"--depth-loss --depth-lambda " + str(F.get("depth_lambda", 0.1)) if depth else ""} > {res}.log 2>&1')
     t = time.time(); say(name, 'training', st, 'steps'); rc = subprocess.run(c, shell=True).returncode; p = glob.glob(f'{res}/ply/*.ply')
