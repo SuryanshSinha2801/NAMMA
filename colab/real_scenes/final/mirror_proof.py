@@ -62,6 +62,7 @@ def colmap_from_ipad(scene, data, flip):
         if im is None or mk is None: continue                                              # transforms.json can list more frames than the folder holds
         H0, W0 = im.shape[:2]; k = cfg.get('long', 960) / max(H0, W0); Wd, Ht = round(W0 * k), round(H0 * k)
         cv2.imwrite(f'{data}/images/{name}', cv2.resize(im, (Wd, Ht), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 95])
+        mk = ((mk > mk.max() / 2) * 255).astype(np.uint8) if mk.max() > 0 else mk                # some rooms store 0/1 masks, not 0/255
         cv2.imwrite(f'{data}/masks/{name[:-4]}.png', cv2.resize(mk, (Wd, Ht), interpolation=cv2.INTER_NEAREST))
         if 'intrinsics' in f: Kf = np.array(f['intrinsics'], float)
         elif 'fl_x' in J or 'fx' in J:
@@ -77,7 +78,8 @@ def colmap_from_ipad(scene, data, flip):
 
 
 def train(data, res, steps):
-    c = (f'cd {EX} && PYTHONPATH={PP}:$PYTHONPATH python simple_trainer.py mcmc --data-dir {data} --data-factor 1 --result-dir {res} '
+    # one GPU: on two the trainer splits the splats between them and the saved .ply holds only one GPU's share
+    c = (f'cd {EX} && CUDA_VISIBLE_DEVICES=0 PYTHONPATH={PP}:$PYTHONPATH python simple_trainer.py mcmc --data-dir {data} --data-factor 1 --result-dir {res} '
          f'--max-steps {steps} --eval-steps {steps} --save-steps {steps} --ply-steps {steps} --save-ply --disable-viewer --disable-video '
          f'--test-every 8 --no-normalize-world-space --strategy.cap-max {cfg.get("cap", 1000000)} '
          f'> {res}.log 2>&1')
@@ -132,10 +134,14 @@ def find_mirror(S, par, idx, masks):
     for i in views:
         m = masks[i]; K = par.Ks_dict[par.camera_ids[i]]; c2w = par.camtoworlds[i]; v, u = np.nonzero(m[::4, ::4]); u, v = u * 4, v * 4
         d = (np.linalg.inv(K) @ np.stack([u + 0.5, v + 0.5, np.ones_like(u, float)])).T @ c2w[:3, :3].T; o = c2w[:3, 3]
-        t = ((c - o) @ n) / (d @ n); ok = t > 0; Q = o + t[ok, None] * d[ok]; P2.append(np.stack([(Q - c) @ u_, (Q - c) @ v_], 1))
+        dn = d @ n; cos = np.abs(dn) / np.linalg.norm(d, axis=1); t = ((c - o) @ n) / np.where(np.abs(dn) > 1e-9, dn, 1e-9)
+        ok = (t > 0) & (cos > 0.15); Q = o + t[ok, None] * d[ok]; Q = Q[np.linalg.norm(Q - c, axis=1) < 6]   # grazing rays and far hits are noise
+        if len(Q): P2.append(np.stack([(Q - c) @ u_, (Q - c) @ v_], 1))
+    assert P2, 'the mask rays never meet the wall plane'
     P2 = np.concatenate(P2).astype(np.float32); hull = cv2.convexHull(P2)[:, 0]; per = cv2.arcLength(hull, True)
     hull = cv2.approxPolyDP(hull, 0.01 * per, True)[:, 0]
     corners = [list(map(float, c + x * u_ + y * v_)) for x, y in hull]
+    ext = np.ptp(hull, 0); assert len(corners) >= 3 and ext.max() < 8, f'outline not a mirror: {len(corners)} corners, {ext.round(2).tolist()} m'
     return dict(corners=corners, inside=list(map(float, cams.mean(0)))), dict(views=len(views), ring_inliers=int(len(inl)), ring_points=int(len(X)),
                 plane_rms_cm=round(float(np.sqrt((((inl - c) @ n) ** 2).mean())) * 100, 2), corners=len(corners))
 
@@ -164,6 +170,7 @@ for name in cfg.get('scenes', ['market', 'lounge', 'discussion_room']):
         par = Parser(data, factor=1, normalize=False, test_every=8); N = len(par.image_names); ids = np.arange(N)
         test, trn = ids[ids % 8 == 0], ids[ids % 8 != 0]
         masks = [cv2.imread(f'{data}/masks/{os.path.splitext(nm)[0]}.png', 0) > 127 for nm in par.image_names]
+        sh_ = np.array([m.mean() for m in masks]); say(name, f'mask share: photos over 2% {int((sh_ > 0.02).sum())}/{len(sh_)}, largest {sh_.max():.3f}')
         s0 = load_ply(sorted(glob.glob(f'{W}/res_{name}/ply/*.ply'))[-1]); S0 = to_dev(s0)
         mk, R['found'] = find_mirror(S0, par, trn, masks); say(name, 'mirror found from training photos:', R['found'])
         s1, R['bake'] = mirror.bake(s0, [mk]); S1 = to_dev(s1); say(name, 'bake:', R['bake'])
@@ -181,6 +188,9 @@ for name in cfg.get('scenes', ['market', 'lounge', 'discussion_room']):
                             mirror_before=avg(mv, 'mirror', 0), mirror_after=avg(mv, 'mirror', 1),
                             rest_before=avg(rows, 'rest', 0), rest_after=avg(rows, 'rest', 1),
                             full_before_mirror_photos=avg(mv, 'full', 0), full_after_mirror_photos=avg(mv, 'full', 1))
+        # self-check: this scorer and the trainer score the same model on the same held-out photos
+        R['heldout']['scorer_minus_trainer_db'] = round(R['heldout']['full_before'] - st['psnr'], 2)
+        if abs(R['heldout']['scorer_minus_trainer_db']) > 1.5: say(name, 'WARNING: scorer disagrees with the trainer; numbers below are not valid')
         R['rows'] = rows; say(name, 'held-out:', R['heldout'])
     except Exception as e:
         import traceback; traceback.print_exc(); R['error'] = f'{type(e).__name__}: {str(e)[:300]}'; say(name, 'FAILED', R['error'])
