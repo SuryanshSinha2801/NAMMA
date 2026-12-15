@@ -303,6 +303,8 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             if idle >= R['stall_min']: result = f"error: stopped, the machine did nothing for {R['stall_min']} min (GPU idle, CPU idle, logs not growing)"; break
         # outputs: shards made by the machine, pulled over several connections
         os.makedirs(out, exist_ok=True); bk = os.path.abspath('rent_back'); shutil.rmtree(bk, ignore_errors=True); os.makedirs(bk)
+        if result != 'done' and MAN:                                                           # a by-hand machine keeps running: end our job on it
+            subprocess.run(ssh + ['pkill -f kagglebox.sh; pkill -f /kaggle/temp/run.py; pkill -f simple_trainer.py; sleep 3; true'], capture_output=True, text=True, timeout=120)
         if result != 'done':                                                                   # stopped by us: pack what there is
             subprocess.run(ssh + ['cd /kaggle/working 2>/dev/null && python3 /root/w/code/pack.py'], capture_output=True, text=True, timeout=1200)
         subprocess.run(f'{sshs} "tar cf - -C /root/w/out ." | tar xf - -C {bk}', shell=True)
@@ -327,6 +329,8 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             pn = str(cfg.get('prep_name') or name); sd = os.path.abspath('rent_shards'); shutil.rmtree(sd, ignore_errors=True); os.makedirs(sd)
             for s in shards: shutil.move(f'{bk}/{os.path.basename(s[0])}', f'{sd}/{os.path.basename(s[0])}.tar')   # parts of ONE tar stream, in name order
             hf.create_repo(res_repo, repo_type='dataset', private=True, exist_ok=True)
+            try: hf.delete_folder(f'prep/{pn}/shards', repo_id=res_repo, repo_type='dataset')      # an older prep of this name must not mix in (its parts are one stream)
+            except Exception: pass
             hf.upload_folder(folder_path=sd, path_in_repo=f'prep/{pn}/shards', repo_id=res_repo, repo_type='dataset', commit_message=f'prep {pn}')
             for f in ('prep.json', 'sfm_report.json', 'source.json', 'pick.json'):
                 if os.path.exists(f'{out}/{f}'): hf.upload_file(path_or_fileobj=f'{out}/{f}', path_in_repo=f'prep/{pn}/{f}', repo_id=res_repo, repo_type='dataset')

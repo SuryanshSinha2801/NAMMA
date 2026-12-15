@@ -2380,3 +2380,17 @@ not matter, full quality, check the video formats, no compromise".
   the next kept frame: 27.4. HDR converted on all 80 at 3,840 x 2,160: 0.84 s a frame on 4 cores. Looked at: before/after (the door from
   pale to wood colour, the curtain from grey-blue to blue, nothing blown out) and a 4K crop (the carpet's weave is resolved).
 - Venue job restarted with the guards (rent.yml 49648249746); the free Kaggle fallback (49642701471) and the hall (49623611301) are running.
+
+### 16 Dec, 02:50 to 03:40 IST: no big GPU at the provider; a second way in (a machine started by hand)
+- GridShare has had no GPU of 30 GB or more since 02:20: attempt 1 of the guarded venue job (49648249746) asked for 20 min, failed, and the
+  workflow started attempt 2 by itself after 10 min (49655041301). **The automatic retry is proven.** The cheap-card fallback fires after try 4.
+- Owner asked about Google Cloud: not cheaper for the same speed (an L4 is about $0.71/h and several times slower than an RTX 5090; an A100
+  about $3.67/h), and a new account has a GPU allowance of zero that can take days to raise. Not used.
+- Owner sent AIC Cloud's GPU page (marketplace machines resold from a rupee wallet; no refunds; storage billed until destroyed). Machines
+  that fit the venue job as listed at 03:00: RTX PRO 5000 48 GB, 32 cores, 614 GB disk, Rs 109/h; RTX PRO 4000 24 GB, 96 cores, Rs 46/h.
+  Its public API (26 paths) has no GPU calls, so nothing can be rented or stopped from a job.
+- **Built: a machine started by hand** runs the same jobs. `rent.yml` takes `host`, `port` and `queue` (address read from the request and
+  masked in the log); `rent_gpu.py` skips the provider calls, logs in with a key whose private half is only in the private results dataset
+  (`machine-key.yml` made it and printed the public half), clears what an earlier job left on the machine, ends our job on the machine if it
+  has to stop, and never stops the machine (it cannot). Steps queue one after another on the same machine.
+  **Not proven:** no by-hand machine has been used yet.
