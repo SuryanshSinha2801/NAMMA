@@ -3,7 +3,8 @@ results come from full-resolution training run to the END of its schedule (30k s
 Temples at 4K. One room (DL3DV-Benchmark #44: 411 real 4K photos, DL3DV's cameras; non-commercial, testing only), every 8th photo
 held out (LiteGS's own split: by name, index % 8 == 0), runs in cfg['runs'] order, each to its full step count:
   e.g. 1440  - photos at 1,440 px (our tour's size), 1.5 M splats   |   4k - the whole photos, 4 M splats   |   4k_1.5m
-A run that would not finish in the time left is skipped (never cut: a cut run is what spoiled the 15 Dec gsplat test).
+With a time budget (max_min) a run that would not finish in the time left is skipped, never cut (a cut run is what spoiled the
+15 Dec gsplat test); with max_min null (owner 15 Dec: "we need the full model") every run trains to the end.
 Every model is scored the same way, on the held-out photos AT FULL 4K, rendered by gsplat from LiteGS's standard 3DGS .ply:
 PSNR, SSIM, LPIPS (alex) and PSNR of each photo's most detailed 1,024 px square. Self-check: LiteGS's own held-out PSNR (at the
 run's own resolution) next to ours. Crops photo | first run | second run for an eye check. report.json after every stage."""
@@ -20,7 +21,8 @@ def say(*a):
 def save(): json.dump(rep, open(f'{OUT}/report.json', 'w'), indent=1)
 
 
-START = float(open(f'{W}/start').read()); END = START + 60 * cfg['max_min'] - 15 * 60       # 15 min kept for scoring and copying back
+START = float(open(f'{W}/start').read())                                                     # max_min None (owner 15 Dec): no time cap
+END = START + 60 * cfg['max_min'] - 15 * 60 if cfg.get('max_min') else float('inf')        # else 15 min kept for scoring and copying back
 cams, ims, _ = thin_model.read_model(f'{W}/data/sparse/0'); names = sorted(im['name'] for im in ims.values())
 n_train = sum(1 for i in range(len(names)) if i % 8); last_epoch = int(cfg['iterations'] / n_train) - 1
 say(f'{len(names)} photos, {n_train} to train, {len(names) - n_train} held out; {cfg["iterations"]} steps = {last_epoch + 1} passes')
@@ -31,7 +33,7 @@ for r in cfg['runs']:
     guess = pace * mp * cfg['iterations'] / 1000 * (prims / 1.5e6) ** 0.3 if pace else None
     if left < 8 or (guess and guess * 1.15 > left):
         say(name, f'skipped: {left:.0f} min left, needs ~{guess or 0:.0f}'); rep['runs'][name] = dict(skipped=True, left_min=round(left)); save(); continue
-    c = (f'cd {LG} && timeout {int(left * 60)} python3 example_train.py -s {W}/data -i images -m {out} --eval --sh_degree 3 -r {res} '
+    c = (f'cd {LG} && {"" if left == float("inf") else f"timeout {int(left * 60)} "}python3 example_train.py -s {W}/data -i images -m {out} --eval --sh_degree 3 -r {res} '
          f'--iterations {cfg["iterations"]} --position_lr_max_steps {cfg["iterations"]} --target_primitives {prims} '
          f'--test_epochs {last_epoch} > {out}.log 2>&1')
     say(name, f'training: {res if res != 1 else "full"} px, {prims} splats, {cfg["iterations"]} steps'); t = time.time()

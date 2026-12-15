@@ -3,7 +3,7 @@ mode "probe": lists the GridShare account's machines and keys (spends nothing).
 mode "run":   DL3DV-Benchmark #44's 4K photos + DL3DV's solved cameras are prepared on THIS runner (PNG -> JPEG q95: 5.3 GB -> ~1 GB;
               a 1,440 px copy for the base model) -> a one-time SSH key (made here, deleted at the end) -> one GPU machine with
               >= min_vram_gb, refused if its hourly rate is above max_rate -> data and final/rent4k.{sh,py} copied over SSH -> the
-              job is watched -> out/ copied back -> the machine is ALWAYS stopped (also on errors and at max_min) ->
+              job is watched -> out/ copied back -> the machine is ALWAYS stopped (also on errors, and when it stops training) ->
               hf://datasets/<user>/namma-v3-out/rent4k/<time>/. No token ever goes to the machine; the API key stays on this runner."""
 import json, os, shutil, subprocess, sys, time, urllib.request, urllib.error
 V = os.path.dirname(os.path.abspath(__file__)); FIN = os.path.join(os.path.dirname(V), 'final'); sys.path.insert(0, V); sys.path.insert(0, FIN)
@@ -101,18 +101,39 @@ try:
     t = time.time(); r = subprocess.run(f'tar cf - -C {W} . | {" ".join(ssh)} "mkdir -p /root/w && tar xf - -C /root/w"', shell=True)
     assert r.returncode == 0, 'copy to the machine failed'; say(f'inputs copied in {(time.time() - t) / 60:.1f} min')
     subprocess.run(ssh + [f'nohup bash /root/w/code/{SCRIPT} > /dev/null 2>&1 &'], check=True); say('job started on the machine')
-    seen = 0
-    while (time.time() - t_run) / 60 < cfg['max_min']:
-        time.sleep(60); r = subprocess.run(ssh + ['cat /root/w/out/log.txt 2>/dev/null; echo; if test -f /root/w/out/DONE; then echo __DONE__; fi'], capture_output=True, text=True)
-        # (15 Dec, run 49400023863: the check was `test -f DONE && echo`, which exits 1 while training, so every look was
-        #  reported as "could not reach the machine" and the progress lines were lost; the run itself was not affected)
+    # Watch (owner 15 Dec: "we need the full model, stop only if it's not training"): no time cap. Every minute: the machine's
+    # log, the GPU's own load (nvidia-smi over SSH) and how much its log files grew. The machine is stopped when it is finished,
+    # when it has NOT been training for stall_min minutes in a row (GPU under 5 % and no log growth: a hang or a crash), or at
+    # hard_min (GitHub ends a runner at 6 h, and a runner killed by GitHub could not stop the machine any more).
+    # Every 5 min progress.txt (log tail, GPU load, cost so far) goes to the results folder, so the run can be checked live.
+    from huggingface_hub import HfApi
+    hf = HfApi(token=tok); hrepo = f"{hf.whoami()['name']}/namma-v3-out"; dst = f'rent4k/{STAMP}'; os.makedirs(OUT, exist_ok=True)
+    LOOK = ('cat /root/w/out/log.txt 2>/dev/null; echo __GPU__ $(nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader,nounits | head -1);'
+            ' echo __BYTES__ $(cat /root/w/out/setup.log /root/w/res_*.log 2>/dev/null | wc -c);'
+            ' echo __BAR__ $(tail -c 400 $(ls -t /root/w/res_*.log 2>/dev/null | head -1) 2>/dev/null | tr "\r" "\n" | grep -a "%" | tail -1);'
+            ' if test -f /root/w/out/DONE; then echo __DONE__; fi')
+    seen, last_bytes, idle, hist = 0, -1, 0, []; stall, hard = cfg.get('stall_min', 20), cfg.get('hard_min', 330)
+    while True:
+        mins = (time.time() - t_run) / 60
+        if mins > hard: result = f'stopped at the {hard} min safety limit (GitHub runner limit)'; break
+        time.sleep(60); r = subprocess.run(ssh + [LOOK], capture_output=True, text=True)
         if r.returncode: say('could not reach the machine:', r.stderr[-150:]); continue
-        lines = [x for x in r.stdout.splitlines() if x.strip() and x != '__DONE__']
+        get = lambda tag: next((x[len(tag):].strip() for x in r.stdout.splitlines() if x.startswith(tag)), '')
+        lines = [x for x in r.stdout.splitlines() if x.strip() and not x.startswith('__')]
         for x in lines[seen:]: print('   machine', x, flush=True)
         seen = max(seen, len(lines))
         if '__DONE__' in r.stdout: result = 'finished'; break
-    else: result = f'stopped at max_min {cfg["max_min"]}'
-    os.makedirs(OUT, exist_ok=True)
+        g = get('__GPU__').replace(',', ' ').split(); util = int(g[0]) if g and g[0].isdigit() else -1; b = int(get('__BYTES__') or 0)
+        working = util >= 5 or b != last_bytes; idle = 0 if working else idle + 1; last_bytes = b
+        hist.append(f'{mins:5.0f} min  GPU {util:>3} %  mem {g[1] if len(g) > 1 else "?"} MiB  logs {b} B  {get("__BAR__")[-90:]}')
+        if int(mins) % 5 == 0: print('   watch', hist[-1], flush=True)
+        if idle >= stall: result = f'stopped: not training for {stall} min (GPU idle, logs not growing)'; break
+        if int(mins) % 5 == 0:
+            try:
+                st_, m_ = api('GET', f'/v1/instances/{iid}'); cost = m_.get('total_cost_inr') if isinstance(m_, dict) else None
+                open(f'{OUT}/progress.txt', 'w').write(f'machine time {mins:.0f} min, cost so far Rs {cost}\n\n' + '\n'.join(lines[-40:]) + '\n\n' + '\n'.join(hist[-60:]) + '\n')
+                hf.upload_file(path_or_fileobj=f'{OUT}/progress.txt', path_in_repo=f'{dst}/progress.txt', repo_id=hrepo, repo_type='dataset')
+            except Exception as e: say('progress upload skipped:', str(e)[:120])
     subprocess.run(f'{" ".join(ssh)} "tar cf - -C /root/w out" | tar xf - -C {os.path.dirname(OUT)}', shell=True)
     say('results copied back:', os.listdir(OUT))
 finally:

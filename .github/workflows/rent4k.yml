@@ -13,7 +13,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 355             # GitHub ends a hosted runner at 360 min; the job stops the machine itself at hard_min (330)
     steps:
       - uses: actions/checkout@v4
         with:
