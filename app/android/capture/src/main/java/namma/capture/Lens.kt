@@ -10,7 +10,8 @@ import namma.core.Exposure
 
 /** Exposure, white balance and focus of a recording, the same for both recorders (CameraRig, ArRig).
  *  LOCK fixes all three. While filming the focus alone can be freed and fixed again on something else (owner, 15 Dec: fine details
- *  nearby), by button or by tapping the picture; exposure and white balance stay as they were, so the video's brightness never jumps. */
+ *  nearby), by Unlock focus and then Lock focus or a tap on the
+ *  picture (a tap does nothing while the focus is locked), and undone; exposure and white balance stay as they were, so the video's brightness never jumps. */
 class Lens(private val chars: CameraCharacteristics) {
     enum class Focus { FREE, SPOT, FIXED }                             // following by itself | searching at a tapped point | fixed
 
@@ -23,6 +24,9 @@ class Lens(private val chars: CameraCharacteristics) {
     @Volatile private var spotFrames = 0
     @Volatile var last: TotalCaptureResult? = null; private set
 
+    /** The fixed focus before the last change, for Undo. */
+    @Volatile var before: Float? = null; private set
+
     private val canFocus = (chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f) > 0f
 
     /** LOCK / UNLOCK of everything (before filming). */
@@ -34,15 +38,18 @@ class Lens(private val chars: CameraCharacteristics) {
         if (on && canManual && ns != null && iso != null && isoR != null && nsR != null)
             manual = Exposure.pick(ns, iso, isoR.lower, isoR.upper, nsR.lower, minOf(nsR.upper, 33_333_333L),
                 if (last?.get(CaptureResult.STATISTICS_SCENE_FLICKER) == CaptureResult.STATISTICS_SCENE_FLICKER_60HZ) 60 else 50)
-        locked = on
+        locked = on; before = null
         if (on) fixFocus() else freeFocus()
         return manual
     }
 
-    fun freeFocus() { focus = Focus.FREE; distance = null; spot = null }
+    fun freeFocus() { if (focus == Focus.FIXED) before = distance; focus = Focus.FREE; distance = null; spot = null }
 
     /** Fix the focus where it is now. */
     fun fixFocus() { distance = last?.get(CaptureResult.LENS_FOCUS_DISTANCE); spot = null; focus = if (canFocus && distance != null) Focus.FIXED else Focus.FREE }
+
+    /** Back to the focus before the last Unlock. False: nothing to go back to. */
+    fun undoFocus(): Boolean { val d = before ?: return false; before = null; distance = d; spot = null; focus = Focus.FIXED; return true }
 
     /** Focus on a point of the sensor (0..1, 0..1) and fix it there. False: this lens cannot focus. */
     fun focusAt(x: Float, y: Float): Boolean {

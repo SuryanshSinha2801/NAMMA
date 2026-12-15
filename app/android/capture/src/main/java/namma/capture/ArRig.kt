@@ -175,6 +175,8 @@ class ArRig(private val act: Activity, private val onInfo: (String) -> Unit) {
     fun lock(on: Boolean) { lens?.lock(on); camHandler.post { repeat() } }
     fun focus(free: Boolean) { lens?.let { if (free) it.freeFocus() else it.fixFocus() }; camHandler.post { repeat() } }
 
+    fun undoFocus(): Boolean { val ok = lens?.undoFocus() == true; if (ok) camHandler.post { repeat() }; return ok }
+
     /** Focus on a tapped point (view pixels): turned into a point of the camera image by ARCore, on the GL thread. */
     fun focusAt(x: Float, y: Float) { tap = floatArrayOf(x, y) }
     @Volatile private var tap: FloatArray? = null

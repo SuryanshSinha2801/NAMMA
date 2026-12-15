@@ -152,6 +152,8 @@ class CameraRig(private val ctx: Context, private val small: Boolean, private va
         return ok
     }
 
+    fun undoFocus(): Boolean { val ok = lens0?.undoFocus() == true; if (ok) handler.post { repeat() }; return ok }
+    val canUndo get() = lens0?.before != null
     val focusFixed get() = lens0?.focus == Lens.Focus.FIXED
     val focusWords get() = lens0?.focusWords ?: "?"
     fun exposureInfo(): String = lens0?.exposureInfo() ?: ""

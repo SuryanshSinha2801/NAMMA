@@ -61,7 +61,7 @@ class ScanActivity : Activity(), GLSurfaceView.Renderer {
     private val simLevel = ByteArray(sim.w * sim.h); private val simK = floatArrayOf(sim.fx, sim.fy, sim.px, sim.py); private var filmK = simK
     private var fpsAt = 0L; private var fpsFrames = 0
     private lateinit var title: TextView; private lateinit var timer: TextView; private lateinit var cue: TextView
-    private lateinit var tip: TextView; private lateinit var info: TextView; private lateinit var recBtn: android.widget.Button; private lateinit var lockBtn: android.widget.Button
+    private lateinit var tip: TextView; private lateinit var info: TextView; private lateinit var recBtn: android.widget.Button; private lateinit var lockBtn: android.widget.Button; private lateinit var undoBtn: View
     private lateinit var mini: ImageView
     private var tts: TextToSpeech? = null
     private val coach = Coach()
@@ -107,8 +107,11 @@ class ScanActivity : Activity(), GLSurfaceView.Renderer {
             setRenderer(this@ScanActivity); renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
         }
         root.addView(glView, FrameLayout.LayoutParams(pw, ph, Gravity.CENTER))
-        glView.setOnTouchListener { _, e ->                                           // tap the picture: focus there and fix it
-            val r = rig; if (e.action == android.view.MotionEvent.ACTION_UP && r?.lens != null) { r.focusAt(e.x, e.y); say("Focusing there…", false, warn = false) }
+        glView.setOnTouchListener { _, e ->                                           // after Unlock focus: a tap on the picture focuses there and locks it
+            val r = rig; val l = r?.lens
+            if (e.action == android.view.MotionEvent.ACTION_UP && l != null && recWanted && l.locked) {
+                if (l.focus == Lens.Focus.FIXED) say("Tap Unlock focus first", false, warn = false) else { r.focusAt(e.x, e.y); say("Focusing there…", false, warn = false) }
+            }
             true
         }
         rig?.onFocus = { runOnUiThread { label(); say("Focus locked at ${rig?.lens?.focusWords}", false, warn = false) } }
@@ -138,7 +141,9 @@ class ScanActivity : Activity(), GLSurfaceView.Renderer {
         col.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         recBtn = Ui.button(this, "●  REC", Ui.WARN) { if (recording) askStop() else startRec() }
         lockBtn = Ui.button(this, "LOCK", Ui.CARD) { toggleLock() }
-        if (!demo) col.addView(lockBtn, LinearLayout.LayoutParams(Ui.dp(this, 120), -2).apply { setMargins(0, 8, 0, 0) })
+        undoBtn = Ui.button(this, "Undo focus", Ui.CARD) { val r = rig; if (r?.undoFocus() == true) say("Old focus is back (${r.lens?.focusWords})", false, warn = false); label() }
+        undoBtn.visibility = View.GONE
+        if (!demo) for (v in listOf(undoBtn, lockBtn)) col.addView(v, LinearLayout.LayoutParams(Ui.dp(this, 120), -2).apply { setMargins(0, 8, 0, 0) })
         col.addView(recBtn, LinearLayout.LayoutParams(Ui.dp(this, 120), -2).apply { setMargins(0, 8, 0, 8) })
         col.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         root.addView(col, FrameLayout.LayoutParams(-2, -1, Gravity.END))
@@ -260,28 +265,30 @@ class ScanActivity : Activity(), GLSurfaceView.Renderer {
         recWanted = true; label()
         startedAt = SystemClock.elapsedRealtime(); synchronized(samples) { samples.clear() }; extractor = Quality.Extractor()
         while (track.length() > 0) track.remove(0)
-        recBtn.text = "■  STOP"; say("Recording. Walk slowly along the walls.", true, warn = false)
+        recBtn.text = "■  STOP"; if (r.lens != null && r.lens?.locked != true) say("Recording. Point at the brightest wall and tap LOCK", true) else say("Recording. Walk slowly along the walls.", true, warn = false)
     }
 
     private fun defaultName() = "Room ${java.text.SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(java.util.Date())}"
 
-    /** Before filming: exposure (flicker-free), colour and focus. While filming: the focus only. */
+    /** The first LOCK fixes exposure (flicker-free), white balance and focus together, before or after REC. Once filming with
+     *  everything locked, the button frees and fixes the focus only. */
     private fun toggleLock() {
         val r = rig ?: return; val l = r.lens
         if (l == null) { say("This phone does not allow focus control in live coverage", false); return }
-        if (recWanted) {
+        if (recWanted && l.locked) {
             val free = l.focus == Lens.Focus.FIXED; r.focus(free)
-            if (free) say("Focus is free. Go close, then tap Lock focus.", true, warn = false) else say("Focus locked at ${l.focusWords}", false, warn = false)
+            if (free) say("Focus is free. Tap what should be sharp, or go close and tap Lock focus.", false, warn = false) else say("Focus locked at ${l.focusWords}", false, warn = false)
         } else {
             r.lock(!l.locked)
-            if (l.locked) { l.manual?.warn?.let { say(it, true) } ?: say("Locked: ${l.exposureInfo()}", false, warn = false) }
+            if (l.locked) l.manual?.warn?.let { say(it, true) } ?: say("Locked: exposure ${l.exposureInfo()}, colour and focus", false, warn = false)
         }
         label()
     }
 
     private fun label() {
         val l = rig?.lens
-        lockBtn.text = if (recWanted) (if (l?.focus == Lens.Focus.FIXED) "Unlock focus" else "LOCK FOCUS") else if (l?.locked == true) "UNLOCK" else "LOCK"
+        lockBtn.text = when { l?.locked != true -> "LOCK"; !recWanted -> "UNLOCK"; l.focus == Lens.Focus.FIXED -> "Unlock focus"; else -> "LOCK FOCUS" }
+        undoBtn.visibility = if (recWanted && l?.before != null) View.VISIBLE else View.GONE
     }
 
     /** One accidental tap must not end a 20-minute take. */

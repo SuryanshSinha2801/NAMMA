@@ -55,7 +55,7 @@ class RecordActivity : Activity(), SensorEventListener {
     private lateinit var texture: TextureView
     private lateinit var passTitle: TextView; private lateinit var timer: TextView; private lateinit var cue: TextView
     private lateinit var tip: TextView; private lateinit var info: TextView
-    private lateinit var lockBtn: View; private lateinit var recBtn: android.widget.Button; private lateinit var nextBtn: View
+    private lateinit var lockBtn: View; private lateinit var undoBtn: View; private lateinit var recBtn: android.widget.Button; private lateinit var nextBtn: View
     private lateinit var checklist: View
     private var tts: TextToSpeech? = null
     private val coach = Coach()
@@ -106,11 +106,14 @@ class RecordActivity : Activity(), SensorEventListener {
             override fun onSurfaceTextureUpdated(s: SurfaceTexture) {}
         }
 
-        texture.setOnTouchListener { v, e ->                                          // tap the picture: focus there and fix it
-            if (e.action == android.view.MotionEvent.ACTION_UP && rig.locked && rig.focusAt(e.x / v.width, e.y / v.height, rotationDeg() == 270)) say("Focusing there…", false, warn = false)
+        texture.setOnTouchListener { v, e ->                                          // after Unlock focus: a tap on the picture focuses there and locks it
+            if (e.action == android.view.MotionEvent.ACTION_UP && rig.recording && rig.locked) {
+                if (rig.focusFixed) say("Tap Unlock focus first", false, warn = false)
+                else if (rig.focusAt(e.x / v.width, e.y / v.height, rotationDeg() == 270)) say("Focusing there…", false, warn = false)
+            }
             true
         }
-        rig.onFocus = { runOnUiThread { focusLabel(true); say("Focus locked at ${rig.focusWords}", false, warn = false) } }
+        rig.onFocus = { runOnUiThread { labels(); say("Focus locked at ${rig.focusWords}", false, warn = false) } }
         val top = Ui.column(this, 8).apply { setBackgroundColor(0x99000000.toInt()) }
         passTitle = Ui.text(this, "Before you start", 18f, bold = true); timer = Ui.text(this, "", 14f, Ui.DIM)
         top.addView(passTitle); top.addView(timer)
@@ -130,7 +133,9 @@ class RecordActivity : Activity(), SensorEventListener {
         lockBtn = Ui.button(this, "LOCK", Ui.CARD) { toggleLock() }
         recBtn = Ui.button(this, "●  REC", Ui.WARN) { if (rig.recording) askStop() else startRec() }
         nextBtn = Ui.button(this, "Next ▶", Ui.ACCENT) { nextPass() }
-        for (v in listOf(lockBtn, recBtn, nextBtn)) col.addView(v, LinearLayout.LayoutParams(Ui.dp(this, 120), -2).apply { setMargins(0, 8, 0, 8) })
+        undoBtn = Ui.button(this, "Undo focus", Ui.CARD) { if (rig.undoFocus()) say("Old focus is back (${rig.focusWords})", false, warn = false); labels() }
+        undoBtn.visibility = View.GONE
+        for (v in listOf(lockBtn, undoBtn, recBtn, nextBtn)) col.addView(v, LinearLayout.LayoutParams(Ui.dp(this, 120), -2).apply { setMargins(0, 8, 0, 8) })
         root.addView(col, FrameLayout.LayoutParams(-2, -1, Gravity.END))
         recBtn.isEnabled = false; recBtn.alpha = 0.4f; nextBtn.visibility = View.GONE
 
@@ -176,32 +181,31 @@ class RecordActivity : Activity(), SensorEventListener {
         val st = texture.surfaceTexture ?: return
         camReady = true
         try { rig.open(st) { runOnUiThread {
-            rig.hint = (rig.sensorOrientation - rotationDeg() + 360) % 360; fitPreview()
+            rig.hint = (rig.sensorOrientation - rotationDeg() + 360) % 360; fitPreview(); recBtn.isEnabled = true; recBtn.alpha = 1f
             info.text = "${rig.lens} · ${rig.size.width}x${rig.size.height} ${if (rig.hevc) "HEVC" else "H.264"} ${rig.bitrate / 1_000_000} Mbps · 30 fps · stabilisation ${if (rig.stabilised) "on" else "off"} · room for ${minutesLeft()} min"
         } } }
         catch (e: Exception) { camReady = false; say("Camera: ${e.message}", false) }
     }
 
+    /** The first LOCK fixes exposure, white balance and focus together, before or after REC. Once filming with everything locked, the
+     *  button frees and fixes the focus only. */
     private fun toggleLock() {
-        if (rig.recording) { toggleFocus(); return }
-        val pick = rig.lock(!rig.locked)
-        (lockBtn as android.widget.Button).text = if (rig.locked) "UNLOCK" else "LOCK"
-        recBtn.isEnabled = rig.locked; recBtn.alpha = if (rig.locked) 1f else 0.4f
-        if (rig.locked) {
-            tip.text = "Locked: ${rig.exposureInfo()}${if (pick == null) " (this phone has no manual shutter: exposure locked as is)" else ""}. Go to the entrance, then tap REC."
-            pick?.warn?.let { say(it, true) } ?: say("Locked. Go to the entrance, then tap record.", true, warn = false)
-        }
-        else tip.text = Guide.LOCK
+        if (rig.recording && rig.locked) { toggleFocus(); return }
+        val pick = rig.lock(!rig.locked); labels()
+        if (!rig.locked) { tip.text = Guide.LOCK; return }
+        if (!rig.recording) tip.text = "Locked: ${rig.exposureInfo()}${if (pick == null) " (this phone has no manual shutter: exposure locked as is)" else ""}. Go to the entrance, then tap REC."
+        pick?.warn?.let { say(it, true) } ?: say(if (rig.recording) "Locked: exposure, colour and focus" else "Locked. Go to the entrance, then tap record.", true, warn = false)
     }
 
-    /** While filming the button frees and fixes the focus only; exposure and colour stay locked. */
     private fun toggleFocus() {
-        val free = rig.focusFixed; rig.focus(free)
-        if (free) say("Focus is free. Go close, then tap Lock focus.", true, warn = false) else say("Focus locked at ${rig.focusWords}", false, warn = false)
-        focusLabel(!free)
+        val free = rig.focusFixed; rig.focus(free); labels()
+        if (free) say("Focus is free. Tap what should be sharp, or go close and tap Lock focus.", false, warn = false) else say("Focus locked at ${rig.focusWords}", false, warn = false)
     }
 
-    private fun focusLabel(fixed: Boolean) { (lockBtn as android.widget.Button).text = if (!rig.recording) (if (rig.locked) "UNLOCK" else "LOCK") else if (fixed) "Unlock focus" else "LOCK FOCUS" }
+    private fun labels() {
+        (lockBtn as android.widget.Button).text = when { !rig.locked -> "LOCK"; !rig.recording -> "UNLOCK"; rig.focusFixed -> "Unlock focus"; else -> "LOCK FOCUS" }
+        undoBtn.visibility = if (rig.recording && rig.canUndo) View.VISIBLE else View.GONE
+    }
 
     private fun startRec() {
         if (minutesLeft() < 3) { say("The phone is almost full: free some space first", false); return }
@@ -217,8 +221,9 @@ class RecordActivity : Activity(), SensorEventListener {
         })
         startedAt = SystemClock.elapsedRealtime(); pass = 0; room = 1; lastSpace = 0L; while (passLog.length() > 0) passLog.remove(0)
         synchronized(samples) { samples.clear() }; extractor = Quality.Extractor(); turnSince = 0.0; lastGyro = 0L; stepsSince = 0.0; totalSteps = 0
-        recBtn.text = "■  STOP"; focusLabel(true); nextBtn.visibility = View.VISIBLE
+        recBtn.text = "■  STOP"; labels(); nextBtn.visibility = View.VISIBLE
         showPass(); listen(true); tickUi()
+        if (!rig.locked) say("Point at the brightest wall and tap LOCK", true)
     }
 
     private fun defaultName() = (if (roomOf != null) "New room " else "Room ") + java.text.SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(java.util.Date())
@@ -316,7 +321,7 @@ class RecordActivity : Activity(), SensorEventListener {
         if (!rig.recording) return
         rig.stop(); listen(false); filming = null
         val d = dir ?: return; val id = job; val seconds = (SystemClock.elapsedRealtime() - startedAt) / 1000
-        recBtn.text = "●  REC"; focusLabel(true); nextBtn.visibility = View.GONE; cue.visibility = View.GONE
+        recBtn.text = "●  REC"; labels(); nextBtn.visibility = View.GONE; cue.visibility = View.GONE
         val fs = Takes.files(d); val bytes = fs.sumOf { it.length() }
         Store.update(this, id) { it.upload = "saved"; it.total = bytes }; Takes.announce(this, fs)
         if (bytes < 100_000) { say("The recording is empty, try again", false); Store.remove(this, id); return }
