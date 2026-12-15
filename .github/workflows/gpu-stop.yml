@@ -1,0 +1,35 @@
+# Stops rented machines by the label our own job gave them (GridShare can move a job to a new machine with a new id: "[migrated]",
+# 15 Dec; the job then watches the old id only). Starts when STOP_LABEL.txt changes. Touches only machines whose label starts with that text.
+name: gpu-stop
+on:
+  push:
+    branches: [round3/finale]
+    paths: [colab/real_scenes/v3/STOP_LABEL.txt]
+jobs:
+  stop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: colab/real_scenes/v3 }
+      - env: { GPU_API: "${{ secrets.GPU_API }}" }
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.error
+          L0 = open('colab/real_scenes/v3/STOP_LABEL.txt').read().strip(); assert L0.startswith('namma-') and len(L0) > 18
+          def api(m, p):
+              r = urllib.request.Request('https://gridshare.in' + p, method=m, headers={'Authorization': 'Bearer ' + os.environ['GPU_API'], 'User-Agent': 'namma-stop'})
+              try:
+                  t = urllib.request.urlopen(r, timeout=60).read().decode(); return json.loads(t) if t.strip() else {}
+              except urllib.error.HTTPError as e: return {'http': e.code}
+          def mine():
+              L = api('GET', '/v1/instances/'); L = L if isinstance(L, list) else next((v for v in L.values() if isinstance(v, list)), [])
+              return [m for m in L if str(m.get('label', '')).startswith(L0)]
+          for k in range(8):
+              M = mine(); print([(m['id'][:8], m.get('status'), m.get('total_cost_inr')) for m in M], flush=True); live = [m for m in M if m.get('status') not in ('stopped', 'error', 'deleted', 'terminated')]
+              if not live and k: break
+              for m in live: print('stop', m['id'][:8], api('DELETE', f"/v1/instances/{m['id']}").get('http', 'ok'), flush=True)
+              time.sleep(15)
+          assert not live, 'still running'
+          print('ALL STOPPED')
+          PY
