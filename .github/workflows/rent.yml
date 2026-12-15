@@ -16,11 +16,23 @@ on:
         description: which try this is (set by the job itself when it starts again)
         required: false
         default: "1"
+      host:
+        description: a machine started by hand (address); empty = rent one ourselves
+        required: false
+        default: ""
+      port:
+        description: its SSH port
+        required: false
+        default: "22"
+      queue:
+        description: settings files to run after this one on the same by-hand machine, comma-separated
+        required: false
+        default: ""
 permissions:
   contents: read
   actions: write
 concurrency:
-  group: rent-${{ inputs.cfg }}
+  group: rent-${{ inputs.cfg }}-${{ inputs.host != '' && 'hand' || 'rented' }}
   cancel-in-progress: false
 env:
   KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN }}   # only for our copy of the camera solve's weights
@@ -57,6 +69,10 @@ jobs:
         run: |
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu
           python -m pytest -q --confcutdir=tests/v3 tests/v3/test_join_videos.py tests/v3/test_fast.py tests/v3/test_rent.py -p no:cacheprovider
+      - name: A machine started by hand? (its address is read from the request itself and hidden in this log)
+        run: |
+          H=$(jq -r '.inputs.host // ""' "$GITHUB_EVENT_PATH"); P=$(jq -r '.inputs.port // "22"' "$GITHUB_EVENT_PATH")
+          if [ -n "$H" ]; then echo "::add-mask::$H"; echo "::add-mask::$P"; echo "MANUAL_HOST=$H" >> "$GITHUB_ENV"; echo "MANUAL_PORT=$P" >> "$GITHUB_ENV"; echo "by-hand machine: yes"; else echo "by-hand machine: no (one is rented)"; fi
       - name: Rent, run, collect, stop; then the tour
         id: go
         run: python colab/real_scenes/v3/gh_run.py
@@ -72,7 +88,7 @@ jobs:
   # no machine was rented (none free, or the wallet too low): the same job again in 10 minutes, without anyone awake
   again:
     needs: run
-    if: always() && needs.run.outputs.retry != '' && fromJSON(inputs.attempt) < 30
+    if: always() && needs.run.outputs.retry != '' && inputs.host == '' && fromJSON(inputs.attempt) < 30
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -87,15 +103,23 @@ jobs:
           else
             gh workflow run rent.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f cfg="${{ inputs.cfg }}" -f attempt="$(( ${{ inputs.attempt }} + 1 ))"
           fi
-  # this step passed and its settings name the next ones: start them
+  # this step passed and its settings (or the queue it was given) name the next ones: start them. Rented machines: all at once, each
+  # on its own machine. A by-hand machine: one after another on that machine (the first now, the rest handed on as its queue).
   next:
     needs: run
-    if: needs.run.result == 'success' && needs.run.outputs.then != ''
+    if: needs.run.result == 'success' && (needs.run.outputs.then != '' || inputs.queue != '')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - env: { GH_TOKEN: "${{ github.token }}" }
+      - env: { GH_TOKEN: "${{ github.token }}", THEN: "${{ needs.run.outputs.then }}" }
         run: |
-          for c in $(echo "${{ needs.run.outputs.then }}" | tr ',' ' '); do
-            echo "starting the next step: $c"; gh workflow run rent.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f cfg="$c"
-          done
+          H=$(jq -r '.inputs.host // ""' "$GITHUB_EVENT_PATH"); P=$(jq -r '.inputs.port // "22"' "$GITHUB_EVENT_PATH"); Q=$(jq -r '.inputs.queue // ""' "$GITHUB_EVENT_PATH")
+          [ -n "$H" ] && echo "::add-mask::$H" && echo "::add-mask::$P"
+          LIST="${Q:-$THEN}"; [ -z "$LIST" ] && exit 0
+          if [ -n "$H" ]; then
+            FIRST="${LIST%%,*}"; REST=""; case "$LIST" in *,*) REST="${LIST#*,}";; esac
+            echo "by-hand machine: next on it: $FIRST (after that: ${REST:-nothing})"
+            gh workflow run rent.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f cfg="$FIRST" -f host="$H" -f port="$P" -f queue="$REST"
+          else
+            for c in $(echo "$LIST" | tr ',' ' '); do echo "starting the next step: $c"; gh workflow run rent.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f cfg="$c"; done
+          fi

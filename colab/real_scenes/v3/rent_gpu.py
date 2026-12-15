@@ -147,6 +147,28 @@ def store_prep(out, name, hf, res_repo, say=print, skip=None):
     say(f'PREP STORED as "{name}": {n} parts, {gb:.2f} GB (private results dataset, prep/{name})'); shutil.rmtree(sd, ignore_errors=True)
 
 
+def manual_machine():
+    """A machine someone started by hand (any provider that gives root SSH: 16 Dec, AIC Cloud has no API for its GPUs), from the
+    workflow's inputs (MANUAL_HOST, MANUAL_PORT, MANUAL_USER; masked in the log). None: rent one ourselves."""
+    h = (os.environ.get('MANUAL_HOST') or '').strip()
+    return dict(host=h, port=int(os.environ.get('MANUAL_PORT') or 22), user=(os.environ.get('MANUAL_USER') or 'root').strip()) if h else None
+
+
+MANUAL_KEY = 'keys/manual_ed25519'               # in the PRIVATE results dataset; its public half is what goes into a by-hand machine
+
+
+def manual_key(hf, res_repo, make=False):
+    """The login key for by-hand machines: the private half lives only in the private results dataset (made by machine-key.yml,
+    never printed); returns its local path."""
+    from huggingface_hub import hf_hub_download
+    if make and not hf.file_exists(res_repo, MANUAL_KEY, repo_type='dataset'):
+        subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', 'namma-by-hand', '-f', 'manual_new'], check=True)
+        hf.create_repo(res_repo, repo_type='dataset', private=True, exist_ok=True); assert hf.dataset_info(res_repo).private, 'the results dataset must be private'
+        hf.upload_file(path_or_fileobj='manual_new', path_in_repo=MANUAL_KEY, repo_id=res_repo, repo_type='dataset', commit_message='login key for machines started by hand')
+        os.remove('manual_new'); os.remove('manual_new.pub')
+    return hf_hub_download(res_repo, MANUAL_KEY, repo_type='dataset', token=hf.token, local_dir='rent_key_dl')
+
+
 def prelude(code, env, fetch):
     """run.py with this run's settings and input links in front, as gh_run.py prepares it for Kaggle."""
     assert FIRST in code, 'run.py no longer starts with the import line the settings are placed after'
@@ -166,7 +188,7 @@ def shard_plan(files, limit=700e6):
 
 def run(cfg, env, src, name, kg, say, out, weights=None):
     """Rent, run, collect, stop. Returns 'complete' or 'error: ...' (the words gh_run.py reads from a Kaggle status)."""
-    assert os.environ.get('GPU_API'), 'add the repository secret GPU_API (GridShare)'
+    assert os.environ.get('GPU_API') or manual_machine(), 'add the repository secret GPU_API (GridShare)'
     tok = os.environ.get('HF_TOKEN'); assert tok, 'HF_TOKEN missing (the inputs are in private datasets)'
     from huggingface_hub import HfApi
     hf = HfApi(token=tok); res_repo = f"{hf.whoami()['name']}/namma-v3-out"; R = dict(DEF, **(cfg.get('rent') or {})); T0 = time.time()
@@ -197,39 +219,55 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
     seen_once = False; fetch, info = links(); seen_once = True; say('inputs the machine fetches itself:', info); assert fetch, 'nothing to fetch: name a video (source hf:...) or a prep run'
 
     key = os.path.abspath('rentkey'); [os.remove(x) for x in (key, key + '.pub') if os.path.exists(x)]
-    subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', label, '-f', key], check=True)
-    pub = open(key + '.pub').read().strip(); kid = iid = None; t_run = None; result = 'error: not started'
+    MAN = manual_machine()                        # a machine someone started by hand at any provider (16 Dec): address from the workflow's inputs
+    kid = iid = None; t_run = None; result = 'error: not started'
+    if MAN:
+        open(key, 'wb').write(open(manual_key(hf, res_repo), 'rb').read()); os.chmod(key, 0o600)
+        say('MACHINE STARTED BY HAND: this job cannot stop it. Destroy it at the provider when the job has finished.')
+    else:
+        subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', label, '-f', key], check=True); pub = open(key + '.pub').read().strip()
     SSH = lambda port, alias: ['ssh', '-i', key, '-p', str(port), '-o', f'HostKeyAlias={alias}', '-o', 'CheckHostIP=no', '-o', 'StrictHostKeyChecking=accept-new',
                                '-o', 'ServerAliveInterval=30', '-o', 'ConnectTimeout=30', '-o', 'BatchMode=yes', 'root@relay.gridshare.in']
     try:
-        st, k = api('POST', '/buyers/ssh-keys/', dict(label=label, public_key=pub)); kid = k.get('id') if isinstance(k, dict) else None; say('ssh key added:', st)
-        need = float(R.get('need_min') or 60)                                                     # minutes of machine this job needs at the very least
-        for k in range(max(1, int(R.get('wait_min', 30)))):                                       # 15 Dec: "no NVIDIA GPU available right now, try again shortly"
-            if runner_left() < need + 25: st, m = 0, f'no machine in time: {runner_left():.0f} min of this GitHub job are left, the run needs at least {need:.0f}'; LAST['retry'] = 'no GPU free'; break
-            st, m = api('POST', '/v1/instances/', dict(image=R['image'], label=label, gpu_count=1, min_vram_gb=R['min_vram_gb'], disk_gb=R['disk_gb'], ssh_pubkey=pub, env={}, exposed_ports=[]))
-            if st != 503: break
-            LAST['retry'] = 'no GPU free'
-            if k % 5 == 0: say(f'no GPU free at the provider (asked {k + 1} times, once a minute, for up to {R.get("wait_min", 30)} min)')
-            time.sleep(60)
-        say('machine requested:', st, brief(m) if isinstance(m, dict) else m)
-        if st == 402: LAST['retry'] = 'wallet too low'
-        assert st in (200, 201, 202) and isinstance(m, dict) and m.get('id'), f'could not rent: {m}'
-        iid = m['id']; LAST.pop('retry', None)
-        for _ in range(60):                                                                    # up to 20 min to start
-            st, m = api('GET', f'/v1/instances/{iid}')
-            if isinstance(m, dict) and m.get('status') in ('running', 'error', 'stopped'): break
-            time.sleep(20)
-        say('machine:', brief(m)); assert m.get('status') == 'running', f'machine did not start: {m.get("status")}'
-        rate = float(m.get('rate_per_hr_inr') or 0); assert rate <= R['max_rate'], f'rate {rate} above max_rate {R["max_rate"]}: refused'
-        sh_ = m['ssh']; ssh = SSH(sh_['port'], sh_['host_key_alias']); t_run = time.time(); sshs = ' '.join(ssh)
-        for _ in range(20):                                                                    # sshd can lag the status
-            if subprocess.run(ssh + ['nvidia-smi -L'], capture_output=True, text=True).returncode == 0: break
-            time.sleep(15)
+        if MAN:
+            ssh = ['ssh', '-i', key, '-p', str(MAN['port']), '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR',
+                   '-o', 'ServerAliveInterval=30', '-o', 'ConnectTimeout=30', '-o', 'BatchMode=yes', f"{MAN.get('user') or 'root'}@{MAN['host']}"]
+            sshs = ' '.join(ssh); t_run = time.time()
+            for _ in range(20):
+                if subprocess.run(ssh + ['nvidia-smi -L'], capture_output=True, text=True).returncode == 0: break
+                time.sleep(15)
+            else: raise AssertionError('could not log in to the machine (is our public key in it, are the address and port right, is it running?)')
+            busy = subprocess.run(ssh + ['pgrep -f "kagglebox.sh|/kaggle/temp/run.py" | head -1'], capture_output=True, text=True).stdout.strip()
+            assert not busy, 'another job of ours is still running on this machine: wait for it, or start this one on another machine'
+        else:
+            st, k = api('POST', '/buyers/ssh-keys/', dict(label=label, public_key=pub)); kid = k.get('id') if isinstance(k, dict) else None; say('ssh key added:', st)
+            need = float(R.get('need_min') or 60)                                                     # minutes of machine this job needs at the very least
+            for k in range(max(1, int(R.get('wait_min', 30)))):                                       # 15 Dec: "no NVIDIA GPU available right now, try again shortly"
+                if runner_left() < need + 25: st, m = 0, f'no machine in time: {runner_left():.0f} min of this GitHub job are left, the run needs at least {need:.0f}'; LAST['retry'] = 'no GPU free'; break
+                st, m = api('POST', '/v1/instances/', dict(image=R['image'], label=label, gpu_count=1, min_vram_gb=R['min_vram_gb'], disk_gb=R['disk_gb'], ssh_pubkey=pub, env={}, exposed_ports=[]))
+                if st != 503: break
+                LAST['retry'] = 'no GPU free'
+                if k % 5 == 0: say(f'no GPU free at the provider (asked {k + 1} times, once a minute, for up to {R.get("wait_min", 30)} min)')
+                time.sleep(60)
+            say('machine requested:', st, brief(m) if isinstance(m, dict) else m)
+            if st == 402: LAST['retry'] = 'wallet too low'
+            assert st in (200, 201, 202) and isinstance(m, dict) and m.get('id'), f'could not rent: {m}'
+            iid = m['id']; LAST.pop('retry', None)
+            for _ in range(60):                                                                    # up to 20 min to start
+                st, m = api('GET', f'/v1/instances/{iid}')
+                if isinstance(m, dict) and m.get('status') in ('running', 'error', 'stopped'): break
+                time.sleep(20)
+            say('machine:', brief(m)); assert m.get('status') == 'running', f'machine did not start: {m.get("status")}'
+            rate = float(m.get('rate_per_hr_inr') or 0); assert rate <= R['max_rate'], f'rate {rate} above max_rate {R["max_rate"]}: refused'
+            sh_ = m['ssh']; ssh = SSH(sh_['port'], sh_['host_key_alias']); t_run = time.time(); sshs = ' '.join(ssh)
+            for _ in range(20):                                                                    # sshd can lag the status
+                if subprocess.run(ssh + ['nvidia-smi -L'], capture_output=True, text=True).returncode == 0: break
+                time.sleep(15)
         say('GPU:', subprocess.run(ssh + ['nvidia-smi --query-gpu=name,memory.total --format=csv,noheader; nproc; free -g | awk \'/Mem/{print $2" GB RAM"}\'; df -h / | tail -1'],
                                    capture_output=True, text=True).stdout.strip().replace('\n', ' | '))
         fetch, _ = links()                                                                     # fresh links: they last about an hour
         open(f'{Wd}/code/run.py', 'w').write(prelude(open(f'{V}/run.py').read(), env, fetch))
-        t = time.time(); r = subprocess.run(f'tar cf - -C {Wd} . | {sshs} "mkdir -p /root/w && tar xf - -C /root/w"', shell=True)
+        t = time.time(); r = subprocess.run(f'tar cf - -C {Wd} . | {sshs} "rm -rf /root/w /kaggle/working /kaggle/temp/v3 /kaggle/temp/input /kaggle/temp/run.py; mkdir -p /root/w && tar xf - -C /root/w"', shell=True)   # (a machine used before: nothing of the earlier job may remain)
         assert r.returncode == 0, 'copy to the machine failed'; say(f'code and settings copied in {(time.time() - t) / 60:.1f} min; job settings', env)
         os.remove(f'{Wd}/code/run.py')                                                         # it holds the links
         subprocess.run(ssh + ['nohup bash /root/w/code/kagglebox.sh > /dev/null 2>&1 &'], check=True); say('job started on the machine')
@@ -257,9 +295,9 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             except ValueError: load = 0.0
             working = util >= 5 or b != last_bytes or load > 1.5; idle = 0 if working else idle + 1; last_bytes = b
             if tick % 5 == 0:
-                cost = (api('GET', f'/v1/instances/{iid}')[1] or {}).get('total_cost_inr') if True else None
+                c_ = api('GET', f'/v1/instances/{iid}')[1] if iid else None; cost = c_.get('total_cost_inr') if isinstance(c_, dict) else 'not known (by-hand machine)'
                 print(f'   watch {mins:5.0f} min  GPU {util:>3} %  mem {g[1] if len(g) > 1 else "?"} MiB  CPU load {load}  cost so far Rs {cost}', flush=True)
-            if tick % 5 == 0 and float(R.get('min_balance') or 0) > 0:                      # another job of ours shares the wallet: stop before it runs dry
+            if tick % 5 == 0 and float(R.get('min_balance') or 0) > 0 and iid:                      # another job of ours shares the wallet: stop before it runs dry
                 w_ = api('GET', '/buyers/wallet')[1]; bal = w_.get('total_inr', w_.get('balance_inr')) if isinstance(w_, dict) else None
                 if isinstance(bal, (int, float)) and bal < float(R['min_balance']): result = f"error: stopped, the GPU wallet is down to Rs {bal:.0f} (limit Rs {R['min_balance']}): top it up and start this job again"; break
             if idle >= R['stall_min']: result = f"error: stopped, the machine did nothing for {R['stall_min']} min (GPU idle, CPU idle, logs not growing)"; break
@@ -304,8 +342,8 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
                 except Exception as e: say('stop call failed, again:', str(e)[:100]); time.sleep(10)
         try:                                       # the provider can move a job to a new machine id with the same label: stop those too
             for _ in range(5):
-                live = [x for x in machines() if str(x.get('label', '')).startswith(label) and x.get('status') not in ('stopped', 'error', 'deleted', 'terminated')]
-                if not live: say('no machine of this job is left running'); break
+                live = [] if MAN else [x for x in machines() if str(x.get('label', '')).startswith(label) and x.get('status') not in ('stopped', 'error', 'deleted', 'terminated')]
+                if MAN or not live: say('a by-hand machine: not ours to stop' if MAN else 'no machine of this job is left running'); break
                 for x in live: say('stopping', str(x.get('id'))[:8], x.get('status'), api('DELETE', f"/v1/instances/{x['id']}")[0])
                 time.sleep(15)
             else: say('CHECK THE MACHINES BY HAND (gpu-status / gpu-stop): one still shows as running')
@@ -315,4 +353,5 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             if os.path.exists(x): os.remove(x)
         shutil.rmtree(Wd, ignore_errors=True)
         if t_run: say(f'machine time ~{(time.time() - t_run) / 60:.0f} min; run: {result}')
+        if MAN: say('THIS MACHINE WAS STARTED BY HAND AND IS STILL RUNNING AND BILLING: destroy it at the provider unless another step follows on it.')
     return result
