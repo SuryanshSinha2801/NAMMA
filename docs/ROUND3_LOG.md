@@ -65,7 +65,7 @@ room (run `20261127-1605`); "new copy" = `tour_r3team`, the copy built on `round
 | Automatic object labels in the scene | `final/objects_job.py` -> `settings.json` | removed on that tour | on (4 labels) |
 | **Guided tour**: walks from place to place on the real routes, faces each thing, shows and reads its note; captions in the assistant's language | `guide_overlay.js` (11 Dec) | no | on in `tour_r3guide` |
 | Assistant that acts: walks you there, turns and looks, measures distances, opens the ruler, starts the tour | `agent_overlay.js` (11 Dec) | older tools | on in `tour_r3guide` |
-| Interface v2: one labelled bar at the bottom, one icon set; button feedback with an off switch (Settings > Button animations) | `final/ui_skin.css`, `final/ui_skin.js` (Suryansh, 14-15 Dec; **not in this repo yet**, see the entry 15 Dec, 19:35 IST) | no | on in the cinematic-focus copy `tour_r3fx` only |
+| Interface v2: one labelled bar at the bottom, one icon set; button feedback with an off switch (Settings > Button animations) | `final/ui_skin.css`, `final/ui_skin.js` (Suryansh, 14-15 Dec; **not in this repo yet**: on `SuryanshSinha2801/NAMMA` main, see the entry "interface v2, button feedback") | no | on in the cinematic-focus copy `tour_r3fx` only |
 
 Outside the tour page, in the repo and not touched in round 3: the website (public works, library, create, sign in with
 Hugging Face, own keys), the Android capture app, the phone studio, the inbox pipeline, panorama-to-3D, generated worlds.
@@ -2217,15 +2217,17 @@ switch to turn the animation off; the 3D view left alone; then the same for the 
 
 **Not tested**
 - A real phone (only 375 x 812 emulated) and Safari.
-- `scripts/site_look/features.js` was not run on the page after these changes (rule 1 of section 0.2). `pytest` was not run.
+- `scripts/site_look/features.js` was not run on the page after these changes (rule 1 of section 0.2).
 - Full screen, the microphone and the assistant's suggested questions. Admin: Save to the live tour, Download, Send clip.
 - The collision editor after sign-in: loading, erasing and applying a mesh.
 
 **Open**
-1. **The code is not in this repo.** Interface v2 and focus-off are on `SuryanshSinha2801/NAMMA`, branch
-   `claude/stageshow-ui-ux-redesign-21d198` (commits 6a90632, 3136026). The 15 Dec work (buttons, admin pages) is not pushed anywhere yet;
-   the published pages hold it (tour page: the block between `<!--nm2-->` and `<!--/nm2-->`). **A tour or editor published from this repo
-   does not have it, and publishing over these two pages would remove it.**
+1. **The code is not in this repo; it is on `SuryanshSinha2801/NAMMA` `main`** (corrected 15 Dec, late evening: the 15 Dec work was not
+   pushed when this was first written). Commits: 6a90632 interface v2, 3136026 focus off, 0877dff buttons and admin pages. That `main` also
+   has everything of `round3/finale` up to 1738305, merged without conflicts; `tests/v3` there: 172 passed, 2 failed (both in
+   `test_tour_view.py`, and they fail on `round3/finale` alone too), JavaScript 55 passed, 0 failed. The top-level `tests/test_*.py` were not
+   run (a package could not be installed). To bring the code here: merge that `main`. **Until then a tour or editor published from this
+   repo does not have it, and publishing over these two pages would remove it.**
 2. **The collision editor probably refuses the new account:** `v3/collision_editor.html` accepts only the user name in `OWNER`, which is the
    old account, and reads the old account's dataset. It was like this before this work. Read in the code, not tried.
 3. The first tour Space of the new account has no collision editor, so the admin panel of this tour says it is not set up.
