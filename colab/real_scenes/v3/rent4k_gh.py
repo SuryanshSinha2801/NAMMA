@@ -74,7 +74,7 @@ os.makedirs(f'{W}/code/shim', exist_ok=True)
 SCRIPT = 'rent4k_lite.sh' if LITE else 'rent4k.sh'
 for f in (('rent4k_lite.sh', 'rent4k_lite.py', 'thin_model.py') if LITE else ('rent4k.sh', 'rent4k.py')) + ('gsplat_warm.py',): shutil.copy(f'{FIN}/{f}', f'{W}/code/{f}')
 shutil.copy(f'{FIN}/fused_ssim_shim/fused_ssim.py', f'{W}/code/shim/fused_ssim.py')
-json.dump({k: cfg[k] for k in (('iterations', 'runs', 'max_min') if LITE else ('steps', 'cap_base', 'cap_4k', 'keep_ply', 'max_min'))}, open(f'{W}/cfg.json', 'w'))
+json.dump({k: cfg[k] for k in (('iterations', 'runs', 'max_min', 'keep_ply') if LITE else ('steps', 'cap_base', 'cap_4k', 'keep_ply', 'max_min'))}, open(f'{W}/cfg.json', 'w'))
 
 # 2 rent: one-time key, one machine; everything after this point ends with the machine stopped
 key = os.path.abspath('k'); subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', f'namma-rent4k-{STAMP}', '-f', key], check=True)

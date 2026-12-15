@@ -1,6 +1,6 @@
 {
- "n": 3,
- "note": "15 Dec, owner 'yes' (about Rs 70): LiteGS (best 4K PSNR in the research) on DL3DV #44, every run to its full 30k steps; 1,440 px tour recipe against full 4K, both scored at full 4K. Earlier gsplat settings kept below for that path.",
+ "n": 4,
+ "note": "15 Dec, owner: 'we need the full model, stop only if it's not training'. LiteGS on DL3DV #44, all runs to 30k steps, no time cap; scored by LiteGS's own renderer at full 4K; models kept.",
  "mode": "run",
  "trainer": "litegs",
  "scene": "389a460ca1995e0658e85fe8e6b520b4e88b370cd6710dfe728b1564bba31aee",
@@ -8,16 +8,30 @@
  "min_vram_gb": 30,
  "disk_gb": 40,
  "max_rate": 95,
- "max_min": 75,
+ "max_min": null,
  "iterations": 30000,
  "runs": [
-  {"name": "1440", "res": 1440, "prims": 1500000},
-  {"name": "4k", "res": 1, "prims": 4000000},
-  {"name": "4k_1.5m", "res": 1, "prims": 1500000}
+  {
+   "name": "1440",
+   "res": 1440,
+   "prims": 1500000
+  },
+  {
+   "name": "4k",
+   "res": 1,
+   "prims": 4000000
+  },
+  {
+   "name": "4k_1.5m",
+   "res": 1,
+   "prims": 1500000
+  }
  ],
  "steps": 20000,
  "cap_base": 1500000,
  "cap_4k": 4000000,
  "long_base": 1440,
- "keep_ply": false
+ "keep_ply": true,
+ "stall_min": 20,
+ "hard_min": 330
 }

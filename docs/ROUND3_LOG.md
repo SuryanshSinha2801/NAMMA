@@ -1973,3 +1973,15 @@ needs a Mac + cable; Apple Developer Program (99 USD/year) = TestFlight link, 90
 viewport with the `?test=1` picture (Chromium, not Safari): checklist, LOCK, REC, Next, STOP after 41 s, check dialog, keep, takes
 list, the saved video plays back (1920x1080 HEVC, 41.0 s), presets and bitrate change, portrait warning. Not checked on a real iPhone
 (no iOS camera here). Hosting: `.github/workflows/ios-recorder.yml` publishes it to the static Space `<user>/namma-recorder`.
+
+**LiteGS 4K run 1 (rent4k 49447604418): trained, but my scoring was wrong.** GridShare gave an RTX 5090 (32 GB) at Rs 53/h; 37 min,
+**Rs 33.27**, machine stopped, key deleted. CUDA 12.8 installed (9.5 min), LiteGS built natively, all three runs finished their full
+30k steps (none cut): 1,440 px / 1.5 M in 2.1 min, full 4K / 4 M in 8.3 min, full 4K / 1.5 M in 6.2 min. LiteGS's own held-out
+PSNR: 1,440 px model 32.22 (scored at 1,440), 4K / 4 M 31.84 and 4K / 1.5 M 31.71 (scored at full 4K). My scorer (gsplat rendering
+LiteGS's .ply) gave 10.8 / 11.8 / 12.7 dB: it disagrees with LiteGS by ~20 dB, so those numbers are invalid (and the JSON write then
+failed on an int64). The .ply counts are exact multiples of 128 (LiteGS's cluster size): likely padding rows a standard renderer
+reads as real splats; that matters for the tour viewer too. Owner: "we need the full model, stop only if it's not training".
+Changed (6e8ed35 + this): no time cap; the machine is stopped only when finished, when it has not been training for 20 min (GPU
+under 5 % and logs not growing, read over SSH every minute), or at 330 min (GitHub ends a runner at 6 h); progress.txt with GPU
+load and cost every 5 min; scoring by LiteGS's own renderer at full 4K for every model; a check of how a standard renderer reads
+the .ply (padding / quaternion order / view-dependent colour); the models are kept. Run 2 started.
