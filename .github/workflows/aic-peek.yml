@@ -1,0 +1,33 @@
+# Read-only: what the AICLOUD_GPU_API secret can do at AIC Cloud. Wallet balance, and which GPU calls answer to an API key.
+# Sends only GET requests (nothing is created, nothing is charged). Prints status codes, field names and amounts: never the key.
+name: aic-peek
+on:
+  workflow_dispatch:
+jobs:
+  peek:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: { K: "${{ secrets.AICLOUD_GPU_API }}" }
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.request, urllib.error
+          k = (os.environ.get('K') or '').strip(); print('secret:', len(k), 'characters; starts like', re.sub(r'[A-Za-z]', 'a', re.sub(r'\d', '9', k[:4])), '| has spaces or lines:', bool(re.search(r'\s', k)))
+          def get(base, p, how):
+              h = {'User-Agent': 'namma-peek', 'Accept': 'application/json'}; h.update({'Authorization': 'Bearer ' + k} if how == 'bearer' else {'X-API-Key': k})
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request(base + p, headers=h), timeout=30); t = r.read().decode(errors='replace'); return r.status, t
+              except urllib.error.HTTPError as e: return e.code, e.read().decode(errors='replace')[:300]
+              except Exception as e: return 0, type(e).__name__
+          def shape(t):
+              try: d = json.loads(t)
+              except Exception: return t[:120].replace(k, '<key>')
+              if isinstance(d, dict): return {x: (type(v).__name__ if not isinstance(v, (int, float, bool)) else v) for x, v in list(d.items())[:14]}
+              return f'list of {len(d)}' + (f', first fields {sorted(d[0])[:16]}' if d and isinstance(d[0], dict) else '')
+          for base in ('https://api.aiccloud.in',):
+              for p in ('/api/v1/billing/wallet', '/api/v1/gpu', '/api/v1/gpu/', '/api/v1/gpu/plans', '/api/v1/gpu/instances', '/api/v1/cloud-gpu', '/api/v1/cloud-gpu/', '/api/v1/cloud-gpu/plans',
+                        '/api/v1/cloud-gpu/instances', '/api/v1/gpus', '/api/v1/gpu-instances', '/api/v1/cloud-gpus', '/api/v1/vps', '/api/v1/ssh-keys', '/api/v1/gpu/offers', '/api/v1/cloud-gpu/offers'):
+                  st, t = get(base, p, 'bearer'); print(base.split('//')[1], p, st, shape(t))
+          for p in ('/api/dashboard/gpu', '/api/dashboard/gpu/instances', '/api/dashboard/cloud-gpu', '/api/dashboard/cloud-gpu/instances', '/api/dashboard/wallet', '/api/gpu/instances'):
+              st, t = get('https://aiccloud.in', p, 'bearer'); print('aiccloud.in', p, st, shape(t))
+          PY
