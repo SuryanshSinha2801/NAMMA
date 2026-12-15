@@ -80,7 +80,7 @@ def hf_links(repo, paths, token):
     return out
 
 
-def video_entry(repo, manifest, token, dirname='namma-in-video'):
+def video_entry(repo, manifest, token, dirname='namma-in-video', probe=True):
     """The inbox's video.json -> what run.py fetches: each video's pieces, joined on the machine and checked."""
     from huggingface_hub import hf_hub_download, HfApi
     if manifest.endswith('.json'):
@@ -89,11 +89,30 @@ def video_entry(repo, manifest, token, dirname='namma-in-video'):
         fl = [x.strip() for x in manifest.split(',') if x.strip()]
         if manifest.endswith('/'): fl = sorted(f for f in HfApi(token=token).list_repo_files(repo, repo_type='dataset') if f.startswith(manifest) and f.lower().endswith(('.mov', '.mp4')))
         assert fl, f'no videos under {manifest}'; vids = [dict(name=os.path.basename(f), parts=[f]) for f in fl]
-    cat = []
+    cat = []; facts = []
     for k, v in enumerate(vids):
         ext = os.path.splitext(str(v.get('name') or ''))[1].lower() or '.mp4'
         cat.append(dict(name=f'video{k + 1:02d}{ext}', size=v.get('size'), sha256=v.get('sha256'), urls=hf_links(repo, v['parts'], token)))
-    return dict(dir=dirname, cat=cat), [dict(name=c['name'], gb=round((c['size'] or 0) / 1e9, 2), pieces=len(c['urls'])) for c in cat]
+        f = dict(name=cat[-1]['name'], gb=round((cat[-1]['size'] or 0) / 1e9, 2), pieces=len(cat[-1]['urls']))
+        if len(cat[-1]['urls']) == 1 and probe: f.update(video_facts(cat[-1]['urls'][0]))   # a whole file: read what it is, free, before renting
+        facts.append(f)
+    return dict(dir=dirname, cat=cat), facts
+
+
+def video_facts(url):
+    """Codec, size, frame rate, length and colour of a video behind a link (ffprobe reads only the file's index over the
+    network). The link is never printed: neither here nor in ffprobe's own messages."""
+    if not shutil.which('ffprobe'): return {}
+    try:
+        r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+                            'stream=codec_name,pix_fmt,width,height,avg_frame_rate,nb_frames,color_transfer:stream_side_data=rotation:format=duration,size',
+                            '-of', 'json', url], capture_output=True, text=True, timeout=240)
+        j = json.loads(r.stdout); s = j['streams'][0]; a, b = (s.get('avg_frame_rate') or '0/1').split('/')
+        rot = next((d.get('rotation') for d in s.get('side_data_list', []) if 'rotation' in d), 0)
+        return dict(codec=s.get('codec_name'), pix_fmt=s.get('pix_fmt'), size=f"{s.get('width')}x{s.get('height')}", rotation=rot, fps=round(float(a) / max(float(b), 1), 2),
+                    frames=int(s.get('nb_frames') or 0), minutes=round(float(j['format'].get('duration') or 0) / 60, 1), gb=round(float(j['format'].get('size') or 0) / 1e9, 2),
+                    transfer=s.get('color_transfer'), hdr=s.get('color_transfer') in ('arib-std-b67', 'smpte2084'))
+    except Exception as e: return dict(probe=f'not readable ({type(e).__name__})')
 
 
 def prep_entry(repo, name, token):
@@ -145,12 +164,13 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
     def links():
         f = []; info = {}
         if src.startswith('hf:') and not (env.get('REUSE') == '1' and env.get('FULL_FROM_VIDEO') != '1'):
-            repo_, path_ = src[3:].split(':', 1); e, vi = video_entry(repo_, path_, tok); f.append(e); info['videos'] = vi
+            vtok = os.environ.get(str(cfg.get('video_token') or '')) or tok       # the videos can live in another account (a secret named in "video_token")
+            repo_, path_ = src[3:].split(':', 1); e, vi = video_entry(repo_, path_, vtok, probe=not seen_once); f.append(e); info['videos'] = vi
         if cfg.get('prep'):
             e, k = prep_entry(res_repo, cfg['prep'], tok); f.append(e); info['prep'] = f"{cfg['prep']} ({k} shards)"
         if have_w: f.append(dict(dir='namma-weights', files=[[os.path.basename(WP), hf_links(res_repo, [WP], tok)[0]]]))
         return f, info
-    fetch, info = links(); say('inputs the machine fetches itself:', info); assert fetch, 'nothing to fetch: name a video (source hf:...) or a prep run'
+    seen_once = False; fetch, info = links(); seen_once = True; say('inputs the machine fetches itself:', info); assert fetch, 'nothing to fetch: name a video (source hf:...) or a prep run'
 
     key = os.path.abspath('rentkey'); [os.remove(x) for x in (key, key + '.pub') if os.path.exists(x)]
     subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', label, '-f', key], check=True)

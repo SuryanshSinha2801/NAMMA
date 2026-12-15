@@ -19,6 +19,7 @@ env:
   HF_SPACE_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}
   GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
   GPU_API: ${{ secrets.GPU_API }}
+  HF_VENUE_DATA: ${{ secrets.HF_VENUE_DATA }}   # read access to the venue's own videos (another account); named by a job's "video_token"
   RUN_JSON: colab/real_scenes/v3/${{ inputs.cfg }}
 jobs:
   run:
