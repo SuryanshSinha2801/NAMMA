@@ -9,22 +9,17 @@
  },
  "rent": {
   "provider": "aic",
-  "offers": [
-   "rtx-pro-5000",
-   "l40s",
-   "rtx-6000ada",
-   "a40",
-   "a100"
-  ],
   "min_vram_gb": 40,
-  "min_cores": 16,
   "max_rate": 200,
   "disk_gb": 150,
   "carry": true,
-  "hard_min": 960,
+  "hard_min": 900,
   "stall_min": 30,
   "streams": 16,
-  "need_min": 120
+  "adopt": "namma-long-venue",
+  "adopt_wait_min": 20,
+  "destroy_on_fail": true,
+  "destroy_after": true
  },
  "env": {
   "NAMMA_REF": "round3/finale",

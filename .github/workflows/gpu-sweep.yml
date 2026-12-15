@@ -46,6 +46,6 @@ jobs:
                   except Exception: age = -1
                   print('AIC machine', str(m.get('id'))[:8], m.get('status'), 'ours' if nm.startswith('namma-') else 'not ours', f'age {age:.0f} min', 'Rs/h', (m.get('hourly_price_paise') or 0) / 100)
                   lim = 1000 if nm.startswith('namma-long-') else LIMIT
-                  if nm.startswith('namma-') and age > lim: print('  older than any job of ours can be: DESTROYING', aic('DELETE', f"/api/v1/cloud-gpu?id={m['id']}"))
+                  if nm.startswith('namma-') and age > lim: print('  older than any job of ours can be: DESTROYING', aic('DELETE', f"/api/v1/cloud-gpu/{m['id']}"))
               print('AIC wallet Rs', (d.get('wallet_balance_paise') or 0) / 100, '| spending Rs/h', (d.get('total_burn_paise_per_hour') or 0) / 100)
           PY

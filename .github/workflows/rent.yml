@@ -127,7 +127,7 @@ jobs:
   # on its own machine. A by-hand machine: one after another on that machine (the first now, the rest handed on as its queue).
   next:
     needs: run
-    if: needs.run.result == 'success' && needs.run.outputs.carry == '' && (needs.run.outputs.then != '' || inputs.queue != '')
+    if: always() && needs.run.outputs.carry == '' && (needs.run.outputs.then != '' || (needs.run.result == 'success' && inputs.queue != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

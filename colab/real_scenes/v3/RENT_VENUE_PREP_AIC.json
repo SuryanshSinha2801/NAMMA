@@ -8,27 +8,23 @@
  "places": "off",
  "rent": {
   "provider": "aic",
-  "offers": [
-   "rtx-pro-4000",
-   "rtx-pro-5000",
-   "l40s",
-   "a40"
-  ],
   "min_vram_gb": 20,
-  "min_cores": 24,
   "max_rate": 130,
   "disk_gb": 150,
   "carry": true,
   "hard_min": 900,
   "stall_min": 30,
   "streams": 16,
-  "need_min": 120,
   "back_skip": [
    "sfm_work/matches*",
    "sfm_work/pairs*",
    "sfm_work/sfm/*",
    "snapshot/*"
-  ]
+  ],
+  "adopt": "namma-long-venue",
+  "adopt_wait_min": 20,
+  "destroy_on_fail": true,
+  "destroy_after": false
  },
  "env": {
   "NAMMA_REF": "round3/finale",
@@ -50,7 +46,6 @@
  "scene": "VENUE (the auditorium), full-quality step 1 at the second provider, AIC Cloud (16 Dec: the first has had no big GPU since 02:20). The same job as RENT_VENUE_PREP.json: every frame once, 2,200 frames, HDR converted on the chosen 4K frames before the solve, 4K frames kept. Machine: the 96-core RTX PRO 4000 first (the camera solve is processor work), else the 48 GB cards. No 6-hour limit: the run is handed on between GitHub jobs. Stored as prep 'venue-full'; then both trainings start, each on its own machine.",
  "how": "Pass: 2,200 of 2,200 full-size frames; one model with at least 95 % of the frames, frames of both videos in it; reprojection near 1.2 px.",
  "then": [
-  "RENT_VENUE_1440_AIC.json",
-  "RENT_VENUE_4K_AIC.json"
+  "RENT_VENUE_1440_AIC.json"
  ]
 }

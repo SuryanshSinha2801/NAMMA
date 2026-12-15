@@ -155,7 +155,8 @@ AIC = 'https://api.aiccloud.in'
 
 def aic(method, path, body=None):
     req = urllib.request.Request(AIC + path, method=method, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={'Authorization': f"Bearer {os.environ.get('AICLOUD_GPU_API', '')}", 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'namma-rent'})
+                                 headers=dict({'Authorization': f"Bearer {os.environ.get('AICLOUD_GPU_API', '')}", 'Accept': 'application/json', 'User-Agent': 'namma-rent'},
+                                              **({'Content-Type': 'application/json'} if body is not None else {})))     # (a DELETE with that header and no body is refused)
     try:
         with urllib.request.urlopen(req, timeout=90) as r: t = r.read().decode(); return r.status, (json.loads(t) if t.strip() else {})
     except urllib.error.HTTPError as e:
@@ -185,8 +186,8 @@ def aic_offers(R):
 
 def aic_destroy(iid, say=print):
     for k in range(6):
-        st, d = aic('DELETE', f'/api/v1/cloud-gpu?id={iid}')
-        if st not in (200, 202, 204): st2, d2 = aic('DELETE', f'/api/v1/cloud-gpu/{iid}'); st = st2 if st2 in (200, 202, 204) else st
+        st, d = aic('DELETE', f'/api/v1/cloud-gpu/{iid}')                                # (found with ids that do not exist, 16 Dec: this call answers to an API key)
+        if st not in (200, 202, 204): st2, d2 = aic('DELETE', f'/api/v1/cloud-gpu?id={iid}'); st = st2 if st2 in (200, 202, 204) else st
         left = [m for m in aic_list() if str(m.get('id')) == str(iid) and m.get('status') not in ('destroyed', 'deleted', 'terminated')]
         say('MACHINE DESTROYED:' if not left else 'destroy asked, still listed:', st, [m.get('status') for m in left])
         if not left: return True
@@ -288,18 +289,18 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
 
     key = os.path.abspath('rentkey'); [os.remove(x) for x in (key, key + '.pub') if os.path.exists(x)]
     MAN = manual_machine()                        # a machine someone started by hand at any provider (16 Dec): address from the workflow's inputs
-    kid = iid = None; t_run = None; result = 'error: not started'
+    kid = iid = None; t_run = None; result = 'error: not started'; AD = None       # AD: a machine launched by hand at AIC Cloud that this job found by its name
     if ATT: STATE = state_load(hf, res_repo, ATT, key); PROV = STATE.get('provider', PROV); say(f'taking over the running job {ATT} ({PROV}, machine started {(time.time() - STATE["t_run"]) / 60:.0f} min ago)')
-    elif MAN:
+    elif MAN or (PROV == 'aic' and R.get('adopt')):
         open(key, 'wb').write(open(manual_key(hf, res_repo), 'rb').read()); os.chmod(key, 0o600)
-        say('MACHINE STARTED BY HAND: this job cannot stop it. Destroy it at the provider when the job has finished.')
+        if MAN: say('MACHINE STARTED BY HAND: this job cannot stop it. Destroy it at the provider when the job has finished.')
     else:
         subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', label, '-f', key], check=True); pub = open(key + '.pub').read().strip()
     SSH = lambda port, alias: ['ssh', '-i', key, '-p', str(port), '-o', f'HostKeyAlias={alias}', '-o', 'CheckHostIP=no', '-o', 'StrictHostKeyChecking=accept-new',
                                '-o', 'ServerAliveInterval=30', '-o', 'ConnectTimeout=30', '-o', 'BatchMode=yes', 'root@relay.gridshare.in']
     try:
         if ATT:
-            ssh = STATE['ssh']; sshs = ' '.join(ssh); t_run = STATE['t_run']; iid = STATE.get('iid'); kid = STATE.get('kid'); rate = float(STATE.get('rate') or 0)
+            ssh = STATE['ssh']; sshs = ' '.join(ssh); t_run = STATE['t_run']; iid = STATE.get('iid'); kid = STATE.get('kid'); rate = float(STATE.get('rate') or 0); AD = STATE.get('adopt_id')
             assert subprocess.run(ssh + ['true'], capture_output=True, text=True, timeout=120).returncode == 0, 'the machine of this run does not answer any more'
         elif MAN:
             ssh = ['ssh', '-i', key, '-p', str(MAN['port']), '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR',
@@ -311,6 +312,24 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             else: raise AssertionError('could not log in to the machine (is our public key in it, are the address and port right, is it running?)')
             busy = subprocess.run(ssh + ['pgrep -f "kagglebox.sh|/kaggle/temp/run.py" | head -1'], capture_output=True, text=True).stdout.strip()
             assert not busy, 'another job of ours is still running on this machine: wait for it, or start this one on another machine'
+        elif PROV == 'aic' and R.get('adopt'):                                                   # 16 Dec: the key may list, stop and destroy GPU machines but not launch
+            nm = str(R['adopt']); m = None                                                           # them. Someone launches one by hand with our public key and this name
+            for k in range(max(1, int(R.get('adopt_wait_min', 20)) * 4)):
+                m = next((x for x in aic_list() if str(x.get('display_name')) == nm and x.get('status') not in ('destroyed', 'deleted', 'terminated')), None)
+                if m and m.get('status') == 'running' and m.get('ssh_host') and m.get('ssh_port'): break
+                if k % 20 == 0: say(f'waiting for a running machine named "{nm}" at AIC Cloud:', aic_brief(m) if m else 'none launched yet')
+                time.sleep(15)
+            if not (m and m.get('status') == 'running' and m.get('ssh_host')): LAST['retry'] = 'no machine launched yet'; raise AssertionError(f'no running machine named "{nm}" at AIC Cloud yet')
+            AD = m['id']; rate = (m.get('hourly_price_paise') or 0) / 100; say('machine found:', aic_brief(m))
+            ssh = ['ssh', '-i', key, '-p', str(m['ssh_port']), '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR',
+                   '-o', 'ServerAliveInterval=30', '-o', 'ConnectTimeout=30', '-o', 'BatchMode=yes', f"root@{m['ssh_host']}"]
+            sshs = ' '.join(ssh); t_run = time.time()
+            for _ in range(40):
+                if subprocess.run(ssh + ['nvidia-smi -L'], capture_output=True, text=True).returncode == 0: break
+                time.sleep(15)
+            else: AD = None; raise AssertionError('the machine runs but does not accept our login: was it launched with our public key?')
+            busy = subprocess.run(ssh + ['pgrep -f "kagglebox.sh|/kaggle/temp/run.py" | head -1'], capture_output=True, text=True).stdout.strip()
+            if busy: AD = None; LAST['retry'] = 'the machine is busy with an earlier step'; raise AssertionError('an earlier step is still running on this machine')
         elif PROV == 'aic':
             need = float(R.get('need_min') or 60); assert runner_left() > min(need, 120) + 25, 'too little of this GitHub job is left to start a machine'
             offers = aic_offers(R); say('offers that fit:', [(p.get('id'), p.get('vcpus'), round((p.get('gpu_memory_mb') or 0) / 1024), 'GB', (p.get('custom_hourly_price_paise') or 0) / 100, p.get('country')) for p in offers][:6])
@@ -373,7 +392,7 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             os.remove(f'{Wd}/code/run.py')                                                         # it holds the links
             subprocess.run(ssh + ['nohup bash /root/w/code/kagglebox.sh > /dev/null 2>&1 &'], check=True); say('job started on the machine')
             if R.get('carry'):
-                state_save(hf, res_repo, name, key, dict(provider='manual' if MAN else PROV, ssh=ssh, t_run=t_run, iid=iid, kid=kid, rate=locals().get('rate') or 0, label=label)); say('this run may outlast one GitHub job: its hand-over note is stored')
+                state_save(hf, res_repo, name, key, dict(provider='manual' if MAN else PROV, ssh=ssh, t_run=t_run, iid=iid, kid=kid, rate=locals().get('rate') or 0, label=label, adopt_id=AD)); say('this run may outlast one GitHub job: its hand-over note is stored')
         # watch: the job's own log (progress bars left out), and whether the machine is working at all (GPU, CPU, growing logs)
         seen, last_bytes, idle, tick = 0, -1, 0, 0
         while True:
@@ -411,7 +430,7 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             KEEP = True; LAST['carry'] = name; say(f'{mins:.0f} min of machine so far, the job is still working: handed on to the next GitHub job'); return 'carry'
         # outputs: shards made by the machine, pulled over several connections
         os.makedirs(out, exist_ok=True); bk = os.path.abspath('rent_back'); shutil.rmtree(bk, ignore_errors=True); os.makedirs(bk)
-        if result != 'done' and MAN:                                                           # a by-hand machine keeps running: end our job on it
+        if result != 'done' and (MAN or AD):                                                   # a by-hand machine keeps running: end our job on it
             subprocess.run(ssh + ['pkill -f kagglebox.sh; pkill -f /kaggle/temp/run.py; pkill -f simple_trainer.py; sleep 3; true'], capture_output=True, text=True, timeout=120)
         if result != 'done':                                                                   # stopped by us: pack what there is
             subprocess.run(ssh + ['cd /kaggle/working 2>/dev/null && python3 /root/w/code/pack.py'], capture_output=True, text=True, timeout=1200)
@@ -448,6 +467,11 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
     finally:
         if KEEP: return 'carry'
         if ATT or R.get('carry'): state_clear(hf, res_repo, name)
+        if AD and PROV == 'aic':                    # a machine found by name: destroyed after the last step, or when a step fails that the rest needs
+            LAST['cost_inr'] = round((time.time() - (t_run or time.time())) / 3600 * float(locals().get('rate') or 0)); say('this step on the machine: about Rs', LAST['cost_inr'])
+            gone = R.get('destroy_after') or (not str(result).startswith('complete') and R.get('destroy_on_fail', True))
+            if gone: aic_destroy(AD, say)
+            else: say('the machine stays: the next step runs on it')
         if iid and PROV == 'aic':
             LAST['cost_inr'] = round(max((time.time() - (t_run or time.time())) / 3600, 1.0) * float(locals().get('rate') or 0)); say('cost of this machine: about Rs', LAST['cost_inr'], '(first hour charged in full)')
             aic_destroy(iid, say)
