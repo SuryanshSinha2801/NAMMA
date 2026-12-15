@@ -29,13 +29,14 @@ def save(): rep['total_min'] = round((time.time() - T0) / 60, 1); json.dump(rep,
 
 
 NGPU = len(subprocess.run(['nvidia-smi', '-L'], capture_output=True, text=True).stdout.strip().splitlines())
-ENV0 = {k: v for k, v in os.environ.items() if k not in ('PIP_CONSTRAINT', 'PYTHONPATH')}; os.environ['CUDA_VISIBLE_DEVICES'] = '0'
+# UV_*: Kaggle's uv settings sent ArtiFixer's packages into the system Python and broke this job's own imports (run 1, 15 Dec)
+ENV0 = {k: v for k, v in os.environ.items() if k not in ('PIP_CONSTRAINT', 'PYTHONPATH') and not k.startswith('UV_')}; os.environ['CUDA_VISIBLE_DEVICES'] = '0'
 
 # ArtiFixer's own Python (it needs a newer torch than gsplat's proven one); made while the GPU trains
 SETUP = f'''set -e
 cd {AF}; python3 -m pip install -q uv; uv venv -q -p 3.12 env
-VIRTUAL_ENV={AF}/env uv pip install -q torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu128
-VIRTUAL_ENV={AF}/env uv pip install -q diffusers==0.39.0 transformers==5.5.0 safetensors==0.8.0 accelerate==1.13.0 huggingface_hub ftfy h5py imageio imageio-ffmpeg \\
+uv pip install --python {AF}/env/bin/python -q torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu128
+uv pip install --python {AF}/env/bin/python -q diffusers==0.39.0 transformers==5.5.0 safetensors==0.8.0 accelerate==1.13.0 huggingface_hub ftfy h5py imageio imageio-ffmpeg \\
    "torchmetrics[image]==1.9.0" einops "numpy==2.2.6" scipy tqdm pillow matplotlib dataclasses-json pyyaml omegaconf regex opencv-python-headless
 git clone -q https://github.com/nv-tlabs/ArtiFixer src; git -C src checkout -q 753543c
 mkdir -p shim/threedgrut/datasets; touch shim/threedgrut/__init__.py shim/threedgrut/datasets/__init__.py
@@ -64,9 +65,13 @@ from gsplat import rasterization
 from plyfile import PlyData, PlyElement
 from torchmetrics.image.lpip import LearnedPerceptualImagePatchSimilarity
 
-D = f'{W}/data'; par = Parser(D, factor=1, normalize=True, test_every=8); C = par.camtoworlds; N = len(C); H0, W0 = cv2.imread(par.image_paths[0]).shape[:2]; K0 = par.Ks_dict[par.camera_ids[0]].copy()
-photo = lambda i: np.asarray(Image.open(par.image_paths[i]).convert('RGB'))
-Wf, Hf = 1024, 576; Kf = K0.copy(); Kf[0] *= Wf / W0; Kf[1] *= Hf / H0; assert abs(W0 / H0 - Wf / Hf) < 0.02, (W0, H0)
+D = f'{W}/data'; par = Parser(D, factor=1, normalize=True, test_every=8); C = par.camtoworlds; N = len(C); K0 = par.Ks_dict[par.camera_ids[0]].copy()
+def photo(i):                                                                                  # as gsplat's Dataset gives it to the trainer: lens distortion taken out, cropped
+    im = np.asarray(Image.open(par.image_paths[i]).convert('RGB')); c = par.camera_ids[i]
+    if len(par.params_dict[c]): im = cv2.remap(im, par.mapx_dict[c], par.mapy_dict[c], cv2.INTER_LINEAR); x, y, w, h = par.roi_undist_dict[c]; im = im[y:y + h, x:x + w]
+    return im
+H0, W0 = photo(0).shape[:2]; print('lens distortion:', par.params_dict[par.camera_ids[0]], 'photo size used:', W0, H0, flush=True)
+Wf, Hf = 1024, 576; Kf = K0.copy(); Kf[0] *= Wf / W0; Kf[1] *= Hf / H0; assert abs(W0 / H0 - Wf / Hf) < 0.03, (W0, H0)
 # model world -> room metres (the tour's own frame), checked against the tour's stored cameras
 M = np.array(json.load(open(f'{W}/level.json'))['matrix']); R, t = M[:3, :3], M[:3, 3]; s_ = float(1.35 / np.median(C[:, :3, 3] @ R[1] + t[1]))
 room = lambda x: (x @ R.T + t) * s_; unroom = lambda x: (x / s_ - t) @ R; ph = json.load(open(f'{W}/photos.json')); pc_ = np.array(ph['cams'])

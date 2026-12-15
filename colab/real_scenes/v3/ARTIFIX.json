@@ -1,7 +1,7 @@
 {
- "n": 2,
+ "n": 3,
  "mode": "kaggle",
- "note": "15 Dec, owner: yes, try ArtiFixer (NVIDIA, code Apache-2.0, weights research only) on the switch room's floor and ceiling holes; rented card, Rs 160 limit in total. n 2 = the whole job on Kaggle's free GPU first.",
+ "note": "Short trial of the whole chain on Kaggle's free GPU (small settings; scores mean nothing). n 2 broke: ArtiFixer's packages went into the system Python.",
  "run": "20261211-1840",
  "image": "gridshare/ubuntu:latest",
  "min_vram_gb": 30,
@@ -20,6 +20,19 @@
  ],
  "caption": "A quiet electrical switch room in a college building, photographed with a phone in soft white light. Tall grey metal switchgear cabinets with small doors, meters and cables stand in rows along both sides. The floor is a clean aisle of light grey stone tiles with thin straight joints, and flat black rubber safety mats lie in front of the cabinets. The ceiling is smooth and plain, painted off-white, with a dark brown three-blade ceiling fan and a glowing tube light. Perforated metal cable trays hang from thin rods near the walls. Everything is still and sharp, with realistic materials and natural shadows.",
  "artifix": {
+  "min_seen": 4,
+  "grain": 0.012,
+  "steps": 2000,
+  "cap": 300000,
+  "block_frames": 8,
+  "blocks": 1,
+  "between": 4,
+  "frames": 29,
+  "pitch": 52,
+  "cell": 0.008,
+  "fill": true
+ },
+ "full_settings": {
   "min_seen": 4,
   "grain": 0.012,
   "steps": 20000,
