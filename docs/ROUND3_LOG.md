@@ -4,7 +4,7 @@ One place for what we must achieve, what the product has, what is done and prove
 **Read section 0 first and update it with every piece of work.** Nothing counts as done without a line under "Proof".
 The dated entries under "Done" are the evidence; section 0 is the summary that must always be true.
 
-## 0. Master register (kept current; last updated 15 Dec, 20:07 IST)
+## 0. Master register (kept current; last updated 16 Dec, 01:30 IST)
 
 ### 0.1 What we must achieve
 - **Win the final of Techfest IIT Bombay "Namma Space" (sponsor Juspay).** Scoring: field capture 20 %, reconstruction quality
@@ -97,6 +97,21 @@ than the assistant's 11, build-time place suggestions, capture-app changes, new 
 **Quality of the model itself (owner, 11 Dec):** PPISP built in as a training kind; first measured in run 5. Floater filter
 tried: 0.06 % removed, no visible change. Deblurring and generative repair: nothing usable on our GPUs and licences (table in
 the 11 Dec entry).
+
+**Where the plan stands, 16 Dec, 01:30 IST (38 h before the pitch; owner asked "what was planned, what is done, maybe I forgot")**
+| Planned | State |
+|---|---|
+| 1 Venue model (the thing the jury sees) | **NOT STARTED.** Two iPhone videos (4K 60 fps, about 30 + 15 min, 30 GB) are filmed and not uploaded. The upload tool, the staging job and the rented-machine jobs (`RENT_VENUE_*`) are built and tested on short clips only. The owner's Android take of the hall outside the auditorium is built (first tour bad; rebuild running on the cheap rented card) |
+| 4 AR the judge walks (10 % bonus) | never run on a phone. Needs a venue model first, then the location server for it, then a phone at the venue |
+| 5 Scale and accuracy sheet | no taped length from the venue is in the log: without one the venue tour has no checked scale |
+| 3 Places, help cards, routes on the venue tour | wait for the model; Gemini names places automatically, the rest is by hand in admin mode |
+| 0 Feature parity + interface v2 | interface v2 and button feedback are on the team repo and on ONE tour (`tour_r3fx`), put on in place; a new venue tour will not have them until `scripts/tour_skin.py` is run on it; `features.js` not run on the newest pages |
+| 7 / 7b Pitch | study guide PDF is of 13 Dec (numbers since then are not in it: rented GPU, 4K result, no-grid tests, hall); no slides in `docs/pitch/`; no rehearsal and no backup screen recording in the log; details form (13 Dec) not confirmed |
+| 3 First picture on a phone under 3 s | not met (7.2 s on throttled 4G); never timed on a real phone |
+| 10 Add a room | proven once; the gym was refused by its own check, fix waits for approval; the family room on its own failed (no "two separate models" to show) |
+| Checks the other finalists show and we do not (15 Dec sweep) | wrong-room AR rejection count, routes against the filmed walk, wall holes in m2, an off-path score: none built |
+| Known wrong on the page | the tour's info card shows the colour-matched score, not the score of the picture shown; cost line fixed for rented builds |
+| Parked or dropped by the owner | mirrors, AI hole fill, AI fixer, whole-4K as the default, no-grid recipe |
 
 ### 0.5 Waiting on the owner or the team
 See the newest "For your approval" and "For you to check" lists at the end of this file.
