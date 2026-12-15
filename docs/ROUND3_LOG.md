@@ -2114,3 +2114,19 @@ better gpu").** Pages opened today: ArtiFixer repo, docs, issues, model card, li
 - No commercial-licence hole filler for rooms found (one search pass; new papers without confirmed code: arXiv 2609.13262, 2609.08449).
 - Proposed, not started: 1.3B on the 5090 we already rent (Rs 53/h, about 2 h, cap Rs 160), switch room with one stretch hidden,
   judged by eye against the hidden photos. Waits for the owner's yes.
+
+### 15 Dec, afternoon IST: floor and ceiling holes (switch room): ArtiFixer trial, and the owner's find splat-repair
+
+- **Owner approved ArtiFixer on a rented card (Rs 160 limit). Nothing rented so far, Rs 0 spent:** the same job runs on Kaggle's
+  free GPU first (`v3/artifix_gh.py`, `final/artifix.py`, `artifix.yml`; pictures leave the public runner only encrypted).
+- Trial runs: 1) ArtiFixer's packages went into Kaggle's system Python (its `UV_*` settings) and broke our imports: fixed; photos
+  were compared without the lens correction the trainer uses: fixed. 2) Kaggle gave single-file links: start script takes both.
+  3) The chain works up to ArtiFixer (stored model vs its photos 30.4 dB, cameras match the tour exactly); ArtiFixer itself needs
+  11.6 GB in one step and does not fit the free T4: it needs the 5090.
+- Found by looking at the maps before paying: the "ceiling" was the cable-tray ring at 2.23 m (now: the height with the largest
+  covered area over the walked part), and holes marked per splat left part of the smear (now: per 2 cm cell of the plane).
+- **Owner's find: github.com/NicolasDrum/splat-repair** (Nicolas Drum, Apache-2.0, commit cef0d2c, 171 stars). Its picture fill
+  (straight picture of the surface -> LaMa fills the gap -> every pixel one flat splat) is what we were building around ArtiFixer,
+  but commercially usable (LaMa Apache-2.0; trained on Places2, which has its own terms) and it runs on a free GPU. The author
+  names flat floors and walls as the easy case. Added as the first engine, used automatically instead of by brush. Credit it.
+- Running (49511922883, Kaggle, free): holes of the room filled, then the hidden-photo test against real photos.
