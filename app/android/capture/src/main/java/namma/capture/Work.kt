@@ -36,7 +36,7 @@ object Work {
             .put("at", Jobs.isoNow()).toString(1).toByteArray(), "link check $id: location server for a new room (skip-test)")
     }
 
-    fun pending(ctx: Context) = Store.all(ctx).filter { it.upload != "sent" && it.file.exists() }
+    fun pending(ctx: Context) = Store.all(ctx).filter { it.upload in setOf("waiting", "sending") && it.files.isNotEmpty() }
 
     /** Send every unsent recording. stop() pauses between parts. onChange: after each progress step. True = nothing left. */
     fun uploadAll(ctx: Context, stop: () -> Boolean, onChange: (LocalJob) -> Unit = {}): Boolean {
@@ -46,7 +46,7 @@ object Work {
             for (j in pending(ctx)) {
                 if (stop()) return false
                 val repo = repoOf(ctx, hub, j)
-                val up = Upload(j.file, j.state, j.id); up.prepare()
+                val up = Upload(j.files, j.state, j.id); up.prepare()
                 Store.update(ctx, j.id) { it.upload = "sending"; it.total = up.total; it.sent = up.sent; it.error = null }
                 val meta = if (j.meta.exists()) JSONObject(j.meta.readText()) else JSONObject().put("name", j.name)
                 var lastSave = 0L

@@ -243,9 +243,9 @@ class ScanActivity : Activity(), GLSurfaceView.Renderer {
         if (demo) { simMap.clear(); simRec = true; startedAt = SystemClock.elapsedRealtime(); recBtn.text = "■  STOP"; return }
         val r = rig ?: return
         if (!r.tracking) { say("Wait until the phone knows where it is (move it slowly sideways)", false); return }
-        val dir = getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: filesDir
+        val dir = Takes.newFolder(this)
         if (StatFs(dir.path).availableBytes < 2L shl 30) { say("Less than 2 GB free on the phone: free some space first", false); return }
-        job = Jobs.newId(); file = File(dir, "$job.mp4")
+        job = Jobs.newId(); file = Takes.part(dir, 1)
         r.start(file!!); recWanted = true
         startedAt = SystemClock.elapsedRealtime(); synchronized(samples) { samples.clear() }; extractor = Quality.Extractor()
         while (track.length() > 0) track.remove(0)
@@ -282,17 +282,17 @@ class ScanActivity : Activity(), GLSurfaceView.Renderer {
         box.addView(Ui.text(this, "Name (${seconds / 60} min ${seconds % 60} s)", 14f, Ui.DIM)); box.addView(name)
         val nm = { name.text.toString().ifBlank { "Room" } }
         val d = AlertDialog.Builder(this).setView(ScrollView(this).apply { addView(box) }).setCancelable(false)
-        if (q.verdict == Quality.BAD) d.setPositiveButton("Record again") { _, _ -> f.delete(); say("Deleted. Tap REC when ready.", true, warn = false) }
+        if (q.verdict == Quality.BAD) d.setPositiveButton("Record again") { _, _ -> say("The first take is kept in Movies/NAMMA. Tap REC when ready.", true, warn = false) }
             .setNeutralButton("Upload anyway") { _, _ -> save(f, nm(), seconds, q, list, st, forced = true) }
         else d.setPositiveButton("Upload") { _, _ -> save(f, nm(), seconds, q, list, st, forced = false) }
-            .setNeutralButton("Delete") { _, _ -> f.delete() }
+            .setNeutralButton("Keep on phone only") { _, _ -> Takes.announce(this, listOf(f)) }
         if (!isFinishing && !isDestroyed) d.show()
     }
 
     private fun save(f: File, name: String, seconds: Long, q: Quality.Report, list: List<Quality.Sample>, st: Coverage.Stats?, forced: Boolean) {
         val r = rig ?: return
-        val j = LocalJob(job, name, f.path, System.currentTimeMillis()).apply { total = f.length() }
-        val meta = JSONObject().put("name", name).put("preset", "best").put("seconds", seconds).put("rooms", 1)
+        val j = LocalJob(job, name, f.parentFile!!.path, System.currentTimeMillis()).apply { total = f.length(); side = Takes.side(this@ScanActivity).path }
+        val meta = JSONObject().put("name", name).put("preset", namma.core.Pipeline.PRESET).put("seconds", seconds).put("rooms", 1)
             .put("device", "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
             .put("camera", JSONObject().put("mode", "ar").put("lens", "main").put("zoom", 1.0).put("width", r.size.width).put("height", r.size.height)
                 .put("fps", 30).put("bitrate", r.bitrate).put("codec", if (r.hevc) "hevc" else "h264").put("locked", false)
@@ -303,7 +303,7 @@ class ScanActivity : Activity(), GLSurfaceView.Renderer {
             .put("quality", q.json().put("uploaded_anyway", forced))
             .put("quality_samples", JSONObject().put("columns", JSONArray(Quality.COLUMNS)).put("rows", JSONArray(list.map { it.json() })))
         j.meta.writeText(meta.toString(1))
-        Store.add(this, j); UploadService.start(this); CheckJob.schedule(this)
+        Store.add(this, j); Takes.announce(this, listOf(f)); UploadService.start(this); CheckJob.schedule(this)
         say("Saved. Uploading in the background; you can close the app.", true, warn = false)
         glView.postDelayed({ finish() }, 1500)
     }

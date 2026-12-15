@@ -9,8 +9,8 @@ import kotlin.math.sqrt
 class Coach(private val cooldownMs: Long = 6_000) {
     enum class Cue(val text: String) {
         TURN("Turn slower"),
-        FLOOR("Aim higher: keep the floor out"),
-        CEILING("Aim lower: eye level"),
+        FLOOR("Aim higher: too much floor"),
+        CEILING("Aim lower: too much ceiling"),
         BLUR("Slow down: the picture is blurry"),
         DARK("Too dark: switch more lights on"),
         LIGHTS("Keep the same lights"),

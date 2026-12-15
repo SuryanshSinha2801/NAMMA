@@ -80,7 +80,9 @@ class CameraRig(private val ctx: Context, private val small: Boolean, private va
             .firstOrNull { it.isSizeSupported(size.width, size.height) }
         val h = cap(MediaFormat.MIMETYPE_VIDEO_HEVC); val a = cap(MediaFormat.MIMETYPE_VIDEO_AVC)
         hevc = h != null
-        bitrate = minOf(100_000_000, (h ?: a)?.bitrateRange?.upper ?: 40_000_000)
+        // 15 Dec: 50 Mbps for 4K, 30 for 1080p (was 100 for both = 15 GB for 20 minutes). Training pictures are 1,440 px wide, so
+        // this keeps everything they use, and a 20-minute take is about 7.5 GB: it fits the phone and can be uploaded the same day.
+        bitrate = minOf(if (size.width > 1920) 50_000_000 else 30_000_000, (h ?: a)?.bitrateRange?.upper ?: 40_000_000)
     }
 
     val sensorOrientation get() = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
@@ -111,27 +113,9 @@ class CameraRig(private val ctx: Context, private val small: Boolean, private va
         b.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
         val fps = chars.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.firstOrNull { it.lower == 30 && it.upper == 30 }
         b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fps ?: Range(15, 30))
-        val stabilizationModes =
-            chars.get(
-                CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES
-            )
-        
-        val stabilizationMode =
-            if (
-                stabilizationModes?.contains(
-                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
-                ) == true
-            ) {
-                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
-            } else {
-                CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
-            }
-        
-        b.set(
-            CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-            stabilizationMode
-        )
-        stabilised = stabilizationMode == CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
+        // off (15 Dec, the capture guide's rule): it warps every frame differently, which hurts the camera solve
+        b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+        stabilised = false
         b.set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_DISABLED)            // no HDR scene mode
         if (Build.VERSION.SDK_INT >= 30 && zoom != 1f) b.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom)
         if (locked) {
@@ -189,8 +173,22 @@ class CameraRig(private val ctx: Context, private val small: Boolean, private va
         return m
     }
 
-    fun start(file: File) {
-        val r = recorder(file); r.prepare(); r.start(); recorder = r; recording = true; handler.post { repeat() }
+    /** The take is written as a row of short files: when one reaches partBytes the recorder goes on in the next without a pause
+     *  (setNextOutputFile). Every finished file plays on its own, so a crash or a dead battery costs at most the last one, and the
+     *  4 GB limit of a single MP4 (about 11 minutes here) never applies. next(i) names file i; onPart: a file was finished. */
+    fun start(partBytes: Long, next: (Int) -> File, onPart: (Int) -> Unit, onBroken: (String) -> Unit) {
+        var part = 1
+        val r = recorder(next(part)); r.setMaxFileSize(partBytes)
+        r.setOnInfoListener { m, what, _ ->
+            when (what) {
+                MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_APPROACHING ->
+                    try { m.setNextOutputFile(next(part + 1)) } catch (e: Exception) { onInfo("Next file: ${e.message}") }
+                MediaRecorder.MEDIA_RECORDER_INFO_NEXT_OUTPUT_FILE_STARTED -> { part++; onPart(part) }
+                MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED -> onBroken("the recorder could not open the next file")
+            }
+        }
+        r.setOnErrorListener { _, what, extra -> onBroken("recorder error $what/$extra") }
+        r.prepare(); r.start(); recorder = r; recording = true; handler.post { repeat() }
     }
 
     fun stop() {

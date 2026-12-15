@@ -10,7 +10,8 @@ import kotlin.random.Random
 object Pipeline {
     const val INBOX = "namma-inbox"                                    // private HF dataset <hf user>/namma-inbox
     const val GITHUB_REPO = "RazyAnas/NAMMA"
-    const val BRANCH = "claude/wonderful-cori-i3fn41"
+    const val BRANCH = "round3/finale"                                // 15 Dec: the final recipe lives here (was claude/wonderful-cori-i3fn41)
+    const val PRESET = "final"                                        // v3/PIPELINE.json: run 7's recipe (switch room), sized for long takes
     const val TRIGGER_DIR = "colab/real_scenes/v3/inbox"
     const val WORKFLOW = "inbox.yml"
     val ACTIVE = setOf("uploaded", "training", "publishing")            // the pipeline still has work to do

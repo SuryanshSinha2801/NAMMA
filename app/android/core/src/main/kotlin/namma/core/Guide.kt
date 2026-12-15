@@ -10,7 +10,8 @@ object Guide {
         "Doors as you want them shown; nobody walks through while you film",
         "Plain walls: tape up a poster or put a chair or plant near them",
         "Start at the entrance. One video per floor, never cut it",
-        "The app picks the widest lens, 4K, a fast shutter and locks it all for you",
+        "Ceiling fans off: a turning fan can never come out sharp",
+        "Flight mode on (Wi-Fi too): a call must not stop the recording. Battery above 50 %, or a power bank plugged in",
     )
 
     const val LOCK = "Point at the brightest wall and tap LOCK: exposure, colour and focus stay fixed for the whole video"
@@ -21,8 +22,10 @@ object Guide {
     val passes = listOf(
         Pass("Lap 1: along the walls", "Lap one. Walk along the walls, about one metre away, looking straight ahead.",
             "About 1 m from the walls, phone at chest height, looking straight ahead"),
-        Pass("Lap 2: the other way", "Lap two. The same lap the other way round.",
-            "Same lap, the other direction. Show big furniture from both sides"),
+        Pass("Lap 2: the other way", "Lap two. The same lap the other way round, with the phone tilted a little down, so the floor is in the lower half.",
+            "The other direction, phone tilted about 20° down: floor in the lower half, walls still in the upper half"),
+        Pass("Lap 3: the ceiling", "Lap three. Walk the same lap with the phone tilted a little up, so the ceiling is in the upper half.",
+            "Tilted about 20° up: ceiling in the upper half, walls in the lower half. What is never filmed stays a hole"),
         Pass("Loops around furniture", "Now walk a loop around the bed, the table and other big things, so each is seen from all sides.",
             "Walk around each big piece (spiral), don't stand and turn"),
         Pass("Corner to corner", "Now cross the room corner to corner, both diagonals.",
@@ -44,7 +47,7 @@ object Guide {
     val roomPasses = listOf(
         Pass("Start in the built part", "Film the built part for ten seconds, with the doorway in view. Then walk slowly through the doorway.",
             "5-10 s in the part already built, doorway and something unique in view; then slowly through the middle of the doorway"),
-    ) + passes.subList(0, 4) + listOf(
+    ) + passes.dropLast(1) + listOf(
         Pass("Back out the same doorway", "Walk back out through the same doorway into the built part, and film it for a few seconds. Then tap stop.",
             "Slowly back through the same doorway; 3-5 s in the built part; then STOP"),
     )
@@ -53,7 +56,7 @@ object Guide {
     val rules = listOf(
         "Walk, don't pan: zoom with your feet",
         "Turn slowly: 3 seconds for a quarter turn",
-        "Aim at eye level, keep the floor out of the picture",
+        "Never point straight at the floor or the ceiling: walls stay in the picture",
         "Move smoothly; sharp frames beat more frames",
         "Mirrors: pass them sideways",
     )

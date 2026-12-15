@@ -38,6 +38,7 @@ import android.widget.TextView
 import namma.core.Coach
 import namma.core.Guide
 import namma.core.Jobs
+import namma.core.Pipeline
 import namma.core.Quality
 import namma.core.Tour
 import org.json.JSONArray
@@ -58,7 +59,7 @@ class RecordActivity : Activity(), SensorEventListener {
     private lateinit var checklist: View
     private var tts: TextToSpeech? = null
     private val coach = Coach()
-    private var job = ""; private var file: File? = null
+    private var job = ""; private var dir: File? = null; private var part = 1; private var stopArmed = 0L; private var lastSpace = 0L
     private var startedAt = 0L; private var pass = 0; private var room = 1
     private val passLog = JSONArray()
     private var lastCueAt = 0L
@@ -122,7 +123,7 @@ class RecordActivity : Activity(), SensorEventListener {
 
         val col = Ui.column(this, 8).apply { gravity = Gravity.CENTER }                // buttons on the right, under the thumb
         lockBtn = Ui.button(this, "LOCK", Ui.CARD) { toggleLock() }
-        recBtn = Ui.button(this, "●  REC", Ui.WARN) { if (rig.recording) stopRec() else startRec() }
+        recBtn = Ui.button(this, "●  REC", Ui.WARN) { if (rig.recording) askStop() else startRec() }
         nextBtn = Ui.button(this, "Next ▶", Ui.ACCENT) { nextPass() }
         for (v in listOf(lockBtn, recBtn, nextBtn)) col.addView(v, LinearLayout.LayoutParams(Ui.dp(this, 120), -2).apply { setMargins(0, 8, 0, 8) })
         root.addView(col, FrameLayout.LayoutParams(-2, -1, Gravity.END))
@@ -152,11 +153,11 @@ class RecordActivity : Activity(), SensorEventListener {
         val c = Ui.column(this, 20).apply { setBackgroundColor(Ui.BG) }
         c.addView(Ui.text(this, if (roomOf != null) "Add a room to $roomName" else "Before you film", 24f, bold = true))
         c.addView(Ui.text(this, if (roomOf != null) "Tick each one. Start in the built part, film the new room, end back in the built part."
-            else "Tick each one. A room takes about 2 minutes, a flat about 3; up to 10 minutes per floor.", 14f, Ui.DIM))
+            else "Tick each one. A room takes about 2 minutes; a whole floor in one take can be 20 minutes.", 14f, Ui.DIM))
         val boxes = (if (roomOf != null) Guide.roomChecklist + Guide.checklist.take(5) else Guide.checklist).map { s -> CheckBox(this).apply { text = s; textSize = 16f; setTextColor(Ui.TEXT); setPadding(8, 16, 8, 16) } }
         boxes.forEach { c.addView(it) }
-        c.addView(Ui.wide(Ui.text(this, "While filming the app tells you what to do: three passes per room, and it warns you when you turn too fast, " +
-            "aim at the floor, the picture blurs, or the light changes.", 14f, Ui.DIM), this, 12))
+        c.addView(Ui.wide(Ui.text(this, "While filming the app tells you what to do in every room, and it warns you when you turn too fast, aim straight at " +
+            "the floor, the picture blurs, or the light changes. The video is saved on this phone in Movies/NAMMA, a new file about every minute.", 14f, Ui.DIM), this, 12))
         val go = Ui.button(this, "Ready") {
             if (boxes.all { it.isChecked }) { checklist.visibility = View.GONE; passTitle.text = "Lock the camera"; say(Guide.LOCK, speak = true, warn = false) }
             else say("Tick all of them first", false)
@@ -171,7 +172,7 @@ class RecordActivity : Activity(), SensorEventListener {
         camReady = true
         try { rig.open(st) { runOnUiThread {
             rig.hint = (rig.sensorOrientation - rotationDeg() + 360) % 360; fitPreview()
-            info.text = "${rig.lens} · ${rig.size.width}x${rig.size.height} ${if (rig.hevc) "HEVC" else "H.264"} ${rig.bitrate / 1_000_000} Mbps · 30 fps · stabilisation ${if (rig.stabilised) "on" else "off"}"
+            info.text = "${rig.lens} · ${rig.size.width}x${rig.size.height} ${if (rig.hevc) "HEVC" else "H.264"} ${rig.bitrate / 1_000_000} Mbps · 30 fps · stabilisation ${if (rig.stabilised) "on" else "off"} · room for ${minutesLeft()} min"
         } } }
         catch (e: Exception) { camReady = false; say("Camera: ${e.message}", false) }
     }
@@ -189,14 +190,36 @@ class RecordActivity : Activity(), SensorEventListener {
     }
 
     private fun startRec() {
-        val dir = getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: filesDir
-        if (StatFs(dir.path).availableBytes < 2L shl 30) { say("Less than 2 GB free on the phone: free some space first", false); return }
-        job = Jobs.newId(); file = File(dir, "$job.mp4")
-        try { rig.start(file!!) } catch (e: Exception) { say("Could not start recording: ${e.message}", false); return }
-        startedAt = SystemClock.elapsedRealtime(); pass = 0; room = 1
+        if (minutesLeft() < 3) { say("The phone is almost full: free some space first", false); return }
+        val d = Takes.newFolder(this); if (!d.isDirectory) { say("Could not make the folder ${d.path}", false); return }
+        job = Jobs.newId(); dir = d; part = 1; stopArmed = 0L
+        try {
+            rig.start(Takes.PART_BYTES, { i -> Takes.part(d, i) }, onPart = { p -> part = p; Takes.announce(this, listOf(Takes.part(d, p - 1))) },
+                onBroken = { why -> if (rig.recording) { stopRec(); say("Recording stopped ($why). Everything so far is saved. Tap REC to go on.", true) } })
+        } catch (e: Exception) { say("Could not start recording: ${e.message}", false); rig.stop(); return }
+        filming = job                                                              // in the list from the first second: a crash cannot hide it
+        Store.add(this, LocalJob(job, defaultName(), d.path, System.currentTimeMillis()).apply {
+            upload = "recording"; side = Takes.side(this@RecordActivity).path; if (roomOf != null) { kind = "room"; addTo = roomOf }
+        })
+        startedAt = SystemClock.elapsedRealtime(); pass = 0; room = 1; lastSpace = 0L; while (passLog.length() > 0) passLog.remove(0)
         synchronized(samples) { samples.clear() }; extractor = Quality.Extractor(); turnSince = 0.0; lastGyro = 0L; stepsSince = 0.0; totalSteps = 0
         recBtn.text = "■  STOP"; lockBtn.alpha = 0.4f; nextBtn.visibility = View.VISIBLE
         showPass(); listen(true); tickUi()
+    }
+
+    private fun defaultName() = (if (roomOf != null) "New room " else "Room ") + java.text.SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(java.util.Date())
+
+    /** Minutes of video the free space holds at this bitrate, 1.5 GB kept free. */
+    private fun minutesLeft(): Long = try {
+        val free = StatFs(Environment.getExternalStorageDirectory().path).availableBytes - 1_500_000_000L
+        maxOf(0L, free * 8 / rig.bitrate / 60)
+    } catch (e: Exception) { 999L }
+
+    /** One accidental tap must not end a 20-minute take: STOP needs a second tap. */
+    private fun askStop() {
+        if (now() - stopArmed < 4000) { stopRec(); return }
+        stopArmed = now(); recBtn.text = "Tap again\nto STOP"
+        recBtn.postDelayed({ if (rig.recording && now() - stopArmed >= 4000) recBtn.text = "■  STOP" }, 4100)
     }
 
     private fun showPass() {
@@ -217,7 +240,12 @@ class RecordActivity : Activity(), SensorEventListener {
     private fun tickUi() {
         if (!rig.recording) return
         val s = (SystemClock.elapsedRealtime() - startedAt) / 1000
-        timer.text = "REC  %d:%02d   ·   turn %.0f°/s".format(s / 60, s % 60, coach.turnDegPerS)
+        timer.text = "REC  %d:%02d   ·   turn %.0f°/s   ·   saved on phone: file %d".format(s / 60, s % 60, coach.turnDegPerS, part)
+        if (now() - lastSpace > 10_000) {                                            // never run the phone full: the last file could not be closed
+            lastSpace = now(); val left = minutesLeft()
+            if (left <= 0) { stopRec(); say("The phone is full. Everything so far is saved.", true); return }
+            if (left <= 2) say("Only $left minutes of space left", true)
+        }
         if (texture.isAvailable && !busy) {                                          // the preview picture, 4 per second
             texture.getBitmap(frame); frame.getPixels(px, 0, fw, 0, 0, fw, fh); busy = true
             val t = (now() - startedAt) / 1000.0; val turn = turnSince; turnSince = 0.0; val el = elevation
@@ -275,20 +303,26 @@ class RecordActivity : Activity(), SensorEventListener {
     }
 
     private fun stopRec() {
-        rig.stop(); listen(false)
-        val f = file ?: return; val seconds = (SystemClock.elapsedRealtime() - startedAt) / 1000
+        if (!rig.recording) return
+        rig.stop(); listen(false); filming = null
+        val d = dir ?: return; val id = job; val seconds = (SystemClock.elapsedRealtime() - startedAt) / 1000
         recBtn.text = "●  REC"; lockBtn.alpha = 1f; nextBtn.visibility = View.GONE; cue.visibility = View.GONE
-        if (!f.exists() || f.length() < 100_000) { say("The recording is empty, try again", false); f.delete(); return }
+        val fs = Takes.files(d); val bytes = fs.sumOf { it.length() }
+        Store.update(this, id) { it.upload = "saved"; it.total = bytes }; Takes.announce(this, fs)
+        if (bytes < 100_000) { say("The recording is empty, try again", false); Store.remove(this, id); return }
         work.post {                                                                      // after the last sample is in
             val list = synchronized(samples) { ArrayList(samples) }; val q = Quality.score(list, rig.locked)
-            runOnUiThread { checked(f, seconds, q, list) }
+            Store.all(this).find { it.id == id }?.let { j -> writeMeta(j, seconds, q, list, forced = false) }   // before any question is asked
+            runOnUiThread { checked(id, fs.size, bytes, seconds, q) }
         }
     }
 
-    /** The video check's answer, then name + upload (or record again). A bad take is not uploaded unless asked for. */
-    private fun checked(f: File, seconds: Long, q: Quality.Report, list: List<Quality.Sample>) {
+    /** The video check's answer, then name + upload (or record again). A bad take is not uploaded unless asked for. The video is
+     *  already safe on the phone whatever is tapped here; it can also be uploaded later from the home screen. */
+    private fun checked(id: String, files: Int, bytes: Long, seconds: Long, q: Quality.Report) {
         val word = when (q.verdict) { Quality.GOOD -> "Good"; Quality.RISKY -> "Risky"; else -> "Bad" }
         val box = Ui.column(this, 20)
+        box.addView(Ui.text(this, "✓ Saved on this phone: Movies/NAMMA/${dir?.name} ($files files, ${bytes shr 20} MB)", 16f, Ui.ACCENT, true))
         box.addView(Ui.text(this, "Video check: $word (${q.score}/100)", 20f, if (q.good) Ui.ACCENT else Ui.WARN, true))
         box.addView(Ui.text(this, when (q.verdict) {
             Quality.GOOD -> "This take should give a good 3D model."
@@ -296,20 +330,26 @@ class RecordActivity : Activity(), SensorEventListener {
             else -> "This take will most likely give a bad model. Record again instead of spending GPU hours on it."
         }, 15f))
         box.addView(Ui.text(this, q.words(), 14f, Ui.DIM))
-        val name = EditText(this).apply { setText((if (roomOf != null) "New room " else "Room ") + "${java.text.SimpleDateFormat("d MMM HH:mm", Locale.getDefault()).format(java.util.Date())}"); setSelectAllOnFocus(true); setTextColor(Ui.TEXT) }
+        val name = EditText(this).apply { setText(defaultName()); setSelectAllOnFocus(true); setTextColor(Ui.TEXT) }
         box.addView(Ui.text(this, "Name (${seconds / 60} min ${seconds % 60} s)", 14f, Ui.DIM)); box.addView(name)
         val nm = { name.text.toString().ifBlank { "Room" } }
         val d = AlertDialog.Builder(this).setView(ScrollView(this).apply { addView(box) }).setCancelable(false)
-        if (q.verdict == Quality.BAD) d.setPositiveButton("Record again") { _, _ -> f.delete(); say("Deleted. Go back to the entrance and tap REC when ready.", true, warn = false) }
-            .setNeutralButton("Upload anyway") { _, _ -> save(f, nm(), seconds, q, list, forced = true) }
-        else d.setPositiveButton("Upload") { _, _ -> save(f, nm(), seconds, q, list, forced = false) }
-            .setNeutralButton("Delete") { _, _ -> f.delete() }
+        if (q.verdict == Quality.BAD) d.setPositiveButton("Record again") { _, _ -> rename(id, nm()); say("The first take is kept. Go back to the entrance and tap REC when ready.", true, warn = false) }
+            .setNeutralButton("Upload anyway") { _, _ -> upload(id, nm(), forced = true) }
+        else d.setPositiveButton("Upload") { _, _ -> upload(id, nm(), forced = false) }
+            .setNeutralButton("Keep on phone, upload later") { _, _ -> rename(id, nm()); finish() }
         if (!isFinishing && !isDestroyed) d.show()                      // STOP came from leaving the screen: no window to show it in
     }
 
-    private fun save(f: File, name: String, seconds: Long, q: Quality.Report, list: List<Quality.Sample>, forced: Boolean) {
-        val j = LocalJob(job, name, f.path, System.currentTimeMillis()).apply { total = f.length(); if (roomOf != null) { kind = "room"; addTo = roomOf } }
-        val meta = JSONObject().put("name", name).put("preset", "best").put("seconds", seconds).put("rooms", room)
+    private fun rename(id: String, name: String, forced: Boolean = false) {
+        Store.update(this, id) { it.name = name }
+        Store.all(this).find { it.id == id }?.let { j ->
+            val m = JSONObject(j.meta.readText()).put("name", name); if (forced) m.optJSONObject("quality")?.put("uploaded_anyway", true); j.meta.writeText(m.toString(1))
+        }
+    }
+
+    private fun writeMeta(j: LocalJob, seconds: Long, q: Quality.Report, list: List<Quality.Sample>, forced: Boolean) {
+        val meta = JSONObject().put("name", j.name).put("preset", Pipeline.PRESET).put("seconds", seconds).put("rooms", room)
             .put("device", "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})")
             .put("camera", JSONObject().put("lens", rig.lens).put("zoom", rig.zoom.toDouble()).put("width", rig.size.width).put("height", rig.size.height)
                 .put("fps", 30).put("bitrate", rig.bitrate).put("codec", if (rig.hevc) "hevc" else "h264").put("locked", rig.locked)
@@ -321,7 +361,11 @@ class RecordActivity : Activity(), SensorEventListener {
                 .put("rows", JSONArray(list.map { it.json() })))
         Tour.parse(roomOf)?.let { t -> meta.put("kind", "room").put("space", t.space).put("folder", t.folder).put("building", roomName) }
         j.meta.writeText(meta.toString(1))
-        Store.add(this, j); UploadService.start(this); CheckJob.schedule(this)
+    }
+
+    private fun upload(id: String, name: String, forced: Boolean) {
+        rename(id, name, forced); Store.update(this, id) { it.upload = "waiting" }
+        UploadService.start(this); CheckJob.schedule(this)
         say("Saved. Uploading in the background; you can close the app.", true, warn = false)
         texture.postDelayed({ finish() }, 1500)
     }
@@ -338,5 +382,5 @@ class RecordActivity : Activity(), SensorEventListener {
 
     override fun onDestroy() { listen(false); rig.quit(); tts?.shutdown(); worker.quitSafely(); super.onDestroy() }
 
-    companion object { const val EXTRA_ROOM_OF = "room_of"; const val EXTRA_ROOM_NAME = "room_name" }
+    companion object { @Volatile var filming: String? = null; const val EXTRA_ROOM_OF = "room_of"; const val EXTRA_ROOM_NAME = "room_name" }
 }
