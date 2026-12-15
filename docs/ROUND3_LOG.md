@@ -2066,3 +2066,10 @@ Apache-2.0 + fused-ssim MIT), trained at 1,440 px, 52 held-out photos; full-4K s
   learning rate high for longer). Do not stop runs on it.
 - C: 3.5x fewer splats and half the training time for 0.5 dB; a candidate for a light phone model. Not looked at by eye.
 - All on the filmed path; nothing here measures unseen angles. Rented GPU spend on 15 Dec: Rs 214.72.
+
+**Hotel room (trainer test winner B) as a tour page** (owner: "viewer link for that"). New free job `ply-tour.yml` /
+`v3/ply_tour_gh.py` (settings `PLY_TOUR.json`): any trainer-test .ply of a DL3DV scene -> make_tour.plan + build -> a new folder in
+the tour Space; link in the private results dataset at `rent4k/20261215-0459/view_B/tour_url.txt`. One 92 MB file, all colour bands.
+No room mesh, so walking meets only the floor and the room's edge, not the furniture. Looked at in the browser: level is right;
+spots 3 and 5 are close to a photo; a view close to the ceiling by the window (spot 1 after the camera was moved) is smeared.
+DL3DV is non-commercial footage: a test scene, not for the product. `tour_best` (switch room) is live in the same Space.
