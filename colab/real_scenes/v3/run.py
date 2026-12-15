@@ -63,6 +63,10 @@ if globals().get('NAMMA_FETCH'):
             import hashlib
             for _f in _x['cat']:
                 _dst = f"{_d}/{_f['name']}"; os.makedirs(os.path.dirname(_dst), exist_ok=True); _h = hashlib.sha256()
+                if len(_f['urls']) == 1 and not _f.get('sha256'):                # one whole file (the venue's 15 GB videos): straight to
+                    _get(_f['urls'][0], _dst)                                    # its place, no second copy on the disk
+                    assert os.path.getsize(_dst) == (_f.get('size') or os.path.getsize(_dst)), f"{_f['name']}: not the size the source gave"
+                    _n += 1; continue
                 with open(_dst, 'wb') as _o:
                     for _k, _u in enumerate(_f['urls']):
                         _get(_u, f'{_dst}.piece')

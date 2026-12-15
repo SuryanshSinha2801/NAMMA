@@ -55,6 +55,7 @@ def kg(*args, check=True):
 if not cfg.get('n'): say('RUN.json n = 0: nothing to do'); sys.exit(0)
 assert os.environ.get('KAGGLE_API_TOKEN'), 'add the repository secret KAGGLE_API_TOKEN (contents of ~/.kaggle/access_token)'
 src = cfg['source']; env = dict(cfg.get('env', {})); info = dict(source=src, github_run=RUN)
+EXTRA_FETCH = []                                  # inputs the job fetches by link besides its Kaggle datasets
 if cfg.get('collect'):                         # only wait for the version already on Kaggle and collect it (e.g. after a cancelled run)
     say('collect only: no new Kaggle version'); t_push = 0; s = 'complete'
     if BACKEND == 'modal': assert cfg.get('modal_run'), 'collect on Modal: name the run to fetch in "modal_run"'
@@ -64,6 +65,12 @@ else:
         datasets = []; info['rent'] = dict(prep=cfg.get('prep'))
         if src.startswith('hf:'): env['SOURCE'] = 'kaggle:namma-in-video'
         if cfg.get('prep'): env['REUSE'] = '1'
+    elif src.startswith('hflink:'):                                                          # 16 Dec, the venue's 28 GB of video: the Kaggle job
+        import rent_gpu                                                                      # fetches the files itself through signed links (about an
+        repo_, path_ = src[7:].split(':', 1)                                                 # hour's life: a job with nothing attached starts in under a
+        vtok = os.environ.get(str(cfg.get('video_token') or '')) or os.environ.get('HF_TOKEN')   # minute), nothing passes through this runner
+        e_, vi_ = rent_gpu.video_entry(repo_, path_, vtok); EXTRA_FETCH.append(e_); say('videos the job fetches itself:', vi_)
+        datasets, env['SOURCE'] = [], 'kaggle:namma-in-video'
     elif src.startswith('dl3dv:'):
         tok = os.environ.get('HF_TOKEN'); assert tok, 'add the repository secret HF_TOKEN (after clicking Agree on DL3DV/DL3DV-Benchmark)'
         import dl3dv
@@ -266,6 +273,7 @@ else:
         fetch = None
         if not cfg.get('attach'):                 # 12 Dec: attached inputs keep a GPU job queued for hours; the job fetches them
             fetch = kaggle_io.links(meta.get('dataset_sources') or [], meta.get('kernel_sources') or [], say, TOKENS)   # itself instead
+            fetch = list(fetch or []) + EXTRA_FETCH
             meta['dataset_sources'], meta['kernel_sources'] = [], []
         json.dump(meta, open('kern/kernel-metadata.json', 'w'))
         code = open(f'{V}/run.py').read(); first = 'import glob, json, os, shutil, subprocess, sys, time\n'; assert first in code
@@ -310,6 +318,13 @@ if BACKEND == 'modal':
 elif BACKEND == 'rent': pass                           # rent_gpu.run has already put the outputs in OUT
 else: kg('kernels', 'output', KID, '-p', OUT, '-o', '--page-size', '200', check=False)
 json.dump(info, open(f'{OUT}/github_run.json', 'w'))
+if BACKEND == 'kaggle' and cfg.get('env', {}).get('PREP_STOP') == '1' and cfg.get('prep_name') and os.path.exists(f'{OUT}/prep.json'):
+    try:                                                # frames + cameras of a Kaggle prep, stored for the training runs ("prep": name)
+        import rent_gpu
+        from huggingface_hub import HfApi
+        _h = HfApi(token=os.environ['HF_TOKEN']); rent_gpu.store_prep(OUT, str(cfg['prep_name']), _h, f"{_h.whoami()['name']}/namma-v3-out", say)
+    except Exception as e: say('PREP NOT STORED:', type(e).__name__, str(e)[:300]); ok = False; s = 'complete, but the prep could not be stored'
+
 for f in ['sfm_report.json', 'precheck.json', 'prep.json', 'fit.json', 'v3_summary.json', 'preview/metrics.json', 'full/metrics.json', 'budget.json', 'dense_report.json',
           'speed_bench.json', 'speed_report.json']:
     if os.path.exists(f'{OUT}/{f}'): print(f'==== {f}\n' + open(f'{OUT}/{f}').read(), flush=True)

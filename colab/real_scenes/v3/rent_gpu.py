@@ -123,6 +123,24 @@ def prep_entry(repo, name, token):
     return dict(dir=f'namma-prep-{name}', tar=hf_links(repo, files, token)), len(files)
 
 
+def store_prep(out, name, hf, res_repo, say=print, skip=None):
+    """A prep run's output folder (frames + cameras) -> prep/<name>/shards in the private results dataset: one tar stream in
+    150 MB parts, as run.py's 'tar' input reads it. Used after a Kaggle prep run (gh_run.py); a rented run's parts are stored as they came."""
+    skip = skip if skip is not None else DEF['back_skip'] + ['tour/*', 'rent_*', '*.log']
+    sd = os.path.abspath('prep_shards'); shutil.rmtree(sd, ignore_errors=True); os.makedirs(sd)
+    ex = ' '.join(f"--exclude='./{x}'" for x in skip)
+    subprocess.run(f"tar cf - -C {out} {ex} . | split -b 150M -d -a 4 - {sd}/part.", shell=True, check=True, executable='/bin/bash')
+    for f in sorted(os.listdir(sd)): os.rename(f'{sd}/{f}', f'{sd}/{f}.tar')
+    n = len(os.listdir(sd)); gb = sum(os.path.getsize(f'{sd}/{f}') for f in os.listdir(sd)) / 1e9
+    hf.create_repo(res_repo, repo_type='dataset', private=True, exist_ok=True)
+    try: hf.delete_folder(f'prep/{name}/shards', repo_id=res_repo, repo_type='dataset')      # an older prep of this name must not mix in
+    except Exception: pass
+    hf.upload_folder(folder_path=sd, path_in_repo=f'prep/{name}/shards', repo_id=res_repo, repo_type='dataset', commit_message=f'prep {name}')
+    for f in ('prep.json', 'sfm_report.json', 'source.json', 'pick.json'):
+        if os.path.exists(f'{out}/{f}'): hf.upload_file(path_or_fileobj=f'{out}/{f}', path_in_repo=f'prep/{name}/{f}', repo_id=res_repo, repo_type='dataset')
+    say(f'PREP STORED as "{name}": {n} parts, {gb:.2f} GB (private results dataset, prep/{name})'); shutil.rmtree(sd, ignore_errors=True)
+
+
 def prelude(code, env, fetch):
     """run.py with this run's settings and input links in front, as gh_run.py prepares it for Kaggle."""
     assert FIRST in code, 'run.py no longer starts with the import line the settings are placed after'

@@ -1,23 +1,22 @@
 {
- "n": 15,
+ "n": 16,
  "backend": "kaggle",
  "account": "third",
- "source": "hf:anasrazy/namma-inbox:20261116-132659-2f21/video.json",
- "kernel": "namma-bake",
+ "source": "hflink:clasher777/Raj:IMG_5305.MOV,IMG_5306.MOV",
+ "video_token": "HF_VENUE_DATA",
+ "kernel": "namma-venue-prep",
+ "prep_name": "venue",
  "only_if_idle": true,
+ "places": "off",
  "env": {
   "NAMMA_REF": "round3/finale",
+  "PREP_STOP": "1",
   "FAST": "1",
-  "FAST_DEPS": "1",
   "NFRAMES": "auto",
   "LONG": "1440",
-  "OBJECTS": "1",
-  "FAST_FRAMES": "420",
-  "FAST_SPV": "77",
-  "QA_COLOUR_BAKE": "1",
-  "VARIANTS": "[[\"full\", 28000, 1500000, \"fbg+dense+prior\"], [\"challenger\", 28000, 1500000, \"nobg+dense+prior\"]]"
+  "SFM_CAP": "1500",
+  "SFM_LIMIT_MIN": "330"
  },
- "scene": "run 21 (owner 15 Dec, on run 19's tour: 'score maybe high but walls are weird now, colors are weird'): run 19 again on the switch room's own app upload (third Kaggle account), with the QA step's one-map colour correction (final/colour_bake.py: one affine colour map fitted on TRAINING views, baked into the splats, kept only if held-out plain PSNR rises >= 0.1 dB) and the view-dependent colour measure (view_colour_rms) for both models",
- "how": "Expect: full (grid) keeps clean walls and gains part of its 26.87 -> 29.98 gap from the bake; challenger (no grid) shows a much higher view_colour_rms (the sheen) and is refused by run.py's new rule (> 1.25x full's) even if its score is higher. Judge by: plain held-out PSNR, 1280 raw, LPIPS, view_colour_rms, and the tour's spot 5 wall by eye against run 7 and run 19.",
- "note": "run 21. Run 19 (same video): grid 26.87 plain / 29.98 fair, no grid 30.68 plain with sheen and blotches off the path."
+ "scene": "VENUE (the auditorium, two 4K iPhone videos of 15 Dec: 32.2 min at 47 fps average + 18.5 min at 60 fps, 10-bit HLG), step 1 on FREE Kaggle (16 Dec 02:15: the cheap rented card is busy with the hall, the only other machine offered costs Rs 89/h, the wallet holds Rs 202): 1,500 frames at 1,440 px chosen by motion, one camera solve over both videos, stored as prep 'venue'. The job fetches the videos itself through signed links.",
+ "how": "Pass: one model with at least 95 % of the frames and frames of both videos in it; reprojection near 1.2 px. Expected about 4.5 h (decode 1.5 h, solve about 2.8 h by the T4's measured 66 min for 999 frames)."
 }
