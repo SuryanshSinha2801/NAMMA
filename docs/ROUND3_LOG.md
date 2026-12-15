@@ -1880,3 +1880,14 @@ a 1,440 px model shown at 4K is sharper by every number. Crops (photo | base | 4
 (private; DL3DV is non-commercial). Eye check of the crops not done (not downloaded to the laptop).
 Run notes: the progress check misread "not finished" as "unreachable" (fixed, 2faeb36); `gpu-status.yml` reads the machine's
 status and cost (the API gives no GPU load).
+
+**Mirror proof, run 49412764647 (Kaggle, 131 min): not valid, the scorer was broken.** First the Kaggle job had stopped on
+"no scenes.zip" (Kaggle unpacks zips in datasets; fixed, plus `reuse_dataset`). Then it trained all three Mirror-NeRF rooms
+(held-out by the trainer: market 29.00, lounge 27.71, discussion room 29.36 dB; OpenGL axes won each time by ~10 dB), but the
+before/after scores came out near 15-17 dB on the same photos the trainer scored at 28-29: the job trained on both Kaggle GPUs,
+which splits the splats between them, so the saved model held one GPU's share. With that, after < before everywhere (market mirror
+16.6 -> 13.4) means nothing. Also: lounge outline came out 13,556 m wide (grazing mask rays), discussion room found no mirror
+(its masks are likely 0/1, read as empty). Fixed in ea0a95c: one GPU, masks binarised at half their max, grazing (< 9 deg) and
+far (> 6 m) rays dropped from the outline, an outline over 8 m refused, and a self-check (scorer minus trainer, > 1.5 dB = the
+numbers are flagged invalid). Outline code checked locally on a made-up 1.2 x 0.8 m mirror: 4 corners, 1.19 x 0.79 m.
+Rerun: 49434754274.
