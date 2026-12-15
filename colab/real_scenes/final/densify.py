@@ -32,7 +32,7 @@ def da3_class(tries=60):
     25 tries were not enough there and the dense start was silently skipped), so: more tries, and every step is printed."""
     sh = lambda c: subprocess.call(c, shell=True)
     sh('pip -q install --no-deps --ignore-requires-python "git+https://github.com/ByteDance-Seed/Depth-Anything-3.git" 2>&1 | tail -3')
-    sh('pip -q install einops omegaconf huggingface_hub safetensors pillow imageio plyfile trimesh scipy addict moviepy 2>&1 | tail -2')
+    sh('pip -q install einops omegaconf huggingface_hub safetensors pillow imageio plyfile trimesh scipy addict "moviepy==1.0.3" 2>&1 | tail -2')   # moviepy 2 dropped moviepy.editor, which the model's code imports (Kaggle ships 1.x; a bare machine got 2.x, 15 Dec)
     names = {'cv2': 'opencv-python-headless', 'PIL': 'pillow', 'yaml': 'pyyaml', 'sklearn': 'scikit-learn', 'skimage': 'scikit-image', 'pillow_heif': 'pillow-heif'}
     asked = []
     for _ in range(tries):                                                           # same self-heal as run.py stage 2
@@ -41,7 +41,7 @@ def da3_class(tries=60):
             if asked: print('depth model: installed on the way:', ' '.join(asked), flush=True)
             return DepthAnything3
         except ModuleNotFoundError as e:
-            mod = e.name.split('.')[0]; pkg = names.get(mod, mod)
+            mod = e.name.split('.')[0]; pkg = 'moviepy==1.0.3' if e.name == 'moviepy.editor' else names.get(mod, mod)
             if pkg in asked: raise RuntimeError(f'depth model: package {pkg} was installed but module {e.name} is still missing (installed so far: {asked})') from e
             asked.append(pkg); sh(f'pip -q install {pkg} 2>&1 | tail -1')
     raise RuntimeError(f'depth model: still not importable after {tries} packages: {asked}')
