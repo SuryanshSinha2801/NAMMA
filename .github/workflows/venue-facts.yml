@@ -1,0 +1,31 @@
+# Read-only and free: what the venue's videos are (codec, size, frame rate, length, HDR), read from their index over the
+# network with the HF_VENUE_DATA secret. Prints facts only: no secret, no link.
+name: venue-facts
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: dataset, e.g. clasher777/Raj
+        required: true
+      files:
+        description: comma-separated file names
+        required: true
+jobs:
+  facts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: colab/real_scenes/v3 }
+      - env:
+          VENUE: ${{ secrets.HF_VENUE_DATA }}
+          REPO: ${{ inputs.repo }}
+          FILES: ${{ inputs.files }}
+        run: |
+          pip -q install huggingface_hub && (which ffprobe >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null))
+          cd colab/real_scenes/v3 && python3 - <<'PY'
+          import json, os, rent_gpu
+          for f in os.environ['FILES'].split(','):
+              u = rent_gpu.hf_links(os.environ['REPO'], [f.strip()], os.environ['VENUE'])[0]
+              print('VIDEO', f.strip(), json.dumps(rent_gpu.video_facts(u)), flush=True)
+          PY
