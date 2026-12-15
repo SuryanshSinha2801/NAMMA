@@ -1,0 +1,26 @@
+{
+ "n": 1,
+ "backend": "rent",
+ "source": "hf:anasrazy/namma-inbox:venue-20261215/video.json",
+ "kernel": "namma-rent",
+ "prep_name": "venue",
+ "places": "off",
+ "rent": {
+  "disk_gb": 140,
+  "hard_min": 330,
+  "stall_min": 25
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "PREP_STOP": "1",
+  "FAST": "1",
+  "NFRAMES": "auto",
+  "LONG": "1440",
+  "SFM_CAP": "2200",
+  "SFM_LIMIT_MIN": "170",
+  "DEADLINE_H": "5.0",
+  "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
+ },
+ "scene": "VENUE, step 1 (rented machine): the two 4K 60 fps iPhone videos of 15 Dec (about 30 + 15 min) -> at most 2,200 frames at 1,440 px, chosen by motion (more in turns), one camera solve over both videos (ALIKED + LightGlue + NetVLAD, COLMAP incremental), stored as prep 'venue'. No training here.",
+ "how": "Pass: one model holding at least 95 % of the frames, frames from both videos in it, reprojection error near 1 px. If it splits, the largest piece is kept and the report says so."
+}

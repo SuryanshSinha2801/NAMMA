@@ -323,10 +323,10 @@ else:
 
     count = lambda: len(glob.glob(f'{D}/images/*.jpg'))
     LIM = float(os.environ.get('SFM_LIMIT_MIN') or 0)                                        # set by hand for a big solve
-    lim = LIM or min(budget.sfm_timeout_min(n), max(30.0, CLK.left_h() * 60 * 0.4)); say(f'camera solve: {n} frames, predicted {budget.sfm_minutes(n):.0f} min, limit {lim:.0f} min')
+    lim = min(LIM, max(20.0, CLK.left_h() * 60 - 20)) if LIM else min(budget.sfm_timeout_min(n), max(30.0, CLK.left_h() * 60 * 0.4)); say(f'camera solve: {n} frames, predicted {budget.sfm_minutes(n):.0f} min, limit {lim:.0f} min')
     ok = solve(lim); sfm_tries = [dict(frames=n, ok=ok)]
     if not ok and n > 80:                                                                        # out of time: 60 % of the frames
-        n = frames.thin_dir(f'{D}/images', int(n * 0.6)); lim = min(budget.sfm_timeout_min(n), max(30.0, CLK.left_h() * 60 * 0.4))
+        n = frames.thin_dir(f'{D}/images', int(n * 0.6)); lim = min(LIM, max(20.0, CLK.left_h() * 60 - 20)) if LIM else min(budget.sfm_timeout_min(n), max(30.0, CLK.left_h() * 60 * 0.4))
         say(f'camera solve gave no model in its time: again with {n} frames, limit {lim:.0f} min'); ok = solve(lim); sfm_tries.append(dict(frames=n, ok=ok))
     assert ok, 'camera solve failed: no COLMAP model (see the hloc log above)'
     r1 = json.load(open(f'{W}/sfm/sfm_report.json'))
