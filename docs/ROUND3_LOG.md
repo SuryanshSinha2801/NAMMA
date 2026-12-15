@@ -2361,3 +2361,22 @@ not matter, full quality, check the video formats, no compromise".
   stored as prep `venue-full`. Then `RENT_VENUE_1440.json` and `RENT_VENUE_4K.json` train from `venue-full`.
 - **Money:** GPU wallet Rs 201 at 02:05 (read by venue-peek). The venue job stops itself if the wallet falls under Rs 70 (the hall shares it).
 - **Not proven:** the new frame step on the real 28 GB files; a camera solve of 2,200 frames; everything after it.
+
+### 16 Dec, 02:25 to 02:50 IST: guards for the rented jobs; pre-flight of the frame step on the real venue videos (owner: "add a solution to whatever may occur")
+- **Found in my own setup:** a job that waited for a machine and then ran its full time would have been ended by GitHub (358 min) before it
+  stopped the machine. `rent_gpu.py` now counts the GitHub job's own minutes (`RUNNER_MIN` 340): no rent if under `need_min` + 25 are left,
+  and the machine is stopped 22 min before the limit whatever the job is doing. The unguarded venue job (49644211662) was cancelled: it had
+  asked 16 times in 16 min and got "no GPU free" each time; nothing was rented.
+- **`gpu-sweep.yml`**, every 20 minutes: stops any machine labelled `namma-` that is older than 372 min. First run: one machine (the hall's,
+  119 min, Rs 55), nothing stopped, wallet Rs 185.
+- **`rent.yml` looks after itself:** no machine (none free, or wallet too low) -> the same job again after 10 min, up to 30 tries; after
+  `fallback_after` tries (4) the settings' `fallback` file is started instead (venue: the cheap 20 GB card, 1,400 frames, same frame
+  handling); a job that passed starts the files named in `then` (venue prep -> `RENT_VENUE_1440.json` and `RENT_VENUE_4K.json`).
+  Not proven: the retry, the fallback and the chain have not fired yet.
+- **Pre-flight on the real videos (`venue-preflight.yml` 49648391835, free, Ubuntu 22.04's ffmpeg 4.4.2): PASSED.** 40 s of the first video
+  (from 10:00) and 20 s of the second, cut without re-encoding and read as one list: the first piece holds 1,165 frames = **29 a second** in
+  that stretch (the file's average is 47), the second 60 a second. 80 frames kept of 337 candidates, 33 from the second piece; last frame
+  number 2,358 of 2,378 (no repeats). Each full-size frame against its own small frame: mean difference **1.23 of 255** (worst 1.48); against
+  the next kept frame: 27.4. HDR converted on all 80 at 3,840 x 2,160: 0.84 s a frame on 4 cores. Looked at: before/after (the door from
+  pale to wood colour, the curtain from grey-blue to blue, nothing blown out) and a 4K crop (the carpet's weave is resolved).
+- Venue job restarted with the guards (rent.yml 49648249746); the free Kaggle fallback (49642701471) and the hall (49623611301) are running.
