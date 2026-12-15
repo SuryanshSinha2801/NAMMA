@@ -2334,3 +2334,30 @@ third tour Space, folder 20261215-1344-c123bb21da6e2bff7ef4. Read with the new r
   the shown picture 3.6 dB over a long training and raises the colour swing (same as runs 19-21); (3) the tour's "This twin" card
   shows the exposure-fair 25.94 dB, not the 22.33 dB of the picture it shows.
 - The venue jobs (`RENT_VENUE_*`) already use 2,200 frames and up to 4 M splats. Not changed: the grid stays on (owner's decision of 15 Dec).
+
+### 16 Dec, 00:30 to 02:25 IST: hall on the cheap card; the venue's videos found, checked, and sent to a full-quality job
+**Owner:** "small hall, don't use the expensive GPU"; then, with a new secret `HF_VENUE_DATA`: "venue needs the most efficient GPU, cost does
+not matter, full quality, check the video formats, no compromise".
+- **Hall rebuild** (`RENT_HALL.json`, rent.yml 49623611301): the first try got the Rs 89/h machine; stopped after Rs 4 (gpu-stop by label), restarted
+  with a Rs 40/h limit: RTX 4000 Ada at Rs 28/h, one session, 1,500 frames, up to 2.5 M splats. At 02:05 it was 1 h into the camera solve
+  (CPU 80 %, GPU 0 %: the solve runs on the processor; not stuck). Result pending.
+- **The venue's videos** (read with the new read-only `venue-peek.yml` / `venue-facts.yml`): the secret is a token of another account; its
+  dataset `clasher777/Raj` is PUBLIC and holds `IMG_5305.MOV` (14.79 GB, 32.2 min) and `IMG_5306.MOV` (12.90 GB, 18.5 min). Both 3,840 x 2,160
+  HEVC, **10-bit HDR (HLG, wide colour): HDR was on**, and the first one has an uneven frame rate (90,924 frames = 47.1 a second on average
+  in a 60-a-second file). The place is an auditorium (seats, stage, curtains), filmed with the ultra-wide lens.
+- **What the pipeline did wrong with such files, and the fix** (frames.py, run.py):
+  1. A raw pipe from ffmpeg is forced to a constant frame rate, so about every fourth frame of the first video would have been a repeat.
+     `FRAME_EXACT=1`: every decoded frame once. Checked on the laptop with an uneven-frame-rate file: 510 frames in, last number 509.
+  2. HDR was read as if it were normal video: flat, pale colour (seen on real frames: the wooden stage nearly grey). Now the chosen frames are
+     taken at full 4K inside ffmpeg (`full_size_exact`: frames picked by number with a binary-search `select`; a plain sum of 2,200 tests is
+     refused by ffmpeg) and converted in linear light to BT.709 with a standard tone curve before they become 8 bits. Curve chosen by eye from
+     five real frames converted on the machine's own ffmpeg (4.4.2, has zscale): `hable` keeps the brightness (mean within 5 of 255 of the old
+     reading) with 0.0-0.2 % of pixels at white; `mobius` and `reinhard` came out brighter with 2-6 % at white.
+  3. `FULL_FIRST=1`: that step runs BEFORE the camera solve and the 1,440 px frames are written again from the converted 4K ones, so the solve,
+     both trainings and the tour's photos use the same frames. Laptop check: 226 of 226 full-size frames are the same picture as their small
+     frame (mean difference 2.5 of 255; the next frame instead: 7.4).
+- **Jobs started for the venue:** (a) free Kaggle, third account (big.yml 49642701471): 1,500 frames, old frame reading, as a fallback, stored as
+  prep `venue`; (b) rented machine, best offered (rent.yml 49644211662, `RENT_VENUE_PREP.json`): 2,200 frames with the fixes above, 4K frames kept,
+  stored as prep `venue-full`. Then `RENT_VENUE_1440.json` and `RENT_VENUE_4K.json` train from `venue-full`.
+- **Money:** GPU wallet Rs 201 at 02:05 (read by venue-peek). The venue job stops itself if the wallet falls under Rs 70 (the hall shares it).
+- **Not proven:** the new frame step on the real 28 GB files; a camera solve of 2,200 frames; everything after it.
