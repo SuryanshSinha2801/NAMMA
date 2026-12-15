@@ -1920,3 +1920,20 @@ before quoting them in the pitch.)
 - Licences: LiteGS = the Inria 3DGS licence (non-commercial, allowed for us with credit); LichtFeld Studio = GPLv3, has MCMC.
 Conclusion: our "1,440 px beats 4K" result reflects a cut-short, slow run, not 4K itself. Proposed next 4K try (not started):
 a full-length run with a 4K-capable trainer, both 1,440 px and 4K scored at full 4K on the same 52 photos.
+
+**Mirror proof rerun 49434754274 (Kaggle, 81 min): the scorer is now right, and the bake HURTS.** Scorer minus trainer: +0.02 dB
+(market), 0.00 (lounge), so these numbers are valid. Held-out photos, PSNR before -> after the bake:
+| room | trainer | whole photo | mirror area | rest of photo | outline found |
+|---|---|---|---|---|---|
+| market | 28.45 | 28.48 -> **16.65** | 30.62 -> **15.74** | 27.93 -> **18.20** | 0.86 x 0.65 m, 9 corners |
+| lounge | 27.15 | 27.15 -> **23.07** | 24.83 -> 24.83 | 27.98 -> **22.53** | 0.10 x 0.10 m (wrong) |
+| discussion room | 29.20 | not scored: its masks read as empty (largest share 0.000) | | | |
+Why: `mirror.seen_through` removes everything behind the mirror's plane inside the outline grown by 2.75 x depth (rays up to 70
+deg). At 1 m behind the glass that is a band about 6 m wide, so it cut 26% of the market's splats (262k of 1M) for a 0.86 m
+mirror, and 83k in the lounge around a 10 cm outline. Where real room lies behind the mirror's plane (a mirror on a pillar or
+free-standing, a doorway beside it) that is real content, so the rest of the photo breaks. Also: the plain model already scores
+30.6 dB in the market's mirror area from held-out views, so the fake room behind the glass is not what hurts the picture there.
+No live tour is affected: no mirror has been saved (pois.json 404 on tour_mirror2), so nothing was baked. The collision part (glass
+box) is separate and unaffected. Proposed fix (not started): remove a splat behind the glass only if every capture camera that
+sees it sees it through the glass (a camera-visibility test, using the walk's own cameras), and mirror in only what fills that.
+Results: hf://datasets/anasrazy/namma-v3-out/mirror_proof/20261215-0103.
