@@ -770,3 +770,8 @@ Takes are saved as a row of files in `Movies/NAMMA/<date_time>/` and never delet
 unlocked, tapped, locked and undone while filming, in both recorders (`Lens.kt`, shared by `CameraRig.kt` and `ArRig.kt`). Jobs go to
 `round3/finale` with preset `final` (`v3/PIPELINE.json`). Signed build: `android-app.yml` with `quick=true`. What is and is not tested on
 a phone: last section of `docs/ROUND3_LOG.md` for 15 Dec.
+
+## Interface v2, button feedback, admin pages (14-15 Dec, Suryansh)
+Live on the cinematic-focus copy `tour_r3fx` and on the collision editor of the second tour Space. Off switch: Settings > Button animations. The code
+(`final/ui_skin.css`, `final/ui_skin.js`, `scripts/tour_skin.py`) is **not in this repo yet**: publishing over those two pages from here removes
+it. Where it is, what is tested and how to undo it: last section of `docs/ROUND3_LOG.md`.
