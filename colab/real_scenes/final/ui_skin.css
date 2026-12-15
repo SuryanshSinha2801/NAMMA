@@ -17,7 +17,6 @@ body.nm2 .nm-panel,body.nm2 #nm-agent,body.nm2 #nm-guide{background:var(--mat);b
 body.nm2 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 body.nm2 button{-webkit-tap-highlight-color:transparent}
 body.nm2 .nm-pill,body.nm2 .nm-btn,body.nm2 .nm2-b,body.nm2 #nm-askbtn,body.nm2 .sse-controlButton{transition:background-color .16s ease,color .16s ease,border-color .16s ease,transform .16s var(--out),opacity .2s ease}
-body.nm2 .nm-pill:active,body.nm2 .nm-btn:active,body.nm2 .nm2-b:active,body.nm2 #nm-askbtn:active,body.nm2 .sse-controlButton:active,body.nm2 #nm-strip button:active{transform:scale(.97)}
 body.nm2 .nm-pill{height:36px;padding:0 14px;border-radius:var(--r-sm);border:1px solid var(--hair);background:rgba(255,255,255,.05);color:var(--t1);font-size:13px;font-weight:500}
 body.nm2 .nm-pill:hover{background:rgba(255,255,255,.1);color:#fff}
 body.nm2 .nm-pill.on,body.nm2 #nm-actgo,body.nm2 #nm-rlink{background:var(--acc);border-color:transparent;color:var(--acc-ink);font-weight:600}
@@ -111,13 +110,13 @@ body.nm2 #nm-strip{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 98px);gap
 body.nm2 #nm-strip button{border:0;border-radius:12px;background:#101012;outline:2px solid transparent;outline-offset:-2px;transition:outline-color .16s ease,transform .16s var(--out)}
 body.nm2 #nm-strip button:hover{outline-color:rgba(255,255,255,.5)}
 body.nm2 #nm-strip button.nm2-at{outline-color:var(--acc)}
-body.nm2 #nm-strip img{width:84px;height:54px;transition:transform .3s var(--out)} body.nm2 #nm-strip button:hover img{transform:scale(1.04)}
+body.nm2 #nm-strip img{width:84px;height:54px;transition:transform .3s var(--out)} body.nm2.nm2-fx #nm-strip button:hover img{transform:scale(1.04)}
 body.nm2 #nm-strip span{padding:14px 7px 4px;font-size:11px;font-weight:600;background:linear-gradient(transparent,rgba(0,0,0,.78))}
 
 /* ---- markers in the room ---- */
 body.nm2 .nm-pin{gap:5px;font:600 12px var(--f)}
 body.nm2 .nm-pin i{width:14px;height:14px;border-radius:50%;transform:none;border:2.5px solid #fff;background:var(--acc);box-shadow:0 0 0 1px rgba(0,0,0,.25),0 2px 8px rgba(0,0,0,.45);transition:transform .18s var(--out)}
-body.nm2 .nm-pin:hover i{transform:scale(1.2)}
+body.nm2.nm2-fx .nm-pin:hover i{transform:scale(1.2)}
 body.nm2 .nm-pin.ai i{background:#8fc3ee}
 body.nm2 .nm-pin.help i{width:20px;height:20px;background:#fff;border-color:#fff} body.nm2 .nm-pin.help i::after{color:#1c1209;font:800 12px var(--f)}
 body.nm2 .nm-pin span{padding:4px 9px;border-radius:999px;background:rgba(14,14,16,.8);border:1px solid rgba(255,255,255,.1);color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);max-width:180px}
@@ -183,5 +182,116 @@ body.nm2 #nm-route,body.nm2 #nm-act,body.nm2 #nm-toast,body.nm2 #nm-ovback{anima
   body.nm2 #nm-guide,body.nm2 #nm-ovback{bottom:auto}
 }
 @media (prefers-reduced-motion:reduce){
-  body.nm2 *,body.nm2 *::before,body.nm2 *::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}
+  body.nm2:not(.nm2-fx) *,body.nm2:not(.nm2-fx) *::before,body.nm2:not(.nm2-fx) *::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}
+  /* the visitor turned Button animations on by hand: only buttons move, the rest still follows the device's setting */
+  body.nm2.nm2-fx :not(button,button *,.nm2-seg,.sse-toggleSwitch *,#nm-admin input){animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}
+}
+
+/* ---- button feedback (15 Dec 2026) ----
+   Two layers. Colour states (hover, selected, focus) are always there. Movement needs <body class="nm2-fx">, which the visitor
+   turns off with Settings > Button animations (ui_skin.js; a device set to "reduce motion" starts with it off).
+   Press .97 in 80 ms and back in 180 ms; icons move 1 to 3 px, in the direction of what the button does; nothing loops. */
+body.nm2 #nm-agent button,body.nm2 #nm-agent select,body.nm2 #nm-guide button,body.nm2 #nm-ovback,body.nm2 #nm-ar,body.nm2 .sse-panelButton,body.nm2 #nm-help summary,
+body.nm2 .sse-viewer .sse-settingsPanel>.sse-settingsGroup>.sse-settingsRow>button,body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-controlButton,body.nm2 .nm2-tools #nm-ms{
+  transition:background-color .16s ease,color .16s ease,border-color .16s ease,transform .18s var(--out),opacity .2s ease}
+body.nm2 button svg{transition:transform .22s var(--out)}
+
+/* the side panel: every choice is one segmented control with a marker that slides to the chosen side */
+/* the open panel is over the room's markers and the floor plan: nothing may sit on a button or take its click */
+body.nm2 .sse-viewer .sse-annotation-hotspots{isolation:isolate}
+body.nm2:has(.sse-settings.sse-active) .sse-viewer{isolation:auto}   /* the viewer is one closed layer under the page's markers; open it while the panel shows */
+body.nm2 .sse-viewer .sse-settingsPanel{z-index:21;box-sizing:border-box;width:min(332px,calc(100vw - 24px));max-height:calc(100dvh - max(16px,env(safe-area-inset-bottom)) - 92px - 72px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+body.nm2 .sse-viewer .sse-settingsPanel>.sse-settingsGroup{flex:none}
+body.nm2 .sse-viewer .sse-settingsPanel{gap:2px;padding:10px 12px} body.nm2 .sse-viewer .sse-settingsPanel>.sse-settingsGroup{gap:2px}   /* tight enough to show every row on a 768 px high screen */
+body.nm2 .sse-viewer .sse-settingsPanel>.sse-settingsGroup:not(:last-child){padding-bottom:7px;margin-bottom:3px}
+@media (pointer:fine){body.nm2 .sse-viewer .sse-settingsPanel>.sse-settingsGroup>.sse-settingsRow>div:not(.sse-qualityTrack){height:28px} body.nm2 .sse-viewer .sse-settingsPanel>.sse-settingsGroup>.sse-settingsRow>button{height:32px} body.nm2 .sse-viewer .sse-settingsPanel>.sse-settingsGroup>.nm-qrow>button{height:28px}}
+body.nm2 .sse-viewer .sse-settingsPanel>.sse-settingsGroup>.sse-settingsRow.nm-qrow{position:relative;gap:2px;padding:3px;border-radius:11px;background:rgba(0,0,0,.3);box-sizing:border-box}
+body.nm2 .sse-viewer .sse-settingsPanel>.sse-settingsGroup>.sse-settingsRow>button{display:flex;align-items:center;justify-content:center;gap:7px;font-weight:500}
+body.nm2 .sse-viewer .sse-settingsPanel>.sse-settingsGroup>.nm-qrow>button{flex:1 1 0;min-width:0;padding:0 4px;position:relative;z-index:1;height:32px;border-color:transparent;background:transparent}
+body.nm2 .sse-viewer .sse-settingsPanel>.sse-settingsGroup>.nm-qrow>button:hover{background:rgba(255,255,255,.07)}
+body.nm2 .sse-viewer .sse-settingsPanel>.sse-settingsGroup>.nm-qrow>button.nm-on{background:transparent!important;color:var(--acc-ink)!important;font-weight:600}
+body.nm2 .nm2-seg{position:absolute;left:0;top:0;width:0;height:0;border-radius:8px;background:var(--acc);pointer-events:none;opacity:0;will-change:transform}
+body.nm2 .nm2-seg.in{opacity:1}
+body.nm2 .sse-settingsPanel button .nm2-i{width:15px;height:15px;stroke-width:2}
+body.nm2 .sse-viewer .sse-settingsPanel>.sse-settingsGroup>.sse-settingsRow:has(>.sse-toggleSwitch){border-radius:8px;cursor:pointer;transition:background-color .16s ease}
+body.nm2 .sse-viewer .sse-settingsPanel>.sse-settingsGroup>.sse-settingsRow:has(>.sse-toggleSwitch):hover{background:rgba(255,255,255,.05)}
+body.nm2 .sse-settingsPanel .sse-toggleSwitch{border-radius:8px}
+body.nm2 .sse-viewer .sse-settingsPanel .sse-qualityThumb{background:var(--acc)!important;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+body.nm2 .sse-viewer .sse-settingsPanel .sse-toggleSwitch .sse-toggleTrack .sse-toggleThumb{background:#c9c6c0!important}
+body.nm2 .sse-viewer .sse-settingsPanel .sse-toggleSwitch.sse-active .sse-toggleTrack .sse-toggleThumb{background:#fff!important}
+
+/* the camera modes share one marker the same way */
+body.nm2 .nm2-segs .nm2-seg{background:var(--acc-wash);border-radius:var(--r-md)}
+body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .nm2-segs .sse-controlButton.sse-active{background:transparent!important}
+
+/* Ask NAMMA and the guided tour: the same states as everywhere else */
+body.nm2 #nm-agent .ic{border-radius:var(--r-sm);color:var(--t2)} body.nm2 #nm-agent .ic:hover{color:#fff;background:rgba(255,255,255,.08)} body.nm2 #nm-agent .ic.on{color:var(--acc);background:var(--acc-wash)}
+body.nm2 #nm-agent .chips button{border-color:var(--hair);color:var(--t1)} body.nm2 #nm-agent .chips button:hover{background:rgba(255,255,255,.1);border-color:var(--hair-2);color:#fff}
+body.nm2 #nm-agent .mic:not(.on):hover{background:rgba(255,255,255,.1);border-color:var(--hair-2);color:#fff}
+body.nm2 #nm-agent select{cursor:pointer} body.nm2 #nm-agent select:hover{border-color:var(--hair-2);color:#fff}
+body.nm2 #nm-guide button.main:hover{background:#f0b67c;color:var(--acc-ink)} body.nm2 #nm-ovback:hover,body.nm2 .nm-pill.on:hover{background:#f0b67c;color:var(--acc-ink)}
+body.nm2 #nm-agent button:focus-visible,body.nm2 #nm-guide button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+body.nm2 #nm-help summary{cursor:pointer} body.nm2 #nm-help summary:hover{color:#fff}
+
+/* admin panel (?admin=1): the same parts. Icons are masks on ::before, because the page rewrites some of these buttons' text */
+body.nm2 #nm-admin{width:min(88vw,320px);border-radius:var(--r-lg);padding:0 12px 12px;gap:10px;background:var(--mat-hi);scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+body.nm2:has(#nm-admin) :is(#nm-askbtn,#nm-agent){right:calc(min(88vw,320px) + 28px)}
+@media (min-width:641px) and (pointer:fine){body.nm2:has(#nm-admin) #nm-find{left:calc(clamp(208px,20vw,248px) + 2*var(--g));right:calc(min(88vw,320px) + 28px + 141px + var(--g));width:auto;transform:none}}   /* between the plan and Ask NAMMA */
+body.nm2 #nm-admin h1{position:sticky;top:0;z-index:3;margin:0 -12px;padding:8px 8px 8px 16px;font-size:14px;font-weight:650;color:#fff;background:#18181b;border-bottom:1px solid var(--hair)}
+body.nm2 #nm-adirty:not(:empty){margin-left:6px;padding:2px 8px;border-radius:999px;background:var(--acc-wash);color:var(--acc);font-size:11px;font-weight:600}
+body.nm2 #nm-admin .r{gap:6px}
+body.nm2 #nm-admin .nm-pill{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:34px;padding:0 10px;font-size:12.5px;font-weight:500}
+body.nm2 #nm-admin .nm-pill.on{font-weight:600}
+body.nm2 #nm-admin .nm-pill:disabled{pointer-events:none}
+body.nm2 #nm-admin .nm2-ic::before{content:'';flex:none;width:15px;height:15px;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat;transition:transform .22s var(--out)}
+body.nm2 #nm-admin #nm-adel:hover{background:rgba(224,108,90,.18);border-color:rgba(224,108,90,.45);color:#ffb4a6}
+body.nm2 #nm-admin .list{gap:2px;max-height:170px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+body.nm2 #nm-admin #nm-alist{padding:4px;border-radius:var(--r-md);background:rgba(0,0,0,.26)} body.nm2 #nm-admin #nm-alist .st{padding:4px 6px}
+body.nm2 #nm-admin #nm-alist button{align-items:center;min-height:32px;padding:0 10px;border:0;border-radius:var(--r-sm);background:transparent;font-size:12.5px;transition:background-color .16s ease,color .16s ease,transform .18s var(--out)}
+body.nm2 #nm-admin #nm-alist button:hover{background:rgba(255,255,255,.07);color:#fff} body.nm2 #nm-admin #nm-alist button.on{background:var(--acc-wash);color:var(--acc)}
+body.nm2 #nm-admin .sec{gap:8px;padding-top:12px;border-top-color:var(--hair)} body.nm2 #nm-admin .sec>b{font-size:12.5px;font-weight:650}
+body.nm2 #nm-admin .st{color:var(--t2);line-height:1.45} body.nm2 #nm-admin label{gap:5px;color:var(--t2)}
+body.nm2 #nm-admin :is(input:not([type=checkbox]),select,textarea){min-height:34px;border-radius:var(--r-sm);border:1px solid var(--hair);background:rgba(0,0,0,.3);font-size:12.5px;transition:border-color .16s ease}
+body.nm2 #nm-admin :is(input:not([type=checkbox]),select,textarea):hover{border-color:var(--hair-2)} body.nm2 #nm-admin :is(input:not([type=checkbox]),select,textarea):focus{border-color:rgba(232,169,107,.6)}
+body.nm2 #nm-admin label:has(>input[type=checkbox]){flex-direction:row-reverse!important;justify-content:space-between;align-items:center;gap:12px!important;margin:0 -6px;padding:5px 6px;border-radius:8px;cursor:pointer;color:var(--t1);transition:background-color .16s ease}
+body.nm2 #nm-admin label:has(>input[type=checkbox]):hover{background:rgba(255,255,255,.05)}
+body.nm2 #nm-admin input[type=checkbox]{-webkit-appearance:none;appearance:none;position:relative;flex:none!important;width:36px!important;height:20px;margin:0;padding:0;border:0;border-radius:10px;background:rgba(255,255,255,.18);cursor:pointer}
+body.nm2 #nm-admin input[type=checkbox]::before{content:'';position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:8px;background:#c9c6c0}
+body.nm2 #nm-admin input[type=checkbox]:checked{background:var(--acc)} body.nm2 #nm-admin input[type=checkbox]:checked::before{background:#fff;transform:translateX(16px)}
+body.nm2 #nm-admin .nm2-group{position:relative;flex-wrap:nowrap;gap:2px;padding:3px;border-radius:11px;background:rgba(0,0,0,.3)}
+body.nm2 #nm-admin .nm2-group .nm-pill{position:relative;z-index:1;flex:1 1 0;min-width:0;height:28px;padding:0 4px;border-color:transparent;background:transparent} body.nm2 #nm-admin .nm2-group .nm-pill:not(.on):hover{background:rgba(255,255,255,.07)}
+
+/* movement */
+body.nm2.nm2-fx #nm-admin #nm-alist button:is(:active,.nm2-press){transform:scale(.98);transition-duration:.08s}
+body.nm2.nm2-fx #nm-admin input[type=checkbox]{transition:background-color .2s ease} body.nm2.nm2-fx #nm-admin input[type=checkbox]::before{transition:transform .22s var(--out),width .16s var(--out),background-color .2s ease}
+body.nm2.nm2-fx #nm-admin label:active>input[type=checkbox]::before{width:20px} body.nm2.nm2-fx #nm-admin label:active>input[type=checkbox]:checked::before{transform:translateX(12px)}
+body.nm2.nm2-fx .nm2-seg.in{transition:transform .24s var(--out)}   /* transform only: it stays smooth while the 3D view keeps the page busy */
+body.nm2.nm2-fx :is(.nm-pill,.nm-btn,.nm2-b,#nm-askbtn,#nm-ar,.sse-controlButton,.sse-panelButton,#nm-strip button,#nm-agent button,#nm-guide button,#nm-hits button):is(:active,.nm2-press),
+body.nm2.nm2-fx .sse-viewer .sse-settingsPanel>.sse-settingsGroup>.sse-settingsRow>button:is(:active,.nm2-press){transform:scale(.97);transition-duration:.08s}
+body.nm2.nm2-fx .sse-settingsPanel .sse-toggleThumb{transition:transform .22s var(--out),width .16s var(--out),background-color .2s ease!important}
+body.nm2.nm2-fx .sse-settingsPanel .sse-settingsRow:active .sse-toggleThumb{width:20px!important}
+body.nm2.nm2-fx .sse-viewer .sse-settingsPanel>.sse-settingsGroup>.sse-settingsRow:active>div.sse-toggleSwitch.sse-active .sse-toggleTrack .sse-toggleThumb{transform:translateX(12px)}
+@media (hover:hover) and (pointer:fine){
+  body.nm2.nm2-fx .sse-play:hover .nm2-i,body.nm2.nm2-fx .sse-fpsCamera:hover .nm2-i,body.nm2.nm2-fx .nm2-b[data-k=tour]:hover .nm2-i{transform:translateX(2px)}
+  body.nm2.nm2-fx .sse-pause:hover .nm2-i,body.nm2.nm2-fx .nm2-b[data-k=plan]:hover .nm2-i,body.nm2.nm2-fx .sse-enterFullscreen:hover .nm2-i,body.nm2.nm2-fx #nm-exp:hover .nm2-i{transform:scale(1.12)}
+  body.nm2.nm2-fx .sse-exitFullscreen:hover .nm2-i{transform:scale(.88)}
+  body.nm2.nm2-fx .sse-orbitCamera:hover .nm2-i{transform:rotate(-24deg)}
+  body.nm2.nm2-fx .sse-flyCamera:hover .nm2-i{transform:translate(2px,-2px)}
+  body.nm2.nm2-fx .nm2-b[data-k=overview]:hover .nm2-i,body.nm2.nm2-fx #nm-ovw:hover svg,body.nm2.nm2-fx #nm-up:hover .nm2-i{transform:translateY(-2px)}
+  body.nm2.nm2-fx #nm-down:hover .nm2-i{transform:translateY(2px)}
+  body.nm2.nm2-fx #nm-ms:hover .nm2-i,body.nm2.nm2-fx .sse-info:hover .nm2-i,body.nm2.nm2-fx #nm-askbtn:hover .nm2-i{transform:rotate(-10deg)}
+  body.nm2.nm2-fx .sse-settings:hover .nm2-i{transform:rotate(90deg)}
+  body.nm2.nm2-fx .sse-frame:hover .nm2-i{transform:scale(.86)}
+  body.nm2.nm2-fx .sse-reset:hover .nm2-i{transform:rotate(-50deg)}
+  body.nm2.nm2-fx #nm-admin :is(#nm-atap,#nm-adl,#nm-apdone):hover::before{transform:translateY(2px)} body.nm2.nm2-fx #nm-admin :is(#nm-apub,#nm-aedit):hover::before{transform:translateY(-2px)}
+  body.nm2.nm2-fx #nm-admin #nm-actr:hover::before{transform:scale(.84)} body.nm2.nm2-fx #nm-admin :is(#nm-afix,#nm-aerase,#nm-adel,#nm-aaccx):hover::before{transform:rotate(-12deg)}
+  body.nm2.nm2-fx #nm-admin :is(#nm-ain,#nm-atest):hover::before{transform:translateX(2px)} body.nm2.nm2-fx #nm-admin #nm-amove:hover::before{transform:scale(1.14)}
+}
+/* Button animations off: no button moves or fades; it still changes colour, at once */
+body.nm2:not(.nm2-fx) :is(button,button *,.sse-toggleSwitch *,.nm2-seg,#nm-admin input),body.nm2:not(.nm2-fx) :is(button,#nm-admin input)::before,body.nm2:not(.nm2-fx) :is(button,#nm-admin input)::after{transition-duration:0s!important;transition-delay:0s!important;animation:none!important}
+@media (max-width:640px),(pointer:coarse){
+  body.nm2:has(#nm-admin) #nm-plan .nm2-brand{font-size:0}   /* the pencil needs the room: the mark alone */
+  body.nm2 #nm-admin .nm-pill{height:42px} body.nm2 #nm-admin .nm2-group .nm-pill{height:38px} body.nm2 #nm-admin #nm-alist button{min-height:42px}
+  body.nm2 .sse-viewer .sse-settingsPanel{max-height:calc(100dvh - max(12px,env(safe-area-inset-bottom)) - 70px - max(12px,env(safe-area-inset-top)) - 108px)}
+  body.nm2:has(.sse-settings.sse-active) :is(#nm-plan,#nm-sharp){opacity:0;pointer-events:none}   /* no room for both on a phone */
 }

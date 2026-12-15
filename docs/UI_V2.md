@@ -32,6 +32,32 @@ published tours get it with `scripts/tour_skin.py` (no rebuild). `?ui=1` on a li
 - Emil Kowalski, "Good vs great animations" and his design-engineering notes: custom ease-out curves, no ease-in for UI, under 300 ms,
   animate from the trigger, press scale .97.
 
+## Button feedback and the switch that turns it off (15 Dec 2026)
+Every button now answers to pointing, pressing and the keyboard. The 3D view itself is unchanged.
+- **Off switch:** Settings > Button animations. Off = no button moves or fades; colours still change, at once. Kept on the device
+  (`localStorage.nammaButtonFx`). First visit: on, or off where the device asks for reduced motion; the visitor's own choice wins.
+- **Press:** scale .97 in 80 ms, held at least 120 ms so a quick tap shows. **Pointing:** the icon moves 1 to 3 px in the direction of
+  what the button does (Fly up and away, Higher up, Reset back). Nothing loops.
+- **Choices** (picture quality, third person, focus, Orbit / Fly / Walk) share one marker that slides (`transform` only, so it stays
+  smooth while the 3D view is busy). The value a button changed lights up for a moment.
+- **Keyboard:** the settings switches take Tab, Space and Enter and are announced as switches.
+- **Fixed on the way:** markers of the room and, on phones, the floor plan lay over the open Settings panel and took clicks; the panel ran
+  into "Ask NAMMA" on low screens (it now scrolls); "Third-person view" sometimes landed at the end of the panel; Guided tour started
+  from the Overview stayed outside the room.
+
+Sources (read 15 Dec 2026): W3C, Understanding SC 2.3.3 Animation from Interactions (give a control that turns it off, site-wide);
+web.dev, Animation and motion (a toggle beside `prefers-reduced-motion`); Emil Kowalski, 7 practical animation tips (press = .97);
+eBay Playbook, Interaction states (one state layer at a time).
+
+### The admin pages (15 Dec 2026)
+- **Admin panel (`?admin=1`):** the same feedback, icons on the main actions, a sliding marker for the brush size, a switch for the
+  collision view, and the Button animations switch at the end (one setting, shared with Settings). The title and the close button
+  stay in view while the panel scrolls. What each control does is unchanged.
+- **Collision editor (`v3/collision_editor.html`):** the tour's look, icons, a sliding marker for eraser / orbit, its own Button
+  animations switch in the footer (same setting on the same Space). Only its look changed, plus one line: the 3D view now follows
+  the size of its area. `tour_publish.py` uploads it as `editor/index.html`.
+
 ## Not checked
+- The collision editor after sign-in (loading, erasing and applying a mesh): it needs the owner's Hugging Face account.
 - A real phone (checked at 375 x 812 in an emulated touch browser) and Safari.
 - The guided tour, route bar and AR button in the new look (they keep their old places, restyled only).
