@@ -12,7 +12,7 @@
   "disk_gb": 60,
   "hard_min": 110,
   "stall_min": 20,
-  "min_vram_gb": 30,
+  "min_vram_gb": 20,
   "wait_min": 45
  },
  "env": {

@@ -72,15 +72,11 @@ if globals().get('NAMMA_FETCH'):
                 assert os.path.getsize(_dst) == (_f.get('size') or os.path.getsize(_dst)), f"{_f['name']}: the pieces do not add up to the video's size"
                 assert not _f.get('sha256') or _h.hexdigest() == _f['sha256'], f"{_f['name']}: the joined video differs from the one uploaded"
                 _n += 1
-        elif 'tar' in _x:                        # an earlier prep run's frames + cameras, packed (v3/rent_gpu.py)
+        elif 'tar' in _x:                        # an earlier prep run's frames + cameras (v3/rent_gpu.py): ONE tar stream in parts, in this order
             os.makedirs(_d, exist_ok=True)
-            def _untar(u):
-                t_ = f"{_d}.{abs(hash(u))}.tar"; _get(u, t_); subprocess.run(['tar', 'xf', t_, '-C', _d], check=True); os.remove(t_)
-            with ThreadPoolExecutor(6) as _p: list(_p.map(_untar, _x['tar']))
-            _n += len(_x['tar'])
-        else:
-            with ThreadPoolExecutor(16) as _p: list(_p.map(lambda f: _get(f[1], f"{_d}/{f[0]}"), _x['files']))
-            _n += len(_x['files'])
+            with ThreadPoolExecutor(8) as _p: list(_p.map(lambda ku: _get(ku[1], f'{_d}.part{ku[0]:04d}'), list(enumerate(_x['tar']))))
+            _parts = ' '.join(f'{_d}.part{_k:04d}' for _k in range(len(_x['tar'])))
+            subprocess.run(f'cat {_parts} | tar xf - -C {_d} && rm -f {_parts}', shell=True, check=True, executable='/bin/bash'); _n += len(_x['tar'])
     say(f'inputs fetched: {_n} files, {sum(os.path.getsize(os.path.join(a, f)) for a, _, fs in os.walk(INP) for f in fs) / 1e9:.2f} GB in {time.time() - _t:.0f} s')
 INP = os.environ.get('NAMMA_INPUT', '/kaggle/input')
 REF = os.environ.get('NAMMA_REF', 'claude/wonderful-cori-i3fn41')                           # a test run can take the code of another branch

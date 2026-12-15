@@ -13,7 +13,8 @@ finish() {
 }
 trap finish EXIT
 cat > $W/code/pack.py <<'PY'
-# /kaggle/working -> /root/w/back/NNN.tar, at most ~700 MB each (pulled over several SSH connections at once)
+# /kaggle/working -> one tar stream cut into 150 MB parts in /root/w/back/ (the SSH relay gives ~1 MB/s per connection, 15 Dec:
+# many parts are pulled at once, then joined and unpacked on the runner)
 import fnmatch, json, os, subprocess
 skip = json.load(open('/root/w/code/back.json'))['skip']; files = []
 for d, _, fs in os.walk('.'):
@@ -21,17 +22,11 @@ for d, _, fs in os.walk('.'):
         p = os.path.relpath(os.path.join(d, f), '.')
         if os.path.islink(p) or any(fnmatch.fnmatch(p, s) for s in skip): continue
         files.append((p, os.path.getsize(p)))
-files.sort(); out, cur, n = [], [], 0
-for p, s in files:
-    if cur and n + s > 700e6: out.append(cur); cur, n = [], 0
-    cur.append(p); n += s
-if cur: out.append(cur)
+files.sort()
 for f in os.listdir('/root/w/back'): os.remove('/root/w/back/' + f)
-for k, L in enumerate(out):
-    open('/root/w/back/list.txt', 'w').write('\n'.join(L) + '\n')
-    subprocess.run(['tar', 'cf', f'/root/w/back/{k:03d}.tar', '-T', '/root/w/back/list.txt'], check=True)
-os.path.exists('/root/w/back/list.txt') and os.remove('/root/w/back/list.txt')
-print(f'packed {len(files)} files, {sum(s for _, s in files) / 1e9:.2f} GB, in {len(out)} shards', flush=True)
+open('/root/w/list.txt', 'w').write('\n'.join(p for p, _ in files) + '\n')
+if files: subprocess.run('tar cf - -T /root/w/list.txt | split -b 150M -d -a 4 - /root/w/back/part.', shell=True, check=True)
+print(f'packed {len(files)} files, {sum(s for _, s in files) / 1e9:.2f} GB, in {len(os.listdir("/root/w/back"))} parts', flush=True)
 PY
 set -e
 say "machine: $(nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader); RAM $(free -g | awk '/Mem/{print $2}') GB; $(nproc) cores; disk $(df -h / | tail -1 | awk '{print $4}') free"

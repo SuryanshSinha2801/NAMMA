@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 V = os.path.dirname(os.path.abspath(__file__)); FIN = os.path.join(os.path.dirname(V), 'final')
 API = 'https://gridshare.in'
-DEF = dict(image='gridshare/ubuntu:latest', wait_min=30, min_vram_gb=30, disk_gb=120, max_rate=95, stall_min=25, hard_min=330, streams=6,
+DEF = dict(image='gridshare/ubuntu:latest', wait_min=30, min_vram_gb=30, disk_gb=120, max_rate=95, stall_min=25, hard_min=330, streams=12,
            back_skip=['images_full/*', 'sfm_work/matches*', 'sfm_work/pairs*', 'sfm_work/sfm/*', 'snapshot/*'])
 FIRST = 'import glob, json, os, shutil, subprocess, sys, time\n'
 
@@ -217,29 +217,29 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
         subprocess.run(f'{sshs} "tar cf - -C /root/w/out ." | tar xf - -C {bk}', shell=True)
         for f in ('done.json', 'run.log', 'setup.log', 'log.txt'):
             if os.path.exists(f'{bk}/{f}'): shutil.copy(f'{bk}/{f}', f'{out}/rent_{f}' if f != 'run.log' else f'{out}/run.log')
-        ls = subprocess.run(ssh + ['ls -l /root/w/back/*.tar 2>/dev/null | awk \'{print $5, $9}\''], capture_output=True, text=True).stdout.split('\n')
-        shards = [(x.split()[1], int(x.split()[0])) for x in ls if len(x.split()) == 2]; t = time.time()
+        ls = subprocess.run(ssh + ['ls -l /root/w/back/part.* 2>/dev/null | awk \'{print $5, $9}\''], capture_output=True, text=True).stdout.split('\n')
+        shards = sorted((x.split()[1], int(x.split()[0])) for x in ls if len(x.split()) == 2); t = time.time()
         def pull(s):
             dst = f'{bk}/{os.path.basename(s[0])}'
-            for k in range(4):
+            for k in range(5):
                 r_ = subprocess.run(f'{sshs} "cat {s[0]}" > {dst}', shell=True)
                 if r_.returncode == 0 and os.path.getsize(dst) == s[1]: return True
                 time.sleep(10)
             return False
         with ThreadPoolExecutor(int(R['streams'])) as ex: got = list(ex.map(pull, shards))
         gb = sum(s[1] for s in shards) / 1e9; dt = max(time.time() - t, 1)
-        say(f'outputs pulled: {sum(got)} of {len(shards)} shards, {gb:.2f} GB in {dt / 60:.1f} min ({gb * 1000 / dt:.1f} MB/s over {R["streams"]} connections)')
-        for s in shards: subprocess.run(['tar', 'xf', f'{bk}/{os.path.basename(s[0])}', '-C', out])
+        say(f'outputs pulled: {sum(got)} of {len(shards)} parts, {gb:.2f} GB in {dt / 60:.1f} min ({gb * 1000 / dt:.1f} MB/s over {R["streams"]} connections)')
+        if shards and all(got): subprocess.run('cat ' + ' '.join(f'{bk}/{os.path.basename(s[0])}' for s in shards) + f' | tar xf - -C {out}', shell=True)
         done = json.load(open(f'{bk}/done.json')) if os.path.exists(f'{bk}/done.json') else {}
         if result == 'done': result = 'complete' if done.get('rc') == 0 and all(got) else f"error: run.py ended with exit {done.get('rc')}" if all(got) else 'error: some outputs could not be pulled'
         if result == 'complete' and env.get('PREP_STOP') == '1' and os.path.exists(f'{out}/prep.json'):      # frames + cameras for later runs
             pn = str(cfg.get('prep_name') or name); sd = os.path.abspath('rent_shards'); shutil.rmtree(sd, ignore_errors=True); os.makedirs(sd)
-            for s in shards: shutil.move(f'{bk}/{os.path.basename(s[0])}', f'{sd}/{os.path.basename(s[0])}')
+            for s in shards: shutil.move(f'{bk}/{os.path.basename(s[0])}', f'{sd}/{os.path.basename(s[0])}.tar')   # parts of ONE tar stream, in name order
             hf.create_repo(res_repo, repo_type='dataset', private=True, exist_ok=True)
             hf.upload_folder(folder_path=sd, path_in_repo=f'prep/{pn}/shards', repo_id=res_repo, repo_type='dataset', commit_message=f'prep {pn}')
             for f in ('prep.json', 'sfm_report.json', 'source.json', 'pick.json'):
                 if os.path.exists(f'{out}/{f}'): hf.upload_file(path_or_fileobj=f'{out}/{f}', path_in_repo=f'prep/{pn}/{f}', repo_id=res_repo, repo_type='dataset')
-            say(f'PREP STORED as "{pn}": {len(shards)} shards, {gb:.2f} GB (private results dataset, prep/{pn})')
+            say(f'PREP STORED as "{pn}": {len(shards)} parts, {gb:.2f} GB (private results dataset, prep/{pn})')
     except Exception as e:
         result = f'error: {type(e).__name__}: {str(e)[:300]}'; say('RENT FAILED:', result)
     finally:
