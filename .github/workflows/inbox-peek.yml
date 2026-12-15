@@ -35,8 +35,17 @@ jobs:
           inbox = f'{me}/namma-inbox'; files = api.list_repo_files(inbox, repo_type='dataset')
           mine = sorted(f for f in files if f.startswith(job + '/'))
           print('inbox files of the job:', [f.split('/', 1)[1] for f in mine if '/parts/' not in f], '| video parts:', sum('/parts/' in f for f in mine))
-          for f in ('meta.json', 'status.json', 'video.json'):
-              if f'{job}/{f}' in mine: show(inbox, f'{job}/{f}', 5000 if f != 'video.json' else 1200)
+          def small(x, d=0):                      # a big recording's notes: settings in full, long lists as their length and first rows
+              if isinstance(x, dict): return {k: small(v, d + 1) for k, v in x.items()}
+              if isinstance(x, list) and len(x) > 12: return dict(list_of=len(x), first=x[:3], last=x[-2:])
+              return x
+          if f'{job}/meta.json' in mine:
+              try:
+                  m = json.load(open(hf_hub_download(inbox, f'{job}/meta.json', repo_type='dataset', local_dir='peek')))
+                  print('==== meta.json (settings in full, long lists shortened)'); print(re.sub(r'https?://\S+', '<link hidden>', json.dumps(small(m), indent=1))[:9000])
+              except Exception as e: print('meta.json not readable:', type(e).__name__, str(e)[:200])
+          for f in ('status.json',):
+              if f'{job}/{f}' in mine: show(inbox, f'{job}/{f}', 3000)
           res = f'{me}/namma-v3-out'; rf = api.list_repo_files(res, repo_type='dataset')
           tops = sorted({f.split('/')[0] for f in rf if re.match(r'\d{8}-\d{4}$', f.split('/')[0]) and f.split('/')[0] >= since})
           print('results folders since', since, ':', tops)
