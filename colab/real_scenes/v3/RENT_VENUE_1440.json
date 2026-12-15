@@ -2,16 +2,20 @@
  "n": 1,
  "backend": "rent",
  "source": "prep",
- "prep": "venue",
+ "prep": "venue-full",
  "kernel": "namma-rent",
  "runner_env": {
   "TOUR_FORMAT": "lod"
  },
  "rent": {
-  "disk_gb": 100,
+  "min_vram_gb": 30,
+  "max_rate": 160,
+  "disk_gb": 160,
   "hard_min": 330,
   "stall_min": 25,
-  "wait_min": 90
+  "wait_min": 90,
+  "min_balance": 0,
+  "streams": 16
  },
  "env": {
   "NAMMA_REF": "round3/finale",

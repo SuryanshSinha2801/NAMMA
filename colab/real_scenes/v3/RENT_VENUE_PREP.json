@@ -1,17 +1,26 @@
 {
- "n": 1,
+ "n": 2,
  "backend": "rent",
  "source": "hf:clasher777/Raj:IMG_5305.MOV,IMG_5306.MOV",
+ "video_token": "HF_VENUE_DATA",
  "kernel": "namma-rent",
- "prep_name": "venue",
+ "prep_name": "venue-full",
  "places": "off",
  "rent": {
-  "min_vram_gb": 20,
-  "max_rate": 40,
-  "disk_gb": 140,
+  "min_vram_gb": 30,
+  "max_rate": 160,
+  "disk_gb": 200,
   "hard_min": 330,
   "stall_min": 25,
-  "wait_min": 45
+  "wait_min": 45,
+  "min_balance": 70,
+  "streams": 16,
+  "back_skip": [
+   "sfm_work/matches*",
+   "sfm_work/pairs*",
+   "sfm_work/sfm/*",
+   "snapshot/*"
+  ]
  },
  "env": {
   "NAMMA_REF": "round3/finale",
@@ -19,12 +28,17 @@
   "FAST": "1",
   "NFRAMES": "auto",
   "LONG": "1440",
-  "SFM_CAP": "1600",
+  "SFM_CAP": "2200",
   "SFM_LIMIT_MIN": "190",
-  "DEADLINE_H": "5.2",
+  "DEADLINE_H": "5.1",
+  "FULL_RES": "1",
+  "FULL_FIRST": "1",
+  "KEEP_FULL": "1",
+  "FRAME_EXACT": "1",
+  "FULL_STRICT": "1",
+  "HDR_CURVE": "hable",
   "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
  },
- "scene": "VENUE, step 1 (the cheap rented card, 16 Dec; wallet Rs 202): the two 4K iPhone videos of 15 Dec (14.8 + 12.9 GB) -> 1,600 frames at 1,440 px chosen by motion, one camera solve over both videos, stored as prep 'venue'. 1,600 and not 2,200 because this card has 4 processor cores and one session ends at 5.5 h.",
- "how": "Pass: one model holding at least 95 % of the frames, frames from both videos in it, reprojection error near 1 px. If it splits, the largest piece is kept and the report says so.",
- "video_token": "HF_VENUE_DATA"
+ "scene": "VENUE (the auditorium), full-quality step 1 on the best rented machine offered (owner, 16 Dec: cost does not matter, nothing of the footage may be lost). The two iPhone videos are 3,840 x 2,160, 10-bit HDR (HLG, wide colour), 32.2 min at 47 frames a second on average (uneven) and 18.5 min at 60. So: every decoded frame counted once (no repeats from a forced constant frame rate); 2,200 frames chosen by motion and sharpness; those frames taken at full 4K with the HDR signal converted to normal colour in linear light with a standard curve (hable: chosen by eye from real frames, no highlight is cut off); the 1,440 px frames written from the converted 4K ones; then one camera solve over both videos on those frames. Stored as prep 'venue-full' with the 4K frames.",
+ "how": "Pass: 2,200 of 2,200 full-size frames; one model with at least 95 % of the frames, frames of both videos in it; reprojection near 1.2 px."
 }

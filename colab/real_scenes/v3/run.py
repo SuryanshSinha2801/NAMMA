@@ -279,7 +279,7 @@ else:
         if NF.startswith('auto') and VTOT > 0: NFRAMES = budget.frame_count(VTOT / fps, CAP_N)
         say('video frames', VTOT, '-> frames to extract', NFRAMES, f'(camera solve: at most {CAP_N} frames)')
 
-    t_fr = time.time(); FPS = 30.0; CAP_N = NFRAMES; PICK = None; CAND = f'{W}/cand'
+    t_fr = time.time(); FPS = 30.0; CAP_N = NFRAMES; PICK = None; CAND = f'{W}/cand'; FRAME_NOTE = {}
     SMART = NF.startswith('auto') and os.environ.get('FRAME_PICK', 'smart') == 'smart'
     if not os.path.isdir(src): plan_frames(src)
     if not os.path.isdir(src) and os.environ.get('FIX_BANDS') != '0':                          # a squeezed picture with smeared edges
@@ -306,6 +306,33 @@ else:
     t_sfm = time.time(); frames_min = round((t_sfm - t_fr) / 60, 1)
     CLK.mark('frames', t_fr, frames=n, video_frames=VTOT, pick={k: v for k, v in (PICK or dict(mode='time')).items() if k != 'kept'}, bands=frames.BANDS)
 
+    count = lambda: len(glob.glob(f'{D}/images/*.jpg'))
+    FULL_FIRST = os.environ.get('FULL_FIRST') == '1'   # 16 Dec, the venue: full-size frames (and HDR -> normal colour) BEFORE the camera solve, so the solve, the
+                                                        # training and the tour all use the same converted frames; the solve then adds no frames afterwards
+    def full_frames():
+        """The kept frames again at the video's own size (and, FRAME_EXACT=1, a phone's HDR turned into normal colour)."""
+        global FRAME_NOTE
+        if not (os.environ.get('FULL_RES') == '1' and PICK and not os.path.isdir(src)): return
+        t_fs = time.time(); k = fw = fh = 0                                                  # (fast_patch NM_CROP; 11 Dec), before the
+        try:                                                                                 # candidates' frame numbers are deleted
+            if os.environ.get('FRAME_EXACT') == '1':                                          # 16 Dec, the venue: frames chosen inside ffmpeg by number,
+                HDRK = frames.hdr_kind(src) if os.environ.get('HDR_FIX', 'auto') != 'off' else ''  # and a phone's 10-bit HDR turned into normal colour first
+                conv = bool(HDRK) and frames.can_convert_hdr(); FRAME_NOTE.update(exact=True, hdr=HDRK or None, hdr_converted=conv, hdr_curve=os.environ.get('HDR_CURVE', 'hable') if conv else None)
+                if HDRK and not conv: say(f'the video is HDR ({HDRK}) but this ffmpeg cannot convert it (no zscale): frames stay as decoded')
+                k, fw, fh = frames.full_size_exact(src, CAND, f'{D}/images', f'{DFULL}/images', hdr=conv, curve=os.environ.get('HDR_CURVE', 'hable'))
+                assert k == count(), f'only {k} of {count()} full-size frames came out'
+                if conv: say(f'HDR ({HDRK}) converted to normal colour on the full-size frames; training-size frames written again from them:', frames.downsize_from(f'{DFULL}/images', f'{D}/images', LONG))
+            else: k, fw, fh = frames.full_size(src, CAND, f'{D}/images', f'{DFULL}/images')
+            if max(fw, fh) <= LONG * 1.1: say(f'the video is {fw}x{fh}: no larger than the training frames, no full-size frames'); shutil.rmtree(DFULL, ignore_errors=True)
+            else: os.symlink(f'{D}/sparse', f'{DFULL}/sparse'); say(f'full-size frames for crop training: {k} at {fw}x{fh} in {(time.time() - t_fs) / 60:.1f} min')
+        except Exception as e:
+            say('full-size frames failed, crops are off:', str(e)[:200]); shutil.rmtree(DFULL, ignore_errors=True)
+            if os.environ.get('FULL_STRICT') == '1': raise SystemExit('FULL_STRICT: this run is for the full-size frames; stopping instead of going on without them')
+        CLK.mark('full-size frames', t_fs, frames=k, size=f'{fw}x{fh}', **FRAME_NOTE)
+        if os.environ.get('KEEP_FULL') == '1' and os.path.isdir(f'{DFULL}/images'):         # for a later run that trains on them
+            shutil.copytree(f'{DFULL}/images', f'{O}/images_full', dirs_exist_ok=True); say('full-size frames kept in the output:', len(os.listdir(f'{O}/images_full')))
+    if FULL_FIRST: full_frames()
+
     # 2 cameras (same hloc venv that solved 574/578 frames of the 22 Oct video)
     if SFM_ENV is not None: say('camera-solve environment, installed while the frames were read: exit', SFM_ENV.wait()); sh(f'tail -3 {W}/sfm_env.log')
     else: sh(SFM_SETUP)
@@ -321,7 +348,6 @@ else:
            f'| tee -a {W}/sfm.log | grep --line-buffered -v -E "it/s|s/it" | while IFS= read -r l; do echo "[$(date -u +%H:%M:%S)] $l"; done')
         return os.path.exists(f'{W}/sfm/sfm/images.bin') and os.path.exists(f'{W}/sfm/sfm_report.json')
 
-    count = lambda: len(glob.glob(f'{D}/images/*.jpg'))
     LIM = float(os.environ.get('SFM_LIMIT_MIN') or 0)                                        # set by hand for a big solve
     lim = min(LIM, max(20.0, CLK.left_h() * 60 - 20)) if LIM else min(budget.sfm_timeout_min(n), max(30.0, CLK.left_h() * 60 * 0.4)); say(f'camera solve: {n} frames, predicted {budget.sfm_minutes(n):.0f} min, limit {lim:.0f} min')
     ok = solve(lim); sfm_tries = [dict(frames=n, ok=ok)]
@@ -330,7 +356,7 @@ else:
         say(f'camera solve gave no model in its time: again with {n} frames, limit {lim:.0f} min'); ok = solve(lim); sfm_tries.append(dict(frames=n, ok=ok))
     assert ok, 'camera solve failed: no COLMAP model (see the hloc log above)'
     r1 = json.load(open(f'{W}/sfm/sfm_report.json'))
-    if (PICK and budget.refill_needed(r1) and os.path.isdir(CAND)                               # (was: any split; 11 Dec)
+    if (PICK and not FULL_FIRST and budget.refill_needed(r1) and os.path.isdir(CAND)                               # (was: any split; 11 Dec)
             and budget.sfm_minutes(n * 1.3) * 2.2 < CLK.left_h() * 60 * 0.25):                   # broke apart, and there is time:
         import numpy as np                                                                       # more frames where it lost the video
         reg = set(str(x) for x in np.load(f'{W}/sfm/sfm.npz', allow_pickle=True)['names'])
@@ -349,16 +375,7 @@ else:
                 for x in ('sfm_report.json', 'sfm.npz'): shutil.copy(f'{W}/sfm_first_{x}', f'{W}/sfm/{x}')
                 for a in added: os.remove(f'{D}/images/{a}')
             n = count()
-    if os.environ.get('FULL_RES') == '1' and PICK and not os.path.isdir(src):              # full-size frames for crop training
-        t_fs = time.time(); k = fw = fh = 0                                                  # (fast_patch NM_CROP; 11 Dec), before the
-        try:                                                                                 # candidates' frame numbers are deleted
-            k, fw, fh = frames.full_size(src, CAND, f'{D}/images', f'{DFULL}/images')
-            if max(fw, fh) <= LONG * 1.1: say(f'the video is {fw}x{fh}: no larger than the training frames, no full-size frames'); shutil.rmtree(DFULL, ignore_errors=True)
-            else: os.symlink(f'{D}/sparse', f'{DFULL}/sparse'); say(f'full-size frames for crop training: {k} at {fw}x{fh} in {(time.time() - t_fs) / 60:.1f} min')
-        except Exception as e: say('full-size frames failed, crops are off:', str(e)[:200]); shutil.rmtree(DFULL, ignore_errors=True)
-        CLK.mark('full-size frames', t_fs, frames=k, size=f'{fw}x{fh}')
-        if os.environ.get('KEEP_FULL') == '1' and os.path.isdir(f'{DFULL}/images'):         # for a later run that trains on them
-            shutil.copytree(f'{DFULL}/images', f'{O}/images_full', dirs_exist_ok=True); say('full-size frames kept in the output:', len(os.listdir(f'{O}/images_full')))
+    if not FULL_FIRST: full_frames()
     if os.path.exists(f'{CAND}/pick.json'): shutil.copy(f'{CAND}/pick.json', f'{O}/pick.json')
     shutil.rmtree(CAND, ignore_errors=True)
     sfm_min = round((time.time() - t_sfm) / 60, 1); CLK.mark('cameras', t_sfm, tries=sfm_tries, predicted_min=round(budget.sfm_minutes(n), 1))
@@ -379,7 +396,8 @@ except Exception as e: say('could not keep frames + cameras early:', str(e)[:150
 if not REUSE: R0 = O                                                                       # take(k) thins from the full set
 if PREP_STOP:
     json.dump(dict(source=SOURCE, sfm=rep, frames=len(os.listdir(f'{O}/images')), full_size=len(os.listdir(f'{O}/images_full')) if os.path.isdir(f'{O}/images_full') else 0,
-                   minutes=round((time.time() - T0) / 60), frames_min=frames_min, sfm_min=sfm_min), open(f'{O}/prep.json', 'w'), indent=1)
+                   minutes=round((time.time() - T0) / 60), frames_min=frames_min, sfm_min=sfm_min, frame_note=globals().get('FRAME_NOTE') or {},
+                   pick={k: v for k, v in (PICK or {}).items() if k != 'kept'} if not REUSE else None), open(f'{O}/prep.json', 'w'), indent=1)
     CLK.note(done=True, minutes=round((time.time() - T0) / 60)); say('PREP DONE', open(f'{O}/prep.json').read()); raise SystemExit(0)
 
 # 3 splats: wait for the dependencies, reuse namma-prep's compiled gsplat if it matches (else it compiles, ~5 min)

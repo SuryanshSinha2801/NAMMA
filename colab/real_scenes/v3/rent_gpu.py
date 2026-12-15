@@ -104,9 +104,10 @@ def video_facts(url):
     network). The link is never printed: neither here nor in ffprobe's own messages."""
     if not shutil.which('ffprobe'): return {}
     try:
-        r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
-                            'stream=codec_name,pix_fmt,width,height,avg_frame_rate,nb_frames,color_transfer:stream_side_data=rotation:format=duration,size',
-                            '-of', 'json', url], capture_output=True, text=True, timeout=240)
+        for ent in ('stream=codec_name,pix_fmt,width,height,avg_frame_rate,nb_frames,color_transfer:stream_side_data=rotation:format=duration,size',
+                    'stream=codec_name,pix_fmt,width,height,avg_frame_rate,nb_frames,color_transfer:format=duration,size'):   # older ffprobe: no side-data entry
+            r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', ent, '-of', 'json', url], capture_output=True, text=True, timeout=240)
+            if r.returncode == 0 and r.stdout.strip().startswith('{'): break
         j = json.loads(r.stdout); s = j['streams'][0]; a, b = (s.get('avg_frame_rate') or '0/1').split('/')
         rot = next((d.get('rotation') for d in s.get('side_data_list', []) if 'rotation' in d), 0)
         return dict(codec=s.get('codec_name'), pix_fmt=s.get('pix_fmt'), size=f"{s.get('width')}x{s.get('height')}", rotation=rot, fps=round(float(a) / max(float(b), 1), 2),
@@ -248,6 +249,9 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             if tick % 5 == 0:
                 cost = (api('GET', f'/v1/instances/{iid}')[1] or {}).get('total_cost_inr') if True else None
                 print(f'   watch {mins:5.0f} min  GPU {util:>3} %  mem {g[1] if len(g) > 1 else "?"} MiB  CPU load {load}  cost so far Rs {cost}', flush=True)
+            if tick % 5 == 0 and float(R.get('min_balance') or 0) > 0:                      # another job of ours shares the wallet: stop before it runs dry
+                w_ = api('GET', '/buyers/wallet')[1]; bal = w_.get('total_inr', w_.get('balance_inr')) if isinstance(w_, dict) else None
+                if isinstance(bal, (int, float)) and bal < float(R['min_balance']): result = f"error: stopped, the GPU wallet is down to Rs {bal:.0f} (limit Rs {R['min_balance']}): top it up and start this job again"; break
             if idle >= R['stall_min']: result = f"error: stopped, the machine did nothing for {R['stall_min']} min (GPU idle, CPU idle, logs not growing)"; break
         # outputs: shards made by the machine, pulled over several connections
         os.makedirs(out, exist_ok=True); bk = os.path.abspath('rent_back'); shutil.rmtree(bk, ignore_errors=True); os.makedirs(bk)
