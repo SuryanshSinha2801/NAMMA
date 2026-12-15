@@ -8,7 +8,7 @@ on:
     paths: [colab/real_scenes/v3/ARTIFIX.json]
   workflow_dispatch:
 concurrency:
-  group: rent4k
+  group: artifix-${{ github.sha }}   # a fast paid run may start while a free one is still going
   cancel-in-progress: false
 jobs:
   run:

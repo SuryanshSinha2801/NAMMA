@@ -294,7 +294,7 @@ def look_at_holes(S0_, S1_, H, G, name, most=6):
     rows = []
     for h in sorted([q for q in H if q.get('ok')], key=lambda q: -q['m2'])[:most]:
         i, k = np.nonzero(h['cells']); x, z = BOX[0] + (i.mean() + .5) * G, BOX[2] + (k.mean() + .5) * G; a, b, c = PL[h['plane']]; tg = np.array([x, a * x + b * z + c, z]); P = Cr[:, :3, 3]; dd = np.linalg.norm(P[:, [0, 2]] - tg[[0, 2]], axis=1); e = P[int(np.argmin(np.abs(dd - 1.1)))].copy(); e[1] = 1.35
-        fw = tg - e; fw /= np.linalg.norm(fw); rt = np.cross(fw, [0, 1, 0]); rt /= np.linalg.norm(rt); cm = np.eye(4); cm[:3, :3] = np.c_[rt, np.cross(fw, rt), fw]; cm[:3, 3] = e; rows.append(np.concatenate([u8(render(q, c2w_model(cm), Kf, Wf, Hf)[0])[::2, ::2] for q in (S0_, S1_)], 1))
+        fw = tg - e; fw /= np.linalg.norm(fw); rt = np.cross(fw, [0, 1, 0]); rt /= np.linalg.norm(rt); cm = np.eye(4); cm[:3, :3] = np.c_[rt, np.cross(fw, rt), fw]; cm[:3, 3] = e; rows.append(np.concatenate([u8(render(q, c2w_model(cm), Kf, Wf, Hf)[0]) for q in (S0_, S1_)], 1))
     if rows: Image.fromarray(np.concatenate(rows)).save(f'{OUT}/look_{name}.jpg', quality=88)
 
 
@@ -389,6 +389,6 @@ for name, S1 in MODELS.items():
         for i in np.linspace(N * 0.05, N * 0.95, 6).astype(int): c = path(np.arange(max(0, i - 8), min(N, i + 8)), pitch, 12)[-1]; row.append(np.concatenate([u8(render(S, c2w_model(c), Kf, Wf, Hf)[0])[::2, ::2] for S in (S0, S1)], 1))
         Image.fromarray(np.concatenate([np.concatenate(row[:3]), np.concatenate(row[3:])], 1)).save(f'{OUT}/look_{n}_{name}.jpg', quality=86)
 err_ = None
-try: hidden_test()
+try: hidden_test() if F.get('hidden_test', True) else None      # off: pictures first, the long check later (owner 15 Dec: too slow)
 except Exception as e: import traceback; err_ = traceback.format_exc()[-2500:]; rep['hidden_error'] = str(e)[:1500]; say('HIDDEN TEST FAILED:', err_); save(); gc.collect(); torch.cuda.empty_cache()
-rep['ok'] = 'hidden' in rep and (len(MODELS) == len(ENG) or not F.get('fill', True)); save(); say('done in', rep['total_min'], 'min; ok', rep['ok'])
+rep['ok'] = ('hidden' in rep or not F.get('hidden_test', True)) and (len(MODELS) == len(ENG) or not F.get('fill', True)); save(); say('done in', rep['total_min'], 'min; ok', rep['ok'])

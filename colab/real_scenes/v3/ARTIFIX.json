@@ -1,15 +1,15 @@
 {
- "n": 5,
- "mode": "kaggle",
- "note": "Owner's find: splat-repair (Nicolas Drum, Apache-2.0) with LaMa closes the floor and ceiling holes, free on Kaggle; full settings. ArtiFixer waits: it needs more than the free card's 16 GB.",
+ "n": 6,
+ "mode": "run",
+ "note": "Owner 15 Dec 16:20 IST: too slow on the free card. Fill only, pictures first, on the approved RTX 5090; the hidden-photo test keeps running free on Kaggle (n 5).",
  "run": "20261211-1840",
  "image": "gridshare/ubuntu:latest",
  "min_vram_gb": 30,
  "disk_gb": 70,
  "max_rate": 95,
  "max_rs": 160,
- "hard_min": 175,
- "stall_min": 20,
+ "hard_min": 45,
+ "stall_min": 12,
  "box": [
   -3.859,
   -0.137,
@@ -35,6 +35,7 @@
    "repair"
   ],
   "min_hole": 0.015,
-  "max_holes": 40
+  "max_holes": 40,
+  "hidden_test": false
  }
 }
