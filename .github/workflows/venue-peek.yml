@@ -1,0 +1,68 @@
+# Read-only: what does the HF_VENUE_DATA secret give access to (the venue's videos), and how much is in the GPU wallet?
+# Prints file names, sizes and video facts only. Never the secret, never a link. Changes nothing.
+name: venue-peek
+on:
+  workflow_dispatch:
+jobs:
+  peek:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Look
+        env:
+          VENUE: ${{ secrets.HF_VENUE_DATA }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          HF_FINE: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}
+          GPU_API: ${{ secrets.GPU_API }}
+        run: |
+          pip -q install huggingface_hub
+          python3 - <<'PY'
+          import json, os, re, urllib.request, urllib.error
+          from huggingface_hub import HfApi
+          v = (os.environ.get('VENUE') or '').strip(); VID = ('.mov', '.mp4', '.m4v', '.hevc', '.mkv')
+          kind = 'empty' if not v else 'token' if v.startswith('hf_') and ' ' not in v and '/' not in v else 'link' if v.startswith('http') else 'repo name' if re.fullmatch(r'[\w.-]+/[\w.-]+', v) else 'other text'
+          print('HF_VENUE_DATA is a', kind, f'({len(v)} characters, {len(v.splitlines())} line(s))')
+          def show(api, repo, rtype):
+              try: info = api.repo_info(repo, repo_type=rtype, files_metadata=True)
+              except Exception as e: print('  ', rtype, repo, 'not readable:', type(e).__name__, str(e)[:120]); return 0
+              fs = [(s.rfilename, s.size or 0) for s in info.siblings]; vids = [f for f in fs if f[0].lower().endswith(VID)]
+              print(f'   {rtype} {repo}: private={info.private}, {len(fs)} files, {sum(s for _, s in fs) / 1e9:.2f} GB; videos: {len(vids)}')
+              for n, s in sorted(fs)[:60]: print(f'      {s / 1e9:8.3f} GB  {n}')
+              return len(vids)
+          if kind == 'token':
+              api = HfApi(token=v)
+              try:
+                  me = api.whoami(); name = me['name']; role = (me.get('auth') or {}).get('accessToken', {}).get('role')
+                  print('token belongs to account:', name, '| kind of token:', role, '| organisations:', [o.get('name') for o in me.get('orgs', [])])
+              except Exception as e: print('whoami failed:', type(e).__name__, str(e)[:200]); name = None
+              if name:
+                  for rtype, lister in (('dataset', api.list_datasets), ('model', api.list_models), ('space', api.list_spaces)):
+                      try: repos = [r.id for r in lister(author=name, limit=200)]
+                      except Exception as e: print(rtype, 'list failed:', str(e)[:120]); repos = []
+                      print(f'{rtype}s of {name}: {len(repos)}')
+                      for r in repos:
+                          if rtype == 'dataset' or 'venue' in r.lower() or 'video' in r.lower(): show(api, r, rtype)
+          elif kind in ('repo name', 'link'):
+              repo = v if kind == 'repo name' else '/'.join([p for p in v.split('huggingface.co/')[-1].split('/') if p and p not in ('datasets', 'tree', 'main', 'blob', 'resolve')][:2])
+              print('reading it as a repository (name hidden by GitHub if it is the secret itself)')
+              for tk in ('HF_TOKEN', 'HF_FINE', None):
+                  api = HfApi(token=os.environ.get(tk) if tk else None)
+                  for rtype in ('dataset', 'model'):
+                      if show(api, repo, rtype): break
+          else: print('first characters look like:', re.sub(r'[A-Za-z]', 'a', re.sub(r'\d', '9', v[:12])), '(letters shown as a, digits as 9)')
+          # GPU wallet
+          def g(p):
+              r = urllib.request.Request('https://gridshare.in' + p, headers={'Authorization': 'Bearer ' + os.environ['GPU_API'], 'User-Agent': 'namma-status'})
+              try: return 200, json.load(urllib.request.urlopen(r, timeout=30))
+              except urllib.error.HTTPError as e: return e.code, None
+              except Exception as e: return 0, None
+          def money(d, pre=''):
+              out = {}
+              if isinstance(d, dict):
+                  for k, x in d.items():
+                      if isinstance(x, (int, float)) and re.search(r'balance|wallet|credit|amount|spent|inr', k, re.I): out[pre + k] = x
+                      elif isinstance(x, dict): out.update(money(x, pre + k + '.'))
+              return out
+          for p in ('/buyers/me', '/buyers/wallet', '/buyers/wallet/', '/buyers/balance', '/v1/wallet', '/v1/balance', '/buyers/profile', '/v1/me', '/buyers/', '/v1/account', '/buyers/billing'):
+              st, d = g(p); print('wallet probe', p, st, money(d) if d else '')
+          PY
