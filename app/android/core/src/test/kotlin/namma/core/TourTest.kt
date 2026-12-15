@@ -27,7 +27,7 @@ class TourTest {
     }
 
     @Test fun roomPassesStartAndEndInTheBuiltPart() {
-        assertEquals(6, Guide.roomPasses.size)
+        assertEquals(7, Guide.roomPasses.size)
         assertEquals("Start in the built part", Guide.roomPasses.first().title)
         assertEquals("Back out the same doorway", Guide.roomPasses.last().title)
     }

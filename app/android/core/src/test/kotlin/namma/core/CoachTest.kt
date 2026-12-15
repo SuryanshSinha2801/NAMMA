@@ -51,12 +51,13 @@ class CoachTest {
 
 class CaptureRulesTest {
     @Test fun fastShutterKeepsBrightness() {
-        val bright = Exposure.pick(10_000_000L, 100, 50, 3200, 10_000L, 100_000_000L)      // 1/100 s ISO 100 -> 1/500 ISO 500
-        assertEquals(Exposure.TARGET_NS, bright.ns); assertEquals(500, bright.iso); assertEquals(null, bright.warn)
-        val dim = Exposure.pick(33_000_000L, 800, 50, 3200, 10_000L, 100_000_000L)         // 1/30 ISO 800: too dark for 1/500
-        assertEquals(Exposure.LIMIT_NS, dim.ns); assertEquals(3200, dim.iso); assertTrue(dim.warn != null)
-        val ok = Exposure.pick(1_000_000L, 64, 50, 3200, 10_000L, 100_000_000L)            // already faster than 1/500: kept
-        assertEquals(1_000_000L, ok.ns); assertEquals(64, ok.iso)
+        val bright = Exposure.pick(2_000_000L, 5600, 50, 51200, 10_000L, 100_000_000L)     // the owner's room, 15 Dec: 1/500 flickered
+        assertEquals(10_000_000L, bright.ns); assertEquals(1120, bright.iso); assertEquals(null, bright.warn); assertEquals("1/100 s, ISO 1120", bright.words)
+        val dark = Exposure.pick(33_000_000L, 3200, 50, 3200, 10_000L, 100_000_000L)       // two whole pulses and a warning
+        assertEquals(20_000_000L, dark.ns); assertEquals(3200, dark.iso); assertTrue(dark.warn != null)
+        val sun = Exposure.pick(1_000_000L, 64, 50, 3200, 10_000L, 100_000_000L)           // daylight, lowest ISO: shorter
+        assertEquals(1_280_000L, sun.ns); assertEquals(50, sun.iso)
+        assertEquals(8_333_333L, Exposure.pick(10_000_000L, 800, 50, 3200, 10_000L, 100_000_000L, mainsHz = 60).ns)
     }
 
     @Test fun panningWithoutStepsIsCaught() {

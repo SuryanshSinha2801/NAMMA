@@ -25,7 +25,7 @@ Phone: battery above 80 %, 10 GB free, flight mode with Wi-Fi off while filming 
 |---|---|
 | **Phone sideways (landscape), slightly angled, 0.5x ultra-wide lens** (0.6x on some Android) | More of the room in every frame: tracking is far more robust; wide lenses forgive shake |
 | **Clean the lens** | A smudge makes every frame soft |
-| **Fast shutter, 1/500 s or faster; accept ISO noise** | Splats rebuild exactly what they see: blur spreads through the whole model, noise barely matters. Rolling-shutter wobble also drops |
+| **Shutter 1/100 s (one pulse of 50 Hz lights); never faster under room lights** | 15 Dec: at 1/500 s dark bands crawled through the video. Daylight only: faster is fine. Turn slowly (4 s for a quarter turn), 1/100 s smears more |
 | **Lock exposure and focus** (iPhone: long-press until "AE/AF LOCK"; Android: Pro mode) | 22 Oct: the same white wall was brighter/darker on different passes and that broke the camera check |
 | **HDR off, "super steady"/action stabilisation off, 4K at 30 fps, highest bitrate (HEVC)** | HDR and heavy stabilisation change the image between frames; matching gets worse |
 | **Lights on, doors as they should be shown, nobody walking through** | Moving things and people break matching and leave ghosts |

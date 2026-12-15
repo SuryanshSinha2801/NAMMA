@@ -55,7 +55,7 @@ object Guide {
     /** Always on screen while recording. */
     val rules = listOf(
         "Walk, don't pan: zoom with your feet",
-        "Turn slowly: 3 seconds for a quarter turn",
+        "Turn slowly: 4 seconds for a quarter turn",
         "Never point straight at the floor or the ceiling: walls stay in the picture",
         "Move smoothly; sharp frames beat more frames",
         "Mirrors: pass them sideways",

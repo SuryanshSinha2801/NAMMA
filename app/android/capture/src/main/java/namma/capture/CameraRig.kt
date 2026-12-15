@@ -26,8 +26,8 @@ import java.io.File
 import kotlin.math.atan
 
 /** Camera2 + MediaRecorder with the capture rules built in: widest back lens (0.5x / 0.6x), 4K (1080p if asked) at a fixed
- *  30 fps, HEVC at the encoder's top bitrate, video stabilisation (EIS) off, no HDR, landscape; after LOCK: a fast shutter
- *  (1/500 s, ISO raised to match: noise is fine, blur is not), white balance and focus fixed for the whole video. */
+ *  30 fps, HEVC at the encoder's top bitrate, video stabilisation (EIS) off, no HDR, landscape; after LOCK: a
+ *  flicker-free shutter (1/100 s on 50 Hz mains, ISO to match: Exposure.kt), white balance and focus fixed for the whole video. */
 class CameraRig(private val ctx: Context, private val small: Boolean, private val onInfo: (String) -> Unit) {
     private val mgr = ctx.getSystemService(CameraManager::class.java)!!
     private val thread = HandlerThread("camera").apply { start() }
@@ -121,7 +121,7 @@ class CameraRig(private val ctx: Context, private val small: Boolean, private va
         if (locked) {
             b.set(CaptureRequest.CONTROL_AWB_LOCK, true)
             val m = manual
-            if (m != null) {                                                       // manual: the fast shutter picked at LOCK
+            if (m != null) {                                                       // manual: the shutter picked at LOCK
                 b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
                 b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, m.ns); b.set(CaptureRequest.SENSOR_SENSITIVITY, m.iso)
                 b.set(CaptureRequest.SENSOR_FRAME_DURATION, 33_333_333L)
@@ -149,7 +149,8 @@ class CameraRig(private val ctx: Context, private val small: Boolean, private va
         val ns = last?.get(CaptureResult.SENSOR_EXPOSURE_TIME); val iso = last?.get(CaptureResult.SENSOR_SENSITIVITY)
         val isoR = chars.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE); val nsR = chars.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
         if (on && canManual && ns != null && iso != null && isoR != null && nsR != null)
-            manual = Exposure.pick(ns, iso, isoR.lower, isoR.upper, nsR.lower, minOf(nsR.upper, 33_333_333L))
+            manual = Exposure.pick(ns, iso, isoR.lower, isoR.upper, nsR.lower, minOf(nsR.upper, 33_333_333L),
+                if (last?.get(CaptureResult.STATISTICS_SCENE_FLICKER) == CaptureResult.STATISTICS_SCENE_FLICKER_60HZ) 60 else 50)
         locked = on; handler.post { repeat() }
         return manual
     }
