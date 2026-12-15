@@ -1,0 +1,55 @@
+# Free pre-flight for the venue's real videos (16 Dec): the new frame step (every frame once, frames picked inside ffmpeg by number,
+# 10-bit HDR converted to normal colour) run on short pieces of BOTH real files, on the rented machine's own system (Ubuntu 22.04's
+# ffmpeg), before any paid time is spent on the whole 28 GB. Checks that each full-size frame is the same picture as its small
+# frame, and uploads a few before/after pictures. Prints numbers only: no secret, no link.
+name: venue-preflight
+on:
+  workflow_dispatch:
+jobs:
+  preflight:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/v3
+            colab/real_scenes/final
+      - env:
+          VENUE: ${{ secrets.HF_VENUE_DATA }}
+          FRAME_EXACT: "1"
+        run: |
+          pip -q install huggingface_hub opencv-python-headless numpy && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          mkdir -p shots w && python3 - <<'PY'
+          import json, os, subprocess, sys, time
+          sys.path.insert(0, 'colab/real_scenes/v3'); sys.path.insert(0, 'colab/real_scenes/final')
+          import rent_gpu, frames as F, cv2, numpy as np
+          clips = []
+          for k, (f, ss, t) in enumerate((('IMG_5305.MOV', 600, 40), ('IMG_5306.MOV', 300, 20))):
+              u = rent_gpu.hf_links('clasher777/Raj', [f], os.environ['VENUE'])[0]
+              r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(ss), '-t', str(t), '-i', u, '-map', '0:v:0', '-c', 'copy', f'w/clip{k + 1}.mov'], capture_output=True, text=True)
+              assert r.returncode == 0, 'could not cut a piece: ' + r.stderr.replace(u, '<link>')[-200:]
+              clips.append(os.path.abspath(f'w/clip{k + 1}.mov')); print('piece', k + 1, round(os.path.getsize(clips[-1]) / 1e6), 'MB', F.count(clips[-1]), 'hdr:', F.hdr_kind(clips[-1]), flush=True)
+          j = F.join_videos(clips, 'w/joined.mp4', 1440, link=True, say=print); v = j['video']; assert j.get('linked'), 'the two pieces were not read as one list'
+          tot, fps = F.count(v); print('exact flags', F.exact_flags(), '| can convert HDR', F.can_convert_hdr(), '| frames', tot, 'fps', round(fps, 2), flush=True)
+          t = time.time(); n, pick = F.from_video_smart(v, 'w/img', 80, 1440, tot, fps, cand='w/cand', rate=1.4); pk = json.load(open('w/cand/pick.json'))
+          print(f'pass 1: {n} frames kept of {pick["candidates"]} candidates in {time.time() - t:.0f} s; last frame number {max(pk["at"])} of {tot}; from the second piece: {sum(1 for nm in os.listdir("w/img") if pk["at"][int(nm[:5])] >= F.count(clips[0])[0])}', flush=True)
+          assert max(pk['at']) < tot, 'a frame number beyond the video: frames were repeated'
+          import shutil; shutil.copytree('w/img', 'w/img_asis')
+          t = time.time(); k0, w0, h0 = F.full_size_exact(v, 'w/cand', 'w/img', 'w/full_plain', hdr=False); print(f'full size, no colour change: {k0} of {n} at {w0}x{h0} in {time.time() - t:.0f} s', flush=True)
+          names = sorted(os.listdir('w/img')); same, ctl = [], []
+          for i, nm in enumerate(names):
+              a = cv2.imread(f'w/img_asis/{nm}').astype(np.float32); b = cv2.resize(cv2.imread(f'w/full_plain/{nm}'), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_AREA).astype(np.float32); same.append(float(np.abs(a - b).mean()))
+              if i + 1 < len(names): c = cv2.resize(cv2.imread(f'w/full_plain/{names[i + 1]}'), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_AREA).astype(np.float32); ctl.append(float(np.abs(a - c).mean()))
+          print(f'SAME PICTURE: full-size vs its small frame, mean difference {np.mean(same):.2f} (worst {max(same):.2f}) of 255; against the NEXT kept frame {np.mean(ctl):.2f}', flush=True)
+          t = time.time(); k1, w1, h1 = F.full_size_exact(v, 'w/cand', 'w/img', 'w/full', hdr=True, curve='hable'); print(f'full size, HDR converted: {k1} of {n} at {w1}x{h1} in {time.time() - t:.0f} s ({(time.time() - t) / max(k1, 1):.2f} s a frame)', flush=True)
+          m = F.downsize_from('w/full', 'w/img', 1440); a = cv2.imread(f'w/img/{names[0]}'); print('training-size frames rewritten:', m, a.shape, flush=True)
+          for i in (0, len(names) // 3, 2 * len(names) // 3, len(names) - 1):
+              x = cv2.imread(f'w/img_asis/{names[i]}'); y = cv2.imread(f'w/img/{names[i]}'); cv2.imwrite(f'shots/{i:03d}_before_after.jpg', np.hstack([cv2.resize(x, (800, 450)), cv2.resize(y, (800, 450))]), [cv2.IMWRITE_JPEG_QUALITY, 88])
+              cv2.imwrite(f'shots/{i:03d}_4k_crop.jpg', cv2.imread(f'w/full/{names[i]}')[780:1380, 1320:2520], [cv2.IMWRITE_JPEG_QUALITY, 92])
+          ok = k0 == n and k1 == n and (w1, h1) == (3840, 2160) and np.mean(same) < 0.6 * np.mean(ctl) and max(same) < np.mean(ctl)
+          print('PREFLIGHT', 'PASSED' if ok else 'FAILED', flush=True); sys.exit(0 if ok else 1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: venue-preflight, path: shots/*.jpg, if-no-files-found: ignore, retention-days: 1 }
