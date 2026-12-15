@@ -31,5 +31,7 @@
   "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
  },
  "scene": "VENUE, step 2a (rented machine): the owner's recipe (run 7: 1,440 px, colour grid on, dense start, room prior, 77 steps per training view) on the venue's frames and cameras (prep 'venue'), up to 4 M splats (checked against the card's memory by a dry run). Then mesh, object layer, tour.",
- "how": "The safe model. Judge by the tour itself off the filmed path, then held-out PSNR / LPIPS."
+ "how": "The safe model. Judge by the tour itself off the filmed path, then held-out PSNR / LPIPS.",
+ "fallback": "RENT_VENUE_1440_SMALL.json",
+ "fallback_after": 4
 }

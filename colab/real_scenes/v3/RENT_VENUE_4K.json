@@ -30,5 +30,7 @@
   "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
  },
  "scene": "VENUE, step 2b (rented machine): the same recipe trained on the WHOLE 4K frames (3,840 px, read again from the videos by the frame numbers the prep noted), same cameras, up to 4 M splats; splat count and steps fitted to the card by a dry run so every schedule runs to its end (15 Dec lesson: a cut 4K run lost 4 dB).",
- "how": "Ships only if it looks better than step 2a in the tour (walls, floaters, off-path) and is not worse on the same held-out photos at 1,440 px; full-size detail score reported beside it."
+ "how": "Ships only if it looks better than step 2a in the tour (walls, floaters, off-path) and is not worse on the same held-out photos at 1,440 px; full-size detail score reported beside it.",
+ "fallback": "RENT_VENUE_4K_SMALL.json",
+ "fallback_after": 4
 }

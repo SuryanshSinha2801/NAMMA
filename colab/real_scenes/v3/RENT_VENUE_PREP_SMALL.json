@@ -1,0 +1,49 @@
+{
+ "n": 2,
+ "backend": "rent",
+ "source": "hf:clasher777/Raj:IMG_5305.MOV,IMG_5306.MOV",
+ "video_token": "HF_VENUE_DATA",
+ "kernel": "namma-rent",
+ "prep_name": "venue-full",
+ "places": "off",
+ "rent": {
+  "min_vram_gb": 20,
+  "max_rate": 60,
+  "disk_gb": 200,
+  "hard_min": 330,
+  "stall_min": 25,
+  "wait_min": 20,
+  "min_balance": 0,
+  "streams": 16,
+  "back_skip": [
+   "sfm_work/matches*",
+   "sfm_work/pairs*",
+   "sfm_work/sfm/*",
+   "snapshot/*"
+  ],
+  "need_min": 285
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "PREP_STOP": "1",
+  "FAST": "1",
+  "NFRAMES": "auto",
+  "LONG": "1440",
+  "SFM_CAP": "1400",
+  "SFM_LIMIT_MIN": "170",
+  "DEADLINE_H": "5.1",
+  "FULL_RES": "1",
+  "FULL_FIRST": "1",
+  "KEEP_FULL": "1",
+  "FRAME_EXACT": "1",
+  "FULL_STRICT": "1",
+  "HDR_CURVE": "hable",
+  "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
+ },
+ "scene": "VENUE, full-quality step 1, FALLBACK for a night without a big GPU: the same frame handling (every frame once, HDR converted on the chosen 4K frames, before the solve) on the cheap 20 GB card with 4 processor cores, so 1,400 frames instead of 2,200 to fit one session. Stored under the same name, prep 'venue-full'.",
+ "how": "Pass: 2,200 of 2,200 full-size frames; one model with at least 95 % of the frames, frames of both videos in it; reprojection near 1.2 px.",
+ "then": [
+  "RENT_VENUE_1440.json",
+  "RENT_VENUE_4K.json"
+ ]
+}

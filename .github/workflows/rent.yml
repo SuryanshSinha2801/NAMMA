@@ -36,6 +36,8 @@ jobs:
     timeout-minutes: 358             # GitHub ends a hosted runner at 360 min; rent_gpu.py stops the machine itself before that (RUNNER_MIN)
     outputs:
       retry: ${{ steps.go.outputs.retry }}
+      fallback: ${{ steps.go.outputs.fallback }}
+      fallback_after: ${{ steps.go.outputs.fallback_after }}
       then: ${{ steps.go.outputs.then }}
     steps:
       - name: Room on the runner's disk
@@ -78,7 +80,13 @@ jobs:
         run: |
           echo "no machine (${{ needs.run.outputs.retry }}): try ${{ inputs.attempt }} of 30, again in 10 minutes"
           sleep 600
-          gh workflow run rent.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f cfg="${{ inputs.cfg }}" -f attempt="$(( ${{ inputs.attempt }} + 1 ))"
+          FB="${{ needs.run.outputs.fallback }}"; AFTER="${{ needs.run.outputs.fallback_after }}"
+          if [ -n "$FB" ] && [ "${{ inputs.attempt }}" -ge "${AFTER:-99}" ]; then
+            echo "still no machine after ${{ inputs.attempt }} tries: starting the fallback settings $FB"
+            gh workflow run rent.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f cfg="$FB"
+          else
+            gh workflow run rent.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f cfg="${{ inputs.cfg }}" -f attempt="$(( ${{ inputs.attempt }} + 1 ))"
+          fi
   # this step passed and its settings name the next ones: start them
   next:
     needs: run

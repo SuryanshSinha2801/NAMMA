@@ -246,7 +246,7 @@ else:
         t_push = time.time(); stage('training')
         s = rent_gpu.run(cfg, env, src, MRUN, kg, say, OUT, weights=WDS if WDS in datasets else None)
         if rent_gpu.LAST.get('retry') and os.environ.get('GITHUB_OUTPUT'):          # no machine was rented (none free, wallet low): the workflow starts this job again later
-            open(os.environ['GITHUB_OUTPUT'], 'a').write(f"retry={rent_gpu.LAST['retry']}\n")
+            open(os.environ['GITHUB_OUTPUT'], 'a').write(f"retry={rent_gpu.LAST['retry']}\nfallback={cfg.get('fallback') or ''}\nfallback_after={int(cfg.get('fallback_after') or 99)}\n")
         os.environ['BUILD_WHERE'] = 'A rented GPU machine (GridShare), started from GitHub Actions; hosted free on Hugging Face'
         os.environ['BUILD_COST_INR'] = str(float(cfg.get('cost_before_inr') or 0) + float(rent_gpu.LAST.get('cost_inr') or 0))   # earlier sessions of this model + this one
     if BACKEND == 'modal':                     # the rented card: stage the same inputs, run, wait (the log streams here)

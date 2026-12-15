@@ -45,5 +45,7 @@
  "then": [
   "RENT_VENUE_1440.json",
   "RENT_VENUE_4K.json"
- ]
+ ],
+ "fallback": "RENT_VENUE_PREP_SMALL.json",
+ "fallback_after": 4
 }
