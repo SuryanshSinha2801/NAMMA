@@ -16,6 +16,7 @@ env:
   HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
   HF_SPACE_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}   # second account: new tours' Spaces (10 Dec; the first account's are nearly full)
   GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}            # places named by Gemini (final/gemini_places.py); none: skipped
+  HF_VENUE_DATA: ${{ secrets.HF_VENUE_DATA }}            # read access to the venue's own videos (a job's "video_token")
   RUN_JSON: colab/real_scenes/v3/FASTRUN.json
 jobs:
   run:
