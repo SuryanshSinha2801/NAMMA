@@ -43,7 +43,8 @@ d = snapshot_download(R, repo_type='dataset', token=tok, local_dir='dl', allow_p
                                                                                          f'{S}/nerfstudio/colmap/sparse/0/points3D.bin', f'{S}/nerfstudio/images/*'])
 src = f'{d}/{S}/nerfstudio'; W = os.path.abspath('w'); say('downloaded', len(os.listdir(f'{src}/images')), 'photos')
 cams, ims, pts = thin_model.read_model(f'{src}/colmap/sparse/0'); say('cameras:', {k: (v[0], v[1], v[2]) for k, v in cams.items()}, len(ims), 'posed photos,', len(pts), 'points')
-LITE = cfg.get('trainer') == 'litegs'                     # LiteGS: one copy, undistorted to a centred pinhole (it ignores cx, cy)
+AB = cfg.get('trainer') == 'gsplat_ab'                   # our own trainer's A/B test: same photos as the LiteGS runs
+LITE = cfg.get('trainer') == 'litegs' or AB             # LiteGS: one copy, undistorted to a centred pinhole (it ignores cx, cy)
 for k in (('data',) if LITE else ('data_4k', 'data_base')): os.makedirs(f'{W}/{k}/images', exist_ok=True)
 have = {os.path.splitext(f)[0]: f for f in os.listdir(f'{src}/images')}; n = 0
 if LITE:
@@ -71,10 +72,10 @@ if not LITE:
     say('photos ready:', n, 'at', f'{w}x{h}', 'and', cfg['long_base'], 'px;', {k: round(sum(os.path.getsize(f'{W}/{k}/images/{f}') for f in os.listdir(f'{W}/{k}/images')) / 1e6) for k in ('data_4k', 'data_base')}, 'MB')
 shutil.rmtree('dl', ignore_errors=True)
 os.makedirs(f'{W}/code/shim', exist_ok=True)
-SCRIPT = 'rent4k_lite.sh' if LITE else 'rent4k.sh'
-for f in (('rent4k_lite.sh', 'rent4k_lite.py', 'thin_model.py') if LITE else ('rent4k.sh', 'rent4k.py')) + ('gsplat_warm.py',): shutil.copy(f'{FIN}/{f}', f'{W}/code/{f}')
+SCRIPT = 'rent_ab.sh' if AB else 'rent4k_lite.sh' if LITE else 'rent4k.sh'
+for f in (('rent_ab.sh', 'rent_ab.py') if AB else ('rent4k_lite.sh', 'rent4k_lite.py', 'thin_model.py') if LITE else ('rent4k.sh', 'rent4k.py')) + ('gsplat_warm.py',): shutil.copy(f'{FIN}/{f}', f'{W}/code/{f}')
 shutil.copy(f'{FIN}/fused_ssim_shim/fused_ssim.py', f'{W}/code/shim/fused_ssim.py')
-json.dump({k: cfg[k] for k in (('iterations', 'runs', 'max_min', 'keep_ply') if LITE else ('steps', 'cap_base', 'cap_4k', 'keep_ply', 'max_min'))}, open(f'{W}/cfg.json', 'w'))
+json.dump({k: cfg.get(k) for k in (('variants', 'long', 'keep_ply', 'reference') if AB else ('iterations', 'runs', 'max_min', 'keep_ply') if LITE else ('steps', 'cap_base', 'cap_4k', 'keep_ply', 'max_min'))}, open(f'{W}/cfg.json', 'w'))
 
 # 2 rent: one-time key, one machine; everything after this point ends with the machine stopped
 key = os.path.abspath('k'); subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', f'namma-rent4k-{STAMP}', '-f', key], check=True)

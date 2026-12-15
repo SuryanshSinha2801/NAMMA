@@ -2003,3 +2003,13 @@ too bright: mean RGB 0.82 / 0.76 / 0.53 against 0.61 / 0.57 / 0.51). Not padding
 quaternion order, not view-dependent colour. Cause not found yet; the tour viewer would show the same until it is.
 Models kept: hf://datasets/anasrazy/namma-v3-out/rent4k/20261215-0322/ (1440.ply, 4k.ply, 4k_1.5m.ply, crops photo | 1440 | 4k_1.5m).
 Rented GPU spend on 15 Dec: Rs 107.53 + 33.27 + 40.08 = Rs 180.88.
+
+**Our own trainer, A/B test (owner 15 Dec: "trainer should be commercial, our own; take inspiration and fixes from LiteGS and others;
+test something that won't cost much but gives the score early").** LiteGS (Inria licence) is not used, only published ideas. Base:
+gsplat 1.5.3 (Apache-2.0) + fused-ssim (MIT), built natively for the rented card, gsplat's opacity-reset bug fixed (NOTES 25 Oct).
+Same DL3DV #44 photos (undistorted, centred pinhole) and the same 52 held-out photos as the LiteGS runs; trained at 1,440 px:
+A our recipe (MCMC 1.5 M, 20k) | B MCMC 1.5 M, 30k (schedule to the end) | C AbsGS absolute gradients + 3DGS opacity reset, 30k |
+D C + Revising Densification's opacity rule, 30k. Early score: the trainer's held-out PSNR at 7k steps, in the log and in
+progress.txt within minutes; final: held-out at FULL 4K drawn by a standard renderer (what a viewer shows). Target: LiteGS 31.25
+(1,440 px model at 4K). Files: final/rent_ab.{sh,py}, trainer "gsplat_ab" in v3/rent4k_gh.py. Expected ~1 h, ~Rs 55.
+Next (owner): fix the floaters at unseen angles with a model on the rented GPU (research of commercial-licence fixers first).

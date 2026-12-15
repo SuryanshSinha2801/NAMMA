@@ -1,8 +1,8 @@
 {
- "n": 4,
- "note": "15 Dec, owner: 'we need the full model, stop only if it's not training'. LiteGS on DL3DV #44, all runs to 30k steps, no time cap; scored by LiteGS's own renderer at full 4K; models kept.",
+ "n": 5,
+ "note": "15 Dec, owner: our own commercially usable trainer (gsplat Apache-2.0 + fused-ssim MIT, ideas only from LiteGS / papers), cheap test with the score early. Same DL3DV #44 photos and held-out set as the LiteGS runs.",
  "mode": "run",
- "trainer": "litegs",
+ "trainer": "gsplat_ab",
  "scene": "389a460ca1995e0658e85fe8e6b520b4e88b370cd6710dfe728b1564bba31aee",
  "image": "gridshare/ubuntu:latest",
  "min_vram_gb": 30,
@@ -33,5 +33,38 @@
  "long_base": 1440,
  "keep_ply": true,
  "stall_min": 20,
- "hard_min": 330
+ "hard_min": 330,
+ "long": 1440,
+ "reference": {
+  "litegs_1440px_heldout_at_1440": 32.23,
+  "litegs_1440px_model_at_full_4k": 31.25,
+  "litegs_4k_model_at_full_4k": 31.66,
+  "our_old_recipe_at_full_4k_15dec": 29.76
+ },
+ "variants": [
+  {
+   "name": "A_mcmc_20k",
+   "strategy": "mcmc",
+   "args": "--strategy.cap-max 1500000",
+   "steps": 20000
+  },
+  {
+   "name": "B_mcmc_30k",
+   "strategy": "mcmc",
+   "args": "--strategy.cap-max 1500000",
+   "steps": 30000
+  },
+  {
+   "name": "C_absgrad_30k",
+   "strategy": "default",
+   "args": "--strategy.absgrad --strategy.grow-grad2d 0.0008",
+   "steps": 30000
+  },
+  {
+   "name": "D_absgrad_revised_30k",
+   "strategy": "default",
+   "args": "--strategy.absgrad --strategy.grow-grad2d 0.0008 --strategy.revised-opacity",
+   "steps": 30000
+  }
+ ]
 }
