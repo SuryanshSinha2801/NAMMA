@@ -2013,3 +2013,5 @@ D C + Revising Densification's opacity rule, 30k. Early score: the trainer's hel
 progress.txt within minutes; final: held-out at FULL 4K drawn by a standard renderer (what a viewer shows). Target: LiteGS 31.25
 (1,440 px model at 4K). Files: final/rent_ab.{sh,py}, trainer "gsplat_ab" in v3/rent4k_gh.py. Expected ~1 h, ~Rs 55.
 Next (owner): fix the floaters at unseen angles with a model on the rented GPU (research of commercial-licence fixers first).
+- Run 49463759354 did not start: GridShare refused the machine (402, wallet Rs 39.15, needs Rs 53 = 1 h in advance). No machine,
+  no cost; SSH key removed. Waits for the owner to top up the wallet; the same config re-runs with one push.
