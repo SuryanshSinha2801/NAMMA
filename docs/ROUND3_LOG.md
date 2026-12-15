@@ -2050,3 +2050,19 @@ solid but without losing the 3DGS effect").**
   High. New copy `tour_best`: run 7's model, streamed, current page. Earlier tours unchanged.
 - Floater test run 1 (Kaggle, free, 49469299641): Fixer loaded and repaired a photo on the T4 (4.1 s); the base training stopped at
   once because fused-ssim did not build there and the stand-in was not on the path. Fixed, run 2 = 49472903601.
+
+**Trainer A/B result (rent4k 49467315192, RTX 5090, 38 min, Rs 33.84, machine stopped, key removed).** Our own trainer (gsplat
+Apache-2.0 + fused-ssim MIT), trained at 1,440 px, 52 held-out photos; full-4K score drawn by a standard renderer:
+| | train | splats | 7k steps (1,440) | final (1,440) | full 4K | fine detail | SSIM | LPIPS alex | photos better than A |
+|---|---|---|---|---|---|---|---|---|---|
+| A MCMC, 20k steps | 5.4 min | 1.50 M | 26.66 | 30.29 | 29.61 | 28.37 | 0.895 | 0.360 | |
+| **B MCMC, 30k steps** | 8.2 min | 1.50 M | 26.03 | **31.61** | **30.68** | **28.97** | **0.897** | **0.353** | 46 / 52 |
+| C AbsGS + opacity reset, 30k | 3.9 min | 0.43 M | 27.67 | 31.01 | 30.18 | 28.46 | 0.893 | 0.368 | 41 / 52 |
+| D C + revised opacity, 30k | 3.9 min | 0.43 M | 27.84 | 30.93 | 30.10 | 28.32 | 0.893 | 0.367 | 35 / 52 |
+| LiteGS (non-commercial, reference) | 2.1 min | 1.5 M | | 32.23 | 31.25 | 29.44 | 0.895 | 0.330 | |
+- 30k steps with the full schedule: +1.07 dB at 4K over 20k. Still 0.57 dB behind LiteGS at 4K. The venue recipe (28,028 steps for
+  its ~420 frames) is already close to B's length.
+- The early score at 7k does NOT predict the winner: B was the worst at 7k and the best at the end (a longer schedule keeps the
+  learning rate high for longer). Do not stop runs on it.
+- C: 3.5x fewer splats and half the training time for 0.5 dB; a candidate for a light phone model. Not looked at by eye.
+- All on the filmed path; nothing here measures unseen angles. Rented GPU spend on 15 Dec: Rs 214.72.
