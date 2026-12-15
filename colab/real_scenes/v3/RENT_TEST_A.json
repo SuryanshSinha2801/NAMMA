@@ -5,7 +5,13 @@
  "kernel": "namma-rent",
  "prep_name": "test-twovid",
  "places": "off",
- "rent": {"disk_gb": 60, "hard_min": 100, "stall_min": 20},
+ "rent": {
+  "disk_gb": 60,
+  "hard_min": 100,
+  "stall_min": 20,
+  "min_vram_gb": 20,
+  "wait_min": 45
+ },
  "env": {
   "NAMMA_REF": "round3/finale",
   "PREP_STOP": "1",

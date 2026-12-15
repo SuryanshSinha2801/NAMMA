@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 V = os.path.dirname(os.path.abspath(__file__)); FIN = os.path.join(os.path.dirname(V), 'final')
 API = 'https://gridshare.in'
-DEF = dict(image='gridshare/ubuntu:latest', min_vram_gb=30, disk_gb=120, max_rate=95, stall_min=25, hard_min=330, streams=6,
+DEF = dict(image='gridshare/ubuntu:latest', wait_min=30, min_vram_gb=30, disk_gb=120, max_rate=95, stall_min=25, hard_min=330, streams=6,
            back_skip=['images_full/*', 'sfm_work/matches*', 'sfm_work/pairs*', 'sfm_work/sfm/*', 'snapshot/*'])
 FIRST = 'import glob, json, os, shutil, subprocess, sys, time\n'
 
@@ -150,7 +150,11 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
                                '-o', 'ServerAliveInterval=30', '-o', 'ConnectTimeout=30', '-o', 'BatchMode=yes', 'root@relay.gridshare.in']
     try:
         st, k = api('POST', '/buyers/ssh-keys/', dict(label=label, public_key=pub)); kid = k.get('id') if isinstance(k, dict) else None; say('ssh key added:', st)
-        st, m = api('POST', '/v1/instances/', dict(image=R['image'], label=label, gpu_count=1, min_vram_gb=R['min_vram_gb'], disk_gb=R['disk_gb'], ssh_pubkey=pub, env={}, exposed_ports=[]))
+        for k in range(max(1, int(R.get('wait_min', 30)))):                                       # 15 Dec: "no NVIDIA GPU available right now, try again shortly"
+            st, m = api('POST', '/v1/instances/', dict(image=R['image'], label=label, gpu_count=1, min_vram_gb=R['min_vram_gb'], disk_gb=R['disk_gb'], ssh_pubkey=pub, env={}, exposed_ports=[]))
+            if st != 503: break
+            if k % 5 == 0: say(f'no GPU free at the provider (asked {k + 1} times, once a minute, for up to {R.get("wait_min", 30)} min)')
+            time.sleep(60)
         say('machine requested:', st, brief(m) if isinstance(m, dict) else m)
         assert st in (200, 201, 202) and isinstance(m, dict) and m.get('id'), f'could not rent: {m}'
         iid = m['id']

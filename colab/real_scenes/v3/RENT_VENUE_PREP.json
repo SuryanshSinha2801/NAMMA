@@ -8,7 +8,8 @@
  "rent": {
   "disk_gb": 140,
   "hard_min": 330,
-  "stall_min": 25
+  "stall_min": 25,
+  "wait_min": 90
  },
  "env": {
   "NAMMA_REF": "round3/finale",
