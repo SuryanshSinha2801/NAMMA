@@ -95,7 +95,11 @@ def rent():
             mins = (time.time() - t_run) / 60
             if mins > hard: result = f'stopped at the limit ({hard:.0f} min)'; break
             time.sleep(60); r = subprocess.run(ssh + [LOOK], capture_output=True, text=True)
-            if r.returncode: say('could not reach the machine:', r.stderr[-150:]); continue
+            if r.returncode:
+                lost = locals().get('lost', 0) + 1; say('could not reach the machine:', r.stderr[-150:])
+                if lost >= 5: result = 'stopped: the machine was lost for 5 min'; break
+                continue
+            lost = 0
             get = lambda tag: next((x[len(tag):].strip() for x in r.stdout.splitlines() if x.startswith(tag)), ''); lines = [x for x in r.stdout.splitlines() if x.strip() and not x.startswith('__')]
             for x in lines[seen:]: print('   machine', x, flush=True)
             seen = max(seen, len(lines))
@@ -117,6 +121,14 @@ def rent():
                 if not isinstance(m2, dict) or m2.get('status') != 'running': break
                 time.sleep(10)
             say('final machine state:', brief(m2) if isinstance(m2, dict) else (st2, m2))
+        try:                                     # GridShare can move a job to a new machine with a new id, same label + "[migrated]" (15 Dec): stop those too
+            for _ in range(4):
+                L = api('GET', '/v1/instances/')[1]; L = L if isinstance(L, list) else next((v for v in L.values() if isinstance(v, list)), []) if isinstance(L, dict) else []
+                live = [x for x in L if str(x.get('label', '')).startswith(f'namma-artifix-{STAMP}') and x.get('status') not in ('stopped', 'error', 'deleted', 'terminated')]
+                if not live: say('no machine of this job is left running'); break
+                for x in live: say('also stopping', x['id'][:8], api('DELETE', f"/v1/instances/{x['id']}")[0])
+                time.sleep(15)
+        except Exception as e: say('CHECK THE MACHINES BY HAND:', str(e)[:100])
         if kid: say('ssh key removed:', api('DELETE', f'/buyers/ssh-keys/{kid}')[0])
         os.path.exists(key) and os.remove(key)
         if t_run: say(f'machine time ~{(time.time() - t_run) / 60:.0f} min; run: {result}')
