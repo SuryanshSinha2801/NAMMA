@@ -2411,3 +2411,21 @@ not matter, full quality, check the video formats, no compromise".
   hall, 168 min, Rs 78), wallet Rs 162; AIC no machine, wallet Rs 0.
 - The first provider's venue retries were stopped (its wallet could not carry a venue job beside the hall); the AIC job was started and
   retries by itself until the wallet has money. **Not proven: nothing has been launched at AIC yet.**
+
+### 16 Dec, 03:35 to 04:30 IST: the venue job is working on a machine (AIC Cloud, launched by hand, found by name)
+- AIC's key may list, stop and destroy GPU machines but not launch them (POST answers "Route not found"; found with ids that do not exist).
+  So: the owner launched one RTX PRO 5000 (48 GB, 32 cores, 94 GB RAM, 200 GB disk) named `namma-long-venue` at 03:47; the job finds it by
+  name (`"adopt"`), runs the three venue steps on it one after another and destroys it after the last. The provider's dashboard reports
+  Rs 141.59 an hour for it (listed: Rs 106.43); wallet Rs 1,058 after the first hour was charged (owner put in Rs 1,200).
+- Three tries, two faults of mine: (1) 49659542025: the machine did not accept our stored key (the provider installs its own): the job now
+  takes the machine's own key from its record (never printed). (2) 49663394526: logged in, then "an earlier step is still running": the
+  busy check (`pgrep -f`) found its own command line; and gh_run read the word "running" in that error text as Kaggle's status, so the job
+  ended as passed having done nothing. Both fixed (bracket pattern; rented runs are judged by exactly `complete`). About 20 min of machine
+  time (roughly Rs 50) went on this.
+- **Try 3 (rent.yml 49665060121, `RENT_VENUE_PREP_AIC_B.json`) is working.** Seen with the new read-only `rent-look.yml` (logs in with the
+  run's own hand-over key) at 04:27, 18 min in: both videos on the machine (14.8 + 12.9 GB), the first frame pass running with the GPU's
+  video decoder, 4,570 candidate frames so far, 145 GB of disk free. ffmpeg prints "non monotonically increasing dts" for the uneven first
+  video under exact frame counting: a warning of the raw output, the pre-flight on the same ffmpeg gave the right frames with it.
+- Also started (free, Kaggle first account, fast.yml 49659134112): a quick first look at the venue from the second video alone (500 frames,
+  15,000 steps), to see the auditorium hours before the full run reports.
+- The owner pasted the machine's root password into the chat twice and asked for it to be used. Not used: the job logs in with keys.

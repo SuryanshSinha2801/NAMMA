@@ -408,7 +408,7 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             if mins > R['hard_min'] or runner_left() < 22:                                       # 22 min: packing, pulling the outputs, stopping
                 result = f"error: stopped at the safety limit ({mins:.0f} min of machine, {runner_left():.0f} min of this GitHub job left)"; break
             time.sleep(60); tick += 1
-            look = ("cat /root/w/out/log.txt /root/w/out/run.log 2>/dev/null | tr '\\r' '\\n' | grep -a -v -E 'it/s|s/it|%\\|' | tail -n +" + str(seen + 1) + " | head -400;"
+            look = ("cat /root/w/out/log.txt /root/w/out/run.log 2>/dev/null | tr '\\r' '\\n' | grep -a -v -E 'it/s|s/it|%\\||non monotonically increasing' | tail -n +" + str(seen + 1) + " | head -400;"
                     " echo __GPU__ $(nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader,nounits | head -1);"
                     " echo __LOAD__ $(cut -d' ' -f1 /proc/loadavg);"
                     " echo __BYTES__ $(cat /root/w/out/*.log /kaggle/temp/v3/*.log 2>/dev/null | wc -c);"
