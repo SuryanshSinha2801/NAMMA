@@ -1939,3 +1939,37 @@ sees it sees it through the glass (a camera-visibility test, using the walk's ow
 Results: hf://datasets/anasrazy/namma-v3-out/mirror_proof/20261215-0103.
 
 **Mirror work parked (owner, 15 Dec: "forget the mirror rn").** The camera-visibility fix is not started. Nothing is live: no mirror has been saved, so no tour has one baked in.
+
+**iPhone recorder web app (15 Dec, owner: "convert apk to ios webapp ... pro settings and smart locking ... prores").**
+Read "REA prores" as "real ProRes" (no built APK needed: the Android source on `claude/wonderful-cori-i3fn41` explains every
+recorder feature, so REA was not used). New home-screen web app `app/static/ios-record/` (the existing Space studio in
+`app/static/record` is untouched). It copies the Android recorder (RecordActivity + CameraRig + core Guide/Coach/Quality):
+checklist -> LOCK on the brightest wall -> REC with the same 5 passes, rules, spoken cues -> the same video check (Quality.kt
+ported line by line, same limits and messages) -> name -> keep / record again, with the same meta.json (+ `recorder: ios-web`,
+what was really locked, the measured bitrate). Video goes to IndexedDB every second (a 4K take cannot sit in memory; an
+interrupted take is recovered). Pro sheet: presets (NAMMA best, Smaller 1080p, your own saved ones), lens, 4K/1080p/720p,
+24/25/30/60 fps, HEVC/H.264, bitrate 10-100 Mbps, and zoom, torch, EV, colour temperature, ISO, shutter, focus distance
+whenever the iPhone gives them to web pages; anything it does not give is said in place, plus a "what this iPhone lets the web
+app do" table measured live on the phone. Android's lock, for the record: AWB lock; AE off with a 1/500 s shutter and ISO raised to
+match (Exposure.kt, up to 1/250 s in the dark, else AE lock); AF off at the focus distance read at LOCK; 30 fps; HEVC at the
+encoder's top bitrate (cap 100 Mbps); 4K (1080p with "smaller files"); widest back lens; no HDR scene mode; landscape.
+Note: CameraRig's comment says stabilisation off but its code turns it ON where available (meta.json reports it).
+| feature | iPhone web app |
+|---|---|
+| guide, checklist, passes, rules, spoken cues, video check, meta.json | works |
+| widest lens (0.5x ultra-wide by camera list), 30 fps, H.264 | works |
+| HEVC recording | works on iOS 18.4+ (else H.264) |
+| 4K | partly: asked for, the app shows what iOS really gives |
+| bitrate | partly: asked for, iOS may cap it; the real value goes in meta.json |
+| lock colour (white balance) | partly: where iOS exposes whiteBalanceMode |
+| lock exposure, lock focus | partly / likely not: iOS Safari has not exposed exposureMode / focusMode so far; detected live |
+| 1/500 s shutter + ISO, stabilisation off, step counter ("walk, don't pan"), vibration | native app only (vibration -> red flash) |
+| Apple ProRes | native app only (AVFoundation, iPhone 13 Pro or later) |
+| upload to the NAMMA inbox | not in the web app (needs the owner's keys): "Send video + notes" shares video + meta.json to the owner |
+| save to Photos / Files | works (share sheet) |
+Native route if wanted: a small SwiftUI + AVFoundation app; free Apple ID = Xcode sideload to the friend's phone, expires in 7 days and
+needs a Mac + cable; Apple Developer Program (99 USD/year) = TestFlight link, 90 days per build. Checks: `node tests/browser/ios_record_quality.mjs`
+(synthetic takes: steady 2 min = good 100, 10 s = bad, unlocked = -20, dark + jumps = bad) passed; full flow in a 844x390 and 390x844
+viewport with the `?test=1` picture (Chromium, not Safari): checklist, LOCK, REC, Next, STOP after 41 s, check dialog, keep, takes
+list, the saved video plays back (1920x1080 HEVC, 41.0 s), presets and bitrate change, portrait warning. Not checked on a real iPhone
+(no iOS camera here). Hosting: `.github/workflows/ios-recorder.yml` publishes it to the static Space `<user>/namma-recorder`.
