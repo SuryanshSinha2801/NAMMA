@@ -47,7 +47,7 @@ jobs:
                   er = lambda x: 255 * float(np.abs(x - ph)[flat].mean())
                   print(f'  flat areas {flat.mean():.0%} of the picture: blotches photo {bl(ph):.2f}  A {bl(A):.2f}  B {bl(B):.2f}'
                         f' | colour blotches photo {co(ph):.2f}  A {co(A):.2f}  B {co(B):.2f} | error A {er(A):.1f}  B {er(B):.1f}')
-              for n, x in (('A', A), ('B', B)):
+              for n, x in (('A', A), ('B', B))[:1 if 'look_fixer' in p else 2]:   # look_fixer = render | fixed | mask
                   fit = np.stack([np.polyval(np.polyfit(x[..., c].ravel(), ph[..., c].ravel(), 1), x[..., c]) for c in range(3)], -1)
                   sh = cv2.phaseCorrelate(g(ph), g(x))[0]
                   hi_e = float((((x - low(x)) - (ph - low(ph))) ** 2).mean())
