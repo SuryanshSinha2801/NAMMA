@@ -1937,3 +1937,5 @@ No live tour is affected: no mirror has been saved (pois.json 404 on tour_mirror
 box) is separate and unaffected. Proposed fix (not started): remove a splat behind the glass only if every capture camera that
 sees it sees it through the glass (a camera-visibility test, using the walk's own cameras), and mirror in only what fills that.
 Results: hf://datasets/anasrazy/namma-v3-out/mirror_proof/20261215-0103.
+
+**Mirror work parked (owner, 15 Dec: "forget the mirror rn").** The camera-visibility fix is not started. Nothing is live: no mirror has been saved, so no tour has one baked in.
