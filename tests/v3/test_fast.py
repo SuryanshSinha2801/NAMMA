@@ -244,3 +244,41 @@ def test_crop_step_moves_camera_depths_and_colour_grid_with_the_window():
     assert off is None or qc[1].shape[1] == 1                                            # whole at 1440 px (or a lucky window)
     small = torch.rand(1, 808, 1440, 3); d, Kd, _, off = fast_patch.crop_step(small, K, 100, (2048, 100, 1440))
     assert off is None and d is small                                                    # frames smaller than the window: whole
+
+
+# ---- one colour correction baked into the splats (15 Dec, final/colour_bake.py)
+def test_colour_fit_recovers_a_known_map():
+    import colour_bake
+    rng = np.random.RandomState(1); A = np.array([[1.1, 0.05, 0], [0.02, 0.95, 0.03], [0, -0.04, 1.2]]); b = np.array([0.02, -0.01, 0.05])
+    X = rng.rand(5000, 3); A2, b2 = colour_bake.fit([(X[:2500], X[:2500] @ A.T + b), (X[2500:], X[2500:] @ A.T + b)])
+    assert np.allclose(A2, A, atol=1e-9) and np.allclose(b2, b, atol=1e-9)
+
+
+def test_colour_bake_is_exact_for_opaque_pixels_and_mixes_the_view_part():
+    torch = pytest.importorskip('torch'); import colour_bake
+    g = torch.Generator().manual_seed(0); sh0 = torch.randn(4, 1, 3, generator=g, dtype=torch.float64); shN = torch.randn(4, 15, 3, generator=g, dtype=torch.float64)
+    A = np.array([[1.1, 0.05, 0], [0.02, 0.95, 0.03], [0, -0.04, 1.2]]); b = np.array([0.02, -0.01, 0.05]); At = torch.tensor(A); bt = torch.tensor(b)
+    s0, sN = colour_bake.apply(sh0, shN, A, b)
+    c, c2 = 0.5 + colour_bake.C0 * sh0, 0.5 + colour_bake.C0 * s0
+    assert torch.allclose(c2, c @ At.T + bt) and torch.allclose(sN, shN @ At.T)
+    w = torch.tensor([0.5, 0.3, 0.15, 0.05], dtype=torch.float64)[:, None]          # weights of one opaque pixel (sum 1)
+    assert torch.allclose((w * c2[:, 0]).sum(0), (w * c[:, 0]).sum(0) @ At.T + bt)
+
+
+def test_view_colour_rms_is_the_spread_over_directions():
+    torch = pytest.importorskip('torch'); import colour_bake
+    op = torch.tensor([5.0, 5.0, -5.0])                                               # the third splat is see-through: not counted
+    assert colour_bake.view_colour_rms(torch.zeros(3, 15, 3), op) == 0.0
+    shN = torch.zeros(3, 15, 3); shN[:2, 0, 0] = 1.0; shN[2] = 9.0
+    assert abs(colour_bake.view_colour_rms(shN, op) - float(np.sqrt(1 / (4 * np.pi))) / 3) < 1e-4    # channel 0 only, mean of 3
+    rng = np.random.RandomState(0)                                                    # check of the formula: sample directions
+    d = rng.randn(200000, 3); d /= np.linalg.norm(d, axis=1, keepdims=True)
+    y1 = 0.4886025119029199 * d[:, 1]                                                 # real SH, l = 1, m = -1 (gsplat's first shN term)
+    assert abs(np.sqrt((y1 ** 2).mean()) - np.sqrt(1 / (4 * np.pi))) < 1e-3
+
+
+def test_colour_bake_picks_only_opaque_unclipped_pixels():
+    import colour_bake
+    r = np.full((2, 2, 3), 0.5); al = np.array([[1.0, 0.5], [1.0, 1.0]]); ph = np.array([[[0.5] * 3, [0.5] * 3], [[0.99, 0.5, 0.5], [0.4] * 3]])
+    x, y = colour_bake.pick_pixels(r, al, ph, 10, np.random.RandomState(0))
+    assert len(x) == 2 and sorted(y[:, 0].tolist()) == [0.4, 0.5]

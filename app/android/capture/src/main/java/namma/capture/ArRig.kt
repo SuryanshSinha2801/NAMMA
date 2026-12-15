@@ -1,6 +1,14 @@
 package namma.capture
 
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraDevice
+import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.TotalCaptureResult
+import android.os.Handler
+import android.os.HandlerThread
+import android.util.Range
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.MediaCodecList
@@ -41,13 +49,22 @@ import kotlin.math.asin
  * (First try, 16 Nov on a Nothing A059: ARCore's shared-camera mode with a MediaRecorder stream beside ARCore's own streams.
  * The camera refused that stream set, "Error configuring streams (-38)". Encoding from the texture needs no extra stream.)
  * What this mode gives up against the plain recorder (CameraRig): ARCore chooses the camera (the main lens, not the
- * ultra-wide), the video is ARCore's picture size (1080p), and exposure stays automatic (tracking needs it). A phone without
+ * ultra-wide), the video is ARCore's picture size (1080p), and exposure is automatic until LOCK. A phone without
  * the Depth API still tracks; the map is then built from ARCore's sparser feature points.
  * frame(), startEncoder / stopEncoder run on the GL thread; start() / stop() on the UI thread only set what the GL thread does.
  */
 class ArRig(private val act: Activity, private val onInfo: (String) -> Unit) {
     val coverage = Coverage(0.05f, maxVoxels = 250_000, minHits = 3)     // real depth is noisy: 5 cm, and a voxel counts from its third hit
     private var session: Session? = null
+    // 15 Dec: ARCore's shared-camera mode with ARCore's own streams only (the 16 Nov failure came from adding a recorder stream): the
+    // camera requests are ours, so exposure, white balance and focus can be locked. A phone that refuses it: ARCore alone, as before.
+    private val camThread = HandlerThread("ar-camera").apply { start() }; private val camHandler = Handler(camThread.looper)
+    private var device: CameraDevice? = null; private var capture: CameraCaptureSession? = null
+    @Volatile var lens: Lens? = null; private set
+    @Volatile private var sharedFailed = false
+    @Volatile var onFocus: (() -> Unit)? = null
+    private var tex = 0
+    private var partBytes = 0L; private var nextFile: ((Int) -> File)? = null; private var onPart: (Int) -> Unit = {}; private var onBroken: (String) -> Unit = {}
     private var installAsked = false
     private var depthBuf = ShortArray(0); private var confBuf = ByteArray(0)
     /** The film for the newest frame ([film]): per depth pixel the coverage level, and the depth image itself. */
@@ -91,7 +108,8 @@ class ArRig(private val act: Activity, private val onInfo: (String) -> Unit) {
     /** Start ARCore on the camera. cameraTexture = the GL texture the picture goes to (CoverageGl.cameraTexture). Throws with
      *  a readable message if ARCore cannot start. */
     fun open(cameraTexture: Int) {
-        val s = session ?: Session(act).also { session = it }
+        tex = cameraTexture; val shared = !sharedFailed
+        val s = session ?: (if (shared) Session(act, EnumSet.of(Session.Feature.SHARED_CAMERA)) else Session(act)).also { session = it }
         // 30 fps, the largest picture ARCore offers up to 1920 wide: that picture is the video
         val configs = s.getSupportedCameraConfigs(CameraConfigFilter(s).setTargetFps(EnumSet.of(CameraConfig.TargetFps.TARGET_FPS_30)))
         configs.filter { it.textureSize.width <= 1920 }.maxByOrNull { it.textureSize.width * it.textureSize.height }?.let { s.cameraConfig = it }
@@ -103,9 +121,65 @@ class ArRig(private val act: Activity, private val onInfo: (String) -> Unit) {
         fun cap(mime: String) = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { it.isEncoder && mime in it.supportedTypes }
             .mapNotNull { runCatching { it.getCapabilitiesForType(mime).videoCapabilities }.getOrNull() }.firstOrNull { it.isSizeSupported(size.width, size.height) }
         val h = cap(MediaFormat.MIMETYPE_VIDEO_HEVC); val a = cap(MediaFormat.MIMETYPE_VIDEO_AVC)
-        hevc = h != null; bitrate = minOf(60_000_000, (h ?: a)?.bitrateRange?.upper ?: 24_000_000)
-        s.resume(); arActive = true
+        hevc = h != null; bitrate = minOf(40_000_000, (h ?: a)?.bitrateRange?.upper ?: 24_000_000)
+        if (shared) openShared(s) else { s.resume(); arActive = true }
     }
+
+    @SuppressLint("MissingPermission")
+    private fun openShared(s: Session) {
+        val mgr = act.getSystemService(CameraManager::class.java)!!; val sc = s.sharedCamera
+        val l = Lens(mgr.getCameraCharacteristics(cameraId)); lens = l
+        fun giveUp(why: String) { Log.w(TAG, "shared camera refused ($why): ARCore alone"); sharedFailed = true; act.runOnUiThread { close(); try { open(tex); onInfo("Live coverage runs, but this phone does not allow focus control in it") } catch (e: Exception) { onInfo("Live coverage: ${e.message}") } } }
+        val onSession = object : CameraCaptureSession.StateCallback() {
+            override fun onConfigured(c: CameraCaptureSession) { capture = c; repeat() }
+            override fun onActive(c: CameraCaptureSession) {                          // ARCore may start only once the camera delivers
+                if (arActive || session !== s) return
+                try { s.resume(); arActive = true; Log.i(TAG, "ARCore on the shared camera") } catch (e: Exception) { giveUp("resume: ${e.message}") }
+            }
+            override fun onConfigureFailed(c: CameraCaptureSession) = giveUp("stream setup")
+        }
+        mgr.openCamera(cameraId, sc.createARDeviceStateCallback(object : CameraDevice.StateCallback() {
+            override fun onOpened(d: CameraDevice) {
+                device = d
+                try { @Suppress("DEPRECATION") d.createCaptureSession(sc.arCoreSurfaces, sc.createARSessionStateCallback(onSession, camHandler), camHandler) }
+                catch (e: Exception) { giveUp("session: ${e.message}") }
+            }
+            override fun onDisconnected(d: CameraDevice) { d.close(); device = null }
+            override fun onError(d: CameraDevice, e: Int) { d.close(); device = null; giveUp("camera error $e") }
+        }, camHandler), camHandler)
+    }
+
+    private fun request(trigger: Boolean): CaptureRequest? {
+        val s = session ?: return null; val d = device ?: return null
+        val b = d.createCaptureRequest(CameraDevice.TEMPLATE_RECORD); s.sharedCamera.arCoreSurfaces.forEach { b.addTarget(it) }
+        b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(30, 30))
+        b.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
+        lens?.apply(b); if (trigger) b.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
+        return b.build()
+    }
+
+    private val results = object : CameraCaptureSession.CaptureCallback() {
+        override fun onCaptureCompleted(c: CameraCaptureSession, r: CaptureRequest, result: TotalCaptureResult) {
+            if (lens?.seen(result) == true) { repeat(); onFocus?.invoke() }
+        }
+    }
+
+    private fun repeat() {
+        try {
+            capture?.setRepeatingRequest(request(false) ?: return, results, camHandler)
+            if (lens?.takeTrigger() == true) capture?.capture(request(true) ?: return, results, camHandler)
+        } catch (e: Exception) { Log.e(TAG, "camera request", e) }
+    }
+
+    /** Exposure, white balance and focus, as in the plain recorder. Null lens: this phone keeps them automatic. */
+    fun lock(on: Boolean) { lens?.lock(on); camHandler.post { repeat() } }
+    fun focus(free: Boolean) { lens?.let { if (free) it.freeFocus() else it.fixFocus() }; camHandler.post { repeat() } }
+
+    fun undoFocus(): Boolean { val ok = lens?.undoFocus() == true; if (ok) camHandler.post { repeat() }; return ok }
+
+    /** Focus on a tapped point (view pixels): turned into a point of the camera image by ARCore, on the GL thread. */
+    fun focusAt(x: Float, y: Float) { tap = floatArrayOf(x, y) }
+    @Volatile private var tap: FloatArray? = null
 
     val sensorOrientation: Int get() = try {
         act.getSystemService(CameraManager::class.java)!!.getCameraCharacteristics(cameraId).get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
@@ -124,6 +198,10 @@ class ArRig(private val act: Activity, private val onInfo: (String) -> Unit) {
             if (f.hasDisplayGeometryChanged()) {
                 f.transformCoordinates2d(Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES, gl.quadNdc, Coordinates2d.TEXTURE_NORMALIZED, gl.uv)
                 f.transformCoordinates2d(Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES, gl.quadNdc, Coordinates2d.IMAGE_NORMALIZED, gl.filmUv)   // the depth image = the camera image
+            }
+            tap?.let { t ->
+                tap = null; val o = FloatArray(2); f.transformCoordinates2d(Coordinates2d.VIEW, t, Coordinates2d.IMAGE_NORMALIZED, o)
+                if (o[0] in 0f..1f && o[1] in 0f..1f && lens?.focusAt(o[0], o[1]) == true) camHandler.post { repeat() }
             }
             wantFile?.let { wantFile = null; startEncoder(it) }
             if (wantStop) { wantStop = false; stopEncoder() }
@@ -144,7 +222,9 @@ class ArRig(private val act: Activity, private val onInfo: (String) -> Unit) {
             m.setVideoSource(MediaRecorder.VideoSource.SURFACE); m.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4); m.setOutputFile(file.path)
             m.setVideoEncodingBitRate(bitrate); m.setVideoFrameRate(30); m.setVideoSize(size.width, size.height)
             m.setVideoEncoder(if (hevc) MediaRecorder.VideoEncoder.HEVC else MediaRecorder.VideoEncoder.H264)
-            m.setOrientationHint(hint); m.prepare()
+            m.setOrientationHint(hint)
+            nextFile?.let { n -> roll(m, partBytes, n, onPart, onBroken) }       // a row of short files, as in CameraRig.start
+            m.prepare()
             val dpy = EGL14.eglGetCurrentDisplay(); val ctx = EGL14.eglGetCurrentContext()
             val id = IntArray(1); EGL14.eglQueryContext(dpy, ctx, EGL14.EGL_CONFIG_ID, id, 0)        // the screen's own config (ScanActivity asks for a recordable one)
             val cfgs = arrayOfNulls<EGLConfig>(1); val n = IntArray(1)
@@ -261,7 +341,9 @@ class ArRig(private val act: Activity, private val onInfo: (String) -> Unit) {
     /** Called (GL thread) when the video file is closed after [stop]. */
     @Volatile var stopped: (() -> Unit)? = null
 
-    fun start(file: File) { wantStop = false; wantFile = file }
+    fun start(partBytes: Long, next: (Int) -> File, onPart: (Int) -> Unit, onBroken: (String) -> Unit) {
+        this.partBytes = partBytes; nextFile = next; this.onPart = onPart; this.onBroken = onBroken; wantStop = false; wantFile = next(1)
+    }
 
     fun stop() { wantFile = null; if (recording) wantStop = true }
 
@@ -271,9 +353,12 @@ class ArRig(private val act: Activity, private val onInfo: (String) -> Unit) {
     fun close() {
         arActive = false; tracking = false
         try { session?.pause() } catch (e: Exception) {}
+        try { capture?.close() } catch (e: Exception) {}; capture = null
+        try { device?.close() } catch (e: Exception) {}; device = null
+        if (lens != null) { try { session?.close() } catch (e: Exception) {}; session = null; lens = null }   // the shared camera starts from a new session
     }
 
-    fun quit() { close(); try { session?.close() } catch (e: Exception) {}; session = null }
+    fun quit() { close(); try { session?.close() } catch (e: Exception) {}; session = null; camThread.quitSafely() }
 
     private companion object { const val TAG = "NammaAr" }
 }

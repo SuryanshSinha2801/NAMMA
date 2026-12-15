@@ -237,7 +237,7 @@ export function readPois(j) { const l = j && Array.isArray(j.pois) ? j.pois : []
 // `removed`: ids the admin deleted, so a later publish of the tour does not bring a place the AI find made back (tour_publish.merge_pois)
 export const poisFile = (pois, now = Date.now(), removed = [], extra = null) => Object.assign({ version: 1, frame: 'room-metres', updated: new Date(now).toISOString(), pois, removed },
   extra && extra.scale && extra.scale.taped ? { scale: extra.scale } : null, extra && extra.checks && extra.checks.length ? { checks: extra.checks } : null,
-  extra && extra.fixes && extra.fixes.length ? { fixes: extra.fixes } : null);
+  extra && extra.fixes && extra.fixes.length ? { fixes: extra.fixes } : null, extra && extra.mirrors && extra.mirrors.length ? { mirrors: extra.mirrors } : null);
 // ---- real-world accuracy (10 Dec) ----
 // A camera solve has no scale: a tour's metres come from an assumed filming height (1.35 m), which can be 10 % out. One taped
 // length fixes it: the operator tapes a door, clicks its two edges in the tour and types the number. k = taped / measured,
@@ -288,6 +288,35 @@ export function paintAdd(f, p, b = f.b) { if (!okV3(p) || f.pts.length >= PAINT_
   f.pts.push(p.map(r3)); f.b = Math.max(f.b, bb); paintShape(f); return true; }
 export function paintErase(f, p, b = f.b) { if (!okV3(p)) return 0; const n = f.pts.length; f.pts = f.pts.filter((q) => d3(q, p) > b); if (f.pts.length !== n) paintShape(f); return n - f.pts.length; }
 export const isPaint = (f) => !!(f && Array.isArray(f.pts) && f.pts.length);
+// ---- mirrors (15 Dec, owner: "in 3dgs people get inside it and the 3dgs is bad there in mirror. marking with edit tool is fine").
+// The admin clicks the glass's corners (on its frame, which sits on the wall); kept in pois.json (key `mirrors`) with where the admin
+// stood (`inside`, the room side). The tour build (final/mirror.py) swaps the blurry room 3DGS learned behind the glass for the real
+// room mirrored across it, and makes the glass solid for walk mode. A corner clicked through the glass lands in that fake room,
+// behind the others: mirrorFit says how far the corners are off one plane, and more than MIRROR_FLAT asks for a new click.
+export const MIRROR_FLAT = 0.05;
+const planeOf = (pts) => { const n = pts.length, c = [0, 1, 2].map((k) => pts.reduce((a, q) => a + q[k], 0) / n);
+  const X = pts.map((q) => q.map((v, k) => v - c[k])), C = [0, 1, 2].map((i) => [0, 1, 2].map((j) => X.reduce((a, q) => a + q[i] * q[j], 0)));
+  const mul = (v) => C.map((r) => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]), nrm = (v) => { const L = Math.hypot(...v) || 1; return v.map((x) => x / L); };
+  let u = nrm([1, 0.31, 0.17]); for (let i = 0; i < 60; i++) u = nrm(mul(u));                                   // the two in-plane axes by power iteration
+  let v = nrm([-u[1], u[0] + 0.13, 0.37]); for (let i = 0; i < 60; i++) { v = mul(v); const d = v[0] * u[0] + v[1] * u[1] + v[2] * u[2]; v = nrm(v.map((x, k) => x - d * u[k])); }
+  return { c, u, v, n: nrm([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]) }; };
+// pts: 4+ corners, inside: where the admin stands. off = the largest distance of a corner from the plane through the others;
+// worst = the corner furthest BEHIND that plane as seen from inside (a click through the glass), or -1 when all lie flat.
+export function mirrorFit(pts, inside) { const n = pts.length; if (n < 4) return null; const P = planeOf(pts);
+  const side = (pl, q) => { const s = [0, 1, 2].reduce((a, k) => a + (q[k] - pl.c[k]) * pl.n[k], 0); return s; };
+  let off = 0, worst = -1, far = MIRROR_FLAT;
+  pts.forEach((q, i) => { const pl = planeOf(pts.filter((_, j) => j !== i)), d = side(pl, q), din = inside ? side(pl, inside) : -d;
+    off = Math.max(off, Math.abs(d)); const behind = din > 0 ? -d : d; if (behind > far) { far = behind; worst = i; } });
+  const X = pts.map((q) => [0, 1].map((a) => [0, 1, 2].reduce((s, k) => s + (q[k] - P.c[k]) * (a ? P.v : P.u)[k], 0)));
+  const o = X.map((q) => Math.atan2(q[1], q[0])), Q = X.map((q, i) => [q, o[i]]).sort((x, y) => x[1] - y[1]).map((x) => x[0]);   // ordered around the centre
+  let area = 0; for (let i = 0, j = n - 1; i < n; j = i++) area += (Q[j][0] + Q[i][0]) * (Q[j][1] - Q[i][1]);
+  return { c: P.c, n: P.n, off, worst, area: Math.abs(area / 2) }; }
+export function makeMirror(corners, inside, now = Date.now()) {
+  const pts = (corners || []).filter(okV3); if (!okV3(inside)) return null; const f = mirrorFit(pts, inside); if (!f || f.area < 0.01 || f.off > MIRROR_FLAT) return null;
+  return { id: 'm' + now.toString(36) + Math.random().toString(36).slice(2, 5), corners: pts.map((q) => q.map(r3)), inside: inside.map(r3), created: new Date(now).toISOString() }; }
+export const readMirrors = (j) => (j && Array.isArray(j.mirrors) ? j.mirrors : []).filter((m) => m && typeof m.id === 'string' && Array.isArray(m.corners)
+  && m.corners.length >= 4 && m.corners.length <= 12 && m.corners.every(okV3) && okV3(m.inside)).slice(0, 20)
+  .map((m) => ({ id: m.id.slice(0, 24), corners: m.corners.map((q) => q.map(Number)), inside: m.inside.map(Number), created: typeof m.created === 'string' ? m.created.slice(0, 30) : null }));
 export const nextFixSize = (r) => FIX_SIZES[(FIX_SIZES.indexOf(+r) + 1) % FIX_SIZES.length];
 // the filming card for one spot, in steps (the same rules as docs/CAPTURE_GUIDE.md, "re-film only that spot")
 export const fixSizeName = (r) => (r <= 0.3 ? 'small' : r <= 0.6 ? 'medium' : 'large');

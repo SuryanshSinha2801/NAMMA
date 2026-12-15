@@ -1,0 +1,61 @@
+# The NAMMA recorder for iPhone (app/static/ios-record): a home-screen web app with the Android app's guided recorder.
+# Publishes the folder to the static Hugging Face Space <user>/namma-recorder (HTTPS, which the camera needs), then checks
+# the live page answers. Start: push a change under app/static/ios-record on round3/finale, or run it by hand.
+name: ios recorder
+on:
+  push:
+    branches: [round3/finale]
+    paths: ['app/static/ios-record/**', '.github/workflows/ios-recorder.yml']
+  workflow_dispatch:
+concurrency:
+  group: ios-recorder
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            app/static/ios-record
+            tests/browser
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Video check port test
+        run: node tests/browser/ios_record_quality.mjs
+      - run: pip install -q huggingface_hub
+      - name: Publish to the static Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          HF_SPACE_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}   # second account: new Spaces (the first account's are nearly full)
+        run: |
+          python - <<'P'
+          import os, shutil, tempfile
+          from huggingface_hub import HfApi
+          err = None
+          for tok in (os.environ.get('HF_SPACE_TOKEN'), os.environ.get('HF_TOKEN')):
+              if not tok: continue
+              try:
+                  api = HfApi(token=tok); user = api.whoami()['name']; repo = f'{user}/namma-recorder'
+                  api.create_repo(repo, repo_type='space', space_sdk='static', exist_ok=True, private=False)
+                  d = tempfile.mkdtemp(); shutil.copytree('app/static/ios-record', d, dirs_exist_ok=True)
+                  open(f'{d}/README.md', 'w').write('---\ntitle: NAMMA recorder\nemoji: 🎥\ncolorFrom: green\ncolorTo: gray\nsdk: static\npinned: false\n---\n')
+                  api.upload_folder(folder_path=d, repo_id=repo, repo_type='space', commit_message='NAMMA recorder for iPhone')
+                  url = f"https://{user.lower().replace('_', '-').replace('.', '-')}-namma-recorder.static.hf.space/"
+                  open('url.txt', 'w').write(url); print('Published:', url); break
+              except Exception as e:
+                  err = e; print('token failed:', type(e).__name__)
+          else:
+              raise SystemExit(f'no token could publish: {err}')
+          P
+      - name: Live check
+        run: |
+          url=$(cat url.txt)
+          for i in $(seq 1 30); do
+            if curl -fsSL "$url" | grep -q 'NAMMA recorder for iPhone' && curl -fsSL "${url}quality.js" | grep -q 'Extractor' && curl -fsSL "${url}manifest.webmanifest" | grep -q 'NAMMA Rec'; then
+              echo "live: $url" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+            sleep 10
+          done
+          echo "not live after 5 minutes: $url"; exit 1

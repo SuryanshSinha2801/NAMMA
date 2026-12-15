@@ -1,0 +1,28 @@
+# A trainer test's .ply as a tour page in its own new folder (v3/ply_tour_gh.py, settings v3/PLY_TOUR.json; 15 Dec). Free, no GPU.
+# The link goes only to the private results dataset (<out>/tour_url.txt); these logs are public.
+name: ply-tour
+on:
+  push:
+    branches: [round3/finale]
+    paths: [colab/real_scenes/v3/PLY_TOUR.json]
+  workflow_dispatch:
+concurrency: {group: ply-tour, cancel-in-progress: false}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/v3
+            colab/real_scenes/final
+            scripts
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - run: pip install -q huggingface_hub numpy scipy pillow plyfile trimesh fast-simplification opencv-python-headless
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          HF_SPACE_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}
+          TOUR_FORMAT: cply
+        run: python colab/real_scenes/v3/ply_tour_gh.py

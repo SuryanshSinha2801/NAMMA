@@ -115,6 +115,16 @@ if os.environ.get('PATCH_REGION') == 'hole' and hole is not None and spot is Non
     hc, hh = (hole[0] + hole[1]) / 2, (hole[1] - hole[0]) / 2 * float(os.environ.get('PATCH_REGION_GROW', 2.0))   # itself, as if marked
     region = (hc - hh, hc + hh); kk = inside(sxyz, (hc - 1.1 * hh, hc + 1.1 * hh)); sxyz, srgb = sxyz[kk], srgb[kk]  # in the tour, not all
     say(f'region = the bad spot grown x{os.environ.get("PATCH_REGION_GROW", 2.0)} (not everything the clip sees); clip points inside: {int(kk.sum())}')
+if os.environ.get('PATCH_REGION') == 'hole_paint' and hole is not None and spot is None:   # test (14 Dec): the bad spot PAINTED,
+    lv = f'{DATA}/full/level.json'                                                    # as the tour's brush paints a damaged surface:
+    if os.path.exists(lv):                                                            # the cut splats' centres thinned to dabs one
+        Mv = np.array(json.load(open(lv))['matrix']); Rv, tv = Mv[:3, :3], Mv[:3, 3]  # brush apart (brush 0.2 m, the tour's default),
+        sv = float(1.35 / max(np.median(p.camtoworlds[:, :3, 3] @ Rv[1] + tv[1]), 1e-6)); hp = float(os.environ.get('PATCH_PAINT_M', 0.2)) / sv
+    else: hp = float(np.max(hole[1] - hole[0])) * 0.15                                # then exactly the PATCH_PAINT path below
+    cm = np.asarray(m0)[cut]; key = np.floor(cm / hp).astype(np.int64); _, inv_, cnt_ = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+    inv_ = inv_.reshape(-1); paint = np.stack([np.bincount(inv_, cm[:, i]) / cnt_ for i in range(3)], 1)
+    region = (paint.min(0) - hp, paint.max(0) + hp); kk = near(sxyz, paint, 1.1 * hp); sxyz, srgb = sxyz[kk], srgb[kk]
+    say(f'painted hole: {len(paint)} dabs over the {int(cut.sum())} cut splats, brush {hp:.4f} scene units; clip points on it: {int(kk.sum())}')
 mb = damaged['means'].cpu().numpy(); act = near(mb, paint, hp) if paint is not None else inside(mb, region)
 frozen = take(damaged, torch.from_numpy(~act).to(dev)); active0 = take(damaged, torch.from_numpy(act).to(dev))
 say(f'region {np.round(region[1] - region[0], 2).tolist()} (scene units): {int(act.sum())} old splats retrained ({act.mean() * 100:.1f} %), {int((~act).sum())} frozen')

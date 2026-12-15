@@ -65,7 +65,12 @@ if globals().get('NAMMA_FETCH'):
     say(f'inputs fetched: {_n} files, {sum(os.path.getsize(os.path.join(a, f)) for a, _, fs in os.walk(INP) for f in fs) / 1e9:.2f} GB in {time.time() - _t:.0f} s')
 INP = os.environ.get('NAMMA_INPUT', '/kaggle/input')
 REF = os.environ.get('NAMMA_REF', 'claude/wonderful-cori-i3fn41')                           # a test run can take the code of another branch
-sh(f'git clone -q --depth 1 -b {REF} https://github.com/RazyAnas/NAMMA {W}/repo', check=True)
+_pack = next(iter(glob.glob(f'{INP}/namma-code/**/code.pack', recursive=True)), None)    # 14 Dec: the repo is private; gh_run.py
+if _pack:                                                                                   # sends the code as a Kaggle dataset
+    import tarfile; os.makedirs(f'{W}/repo', exist_ok=True)
+    with tarfile.open(_pack, 'r:*') as _t: _t.extractall(f'{W}/repo')
+    say('code from the code pack:', _pack[len(INP):])
+else: sh(f'git clone -q --depth 1 -b {REF} https://github.com/RazyAnas/NAMMA {W}/repo', check=True)
 F = f'{W}/repo/colab/real_scenes/final'; sys.path.insert(0, F)
 import budget
 CLK = budget.Clock(T0, path=f'{O}/budget.json'); say(f'session budget: done by {CLK.deadline_h:.2f} h (Kaggle stops at {budget.HARD_H:.0f} h)')
@@ -592,6 +597,9 @@ q = lambda m: (m.get('heldout_psnr') or 0, -(m.get('heldout_lpips') or 9))   # 1
 for alt in ('challenger', 'preview'):            # held-out frames (exposure-fair PSNR + 0.2 dB, LPIPS not worse); both stay on HF.
     if alt not in S or 'full' not in S or BEST != 'full': continue     # 11 Dec: the preview too. Timing run 4's 2 M splat model
     a, b = q(S['full']), q(S[alt]); win = b[0] >= a[0] + 0.2 and b[1] >= a[1]   # scored 23.73 dB, its 1 M splat preview 26.02, and
+    vf, va = S['full'].get('view_colour_rms'), S[alt].get('view_colour_rms')     # 15 Dec: run 19's grid-free model won on the score
+    if win and vf and va and va > 1.25 * vf:                                       # and showed sheen and blotches off the filmed path
+        win = False; say(f'{alt}: colour changes with the viewing angle {va} vs full {vf} (> 1.25x): blotches off the path, full stays')
     say(f"{alt}: {b[0]} dB vs full {a[0]} dB ->", 'it replaces full' if win else 'full stays')   # the tour was built from the worse one
     S[alt + '_won'] = bool(win)
     if win:

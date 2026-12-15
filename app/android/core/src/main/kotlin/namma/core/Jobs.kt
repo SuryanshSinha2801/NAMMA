@@ -10,11 +10,47 @@ import kotlin.random.Random
 object Pipeline {
     const val INBOX = "namma-inbox"                                    // private HF dataset <hf user>/namma-inbox
     const val GITHUB_REPO = "RazyAnas/NAMMA"
-    const val BRANCH = "claude/wonderful-cori-i3fn41"
+    const val BRANCH = "round3/finale"                                // 15 Dec: the final recipe lives here (was claude/wonderful-cori-i3fn41)
+    const val PRESET = "final"                                        // v3/PIPELINE.json: run 7's recipe (switch room), sized for long takes
     const val TRIGGER_DIR = "colab/real_scenes/v3/inbox"
     const val WORKFLOW = "inbox.yml"
     val ACTIVE = setOf("uploaded", "training", "publishing")            // the pipeline still has work to do
     val FINAL = setOf("done", "failed")
+    // Add a room (14 Dec): the new room's video goes to <hf user>/namma-rooms; a file in ROOM_DIR on ROOM_BRANCH starts room.yml,
+    // a file in LINK_DIR starts the location server for the link check (ar-hloc.yml).
+    const val ROOMS = "namma-rooms"
+    const val ROOM_BRANCH = "round3/finale"
+    const val ROOM_DIR = "colab/real_scenes/v3/rooms"
+    const val LINK_DIR = "colab/real_scenes/v3/linkcheck"
+}
+
+/** A published tour, from its link: the Hugging Face Space and the tour's folder in it.
+ *  https://<user>-<space>.static.hf.space/<folder>/index.html  or  https://huggingface.co/spaces/<user>/<space>/(resolve/main/)<folder>/... */
+data class Tour(val space: String, val folder: String) {
+    /** The tour's folder on the web, ending in '/'. */
+    val base get() = "https://" + space.replace('/', '-').lowercase() + ".static.hf.space/" + folder + "/"
+
+    companion object {
+        private val FOLDER = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{2,80}$")
+
+        fun parse(link: String?): Tour? {
+            val u = try { java.net.URI(link?.trim() ?: return null) } catch (e: Exception) { return null }
+            val host = u.host?.lowercase() ?: return null
+            val parts = (u.path ?: "").split('/').filter { it.isNotEmpty() }
+            val t = when {
+                host.endsWith(".static.hf.space") -> {
+                    val sub = host.removeSuffix(".static.hf.space"); val i = sub.indexOf('-')   // our HF user names have no '-'
+                    if (i <= 0 || i == sub.length - 1 || parts.isEmpty()) null else Tour(sub.substring(0, i) + "/" + sub.substring(i + 1), parts[0])
+                }
+                host == "huggingface.co" && parts.size >= 4 && parts[0] == "spaces" -> {
+                    val rest = parts.drop(3).let { if (it.size >= 3 && it[0] == "resolve") it.drop(2) else it }
+                    if (rest.isEmpty()) null else Tour(parts[1] + "/" + parts[2], rest[0])
+                }
+                else -> null
+            }
+            return t?.takeIf { FOLDER.matches(it.folder) && !it.folder.endsWith(".html") }
+        }
+    }
 }
 
 /** Stage of a job on the pipeline side (<job>/status.json, written by v3/inbox.py). */

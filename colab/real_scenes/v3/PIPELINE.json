@@ -1,13 +1,17 @@
 {
  "about": "Fixed settings for every video from the app's inbox (v3/inbox.py, .github/workflows/inbox.yml). best = run 4's recipe (the owner's best: ~420 frames, 1440 px, 30k steps, 1.5M splats); run 6 (900 frames, 1920 px, 40k, 3M) looked worse to the owner (28 Oct). quick = a short test run (end-to-end check, not for viewing). 'best' and 'home' size every run from the video itself (AUTO_STEPS) and from the time left in the Kaggle session (final/budget.py, 16 Nov): frames follow the camera's motion at run 4's density (411 per 123 s of walking, at most 1,000 and never more than the camera solve can finish in its share), splats by floor area (1.5 M per 37 m2, 1.5-4 M), steps by training views (83.6 each). A full-size dry run measures speed and memory; if run 4's recipe does not fit the session the job steps down (fewer steps per view, then fewer pixels, then every k-th frame, last a 7k preview) instead of stopping with nothing. The trainer stops itself at its deadline and keeps the model; a snapshot goes to Hugging Face at every checkpoint. Each run writes what it chose to budget.json. OBJECTS=1 (best, home): after training, if 40 min are left, the object layer and the search index for the tour's \"find anything\" (final/objects3d.py, ai_find.py). Extra env: DEADLINE_H (default 11.25), FRAME_PICK=time (old equal time windows), CHALLENGER=<kind> (an alternative recipe on the second T4, kept only if it scores better), NAMMA_REF (code branch for a test run).",
- "default": "best",
+ "default": "final",
  "kernel": "namma-job",
  "other_kernels": [
   "namma-fixer",
   "namma-flashworld",
   "namma-speed",
   "namma-v3",
-  "namma-world"
+  "namma-world",
+  "namma-venue",
+  "namma-nogrid",
+  "namma-nogrid2",
+  "namma-floaters"
  ],
  "presets": {
   "best": {
@@ -74,6 +78,23 @@
     "VARIANTS": "[[\"full\", 15000, 2000000, \"fbg+res0.5_0.6+dense\"], [\"preview\", 7000, 1000000, \"fbg+res0.5_0.6+dense\"]]"
    },
    "note": "NOT READY (11 Dec). Timing run 4 measured this candidate on the 17-minute whole-house test video: queue 115 min, frames 41, cameras 68 (900 of 1,000 frames), preview 11.5 (26.02 dB), full 40.7 (23.73 dB: its 2 M splats fell apart, 42 % re-placed at every refresh), objects 7, mesh 22; 175 min on Kaggle. Do not use the 2 M splat 'full' of this preset. Run 5 measures the switch room's quality recipe (1.5 M, full size, needle guard, 28,000 steps) on the same frames; the preset is rewritten from its numbers. docs/ROUND3_LOG.md, 11 Dec."
+  },
+  "final": {
+   "env": {
+    "NAMMA_REF": "round3/finale",
+    "FAST": "1",
+    "FAST_DEPS": "1",
+    "NFRAMES": "auto",
+    "LONG": "1440",
+    "OBJECTS": "1",
+    "FAST_FRAMES": "420",
+    "FAST_SPV": "77",
+    "VARIANTS": "[[\"full\", 28000, 1500000, \"fbg+dense+prior\"], [\"preview\", 7000, 1000000, \"fbg+res0.5_0.6+dense\"]]"
+   },
+   "runner_env": {
+    "TOUR_FORMAT": "lod"
+   },
+   "note": "15 Dec, the app's preset: run 7's recipe (switch room, the owner's pick): 1,440 px, 1.5 M splats, dense start, room prior, colour grid on, 420 frames per 5 minutes of video (at most 1,000), 77 steps per training view (28,000 is the floor; a 20-minute take gets about 67,000). Beside it run 8's 7,000-step preview on the second T4 as insurance: run.py ships whichever scores better on held-out photos. Streamed tour. Not yet run on a 20-minute take filmed with this phone."
   }
  }
 }

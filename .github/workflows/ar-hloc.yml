@@ -4,7 +4,7 @@ name: AR look-around lock (hloc location server)
 on:
   push:
     branches: [round3/finale]
-    paths: ['colab/real_scenes/v3/ARHLOC.json']
+    paths: ['colab/real_scenes/v3/ARHLOC.json', 'colab/real_scenes/v3/linkcheck/*.json']   # linkcheck: the Capture app's "Add a room"
 jobs:
   hloc:
     runs-on: ubuntu-latest
@@ -15,7 +15,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: '3.10' }
+        with: { python-version: '3.11' }
+      - name: "A link check asked for by the Capture app: serve that tour's map (settings from the tour's run.json)"
+        if: contains(github.event.head_commit.message, 'link check')
+        env:
+          KT1: ${{ secrets.KAGGLE_TOKEN }}
+        run: |
+          pip install -q kaggle==2.2.5 six huggingface_hub
+          python - <<'P'
+          import glob, json, os, sys
+          sys.path.insert(0, 'colab/real_scenes/v3')
+          import fix_inbox
+          reqs = [json.load(open(f)) for f in glob.glob('colab/real_scenes/v3/linkcheck/*.json')]
+          r = max(reqs, key=lambda q: q.get('at', ''))                    # the newest request
+          k = fix_inbox.base_kernel(r)
+          if not k: sys.exit('this tour does not say which run it was built from (no run.json): no link check')
+          owner, slug = k.split('/')
+          os.environ['KAGGLE_API_TOKEN'] = os.environ['KT1']
+          from kaggle.api.kaggle_api_extended import KaggleApi
+          a = KaggleApi(); a.authenticate(); first = a.config_values['username']
+          cfg = dict(n=0, run='', mode='serve', minutes=int(r.get('minutes', 60)), tour=f"{r['space']}/{r['folder']}", kernel=slug,
+                     account='first' if owner == first else 'second', leave_out=False, top_k=8, gap=1, auto_k=True)
+          json.dump(cfg, open('colab/real_scenes/v3/ARHLOC.json', 'w'), indent=1)
+          print('link check: serving the map of the tour\'s run for', cfg['minutes'], 'min, account', cfg['account'])
+          P
       - name: Install hloc (CPU)
         run: |
           pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
@@ -23,23 +46,33 @@ jobs:
           pip install -q "numpy<2" -e hloc "lightglue @ git+https://github.com/cvg/LightGlue" huggingface_hub fastapi uvicorn python-multipart pillow
           python -c "import hloc, lightglue, pycolmap; print('hloc ok, pycolmap', pycolmap.__version__)"
           mkdir -p ex/datasets && curl -sL https://raw.githubusercontent.com/nerfstudio-project/gsplat/v1.5.3/examples/datasets/normalize.py -o ex/datasets/normalize.py
-      - name: Fetch the run's map (private results)
+      - name: "Fetch the run's map from its Kaggle job output (sfm_work and frames are not in the results dataset)"
+        env:
+          KT1: ${{ secrets.KAGGLE_TOKEN }}
+          KT2: ${{ secrets.KAGGLE_TOKEN_BACKUP }}
         run: |
-          python - <<'P'
-          import json
-          from huggingface_hub import snapshot_download
-          c = json.load(open('colab/real_scenes/v3/ARHLOC.json')); r = c['run']
-          snapshot_download('anasrazy/namma-v3-out', repo_type='dataset', local_dir='res', allow_patterns=[
-              f'{r}/sparse/0/*', f'{r}/sfm_work/feats-aliked-n16.h5', f'{r}/sfm_work/global-feats-*.h5', f'{r}/full/level.json', f'{r}/norm.json', f'{r}/images/*'])
-          P
-          du -sh res/*/sfm_work res/*/images 2>/dev/null
-      - name: NetVLAD weights (hloc's own download)
-        run: mkdir -p ~/.cache/torch/hub/netvlad && curl -sL https://cvg-data.inf.ethz.ch/hloc/netvlad/Pitts30K_struct.mat -o ~/.cache/torch/hub/netvlad/VGG16-NetVLAD-Pitts30K.mat && ls -la ~/.cache/torch/hub/netvlad
+          pip install -q kaggle==2.2.5 six
+          ACC=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json')).get('account','first'))"); KER=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json'))['kernel'])")
+          if [ "$ACC" = first ]; then export KAGGLE_API_TOKEN="$KT1"; else export KAGGLE_API_TOKEN="$KT2"; fi
+          u=$(python -c "from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values['username'])")
+          mkdir -p got && { kaggle kernels output "$u/$KER" -p got --file-pattern '(sparse/0/[A-Za-z0-9]+\.bin|sfm_work/(feats-aliked-n16|global-feats-[a-z]+)\.h5|full/level\.json|norm\.json|images/(r[0-9a-z]+_)?[0-9]+\.jpg)$' -o 2>&1 | grep -v '%|' | tail -3 || true; }
+          echo "files: $(find got -type f | wc -l)"; find got -type f | sed 's#/[^/]*$##' | sort | uniq -c | head -12
+          B=$(find got -path '*sparse/0/images.bin' | head -1); R=${B%/sparse/0/images.bin}; echo "map folder ok: $([ -n "$B" ] && echo yes)"; ln -s "$(pwd)/$R" res_run
+          ls res_run; du -sh res_run/sfm_work res_run/images; ls res_run/sfm_work
+      - name: NetVLAD weights (the private copy on Kaggle; the university server rate-limits)
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_TOKEN }}
+        run: |
+          mkdir -p ~/.cache/torch/hub/netvlad wts
+          u=$(python -c "from kaggle.api.kaggle_api_extended import KaggleApi as K; a=K(); a.authenticate(); print(a.config_values['username'])")
+          kaggle datasets download -d "$u/namma-weights" -p wts --unzip -q || curl -fsSL --retry 3 -o wts/VGG16-NetVLAD-Pitts30K.mat https://cvg-data.inf.ethz.ch/hloc/netvlad/Pitts30K_struct.mat
+          mv "$(find wts -name '*Pitts30K*.mat' | head -1)" ~/.cache/torch/hub/netvlad/VGG16-NetVLAD-Pitts30K.mat && ls -la ~/.cache/torch/hub/netvlad
       - name: Held-out test
         if: ${{ !contains(github.event.head_commit.message, 'skip-test') }}
         run: |
           R=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json'))['run'])"); N=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json')).get('test_frames',40))")
-          cd scripts/ar && python hloc_locate.py ../../res/$R ../../ex --test $N --out ../../hloc_test.json 2>&1 | grep -v "^\[" | tail -30
+          LO=$(python -c "import json;print('--leave-out' if json.load(open('colab/real_scenes/v3/ARHLOC.json')).get('leave_out') else '')"); TK=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json')).get('top_k',8))"); GP=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json')).get('gap',1))"); AK=$(python -c "import json;print('--auto-k' if json.load(open('colab/real_scenes/v3/ARHLOC.json')).get('auto_k') else '')")
+          cd scripts/ar && python hloc_locate.py ../../res_run ../../ex --test $N $LO $AK --gap $GP --top-k $TK --out ../../hloc_test.json 2>&1 | grep -v "^\[" | tail -30
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: hloc_test, path: hloc_test.json, if-no-files-found: ignore }
@@ -48,7 +81,7 @@ jobs:
           MODE=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json'))['mode'])"); [ "$MODE" = serve ] || exit 0
           curl -sL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared && chmod +x /usr/local/bin/cloudflared
           R=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json'))['run'])"); MIN=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/ARHLOC.json'))['minutes'])")
-          cd scripts/ar && (timeout ${MIN}m python serve_ar.py --run ../../res/$R --examples ../../ex --tunnel --url-file ../../ar_server.json &) 
+          cd scripts/ar && (timeout ${MIN}m python serve_ar.py --run ../../res_run --examples ../../ex --tunnel --url-file ../../ar_server.json &) 
           for i in $(seq 1 120); do [ -s ../../ar_server.json ] && break; sleep 5; done; [ -s ../../ar_server.json ] || { echo 'server did not start'; exit 1; }
           cd ../.. && python - <<'P'
           import json, os

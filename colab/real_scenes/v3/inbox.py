@@ -38,10 +38,35 @@ def set_status(job, stage, **kw):
 
 def assemble(repo, manifest_path, dst, token):
     """The app uploads a video as parts (resumable, each its own file): <job>/video.json = {name, size, sha256, parts: [paths]}.
-    Download the parts, join them into dst and check size and sha256."""
-    import hashlib
+    Download the parts, join them into dst and check size and sha256.
+    15 Dec: the app saves a long take as several short videos; video.json then has "videos": [{name, size, sha256, parts}, ...].
+    Each is fetched and checked the same way, then ffmpeg joins them in order without re-encoding."""
     from huggingface_hub import hf_hub_download
     m = json.load(open(hf_hub_download(repo, manifest_path, repo_type='dataset', token=token, local_dir='inbox_dl')))
+    if not m.get('videos'): return join_parts(repo, m, dst, token)
+    seg = []
+    for k, v in enumerate(m['videos']): seg.append(f'{dst}.seg{k:03d}.mp4'); join_parts(repo, v, seg[-1], token)
+    join_segments(seg, dst); print('joined', len(seg), 'files of one take,', os.path.getsize(dst) >> 20, 'MB', flush=True)
+    return m
+
+
+def join_segments(seg, dst):
+    """Video files of one take -> one MP4, streams copied (no quality lost); the files are removed. Stops if frames went missing."""
+    import shutil
+    if not (shutil.which('ffmpeg') and shutil.which('ffprobe')): subprocess.run('sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg', shell=True, check=True, stdout=subprocess.DEVNULL)
+    def frames(f):
+        r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', f], capture_output=True, text=True)
+        return int(r.stdout.strip().strip(',') or 0)
+    want = sum(frames(f) for f in seg); lst = f'{dst}.txt'
+    open(lst, 'w').writelines(f"file '{os.path.abspath(f)}'\n" for f in seg)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-map', '0:v:0', '-c', 'copy', '-f', 'mp4', dst], check=True)
+    got = frames(dst); assert want and got == want, f'joining the take lost frames ({got} of {want})'
+    for f in seg + [lst]: os.remove(f)
+
+
+def join_parts(repo, m, dst, token):
+    import hashlib
+    from huggingface_hub import hf_hub_download
     h = hashlib.sha256(); n = 0
     with open(dst, 'wb') as out:
         for p in m['parts']:
@@ -72,7 +97,7 @@ def run_settings(api, repo, job, cfg):
     files = api.list_repo_files(repo, repo_type='dataset')
     video = f'{job}/video.json' if f'{job}/video.json' in files else next((f for f in files if f.startswith(f'{job}/video.')), f'{job}/video.mp4')
     p = cfg['presets'][name]
-    return dict(n=1, collect=False, source=f'hf:{repo}:{video}', kernel=cfg['kernel'], env=p['env'], dl3dv_res='images_2',
+    return dict(n=1, collect=False, runner_env=p.get('runner_env', {}), source=f'hf:{repo}:{video}', kernel=cfg['kernel'], env=p['env'], dl3dv_res='images_2',
                 preset=name, scene=f'inbox job {job}')
 
 

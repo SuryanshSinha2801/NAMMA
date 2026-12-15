@@ -1,0 +1,35 @@
+# Free check before renting a GPU for final/rent_fix.py: on the same system as the rented machine (Ubuntu 22.04, Python 3.10), do
+# the packages of NVIDIA Fixer install beside gsplat and import, up to the point where a GPU is needed?
+# Spends nothing, publishes nothing.
+name: rentfix-smoke
+on:
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: colab/real_scenes/final }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.10' }
+      - run: |
+          pip install -q --upgrade pip
+          pip install -q torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
+          echo "torch==2.7.1" > pin.txt
+          pip install -q -c pin.txt ninja gsplat==1.5.3 tyro "torchmetrics[image]" tensorboard tensorly scikit-learn "imageio[ffmpeg]" pyyaml matplotlib splines plyfile scikit-image opencv-python-headless viser
+          pip install -q --no-deps "git+https://github.com/rmbrualla/pycolmap@cc7ea4b7301720ac29287dbe450952511b32125e"
+      - name: NVIDIA Fixer
+        env: { PIP_CONSTRAINT: /home/runner/work/NAMMA/NAMMA/pin.txt }
+        run: |
+          cat > s.py <<'PY'
+          import json, os, subprocess, sys, numpy as np, cv2; C = 'colab/real_scenes/final'; sys.path.insert(0, C); import fix_workers; R = '/tmp/w'; os.makedirs(R); ok = {}
+          cv2.imwrite('t.jpg', cv2.GaussianBlur(np.random.randint(0, 255, (811, 1440, 3), np.uint8), (0, 0), 9)); json.dump(['t.jpg', 't.jpg'], open('l.json', 'w'))
+          py, ev = fix_workers.env('fixer', R); r = subprocess.run([py, f'{C}/fix_workers.py', 'fixer-setup', R + '/fx', C + '/fixer_shim'], env=ev, capture_output=True, text=True); print(r.stdout[-1500:], r.stderr[-1500:]); ok['fixer_setup'] = r.returncode == 0
+          r = subprocess.run([py, f'{C}/fix_workers.py', 'fixer', R + '/fx', C + '/fixer_shim'], env=ev, capture_output=True, text=True, stdin=subprocess.DEVNULL); print(r.stdout[-700:], r.stderr[-3500:])
+          last = (r.stderr.strip().splitlines() or [''])[-1]; ok['fixer_reaches_gpu'] = r.returncode == 0 or any(k in last for k in ('CUDA', 'NVIDIA driver'))      # no GPU here: that is as far as it can go
+          r = subprocess.run([sys.executable, '-c', 'import torch, numpy, gsplat, torchmetrics, plyfile; from torchmetrics.image.lpip import LearnedPerceptualImagePatchSimilarity; print(torch.__version__, numpy.__version__)'], capture_output=True, text=True)
+          print(r.stdout, r.stderr[-800:]); ok['main_env_untouched'] = r.returncode == 0
+          print('SMOKE', ok); sys.exit(0 if all(ok.values()) else 1)
+          PY
+          python s.py

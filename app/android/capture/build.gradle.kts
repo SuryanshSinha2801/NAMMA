@@ -12,7 +12,7 @@ android {
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0.$versionCode"
-        manifestPlaceholders["appLabel"] = "NAMMA Capture"
+        manifestPlaceholders["appLabel"] = "namma-latest"   // owner, 14 Dec
     }
     // CI signs with one key kept in the private HF dataset (KEYSTORE / KEYSTORE_PASS), so a new build installs over the old one
     val ks = System.getenv("KEYSTORE")

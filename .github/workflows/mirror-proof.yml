@@ -1,0 +1,35 @@
+# Proof of the mirror fix (final/mirror.py) on Mirror-NeRF's real rooms: v3/mirror_proof_gh.py -> Kaggle final/mirror_proof.py.
+# Start: change "n" in colab/real_scenes/v3/MIRRORPROOF.json and push to round3/finale (or run by hand). "account": first |
+# second | third (the Kaggle account; it waits while that account has another job running). Results: private HF dataset.
+name: mirror-proof
+on:
+  push:
+    branches: [round3/finale]
+    paths: [colab/real_scenes/v3/MIRRORPROOF.json]
+  workflow_dispatch:
+concurrency:
+  group: mirror-proof
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/v3
+            colab/real_scenes/final
+            tests/v3
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install -q kaggle==2.2.5 six huggingface_hub gdown==5.2.0 numpy pytest
+      - name: Mirror maths tests first
+        run: python -m pytest -q --confcutdir=tests/v3 tests/v3/test_mirror.py -p no:cacheprovider -k "not ply"
+      - id: acct
+        run: echo "account=$(python -c "import json;print(json.load(open('colab/real_scenes/v3/MIRRORPROOF.json')).get('account','first'))")" >> "$GITHUB_OUTPUT"
+      - name: Proof
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          KAGGLE_API_TOKEN: ${{ steps.acct.outputs.account == 'third' && secrets.KAGGLE_TOKEN_BACKUP2 || (steps.acct.outputs.account == 'second' && secrets.KAGGLE_TOKEN_BACKUP || (secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN)) }}
+        run: python colab/real_scenes/v3/mirror_proof_gh.py

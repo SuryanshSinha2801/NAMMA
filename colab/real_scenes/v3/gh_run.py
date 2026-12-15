@@ -102,8 +102,9 @@ else:
 
         if os.environ.get('INBOX_JOB'):
             job = os.environ['INBOX_JOB']
-        elif manifest_name.endswith('.json'):
-            job = os.path.splitext(manifest_name)[0]
+        elif manifest_name.endswith('.json') and '/' not in path_.strip('/'):        # 15 Dec: only a top-level <job>.json; for
+            job = os.path.splitext(manifest_name)[0]                                # <job>/video.json the job is the folder (it
+                                                                                    # was 'video': every app job shared namma-in-video)
         else:
             job = path_.strip('/').split('/')[0]
 
@@ -165,7 +166,10 @@ else:
             rc, st = kg('datasets', 'status', cds, check=False)
             if rc or not st.strip().lower().endswith('ready'):
                 os.makedirs('clip_in', exist_ok=True)
-                shutil.move(hf_hub_download(repo_, path_, repo_type='dataset', token=os.environ.get('INBOX_HF_TOKEN') or os.environ.get('HF_TOKEN'), local_dir='clip_dl'), 'clip_in/video.mp4')
+                tok_ = os.environ.get('INBOX_HF_TOKEN') or os.environ.get('HF_TOKEN')
+                if path_.endswith('.json'):                                                   # the Capture app's upload in parts (add a room)
+                    import inbox; inbox.assemble(repo_, path_, 'clip_in/video.mp4', tok_)
+                else: shutil.move(hf_hub_download(repo_, path_, repo_type='dataset', token=tok_, local_dir='clip_dl'), 'clip_in/video.mp4')
                 say('clip', f"{os.path.getsize('clip_in/video.mp4') / 1e6:.0f} MB")
                 json.dump(dict(title=cds.split('/')[1], id=cds, licenses=[dict(name='other')]), open('clip_in/dataset-metadata.json', 'w'))
                 say(kg('datasets', 'create', '-p', 'clip_in', '-q')[1][-200:]); kaggle_io.wait_ready(cds, say)
@@ -227,6 +231,14 @@ else:
         if src.startswith(('reuse:', 'patch:')):
             assert f'{FROM}/{src[6:]}' != KID, 'reuse/patch: the job must not overwrite the run it starts from (use another kernel name)'
             meta['kernel_sources'].append(f'{FROM}/{src[6:]}')
+        # 14 Dec: the repo is private now, so the job can no longer `git clone` it. The code it needs (colab/real_scenes/final,
+        # v3, scripts: ~3 MB) goes with each run as a private Kaggle dataset <account>/namma-code; run.py unpacks it.
+        try:
+            os.makedirs('codepack', exist_ok=True)
+            subprocess.run('git archive --format=tar HEAD colab/real_scenes/final colab/real_scenes/v3 scripts | gzip -9 > codepack/code.pack', shell=True, check=True)
+            kaggle_io.push_dataset('codepack', f'{KU}/namma-code', 'namma-code', f'code {os.environ.get("GITHUB_SHA", "")[:8]}', say)
+            meta['dataset_sources'] = list(meta.get('dataset_sources') or []) + [f'{KU}/namma-code']
+        except Exception as e: say('code pack failed (the job will try git clone):', type(e).__name__, str(e)[:160])
         fetch = None
         if not cfg.get('attach'):                 # 12 Dec: attached inputs keep a GPU job queued for hours; the job fetches them
             fetch = kaggle_io.links(meta.get('dataset_sources') or [], meta.get('kernel_sources') or [], say, TOKENS)   # itself instead

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive, noai, noimageai">
+<title>NAMMA · Link check</title>
+<style>
+:root{--bg:#0d0d0f;--card:#17171b;--line:#2a2a31;--txt:#f2f2f4;--dim:#9a9aa3;--ok:#2fbf71;--warn:#e7a33b;--bad:#e5484d;--acc:#f08a24}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+#v{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.top{position:fixed;left:0;right:0;top:0;padding:max(14px,env(safe-area-inset-top)) 16px 10px;background:linear-gradient(#000c,#0000)}
+.top b{font-size:12px;letter-spacing:.12em;color:var(--acc)}.top div{font-size:14px;color:var(--dim);margin-top:2px}
+.card{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.st{display:flex;align-items:center;gap:12px}.dot{width:16px;height:16px;border-radius:50%;background:var(--dim);flex:none;transition:background .3s}
+.big{font-size:20px;font-weight:650}.sub{color:var(--dim);font-size:14px;margin-top:6px}
+.bar{display:flex;gap:6px;margin-top:12px}.bar i{flex:1;height:8px;border-radius:4px;background:var(--line)}
+.bar i.y{background:var(--ok)}.bar i.n{background:var(--bad)}.bar i.w{background:var(--warn)}
+.row{display:flex;gap:8px;margin-top:14px}button,label.btn{flex:1;min-height:48px;border-radius:12px;border:1px solid var(--line);background:#222228;color:var(--txt);font:inherit;font-weight:600;display:flex;align-items:center;justify-content:center;cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#111}
+.ok .dot{background:var(--ok)}.weak .dot{background:var(--warn)}.no .dot{background:var(--bad)}
+#tips{margin:10px 0 0;padding-left:18px;color:var(--dim);font-size:14px;display:none}.no #tips{display:block}
+</style></head><body>
+<video id="v" playsinline muted autoplay></video>
+<div class="top"><b>NAMMA · LINK CHECK</b><div>Before filming a new room: stand where the new video will start and check it is linked to the building.</div></div>
+<div class="card" id="card">
+  <div class="st"><span class="dot"></span><div><div class="big" id="big">Starting…</div><div class="sub" id="sub"></div></div></div>
+  <div class="bar" id="bar"><i></i><i></i><i></i><i></i><i></i></div>
+  <ul id="tips"><li>Step back into the part already filmed, 3–5 m before the doorway.</li><li>Point at something unique: a sign, a switch board, the door frame.</li><li>Same lights as the first video; hold still for a second.</li></ul>
+  <div class="row"><button class="pri" id="go">Start checking</button><label class="btn">Use a photo<input id="file" type="file" accept="image/*" hidden></label></div>
+</div>
+<script type="module">
+// 14 Dec. The add-a-room SOP needs the new video to begin where the old one already saw (docs/CAPTURE_GUIDE.md). This page asks
+// the venue's location server (scripts/ar/serve_ar.py --run, hloc against the existing camera map) where each camera picture
+// was taken. 3 of the last 5 placed, agreeing within 0.5 m => "linked": the new video can start here. Works in any phone browser
+// (plain camera, no AR needed); the lens is unknown, so the server estimates it ('K=auto').
+const $ = (id) => document.getElementById(id), card = $('card'), hp = new URLSearchParams(location.hash.slice(1)), qp = new URLSearchParams(location.search);
+let SERVER = (qp.get('server') || hp.get('s') || '').replace(/\/+$/, ''), KEY = hp.get('k') || '', pois = [], hist = [], busy = false, running = false, stream = null;
+const set = (cls, big, sub) => { card.className = 'card ' + cls; $('big').textContent = big; $('sub').textContent = sub || ''; };
+const draw = () => [...$('bar').children].forEach((el, i) => { const h = hist[hist.length - 5 + i]; el.className = !h ? '' : h.ok ? 'y' : h.busy ? 'w' : 'n'; });
+async function boot() {
+  if (!SERVER) { try { const r = await fetch('./ar_server.json', { cache: 'no-store' }); if (r.ok) { const j = await r.json(); SERVER = String(j.server || '').replace(/\/+$/, ''); KEY = j.key || KEY; } } catch (e) { } }
+  for (const f of ['pois.json', 'pois_ai.json']) { try { const r = await fetch('./' + f); if (r.ok) { const d = await r.json(); const a = Array.isArray(d) ? d : d.pois || []; for (const p of a) if (p && p.pos && !pois.find((q) => q.id === p.id)) pois.push(p); } } catch (e) { } }
+  if (!SERVER) return set('no', 'No location server', 'The venue server is not running. Start it (ar-hloc workflow, mode serve), then reload.');
+  try { const r = await fetch(SERVER + '/health'); if (!r.ok) throw 0; set('', 'Ready', 'Tap Start checking and point the phone the way the new video will start.'); }
+  catch (e) { set('no', 'Server not reachable', 'Check the phone has internet; the server may still be starting.'); }
+}
+function verdict() {
+  const last = hist.slice(-5), ok = last.filter((h) => h.ok);
+  const near = (c) => { let b = null, d = 1e9; for (const p of pois) { const e = Math.hypot(p.pos[0] - c[0], p.pos[2] - c[2]); if (e < d) { d = e; b = p; } } return b ? `${d.toFixed(1)} m from ${b.name}` : ''; };
+  if (ok.length >= 3) {
+    const c = ok.map((h) => h.c), m = [0, 1, 2].map((k) => c.reduce((s, x) => s + x[k], 0) / c.length);
+    const spread = Math.max(...c.map((x) => Math.hypot(x[0] - m[0], x[2] - m[2])));
+    if (spread <= 0.5) { navigator.vibrate?.(80); return set('ok', 'Linked to the building', `${ok.length} of the last ${last.length} pictures placed (${Math.round(ok.reduce((s, h) => s + h.inl, 0) / ok.length)} matches each)${near(m) ? ' · ' + near(m) : ''}. Start the new video from here.`); }
+    return set('weak', 'Placed, but not steady', 'Hold the phone still for a second.');
+  }
+  if (ok.length) return set('weak', 'Partly linked', `${ok.length} of the last ${last.length} pictures placed. Keep pointing at the part already filmed.`);
+  if (last.length >= 3) return set('no', 'Not linked here', 'The building map does not recognise this view.');
+  set('', 'Checking…', `${last.length} picture${last.length === 1 ? '' : 's'} sent`);
+}
+async function send(blob) {
+  busy = true; const fd = new FormData(); fd.append('image', blob, 'q.jpg'); fd.append('K', 'auto');
+  try {
+    const r = await fetch(SERVER + '/locate', { method: 'POST', body: fd, headers: KEY ? { 'x-namma-key': KEY } : {} });
+    if (r.status === 429) hist.push({ ok: false, busy: true });
+    else if (r.ok) { const j = await r.json(), T = j.T_w2c, R = [0, 1, 2].map((i) => T[i].slice(0, 3)), t = [0, 1, 2].map((i) => T[i][3]);
+      hist.push({ ok: true, inl: j.inliers || 0, c: [0, 1, 2].map((k) => -(R[0][k] * t[0] + R[1][k] * t[1] + R[2][k] * t[2])) }); }   // camera centre = -R^T t
+    else hist.push({ ok: false });
+  } catch (e) { hist.push({ ok: false }); }
+  busy = false; hist = hist.slice(-20); draw(); verdict();
+}
+function grab() {
+  const v = $('v'); if (!v.videoWidth) return null; const f = 640 / Math.max(v.videoWidth, v.videoHeight), c = document.createElement('canvas');
+  c.width = Math.round(v.videoWidth * f); c.height = Math.round(v.videoHeight * f); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+}
+async function loop() { while (running) { if (!busy) { const b = await grab(); if (b) send(b); } await new Promise((r) => setTimeout(r, 700)); } }
+$('go').onclick = async () => {
+  if (running) { running = false; $('go').textContent = 'Start checking'; stream?.getTracks().forEach((t) => t.stop()); return; }
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false }); $('v').srcObject = stream; }
+  catch (e) { return set('no', 'No camera', 'Allow the camera, or use "Use a photo".'); }
+  running = true; hist = []; draw(); $('go').textContent = 'Stop'; set('', 'Checking…', 'Point at the part already filmed.'); loop();
+};
+$('file').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const img = await createImageBitmap(f), s = 640 / Math.max(img.width, img.height), c = document.createElement('canvas');
+  c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  set('', 'Checking photo…'); c.toBlob((b) => send(b), 'image/jpeg', 0.85); e.target.value = ''; };
+if (qp.get("test") === "1") window.nmSend = send;   // the browser test drives it without a camera
+boot();
+</script></body></html>

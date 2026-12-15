@@ -94,7 +94,10 @@
 /*NM_AR_CORE*/
 /*NM_POI_CORE*/
 const $ = (id) => document.getElementById(id), qp = new URLSearchParams(location.search), hp = new URLSearchParams(location.hash.slice(1));
-const DEMO = qp.get('demo') === '1', CHECK = !DEMO && qp.get('check') === '1', OPER = !DEMO && qp.get('operator') === '1', SERVER = (qp.get('server') || '').replace(/\/+$/, ''), KEY = hp.get('k') || '';
+const DEMO = qp.get('demo') === '1', CHECK = !DEMO && qp.get('check') === '1', OPER = !DEMO && qp.get('operator') === '1';
+let SERVER = (qp.get('server') || hp.get('s') || '').replace(/\/+$/, ''), KEY = hp.get('k') || '';
+// 14 Dec: the look-around lock's location server (scripts/ar/serve_ar.py --run, hloc) leaves its address beside the tour
+if (!SERVER && !DEMO) { try { const r = await fetch('./ar_server.json', { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j && j.server) { SERVER = String(j.server).replace(/\/+$/, ''); KEY = j.key || ''; } } } catch (e) { } }
 const LANG = (qp.get('lang') || document.documentElement.lang || 'en').toLowerCase().startsWith('hi') ? 'hi' : 'en'; document.documentElement.lang = LANG;
 // Every word a visitor reads or hears. Operator and check screens are English only.
 const TXT = { en: { h1: 'AR guide', whereTo: 'Where do you want to go?', search: 'Search places', noPlaces: 'This tour has no places yet. Add places in the 3D tour first.', noMatch: 'No place matches. Try another word.',
@@ -111,7 +114,7 @@ const TXT = { en: { h1: 'AR guide', whereTo: 'Where do you want to go?', search:
     left: 'Turn left', right: 'Turn right', inleft: 'Turn left in {m} m', inright: 'Turn right in {m} m', sayinleft: 'In {m} metres, turn left', sayinright: 'In {m} metres, turn right', straight: 'Go straight', back: 'Turn around', backSub: 'The route is behind you',
     togo: '{m} m left · {t}', lost: 'Look around slowly', lostSub: 'The phone lost its place. The line comes back by itself.', replan: 'Route updated', noWay: 'No walkable way found from here. Showing the straight line.',
     arrived: 'You have arrived', arrivedSub: '{name} is here.', sayArrived: 'You have arrived at {name}.', sayStart: '{m} metres to {name}.', show3d: 'Show me in 3D', another: 'Another place', choose: 'Choose a place', exit: 'Exit',
-    restart: 'Tracking restarted. Mark the two points again.', ended: 'AR ended.', demo: 'Demo: not your real position', demoSub: 'Demo: not your real position. The walk on the screen is made up, so this can be shown anywhere.', fail: 'AR could not start: {e}', usePics: 'Use the picture lock' },
+    lookLock: 'Look around slowly: it locks by itself', restart: 'Tracking restarted. Mark the two points again.', ended: 'AR ended.', demo: 'Demo: not your real position', demoSub: 'Demo: not your real position. The walk on the screen is made up, so this can be shown anywhere.', fail: 'AR could not start: {e}', usePics: 'Use the picture lock' },
   hi: { h1: 'एआर गाइड', whereTo: 'आप कहाँ जाना चाहते हैं?', search: 'जगह खोजें', noPlaces: 'इस टूर में अभी कोई जगह नहीं है।', noMatch: 'कोई जगह नहीं मिली। दूसरा शब्द आज़माएँ।',
     noAr: 'इस डिवाइस पर एआर नहीं चलता', noArSub: 'इसके लिए एंड्रॉइड फ़ोन पर क्रोम चाहिए। रास्ता आप 3D टूर में देख सकते हैं।', see3d: 'रास्ता 3D में दिखाएँ', open3d: '3D टूर खोलें',
     standQ: 'आप कहाँ खड़े हैं?', standSub: 'फ़र्श के दो बिंदु चुनें जो आपको यहाँ से दिखते हैं। कैमरे से आप दोनों पर निशान लगाएँगे।', apart: '{m} मीटर दूर', best: 'सबसे अच्छा', short: 'छोटे रास्तों के लिए',
@@ -126,7 +129,7 @@ const TXT = { en: { h1: 'AR guide', whereTo: 'Where do you want to go?', search:
     left: 'बाएँ मुड़ें', right: 'दाएँ मुड़ें', inleft: '{m} मीटर में बाएँ मुड़ें', inright: '{m} मीटर में दाएँ मुड़ें', sayinleft: '{m} मीटर बाद बाएँ मुड़ें', sayinright: '{m} मीटर बाद दाएँ मुड़ें', straight: 'सीधे चलें', back: 'पीछे मुड़ें', backSub: 'रास्ता आपके पीछे है',
     togo: '{m} मीटर बाकी · {t}', lost: 'धीरे-धीरे चारों ओर देखें', lostSub: 'फ़ोन अपनी जगह भूल गया। रेखा अपने आप लौट आएगी।', replan: 'नया रास्ता', noWay: 'यहाँ से चलने का रास्ता नहीं मिला। सीधी रेखा दिखा रहे हैं।',
     arrived: 'आप पहुँच गए', arrivedSub: '{name} यहीं है।', sayArrived: 'आप {name} पहुँच गए।', sayStart: '{name} तक {m} मीटर।', show3d: '3D में दिखाएँ', another: 'दूसरी जगह', choose: 'जगह चुनें', exit: 'बंद करें',
-    restart: 'ट्रैकिंग फिर शुरू हुई। दोनों बिंदुओं पर फिर निशान लगाएँ।', ended: 'एआर बंद हुआ।', demo: 'डेमो: यह आपकी असली जगह नहीं है', demoSub: 'डेमो: यह आपकी असली जगह नहीं है। स्क्रीन पर चलना बनावटी है, इसलिए इसे कहीं भी दिखाया जा सकता है।', fail: 'एआर शुरू नहीं हो सका: {e}', usePics: 'तस्वीरों वाला लॉक लें' } };
+    lookLock: 'धीरे-धीरे चारों ओर देखें: यह अपने आप जुड़ जाएगा', restart: 'ट्रैकिंग फिर शुरू हुई। दोनों बिंदुओं पर फिर निशान लगाएँ।', ended: 'एआर बंद हुआ।', demo: 'डेमो: यह आपकी असली जगह नहीं है', demoSub: 'डेमो: यह आपकी असली जगह नहीं है। स्क्रीन पर चलना बनावटी है, इसलिए इसे कहीं भी दिखाया जा सकता है।', fail: 'एआर शुरू नहीं हो सका: {e}', usePics: 'तस्वीरों वाला लॉक लें' } };
 const tr = (k, v = {}) => (TXT[LANG][k] ?? TXT.en[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '');
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const show = (id, on, how = 'flex') => { $(id).style.display = on ? how : 'none'; }, sec = (id) => ['s-load', 's-dest', 's-where'].forEach((s) => $(s).classList.toggle('on', s === id));
@@ -269,6 +272,15 @@ function tryLock() { const L = fromTwoPoints(pair.a, pair.b, taps[0], taps[1], {
   if (!L.ok) { const v = { m: L.real.toFixed(2), t: L.tour.toFixed(2) }; buzz([60, 60, 60]); if (CHECK) logAdd(`lock refused (${L.why}): ${pairName(pair)}, plan ${v.t} m, tapped ${v.m} m`);
     card(tr('eTitle'), tr({ close: 'eClose', distance: 'eDist', level: 'eLevel', outside: 'eOut' }[L.why], v), null, { text: tr('again'), go: () => toLock() }); taps = []; lockUi(); return; }
   setJoin(L, 'two taps'); }
+// 14 Dec: drift. The phone's own tracking slowly drifts from the scan; the newest pictures (silent re-checks every 15 s) say where
+// the scan now sits. Taken only when at least 3 of the last 6 agree within 12 cm, and blended in by halves so nothing jumps.
+let lastGrab = 0;
+function drift() { const N = solve(fixes.slice(-6)); if (!N || N.used < 3 || N.cm > 12) return;
+  const d = Math.hypot(N.t[0] - J.t[0], N.t[2] - J.t[2]) + 3 * Math.abs(Math.atan2(Math.sin(N.yaw - J.yaw), Math.cos(N.yaw - J.yaw)));   // at 3 m
+  if (d < 0.08) return;
+  const yaw = J.yaw + 0.5 * Math.atan2(Math.sin(N.yaw - J.yaw), Math.cos(N.yaw - J.yaw));
+  J = { yaw, s: J.s, t: [0, 1, 2].map((k) => J.t[k] + 0.5 * (N.t[k] - J.t[k])) }; R = P = null;
+  if (CHECK) logAdd(`re-check moved the scan ${(d * 100).toFixed(0)} cm (half taken)`); }
 function setJoin(L, how) { J = { yaw: L.yaw, s: L.s, t: L.t }; tLock = performance.now(); lockInfo = L; phase = 'guide'; R = P = null; spoken = new Set(); chkPairs = taps.length === 2 ? [{ tour: pair.a, xr: taps[0] }, { tour: pair.b, xr: taps[1] }] : [];
   hudMode(); card(null); buzz(60); say(tr('sayLocked')); flashS = tr('locked'); flashT = performance.now() + 2500; $('dstN').textContent = dest ? dest.name : tr('choose'); $('dstS').textContent = '';
   if (CHECK && L.worth) { const w = L.worth; logAdd(`lock (${how}) ${((tLock - t0) / 1000).toFixed(1)} s after the camera opened, ${((tTap[1] - tTap[0]) / 1000).toFixed(1)} s between the marks · ${pairName(pair)}: plan ${L.tour.toFixed(2)} m, tapped ${L.real.toFixed(2)} m · scale ${L.s.toFixed(3)} (${SCALE ? 'from anchors.json' : L.clamped ? 'measured ' + L.ratio.toFixed(3) + ', clamped' : 'measured'}) · expect ${w.cm.toFixed(0)} cm at 10 m (19 of 20 within ${w.cm95.toFixed(0)} cm)`);
@@ -370,6 +382,7 @@ async function start(demoRun) { if (!demoRun && !pair) return; if (synth) try { 
         const blob = await new Promise((res) => c2.toBlob(res, 'image/jpeg', 0.88)), k = snap.w / cam.width, fd = new FormData(); fd.append('image', blob, 'frame.jpg'); fd.append('K', JSON.stringify([[K0[0][0] * k, 0, K0[0][2] * k], [0, K0[1][1] * k, K0[1][2] * k], [0, 0, 1]]));
         const r = await fetch(SERVER + '/locate', { method: 'POST', body: fd, headers: { 'x-namma-key': KEY } }); if (!r.ok) throw new Error('server ' + r.status);
         fixes.push(fix((await r.json()).T_w2c, viewCm, tm)); if (fixes.length > 60) fixes.shift(); Jsrv = solve(fixes);
+        if (phase === 'guide' && J) drift();
       } catch (e) { await new Promise((r) => setTimeout(r, 3000)); } finally { busy = false; } }; }
   session.requestAnimationFrame(function loop(tm, frame) { if (!session) return; session.requestAnimationFrame(loop); lastTm = tm;
     gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -380,14 +393,15 @@ async function start(demoRun) { if (!demoRun && !pair) return; if (synth) try { 
     hit = null; if (!lost && hitSrc) { const hr = frame.getHitTestResults(hitSrc), hp = hr.length ? hr[0].getPose(space) : null;
       if (hp) { const m = hp.transform.matrix; hit = { m, p: [m[12], m[13], m[14]], floor: m[5] > 0.94 && m[13] < me[1] - 0.5 };   // level, and well below the phone: the floor, not a wall or a table top
         if (hit.floor) { hits.push({ t: tm, p: hit.p }); if (hits.length > 30) hits.shift(); } } }
-    if (grab && !busy && view.camera && !lost && phase === 'lock') grab(view, tm);
+    if (grab && !busy && view.camera && !lost && (phase === 'lock' || (phase === 'guide' && tm - lastGrab > 15000))) { lastGrab = tm; grab(view, tm); }   // guide: a silent re-check every 15 s
     if (demoRun && !lost) demoTick(tm, true);
     const proj = view.projectionMatrix, viewInv = view.transform.inverse.matrix; pt.begin(proj, viewInv, layer.getViewport(view));
     const aiming = !demoRun && (phase === 'lock' || (CHECK && J));
     if (aiming && hit) { pt.tris(RING, hit.floor ? [...ACC, 0.95] : [0.7, 0.7, 0.7, 0.6], hit.m); pt.tris(DOT, [1, 1, 1, 0.95], hit.m); }
     if (phase === 'lock') { for (const p of taps) pt.tris(ring(p[0], p[1] + 0.005, p[2], 0, 0.05, 20), [0.5, 0.78, 1, 0.9]);
       if (!lost) { const n = taps.length, live = n === 1 && hit && hit.floor ? tr('soFar', { m: Math.hypot(hit.p[0] - taps[0][0], hit.p[2] - taps[0][2]).toFixed(2), t: ((SCALE || 1) * pair.sep).toFixed(2) }) : '';
-        chip('aim', tr('pt', { n: Math.min(2, n + 1) }) + ' · ' + pairName(pair), performance.now() < flashT ? flashS : !hit ? tr('findFloor') : !hit.floor ? tr('aimFloor') : live || tr('aim', { what: pointName(pair, Math.min(1, n)) })); }
+        chip('aim', (SERVER && !n ? tr('lookLock') + ' · ' : '') + tr('pt', { n: Math.min(2, n + 1) }) + ' · ' + pairName(pair), performance.now() < flashT ? flashS : !hit ? tr('findFloor') : !hit.floor ? tr('aimFloor') : live || tr('aim', { what: pointName(pair, Math.min(1, n)) })); }
+      if (Jsrv && Jsrv.used >= 3 && Jsrv.cm <= 12 && !taps.length) { setJoin({ ...Jsrv, worth: null }, 'pictures'); return; }   // 14 Dec: look-around lock, no tap
       if (Jsrv && Jsrv.used >= 3 && $('card').style.display !== 'flex') card(tr('usePics'), `${Jsrv.used} of ${Jsrv.of} pictures agree within ${Jsrv.cm.toFixed(0)} cm`, null, { text: tr('usePics'), go: () => { taps = []; setJoin({ ...Jsrv, worth: null }, 'pictures'); } });
       return; }
     guideFrame(pt, tm, proj, viewInv);

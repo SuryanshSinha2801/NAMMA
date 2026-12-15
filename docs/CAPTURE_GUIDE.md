@@ -25,7 +25,7 @@ Phone: battery above 80 %, 10 GB free, flight mode with Wi-Fi off while filming 
 |---|---|
 | **Phone sideways (landscape), slightly angled, 0.5x ultra-wide lens** (0.6x on some Android) | More of the room in every frame: tracking is far more robust; wide lenses forgive shake |
 | **Clean the lens** | A smudge makes every frame soft |
-| **Fast shutter, 1/500 s or faster; accept ISO noise** | Splats rebuild exactly what they see: blur spreads through the whole model, noise barely matters. Rolling-shutter wobble also drops |
+| **Shutter 1/100 s (one pulse of 50 Hz lights); never faster under room lights** | 15 Dec: at 1/500 s dark bands crawled through the video. Daylight only: faster is fine. Turn slowly (4 s for a quarter turn), 1/100 s smears more |
 | **Lock exposure and focus** (iPhone: long-press until "AE/AF LOCK"; Android: Pro mode) | 22 Oct: the same white wall was brighter/darker on different passes and that broke the camera check |
 | **HDR off, "super steady"/action stabilisation off, 4K at 30 fps, highest bitrate (HEVC)** | HDR and heavy stabilisation change the image between frames; matching gets worse |
 | **Lights on, doors as they should be shown, nobody walking through** | Moving things and people break matching and leave ghosts |
@@ -62,6 +62,20 @@ stopping in the frame; walk hallways on the way.
 Upload the video to Kaggle as a new **private** dataset (kaggle.com -> Datasets -> New dataset -> drop the video; any name, e.g.
 `namma-room-2026-10-26`) and tell Claude the name. Claude starts the run (`colab/real_scenes/v3/RUN.json`, source
 `kaggle:anasrazy/<name>`) and sends the tour link after checking it.
+
+## Add a room (or a wing, or a floor) to a finished model
+Measured 13-14 Dec: the family room was added to the finished kitchen this way; 400/400 frames placed, 55 frames shared through
+the doorway, the kitchen unchanged, one tour. Two station clips that shared only ~3 s of an exit could NOT be joined.
+1. **Same phone, same lens, same video settings and the same lights** as the first video (exposure and focus locked).
+2. **Start inside the part that is already built**, 3-5 m before the doorway, and film 5-10 s there with the doorway and
+   something unique in view (a sign, a switch board). This is what places the new video: it must see what the old one saw.
+3. **Walk slowly through the doorway into the new room**, then film the new room with the usual three loops.
+4. **End by walking back out through the same doorway** into the built part for 3-5 s.
+5. **One new video per room or wing.** For a new floor, start on the landing or stair of the built floor.
+6. Send it. The job places the new frames into the existing camera map (old cameras held fixed) and stops instead of
+   publishing if fewer than 70 % of the new frames are placed, fewer than 10 frames link through the doorway, or the path jumps.
+   Only the new room and the doorway are trained; the rest of the building, its places and routes stay as they were.
+7. Open the joined tour, walk through the doorway both ways, and check the floor plan shows both rooms connected.
 
 ## One spot came out badly: re-film only that spot
 If the tour shows one bad corner (blurred, a hole, floating specks, or something moved), you do not film the whole floor again.

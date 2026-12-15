@@ -9,8 +9,8 @@ import kotlin.math.sqrt
 class Coach(private val cooldownMs: Long = 6_000) {
     enum class Cue(val text: String) {
         TURN("Turn slower"),
-        FLOOR("Aim higher: keep the floor out"),
-        CEILING("Aim lower: eye level"),
+        FLOOR("Aim higher: too much floor"),
+        CEILING("Aim lower: too much ceiling"),
         BLUR("Slow down: the picture is blurry"),
         DARK("Too dark: switch more lights on"),
         LIGHTS("Keep the same lights"),
@@ -35,7 +35,7 @@ class Coach(private val cooldownMs: Long = 6_000) {
         lastSaid[c] = t; counts[c] = (counts[c] ?: 0) + 1; return c
     }
 
-    /** Angular rate in rad/s (any axes). Over 35 deg/s for half a second = turning too fast (a quarter turn should take 3 s). */
+    /** Angular rate in rad/s (any axes). Over 25 deg/s for half a second = turning too fast (a quarter turn should take 4 s). */
     fun gyro(tMs: Long, wx: Float, wy: Float, wz: Float): Cue? {
         val deg = Math.toDegrees(sqrt((wx * wx + wy * wy + wz * wz).toDouble()))
         val dt = if (lastGyroT == 0L) 0.0 else (tMs - lastGyroT) / 1000.0; lastGyroT = tMs
@@ -67,7 +67,7 @@ class Coach(private val cooldownMs: Long = 6_000) {
     }
 
     companion object {
-        const val TURN_MAX = 35.0
+        const val TURN_MAX = 25.0                              // 15 Dec, was 35: the shutter is 1/100 s now, so turning smears more
         const val PAN_DEG = 15.0
         const val FLOOR_DEG = 25.0
         const val CEILING_DEG = 30.0

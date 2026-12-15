@@ -138,3 +138,47 @@ def test_take_apart_gets_the_room_back_from_a_published_file(tmp_path):
     rep, chk = collide.rebuild(str(tour), say=lambda *a: None)
     assert chk['ok'] and rep['open_freed_m'] == 4.0 and os.path.exists(tour / 'collision_check.json') and os.path.exists(tour / 'nav.json')
     assert json.load(open(tour / 'collision.json'))['rule'] == 'seen'
+
+
+def test_low_floor_patches_go_so_the_slab_is_the_only_floor():
+    """15 Dec (owner: the avatar vibrates walking on the floor): the room mesh's floor lies in patches 3-15 cm above the slab;
+    they go, so the walker stands on one flat floor. A sofa (taller than a step) and the bin stay."""
+    rng = np.random.RandomState(0); tiles = []
+    for x in np.arange(0.5, 5.5, 0.3):
+        for z in np.arange(0.5, 3.5, 0.3):
+            h = rng.uniform(0.03, 0.12); t = trimesh.Trimesh([[x, h, z], [x + 0.2, h + 0.02, z], [x, h, z + 0.2]], [[0, 1, 2]], process=False); tiles.append(t)
+    sofa = trimesh.creation.box(extents=(1.6, 0.45, 0.8)); sofa.apply_translation([3.0, 0.225, 3.4])
+    mesh = trimesh.util.concatenate([room(), sofa] + tiles)
+    m, rep = build(walls=None, mesh=mesh)                                               # no plan walls: their boxes stand on the floor by design
+    assert rep['floor_faces'] >= len(tiles)
+    p = navgrid.sample_triangles(np.asarray(m.triangles, float), 0.04)
+    inside = (p[:, 0] > 0.3) & (p[:, 0] < 5.7) & (p[:, 2] > 0.3) & (p[:, 2] < 2.9)
+    assert not ((p[:, 1] > 0.005) & (p[:, 1] < 0.15) & inside & ~((np.abs(p[:, 0] - 5.5) < 0.2) & (np.abs(p[:, 2] - 0.5) < 0.2))).any()
+    assert solid_at(m, 3.0, 3.4, y=0.45, r=0.1)                                         # the sofa's seat is still there to stand on
+    assert solid_at(m, 5.5, 0.5, y=0.3, r=0.16)                                         # the bin too (its sides are 12.5 cm out)
+
+
+def test_a_marked_mirror_is_solid_glass_and_the_fake_room_behind_it_goes():
+    """15 Dec (owner: "in 3dgs people get inside it"): 3DGS makes a mirror a hole in the wall with a blurry room behind it, so the
+    room mesh has an opening there and stuff beyond. Marked, the glass is solid down to the floor and that stuff is cut; the
+    real walls around it stay."""
+    east = [panel(6, 0, 6, 1.5), panel(6, 2.5, 6, 4), panel(6, 1.5, 6, 2.5, y0=1.8), panel(6, 1.5, 6, 2.5, y1=0.5)]   # mirror: z 1.5-2.5, y 0.5-1.8
+    fake = panel(6.4, 1.6, 6.4, 2.4, y0=0.7, y1=1.6)                                     # the room "in" the mirror
+    mesh = trimesh.util.concatenate([panel(0, 0, 6, 0), panel(6, 4, 0, 4), fake] + east)
+    mir = [dict(corners=[[6, 0.5, 1.5], [6, 0.5, 2.5], [6, 1.8, 2.5], [6, 1.8, 1.5]], inside=[3, 1.4, 2])]
+    m0, rep0 = build(walls=None, mesh=mesh)
+    assert solid_at(m0, 6.4, 2.0) and not solid_at(m0, 6.0, 2.0, r=0.04)                  # unmarked: a hole you can walk through
+    parts, rep = collide.assemble(LO, HI, None, mesh, PATH, H, say=lambda *a: None, mirrors=mir); m = trimesh.util.concatenate(parts)
+    assert rep['mirrors'] == 1 and rep['mirror_faces'] >= len(fake.faces)
+    assert not solid_at(m, 6.4, 2.0)                                                      # the fake room is gone
+    assert solid_at(m, 6.02, 2.0) and solid_at(m, 6.02, 2.0, y=0.25)                       # the glass, and below it to the floor
+    assert solid_at(m, 6.0, 0.8) and solid_at(m, 6.0, 3.2)                                 # the real wall beside it is untouched
+    p = navgrid.sample_triangles(np.asarray(m.triangles, float), 0.04)
+    assert not ((p[:, 0] > 6.1) & (p[:, 0] < 6.5) & (np.abs(p[:, 2] - 2.0) < 0.35) & (p[:, 1] > 0.6)).any()
+
+
+def test_mirrors_of_reads_only_good_marks(tmp_path):
+    good = dict(id='m1', corners=[[6, 0.5, 1.5], [6, 0.5, 2.5], [6, 1.8, 2.5], [6, 1.8, 1.5]], inside=[3, 1.4, 2])
+    (tmp_path / 'pois.json').write_text(json.dumps(dict(pois=[], mirrors=[good, dict(id='x', corners=[[1, 2, 3]], inside=[0, 0, 0]), None, 'm'])))
+    assert collide.mirrors_of(str(tmp_path)) == [dict(corners=good['corners'], inside=good['inside'])]
+    assert collide.mirrors_of(str(tmp_path / 'nothing')) == []

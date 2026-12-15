@@ -1,23 +1,23 @@
 {
- "n": 12,
+ "n": 15,
  "backend": "kaggle",
- "source": "dl3dv-video:d961728dc5b54ceb70018b4d433041737a51957ebe9f90747097b777c0879f73",
- "kernel": "namma-room1b",
+ "account": "third",
+ "source": "hf:anasrazy/namma-inbox:20261116-132659-2f21/video.json",
+ "kernel": "namma-bake",
  "only_if_idle": true,
  "env": {
   "NAMMA_REF": "round3/finale",
   "FAST": "1",
   "FAST_DEPS": "1",
+  "NFRAMES": "auto",
   "LONG": "1440",
   "OBJECTS": "1",
-  "FAST_STEPS": "15000",
-  "FAST_CAP": "1000000",
-  "FAST_KIND": "fbg+res0.5_0.6+dense",
-  "NFRAMES": "400",
-  "VIDEO_FROM": "640",
-  "VIDEO_TO": "790"
+  "FAST_FRAMES": "420",
+  "FAST_SPV": "77",
+  "QA_COLOUR_BAKE": "1",
+  "VARIANTS": "[[\"full\", 28000, 1500000, \"fbg+dense+prior\"], [\"challenger\", 28000, 1500000, \"nobg+dense+prior\"]]"
  },
- "scene": "add-a-room proof, room 1 (13 Dec, docs/ROOMS_PLAN.md): the KITCHEN of the house video (~10:40-13:10, ending in the hall); room 2 = the family room (~12:58-15:30) added to it. The first 5 min (office, bedroom) were badly filmed (owner, 13 Dec)",
- "how": "set n to a new number and push to round3/finale: .github/workflows/big.yml -> gh_run.py -> Kaggle (backend kaggle: second account, KAGGLE_TOKEN_BACKUP) or Modal (backend modal: MODAL_TOKEN_ID / MODAL_TOKEN_SECRET) -> v3/run.py",
- "note": "one video, one model (owner, 13 Dec); piece 1 is FASTRUN n 12 (IMG_5012 alone); then splatreg joins them (join.yml). | two-video test, rerun (13 Dec): the first run joined both videos into one camera solve (68/68 frames, one piece) but the model failed (14.76 dB): only 68 frames for a 16 m concourse (fast preset: 3.3 frames per second of walking) and the dense start found no frame agreeing with its 7.6 k points, so training started sparse. Now 150 frames (7.4 per second, the switch room's 6). Pass: one piece, held-out score well above 14.76 dB, the tour walks from the first video's area into the second's. | two-"
+ "scene": "run 21 (owner 15 Dec, on run 19's tour: 'score maybe high but walls are weird now, colors are weird'): run 19 again on the switch room's own app upload (third Kaggle account), with the QA step's one-map colour correction (final/colour_bake.py: one affine colour map fitted on TRAINING views, baked into the splats, kept only if held-out plain PSNR rises >= 0.1 dB) and the view-dependent colour measure (view_colour_rms) for both models",
+ "how": "Expect: full (grid) keeps clean walls and gains part of its 26.87 -> 29.98 gap from the bake; challenger (no grid) shows a much higher view_colour_rms (the sheen) and is refused by run.py's new rule (> 1.25x full's) even if its score is higher. Judge by: plain held-out PSNR, 1280 raw, LPIPS, view_colour_rms, and the tour's spot 5 wall by eye against run 7 and run 19.",
+ "note": "run 21. Run 19 (same video): grid 26.87 plain / 29.98 fair, no grid 30.68 plain with sheen and blotches off the path."
 }

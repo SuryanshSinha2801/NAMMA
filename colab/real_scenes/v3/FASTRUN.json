@@ -1,27 +1,22 @@
 {
- "n": 16,
+ "n": 20,
  "backend": "kaggle",
- "source": "patch:namma-room1c",
- "kernel": "namma-room2b",
+ "source": "dl3dv-video:d961728dc5b54ceb70018b4d433041737a51957ebe9f90747097b777c0879f73",
+ "kernel": "namma-nogrid2",
  "only_if_idle": true,
  "env": {
   "NAMMA_REF": "round3/finale",
   "FAST": "1",
   "FAST_DEPS": "1",
   "LONG": "1440",
-  "PATCH_KIND": "room",
-  "ROOM_ID": "r2",
-  "ROOM_FRAMES": "400",
-  "VIDEO_FROM": "778",
-  "VIDEO_TO": "930",
-  "PATCH_STEPS": "15000",
-  "PATCH_GROW_EVERY": "200",
-  "PATCH_HOLD": "8",
-  "PATCH_MAX_NEW": "1000000",
-  "ROOM_DENSE": "1",
-  "DENSE_EVERY": "2"
+  "OBJECTS": "1",
+  "NFRAMES": "400",
+  "VIDEO_FROM": "640",
+  "VIDEO_TO": "790",
+  "FAST_SPV": "77",
+  "VARIANTS": "[[\"full\", 28000, 1500000, \"fbg+dense+prior\"], [\"challenger\", 28000, 1500000, \"nobg+dense+prior\"]]"
  },
- "scene": "add-a-room proof, room 2 again (14 Dec): the family room onto the kitchen (run 20261213-1555) with a dense start from the new room's own frames and a normal budget (15k steps, up to 1 M new splats). First try: 22.51 dB (kitchen as a normal run 27.50)",
- "note": "piece 1 again (13 Dec): with 150 frames IMG_5012 alone placed only 4 frames (camera solve; focal came out 134 px, clearly wrong). The joint run with 68 frames for both videos placed all 68, so wider spacing between frames is what solved; now 50 frames for 14 s. | one video, one model (owner, 13 Dec); piece 2 is BIGRUN n 9 (IMG_5013 alone); then splatreg joins them (join.yml). | run 11 (12 Dec): the spot fix again, changed after run 10 (which healed the hole but retrained 94 % of the room and made the old walk's views of the spot 3.9 dB worse). Now: a short clip (the 8 % of the video around the spot, about 22 s, PATCH_CLIP_PAD 0.01), the region limited to t",
- "clip": "kaggle:namma-dl3dv-d961728dc5-video"
+ "scene": "recipe test, second scene (15 Dec): run 19 again (colour grid vs none, run 7's quality recipe, two models side by side) on the KITCHEN of the house test video (DL3DV, run 14's clip 640-790 s, 400 frames): another camera, not filmed with our app's exposure lock, where a colour grid should help most",
+ "how": "Same as run 19: same frames, cameras and held-out views for both; judged on the tour's picture (plain held-out PSNR, LPIPS, heldout_psnr_1280_raw). The challenger ships only if plain >= full + 0.2 dB with LPIPS not worse.",
+ "note": "run 20. Run 19 (switch room): no grid 30.68 plain / 30.41 at 1280 raw / LPIPS 0.105 vs grid 26.87 / 26.73 / 0.106."
 }

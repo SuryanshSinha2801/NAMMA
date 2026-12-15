@@ -84,6 +84,9 @@ class HlocLocator:
         self.rec = pycolmap.Reconstruction(str(self.run / 'sparse' / '0'))
         self.name_to_id = {im.name: i for i, im in self.rec.images.items()}
         self.loc = QueryLocalizer(self.rec, {'estimation': {'ransac': {'max_error': 12}}})
+        # 14 Dec: a phone browser camera (getUserMedia) gives no focal length: guess it and let PnP estimate and refine it
+        self.loc_f = QueryLocalizer(self.rec, {'estimation': {'ransac': {'max_error': 12}, 'estimate_focal_length': True},
+                                               'refinement': {'refine_focal_length': True, 'refine_extra_params': False}})
         self.s, self.R, self.t, self.info = room_similarity(str(self.run), examples)
         self.info.update(retrieval=g, top_k=top_k, min_inliers=min_inliers, map_images=len(self.name_to_id), device=self.dev)
         self.tmp = Path(tempfile.mkdtemp(prefix='hloc_q_'))
@@ -104,8 +107,13 @@ class HlocLocator:
         ids = [self.name_to_id[l.split()[1]] for l in open(pr) if len(l.split()) == 2 and l.split()[1] in self.name_to_id]
         from PIL import Image
         w, h = Image.open(q / name).size
-        cam = pycolmap.Camera(model='PINHOLE', width=w, height=h, params=[K[0][0], K[1][1], K[0][2], K[1][2]])
-        r, _ = pose_from_cluster(self.loc, name, cam, ids, qf, qm)
+        if K is None:                                                              # unknown lens: guess, then estimate
+            cam = pycolmap.Camera(model='SIMPLE_PINHOLE', width=w, height=h, params=[0.8 * max(w, h), w / 2, h / 2])
+            try: r, _ = pose_from_cluster(self.loc_f, name, cam, ids, qf, qm)
+            except Exception: r, _ = pose_from_cluster(self.loc, name, cam, ids, qf, qm)   # older pycolmap: fixed guess
+        else:
+            cam = pycolmap.Camera(model='PINHOLE', width=w, height=h, params=[K[0][0], K[1][1], K[0][2], K[1][2]])
+            r, _ = pose_from_cluster(self.loc, name, cam, ids, qf, qm)
         if r is None: return None, 0
         n = int(r['num_inliers']); M = np.eye(4); M[:3] = np.asarray(r['cam_from_world'].matrix())
         return (M if n >= self.min_inl else None), n
@@ -143,11 +151,60 @@ def held_out_test(L, n=40, gap=3):
     return rep
 
 
+def leave_out_test(L, n=40, gap=1, long=640, quality=85, auto_k=False):
+    """The honest version (14 Dec): the tested frames and their +-gap neighbours are taken OUT of the map, the map's points and
+    cameras re-adjusted without them (pycolmap bundle adjustment), and phone-like copies of the frames (long side 640 px, JPEG 85,
+    like the AR page sends) located against that smaller map. Error against each frame's pose in the full map, in room metres."""
+    import pycolmap
+    from PIL import Image
+    from hloc.localize_sfm import QueryLocalizer
+    names = sorted(L.name_to_id); pick = np.linspace(gap + 1, len(names) - gap - 2, min(n, len(names))).astype(int)
+    out_names = {names[j] for i in pick for j in range(i - gap, i + gap + 1)}
+    full = L.rec; truth = {}
+    for i in pick:
+        im = full.images[L.name_to_id[names[i]]]; g = im.cam_from_world; g = g() if callable(g) else g
+        G = np.eye(4); G[:3] = np.asarray(g.matrix()); truth[names[i]] = (G, full.cameras[im.camera_id])
+    rec = pycolmap.Reconstruction(str(L.run / 'sparse' / '0'))
+    for nm in out_names:
+        iid = next(k for k, v in rec.images.items() if v.name == nm)
+        try: rec.deregister_frame(rec.images[iid].frame_id)
+        except AttributeError: rec.deregister_image(iid)
+    for pid in [pid for pid, p in rec.points3D.items() if p.track.length() < 2]: rec.delete_point3D(pid)
+    ba = 'none'
+    try: pycolmap.bundle_adjustment(rec, pycolmap.BundleAdjustmentOptions()); ba = 'done'
+    except Exception as e: ba = f'failed: {type(e).__name__} {str(e)[:80]}'
+    keep = sorted(nm for nm in names if nm not in out_names)
+    reg = {v.name: v for v in rec.images.values() if v.name in keep}
+    cen = lambda im: (lambda g: -np.asarray(g.matrix())[:3, :3].T @ np.asarray(g.matrix())[:3, 3])(im.cam_from_world() if callable(im.cam_from_world) else im.cam_from_world)
+    a = np.array([cen(reg[nm]) for nm in keep]); b = np.array([cen(full.images[L.name_to_id[nm]]) for nm in keep])
+    s2, R2, t2 = umeyama(a, b)                                                     # small map -> full map (BA may move the frame)
+    L.rec, L.loc = rec, QueryLocalizer(rec, {'estimation': {'ransac': {'max_error': 12}}})
+    L.name_to_id = {v.name: k for k, v in rec.images.items() if v.name in keep}
+    rows = []
+    for nm, (G, cam) in truth.items():
+        src = Image.open(L.run / 'images' / nm).convert('RGB'); f = long / max(src.size)
+        q = L.tmp / 'phone.jpg'; src.resize((round(src.size[0] * f), round(src.size[1] * f)), Image.LANCZOS).save(q, quality=quality)
+        K = cam.calibration_matrix().copy(); K[:2] *= f
+        t0 = time.time(); cfw, inl = L.raw_pose(q, None if auto_k else K, exclude=out_names); dt = time.time() - t0
+        if cfw is None: rows.append(dict(frame=nm, ok=False, inliers=inl, s=round(dt, 2))); continue
+        c2w = np.linalg.inv(cfw); M = np.eye(4); M[:3, :3] = s2 * R2 @ c2w[:3, :3] / s2; M[:3, 3] = s2 * R2 @ c2w[:3, 3] + t2
+        A, B = np.linalg.inv(L.to_room(np.linalg.inv(M))), np.linalg.inv(L.to_room(G))
+        dp = float(np.linalg.norm(A[:3, 3] - B[:3, 3])); da = float(np.degrees(np.arccos(np.clip((np.trace(A[:3, :3].T @ B[:3, :3]) - 1) / 2, -1, 1))))
+        rows.append(dict(frame=nm, ok=True, inliers=inl, cm=round(dp * 100, 1), deg=round(da, 2), s=round(dt, 2)))
+    ok = [o for o in rows if o['ok']]; cm = np.array([o['cm'] for o in ok]); dg = np.array([o['deg'] for o in ok])
+    q = lambda x, p: round(float(np.percentile(x, p)), 1) if len(x) else None
+    return dict(kind='leave-out', lens='estimated' if auto_k else 'known', frames_removed=len(out_names), map_left=len(keep), bundle_adjustment=ba, phone_px=long, jpeg=quality,
+                tested=len(rows), located=len(ok), within_5cm_5deg=int(((cm <= 5) & (dg <= 5)).sum()), within_10cm_5deg=int(((cm <= 10) & (dg <= 5)).sum()),
+                within_25cm=int((cm <= 25).sum()), median_cm=q(cm, 50), p90_cm=q(cm, 90), median_deg=round(float(np.median(dg)), 2) if len(dg) else None,
+                seconds_median=round(float(np.median([o['s'] for o in rows])), 2), rows=rows)
+
+
 if __name__ == '__main__':
     import argparse
     ap = argparse.ArgumentParser(); ap.add_argument('run'); ap.add_argument('examples'); ap.add_argument('--test', type=int, default=40); ap.add_argument('--out')
-    a = ap.parse_args(); t0 = time.time(); L = HlocLocator(a.run, a.examples)
+    ap.add_argument('--leave-out', action='store_true'); ap.add_argument('--gap', type=int, default=1); ap.add_argument('--auto-k', action='store_true'); ap.add_argument('--top-k', type=int, default=8)
+    a = ap.parse_args(); t0 = time.time(); L = HlocLocator(a.run, a.examples, top_k=a.top_k)
     print('MAP', json.dumps(L.info), 'ready in', round(time.time() - t0, 1), 's', flush=True)
-    rep = held_out_test(L, a.test); rep['map'] = L.info
+    rep = leave_out_test(L, a.test, gap=a.gap, auto_k=a.auto_k) if a.leave_out else held_out_test(L, a.test); rep['map'] = L.info
     print('HLOC TEST', json.dumps({k: v for k, v in rep.items() if k != 'rows'}), flush=True)
     if a.out: json.dump(rep, open(a.out, 'w'), indent=1)

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="NAMMA Rec" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <link rel="icon" href="icon-192.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="stylesheet" href="style.css" />
+    <title>NAMMA recorder for iPhone</title>
+  </head>
+  <body>
+    <video id="video" playsinline muted autoplay></video>
+    <div id="gridlines" aria-hidden="true"></div>
+
+    <header id="top" class="glass"><b id="pass">Before you start</b><span id="timer" class="dim"></span></header>
+    <div id="cue" hidden></div>
+    <footer id="bottom" class="glass"><div id="tip"></div><div id="info" class="dim small"></div></footer>
+
+    <nav id="side">
+      <button id="pro-btn" class="secondary small" type="button">⚙ Pro</button>
+      <button id="lock" class="card" type="button">LOCK</button>
+      <button id="rec" class="warn" type="button">●  REC</button>
+      <button id="next" class="accent" type="button" hidden>Next ▶</button>
+      <button id="takes-btn" class="secondary small" type="button">Takes</button>
+    </nav>
+
+    <div id="rotate"><p>Turn the phone sideways<br /><span class="dim">NAMMA films in landscape</span></p></div>
+
+    <section id="checklist">
+      <div class="inner">
+        <h1>Before you film</h1>
+        <p class="dim">Tick each one. A room takes about 2 minutes, a flat about 3; up to 10 minutes per floor.</p>
+        <div id="checks"></div>
+        <p class="dim">While filming the app tells you what to do: three passes per room, and it warns you when you turn too fast,
+          aim at the floor, the picture blurs, or the light changes.</p>
+        <button id="ready" type="button">Ready</button>
+        <p class="dim small">Ready asks for the camera and motion sensors. Nothing leaves the phone unless you send it.</p>
+        <div id="install" class="note" hidden>
+          Install it like an app: tap <b>Share</b> <span aria-hidden="true">⎋</span> then <b>Add to Home Screen</b>. It then opens full screen and keeps the screen on while recording.
+          <button id="install-close" class="secondary small" type="button">OK</button>
+        </div>
+      </div>
+    </section>
+
+    <dialog id="check">
+      <h2 id="check-title"></h2>
+      <p id="check-say"></p>
+      <pre id="check-why" class="dim"></pre>
+      <label><span id="take-len" class="dim"></span><input id="take-name" type="text" autocomplete="off" /></label>
+      <div class="row"><button id="check-keep" type="button">Keep</button><button id="check-drop" class="secondary" type="button">Delete</button></div>
+    </dialog>
+
+    <dialog id="sheet">
+      <div class="sheet-head"><h2>Pro settings</h2><button id="sheet-close" class="secondary small" type="button">Done</button></div>
+      <div class="grid2">
+        <label>Preset<select id="preset"></select></label>
+        <div class="row"><button id="preset-save" class="secondary small" type="button">Save as preset</button>
+          <button id="preset-del" class="secondary small danger" type="button" hidden>Delete preset</button>
+          <button id="reset" class="secondary small" type="button">Back to NAMMA best</button></div>
+        <label>Lens<select id="lens"></select></label>
+        <label>Resolution<select id="res"><option value="4k">4K (3840×2160)</option><option value="1080p">1080p</option><option value="720p">720p</option></select></label>
+        <label>Frame rate<select id="fps"><option value="24">24 fps</option><option value="25">25 fps</option><option value="30">30 fps (NAMMA)</option><option value="60">60 fps</option></select></label>
+        <label>Codec<select id="codec"></select></label>
+        <label>Bitrate<select id="mbps"><option value="auto">Automatic (4K 60, 1080p 24 Mbps)</option><option>10</option><option>16</option><option>24</option><option>35</option><option>50</option><option>60</option><option>80</option><option>100</option></select></label>
+        <div><div class="k">Torch</div><label class="inline"><input id="torch" type="checkbox" /> On</label> <span id="torch-note" class="dim small"></span></div>
+        <div id="zoom-box" class="slider" data-label="Zoom" data-no="Not given to web pages on this iPhone: pick a lens instead"></div>
+        <div id="ev-box" class="slider" data-label="Brightness (EV)" data-no="Not given to web pages on this iPhone"></div>
+        <div id="temp-box" class="slider" data-label="Colour temperature" data-no="Not given to web pages on this iPhone (LOCK still fixes the colour)"></div>
+        <div id="iso-box" class="slider" data-label="ISO" data-no="Needs the native iPhone app (AVFoundation)"></div>
+        <div id="shutter-box" class="slider" data-label="Shutter" data-no="Needs the native iPhone app: NAMMA's 1/500 s fast shutter"></div>
+        <div id="focus-box" class="slider" data-label="Focus distance" data-no="Not given to web pages on this iPhone"></div>
+        <div><div class="k">Stabilisation</div><span class="dim">iOS decides for web pages (Android: on where available)</span></div>
+        <div><div class="k">Apple ProRes</div><span class="dim">Needs the native iPhone app (iPhone 13 Pro or later). Web pages can record HEVC or H.264 only.</span></div>
+        <label class="inline"><input id="voice" type="checkbox" /> Spoken cues</label>
+        <label class="inline"><input id="grid" type="checkbox" /> Grid lines</label>
+      </div>
+      <h3>What this iPhone lets the web app do</h3>
+      <table><tbody id="allowed"></tbody></table>
+      <h3 id="takes-box">Your takes</h3>
+      <p class="dim small">Kept on this phone until you delete them. "Save video to Photos" opens the share sheet: pick Save Video (Photos) or Save to Files.
+        "Send video + notes" sends the video and its meta.json (camera settings and the video check) to the NAMMA owner, e.g. by AirDrop or WhatsApp document.</p>
+      <ul id="takes-list" class="takes"></ul>
+      <p class="dim small">Made for NAMMA (Techfest IIT Bombay). Same guide, cues and video check as the NAMMA Android app.</p>
+    </dialog>
+
+    <script src="quality.js"></script>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

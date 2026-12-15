@@ -8,6 +8,8 @@ on:
     branches: [claude/wonderful-cori-i3fn41]
     paths: [app/android/**, .github/workflows/android-app.yml]
   workflow_dispatch:
+    inputs:
+      quick: {description: "true: skip the real-video calibration download (about 20 min); unit tests still run", default: "false"}
 concurrency:
   group: android-app
   cancel-in-progress: true
@@ -20,7 +22,7 @@ jobs:
     timeout-minutes: 45
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
-      GITHUB_TEST_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GITHUB_TEST_TOKEN: ${{ inputs.quick != 'true' && secrets.GITHUB_TOKEN || '' }}   # quick builds skip the GitHub API test
       UPLOAD_TEST_OUT: ${{ github.workspace }}/upload-test
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +42,7 @@ jobs:
           python-version: "3.11"
       - run: pip install -q huggingface_hub imageio-ffmpeg && ln -s "$(python -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg && ffmpeg -version | head -1
       - name: Real video for the video check (the hotel room that gave run 4) + worse copies
+        if: inputs.quick != 'true'
         env:
           QUALITY_DIR: ${{ github.workspace }}/quality
         run: |
@@ -69,6 +72,10 @@ jobs:
             ffmpeg -v error -y -ss 5 -t 25 -i full.mp4 -c copy e2e.mp4 && ls -la e2e.mp4
             echo "E2E_VIDEO=$PWD/e2e.mp4" >> "$GITHUB_ENV"
           fi
+      - name: A take in several files (as the app saves a long recording)
+        run: |
+          mkdir -p segments && for i in 01 02 03; do ffmpeg -v error -y -f lavfi -i "testsrc2=s=1280x720:r=30:d=1$i" -t 6 -c:v libx265 -x265-params log-level=error -tag:v hvc1 -pix_fmt yuv420p segments/part_$i.mp4; done; ls -la segments
+          echo "SEGMENTS_DIR=$PWD/segments" >> "$GITHUB_ENV"
       - name: Core tests (cues, video check on real video, real interrupted + resumed upload, GitHub calls)
         run: CORE_ONLY=1 gradle -p app/android :core:test --console=plain
       - name: The pipeline joins the uploaded parts back into the same file
@@ -80,6 +87,11 @@ jobs:
           inbox.assemble(repo, manifest, 'joined.mp4', os.environ['HF_TOKEN'])
           a = hashlib.sha256(open('joined.mp4', 'rb').read()).hexdigest(); b = hashlib.sha256(open(os.environ['UPLOAD_TEST_OUT'] + '/test.mp4', 'rb').read()).hexdigest()
           assert a == b == sha, (a, b, sha); print('joined file identical to the uploaded one:', os.path.getsize('joined.mp4'), 'bytes')
+          take = open(os.environ['UPLOAD_TEST_OUT'] + '/take.txt').read().split()
+          inbox.assemble(take[0], take[1], 'take.mp4', os.environ['HF_TOKEN'])                     # stops if one frame is missing
+          import subprocess
+          n = subprocess.run('ffprobe -v error -count_packets -select_streams v:0 -show_entries stream=nb_read_packets -of csv=p=0 take.mp4', shell=True, capture_output=True, text=True).stdout.strip()
+          assert n.strip(',') == '540', n; print('take of 3 files joined into one video:', n, 'frames')
           PY
       - name: Signing key (made once, kept in the private results dataset)
         run: |

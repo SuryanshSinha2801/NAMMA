@@ -105,6 +105,35 @@ def main(examples, data, result, out):
                    heldout_psnr_exposure_fair=r('cc_psnr'), heldout_ssim_exposure_fair=r('cc_ssim', 3),   # bilateral grid on: colour-matched
                    needle_fraction=round(needle, 3), flat_fraction=round(flat, 3), offpath_coverage=round(float(np.mean(alphas)), 3))
     metrics['pass'] = bool((metrics['heldout_psnr_exposure_fair'] or metrics['heldout_psnr'] or 0) >= 28 and needle < 0.1)
+    import colour_bake                                                                # 15 Dec: see final/colour_bake.py
+    metrics['view_colour_rms'] = colour_bake.view_colour_rms(s['shN'], s['opacities'])
+    if os.environ.get('QA_COLOUR_BAKE') == '1':
+        try:
+            def own_psnr():                                                           # every held-out view, plain, as the tour draws it
+                ps = []
+                for k in range(len(val)):
+                    d = vs[k]; g = d['image'].numpy().astype(np.float32) / 255
+                    im = render(C[val[k]], d['K'].numpy(), g.shape[1], g.shape[0])[0]
+                    ps.append(10 * np.log10(1 / max(float(((im - g) ** 2).mean()), 1e-10)))
+                return float(np.mean(ps))
+            ts = Dataset(p, split='train'); rng = np.random.RandomState(0); pairs = []
+            for k in np.linspace(0, len(ts) - 1, min(48, len(ts))).astype(int):      # TRAINING views only: the fit never sees held-out
+                d = ts[k]; g = d['image'].numpy().astype(np.float32) / 255
+                im, al = render(C[list(ts.indices)[k]], d['K'].numpy(), g.shape[1], g.shape[0])
+                pp = colour_bake.pick_pixels(im, al, g, 20000, rng)
+                if pp: pairs.append(pp)
+            A, b = colour_bake.fit(pairs); before = own_psnr()
+            old = (s['sh0'], s['shN']); s['sh0'], s['shN'] = colour_bake.apply(s['sh0'], s['shN'], A, b)
+            colors = torch.cat([s['sh0'], s['shN']], 1); after = own_psnr()
+            keep_bake = after >= before + 0.1
+            if not keep_bake: s['sh0'], s['shN'] = old; colors = torch.cat([s['sh0'], s['shN']], 1)
+            metrics['colour_bake'] = dict(A=np.round(A, 4).tolist(), b=np.round(b, 4).tolist(), fit_views=len(pairs),
+                                          psnr_before=round(before, 3), psnr_after=round(after, 3), kept=bool(keep_bake))
+            if keep_bake:
+                metrics['heldout_psnr_unbaked'] = metrics['heldout_psnr']; metrics['heldout_psnr'] = round(after, 2)
+                metrics['view_colour_rms'] = colour_bake.view_colour_rms(s['shN'], s['opacities'])
+            print('COLOUR BAKE', json.dumps(metrics['colour_bake']), flush=True)
+        except Exception as e: metrics['colour_bake_error'] = str(e)[:200]; print('colour bake skipped:', e, flush=True)
     # 14 Dec: the rivals' protocol, for a like-for-like number. Splats (Brush --max-resolution 1280, evaluate_gate3_heldout.py) and
     # Claudus score held-out frames at about 1280 px, raw (no colour match). Same held-out frames as above (every 8th, never
     # trained), the render made at 1280 on the long side and the real frame shrunk to it with a box filter (= cv2.INTER_AREA).
@@ -152,6 +181,9 @@ def main(examples, data, result, out):
                 patch_ply.write_ply({k: v[kt] for k, v in s.items() if k in ('means', 'sh0', 'shN', 'opacities', 'scales', 'quats')}, src)
             json.dump(metrics, open(f'{out}/metrics.json', 'w'), indent=1); print('FLOATERS', json.dumps(rep), flush=True)
         except Exception as e: print('floater filter skipped:', e, flush=True)
+    if src == ply[-1] and (metrics.get('colour_bake') or {}).get('kept'):            # 15 Dec: the baked colours, not the trainer's file
+        import patch_ply; src = f'{out}/model_baked.ply'
+        patch_ply.write_ply({k: v for k, v in s.items() if k in ('means', 'sh0', 'shN', 'opacities', 'scales', 'quats')}, src)
     to_splat.convert(src, f'{out}/model.splat', f'{out}/nav.json'); shutil.copy(src, f'{out}/model.ply')
     return metrics
 

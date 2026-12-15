@@ -30,17 +30,17 @@ def make_app(locate, key, info, origin='*', reports=os.path.join(HERE, 'ar_repor
     def health(): return dict(ready=True, **info)
 
     @app.post('/locate')
-    def where(image: UploadFile = File(...), K: str = Form(...), x_namma_key: str = Header(None)):
+    def where(image: UploadFile = File(...), K: str = Form('auto'), x_namma_key: str = Header(None)):
         check(x_namma_key); raw = image.file.read()
         if len(raw) > 4_000_000: raise HTTPException(413, 'picture too large')
-        k = np.array(json.loads(K), float)
-        if k.shape != (3, 3): raise HTTPException(400, 'K must be 3x3')
+        k = None if K == 'auto' else np.array(json.loads(K), float)            # 'auto': a browser camera with an unknown lens
+        if k is not None and k.shape != (3, 3): raise HTTPException(400, 'K must be 3x3 or auto')
         if not lock.acquire(blocking=False): raise HTTPException(429, 'busy with another picture')
         try:
             from PIL import Image
             t0 = time.time(); T = locate(np.asarray(Image.open(io.BytesIO(raw)).convert('RGB')), k)
             if T is None: raise HTTPException(422, 'not located')          # hloc: too few matches; the page just tries the next picture
-            return dict(T_w2c=np.asarray(T, float).round(6).tolist(), seconds=round(time.time() - t0, 2))
+            return dict(T_w2c=np.asarray(T, float).round(6).tolist(), seconds=round(time.time() - t0, 2), inliers=int(getattr(getattr(locate, '__self__', None), 'last_inliers', 0) or 0))
         finally: lock.release()
 
     @app.post('/report')
@@ -84,7 +84,13 @@ if __name__ == '__main__':
     app = make_app(locate, key, info, origin); public = f'http://127.0.0.1:{a.port}'
     if a.tunnel:
         sys.path.insert(0, os.path.join(HERE, '..')); import serve_render
-        _proc, url = serve_render.start_tunnel(a.port); public = url or public
+        url = None
+        for k in range(3):                       # 14 Dec: a quick tunnel that is slow to answer once published 127.0.0.1, which no
+            _proc, url = serve_render.start_tunnel(a.port)   # phone can reach; try again, and never publish a local address
+            if url: break
+            _proc.kill(); print(f'tunnel try {k + 1}: no public address yet', flush=True); time.sleep(10)
+        if not url: sys.exit('no public tunnel address after 3 tries: nothing published')
+        public = url
     if a.url_file: json.dump(dict(server=public, key=key), open(a.url_file, 'w'))
     link = f'{base}ar.html#s={public}&k={key}' if base else f'{public} key {key}'
     if a.url_file: print('server up; address and key written to', os.path.basename(a.url_file), flush=True)   # public CI logs: never the link

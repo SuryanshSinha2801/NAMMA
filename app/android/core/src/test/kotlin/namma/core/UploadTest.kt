@@ -42,6 +42,20 @@ class UploadTest {
         println("uploaded $job: ${video.length()} bytes in ${b.parts.size} parts, resumed after part 1")
     }
 
+    /** A long take: several video files, one job (15 Dec). SEGMENTS_DIR holds real MP4s made by the CI; it then joins them again. */
+    @Test fun takeOfSeveralFiles() {
+        val dir = System.getenv("SEGMENTS_DIR").orEmpty()
+        if (token.isEmpty() || dir.isEmpty()) { println("no SEGMENTS_DIR: several-file upload skipped"); return }
+        val hub = Hub(token); val repo = hub.ensureDataset("namma-inbox-test"); val videos = File(dir).listFiles()!!.filter { it.name.endsWith(".mp4") }.sortedBy { it.name }
+        val job = "test-" + Jobs.newId(); val state = File(out, "take.upload.json"); state.delete()
+        val a = Upload(videos, state, job, partSize = 64L shl 10); a.prepare(); assertTrue(a.parts.size > videos.size)
+        assertFalse(a.run(hub, repo, JSONObject().put("name", "take"), stop = { a.parts.count { it.done } >= 2 }))       // app closed in between
+        val b = Upload(videos, state, job, partSize = 64L shl 10); b.prepare(); assertEquals(2, b.parts.count { it.done })
+        assertTrue(b.run(hub, repo, JSONObject().put("name", "take").put("preset", Pipeline.PRESET))); assertEquals(b.total, b.sent)
+        File(out, "take.txt").writeText("$repo $job/video.json\n")
+        println("uploaded $job: ${videos.size} files, ${b.parts.size} parts, resumed after 2")
+    }
+
     @Test fun endToEndJob() {
         val path = System.getenv("E2E_VIDEO").orEmpty()
         if (token.isEmpty() || path.isEmpty()) { println("no E2E_VIDEO: end-to-end upload skipped"); return }

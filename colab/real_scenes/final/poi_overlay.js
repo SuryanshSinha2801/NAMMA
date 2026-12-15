@@ -16,13 +16,13 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 // nav0 = the grid as published; nav = the one routes use (nav0 with any test obstacles blocked out, see 'test obstacles')
 let nav = null, nav0 = null, navJ = null; { const j = await getJson('./nav.json'); if (j && j.grid && typeof DecompressionStream !== 'undefined') { try { nav = nav0 = await decodeNav(j); navJ = j; } catch (e) { console.warn('nav.json unreadable: no routes', e); } } }
 const live = await getJson('./pois.json'), DRAFT = 'nammaPois:' + location.pathname;
-let scale = scaleOf(live), checks = readChecks(live), fixes = readFixes(live); const M = (x) => x * scale.k;                 // metres shown = the model's x the taped scale (poi_core: accuracy)
+let scale = scaleOf(live), checks = readChecks(live), fixes = readFixes(live), mirrors = readMirrors(live); const M = (x) => x * scale.k;                 // metres shown = the model's x the taped scale (poi_core: accuracy)
 const index = new SpatialIndex(); let pois = [], dirty = false, base = (live && live.updated) || null, removed = (live && Array.isArray(live.removed) ? live.removed.filter((x) => typeof x === 'string') : []);
 obs.forEach((x) => { if (x.lo && x.hi) index.insert({ id: 'o:' + x.id, lo: x.lo, hi: x.hi, obj: x }); });
 { let list = readPois(live);
-  if (admin) { try { const d = JSON.parse(store.get(DRAFT) || 'null'); if (d && d.dirty && Array.isArray(d.pois)) { list = readPois(d); dirty = true; base = d.base || base; if (Array.isArray(d.removed)) removed = d.removed; scale = scaleOf(d); checks = readChecks(d); fixes = readFixes(d); } } catch (e) {} }   // unsaved edits survive a reload
+  if (admin) { try { const d = JSON.parse(store.get(DRAFT) || 'null'); if (d && d.dirty && Array.isArray(d.pois)) { list = readPois(d); dirty = true; base = d.base || base; if (Array.isArray(d.removed)) removed = d.removed; scale = scaleOf(d); checks = readChecks(d); fixes = readFixes(d); mirrors = readMirrors(d); } } catch (e) {} }   // unsaved edits survive a reload
   pois = list; pois.forEach((p) => index.insert({ id: p.id, pos: p.pos, poi: p })); }
-const keep = () => { if (admin) store.set(DRAFT, dirty ? JSON.stringify({ dirty: true, base, pois, removed, scale: scale.taped ? scale : undefined, checks, fixes }) : null); };
+const keep = () => { if (admin) store.set(DRAFT, dirty ? JSON.stringify({ dirty: true, base, pois, removed, scale: scale.taped ? scale : undefined, checks, fixes, mirrors }) : null); };
 const byId = (id) => pois.find((p) => p.id === id);
 let ring = null, qhits = new Set(), obstacles = [], gl = null;
 let ownWalk = 0;                                                                              // when the page itself last switched to walk mode                              // spatial search circle, its hits; test obstacles; the glide
@@ -437,7 +437,7 @@ const api = window.nammaPoi = { version: 1, admin, onArrive: [],
   nearest: (pos, max) => index.nearest(pos, max == null ? Infinity : max), within: (pos, r) => index.within(pos, r),
   pick: (sx, sy) => { const r = rayAt(sx, sy); return r ? index.rayPick(r.o, r.d, 30) : null; },
   measure: { on: setMeasure, tap: measureTap, state: () => ({ on: msOn, a: msA, b: msB, raw: msRaw(), shown: msRaw() == null ? null : M(msRaw()) }) }, accuracy: () => accuracy(scale, checks),
-  onChange: (fn) => { listeners.push(fn); }, route: () => (goal ? { goal, length: R ? R.len : null, points: R ? R.pts : null } : null), file: () => poisFile(pois, Date.now(), removed, { scale, checks, fixes }) };
+  onChange: (fn) => { listeners.push(fn); }, route: () => (goal ? { goal, length: R ? R.len : null, points: R ? R.pts : null } : null), file: () => poisFile(pois, Date.now(), removed, { scale, checks, fixes, mirrors }) };
 
 // ---- admin (?admin=1): drop / edit / move / delete, save to the live tour ----
 let panel = null;
@@ -461,11 +461,18 @@ if (admin) {
     <div class="sec"><b style="color:var(--nm-light)">Spots to re-film</b>
       <div class="st">Smudged, blurred or changed since filming? Paint over it, film a short clip there, send it: only what you painted is rebuilt.</div>
       <div class="r"><button class="nm-pill" id="nm-afix">Paint a bad area</button></div>
-      <div id="nm-apaint" style="display:none;flex-direction:column;gap:6px"><div class="st" id="nm-apst">Drag over the bad surface. Right-drag or the keys to look around.</div>
+      <div id="nm-apaint" style="display:none;flex-direction:column;gap:6px"><div class="st" id="nm-apst">Outline: click around the bad area, then click the first point again. Brush: click once to start, move over the surface, click again to stop.</div>
+        <div class="r" role="group" aria-label="Paint tool"><button class="nm-pill on" id="nm-aoutl" aria-pressed="true">Outline</button><button class="nm-pill" id="nm-abrush" aria-pressed="false">Brush</button></div>
         <div class="r" role="group" aria-label="Brush size"><button class="nm-pill" data-b="0.1">Small brush</button><button class="nm-pill" data-b="0.2">Medium</button><button class="nm-pill" data-b="0.4">Large</button></div>
-        <div class="r"><button class="nm-pill" id="nm-aerase" aria-pressed="false">Erase</button><button class="nm-pill" id="nm-apdone">Done painting</button></div></div>
+        <div class="r"><button class="nm-pill" id="nm-aerase" aria-pressed="false">Erase</button><button class="nm-pill" id="nm-aundo">Undo point</button><button class="nm-pill" id="nm-apdone">Done painting</button></div></div>
       <div class="list" id="nm-afixl"></div>
       <label id="nm-aghl" style="display:none">GitHub token, to start fixes (kept in this browser only)<input id="nm-agh" type="password" autocomplete="off" placeholder="github_pat_..."></label></div>
+    <div class="sec"><b style="color:var(--nm-light)">Mirrors</b>
+      <div class="st">3D shows a mirror as a blurry room behind the wall, and people can walk into it. Mark each mirror: the next rebuild puts the real room's reflection there and makes the glass solid.</div>
+      <div class="r"><button class="nm-pill" id="nm-amir">Mark a mirror</button></div>
+      <div id="nm-amirbar" style="display:none;flex-direction:column;gap:6px"><div class="st" id="nm-amirst">Click the 4 corners of the glass, on its frame (not on the reflection), then click the first corner again.</div>
+        <div class="r"><button class="nm-pill" id="nm-amirundo">Undo corner</button><button class="nm-pill" id="nm-amirx">Cancel</button></div></div>
+      <div class="list" id="nm-amirl"></div></div>
     <div class="sec"><b style="color:var(--nm-light)">Collision</b>
       <label style="flex-direction:row;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="nm-acol" style="width:auto;flex:none">Show what walk mode bumps into (objects and walls)</label>
       <div class="r"><button class="nm-pill" id="nm-aedit">Collision editor ↗</button></div>
@@ -518,11 +525,11 @@ if (admin) {
       if (Array.isArray(f.pts)) { b.title = 'Tap to paint more or erase'; b.textContent = f.pts.length ? `Area ${i + 1} · ${(2 * f.r * scale.k).toFixed(1)} m` : `Area ${i + 1} · not painted yet`; b.onclick = () => setPaint(f); }
       else { b.title = 'Tap to change the size'; b.textContent = `Spot ${i + 1} · ${fixSizeName(f.r)}`; b.onclick = () => { f.r = nextFixSize(f.r); dirty = true; keep(); mark(); fixList(); }; }
       const g = document.createElement('button'); g.className = 'nm-pill'; g.textContent = 'How to film'; g.onclick = () => fixCard(f);
-      const x = document.createElement('button'); x.className = 'nm-pill'; x.textContent = 'Done'; x.title = 'Remove this spot (fixed, or not needed)';
+      const x = document.createElement('button'); x.className = 'nm-pill'; x.textContent = 'Remove'; x.title = 'Remove this area (fixed, or not needed)';
       x.onclick = () => { fixes = fixes.filter((y) => y !== f); if (cardId === f.id) closeCard(); dirty = true; keep(); mark(); fixList(); };
       const sc = document.createElement('button'); sc.className = 'nm-pill'; const j = fixJobs[f.id], ready = j && !j.started && j.stage === 'uploaded';   // uploaded, not started
-      sc.textContent = ready ? 'Start fix' : j && j.started ? 'Send another clip' : 'Send clip';
-      sc.title = 'Send a short video of this spot: only this area is rebuilt, as a new copy of the tour';
+      sc.textContent = ready ? 'Start fix' : j && j.started ? 'Upload another video' : 'Upload video';
+      sc.title = 'Choose the short video you filmed of this area (How to film). It is uploaded, and only this area is rebuilt from it, as a new copy of the tour';
       sc.onclick = () => (ready ? startFix(f) : pickClip(f));
       x.onclick = ((rm) => () => { if (painting && painting.f === f) setPaint(null); rm(); })(x.onclick);
       row.append(b, g, sc, x); L.appendChild(row);
@@ -531,20 +538,30 @@ if (admin) {
   // paint a bad area (13 Dec, owner: "why circle, why not a brush to paint on that surface"): drag on the 3D view; each dab is the
   // surface under the pointer (the collision mesh, as the measure tool), kept half a brush apart (poi_core: paintAdd, paintErase).
   // The left button / one finger paints; right-drag and the keys still move the view. Only the painted surface is rebuilt.
-  let painting = null, brush = 0.2, erase = false, stroke = false, lastDab = 0, cur = null;
+  // 14 Dec (owner: "brush is not dragging with trackpad", "point click make frame"): two tools. OUTLINE (default): click points
+  // around the bad area; clicking the first point again (or Enter) fills it: the screen inside the outline is sampled and each
+  // sample's surface becomes a dab, the same data as the brush. BRUSH: a tap starts painting that follows the pointer with no
+  // button held (tap-to-click trackpads), another tap stops; a real drag still paints while held.
+  let painting = null, brush = 0.2, erase = false, stroke = false, lastDab = 0, cur = null, tool = 'outline', latch = false, down = null, outl = [];
   const paintBar = $('nm-apaint'), eraseBtn = $('nm-aerase');
+  const toolUi = () => { $('nm-aoutl').classList.toggle('on', tool === 'outline'); $('nm-aoutl').setAttribute('aria-pressed', tool === 'outline'); $('nm-abrush').classList.toggle('on', tool === 'brush'); $('nm-abrush').setAttribute('aria-pressed', tool === 'brush'); $('nm-aundo').style.display = tool === 'outline' ? '' : 'none'; };
+  $('nm-aoutl').onclick = () => { tool = 'outline'; latch = stroke = false; toolUi(); say('Click around the bad area; click the first point again to fill it.'); };
+  $('nm-abrush').onclick = () => { tool = 'brush'; outl = []; toolUi(); say('Click once to start painting, move over the surface, click again to stop.'); };
+  $('nm-aundo').onclick = () => { outl.pop(); };
   const brushUi = () => { paintBar.querySelectorAll('[data-b]').forEach((x) => x.classList.toggle('on', +x.dataset.b === brush)); eraseBtn.classList.toggle('on', erase); eraseBtn.setAttribute('aria-pressed', String(erase)); };
   paintBar.querySelectorAll('[data-b]').forEach((x) => { x.onclick = () => { brush = +x.dataset.b; brushUi(); }; });
   eraseBtn.onclick = () => { erase = !erase; brushUi(); };
   const setPaint = (f) => { const was = painting && painting.f; if (was && !was.pts.length) fixes = fixes.filter((y) => y !== was);   // an area left empty is dropped
     if (fixing) setFixing(false); if (placing) setPlacing(false);
-    painting = f ? { f } : null; erase = false; stroke = false; brushUi();
-    if (f) { const vs = window.viewer && window.viewer.state; try { if (vs && vs.cameraMode === 'anim') { vs.animationPaused = true; vs.cameraMode = 'fly'; } } catch (x) {} }   // the flythrough would move the surface under the brush paintBar.style.display = f ? 'flex' : 'none';
+    painting = f ? { f } : null; erase = false; stroke = latch = false; outl = []; brushUi(); toolUi();
+    document.body.classList.toggle('nm-painting', !!painting);   // 14 Dec: the photo strip and search stay away while painting (clicks land on the view)
+    if (f) { const vs = window.viewer && window.viewer.state; try { if (vs && vs.cameraMode === 'anim') { vs.animationPaused = true; vs.cameraMode = 'fly'; } } catch (x) {} }   // the flythrough would move the surface under the brush
+    paintBar.style.display = f ? 'flex' : 'none';
     fixBtn.classList.toggle('on', !!f); fixBtn.textContent = f ? 'Painting…' : 'Paint a bad area'; document.body.classList.toggle('nm-paint', !!f);
     if (cur) cur.style.display = 'none'; keep(); mark(); fixList();
-    if (f) say(f.pts.length ? 'Paint more, or Erase. Done painting when finished.' : 'Drag over the bad surface in the 3D view.');
-    else if (was && was.pts.length) say('Area kept in this browser (Save to the live tour keeps it for good). Film it (How to film), then Send clip.'); };
-  fixBtn.onclick = () => { if (painting) { setPaint(null); return; } const c = camC(), e = c && c.entity.getPosition(); const f = makePaint(e ? [e.x, e.y, e.z] : null, brush); fixes.push(f); setPaint(f); };
+    if (f) say(f.pts.length ? 'Outline or brush more, or Erase. Done painting when finished.' : 'Click around the bad area in the 3D view; click the first point again to fill it.');
+    else if (was && was.pts.length) say('Area kept in this browser (Save to the live tour keeps it for good). Film it (How to film), then Upload video.'); };
+  fixBtn.onclick = () => { if (mirroring) setMirror(false); if (painting) { setPaint(null); return; } const c = camC(), e = c && c.entity.getPosition(); const f = makePaint(e ? [e.x, e.y, e.z] : null, brush); fixes.push(f); setPaint(f); };
   $('nm-apdone').onclick = () => setPaint(null);
   const pickAt = (sx, sy) => { const r = rayAt(sx, sy); if (!r) return null; const p = surfaceAt(sx, sy); if (p) return p; const h = hitOfRay(r); return h.how === 'ahead' ? null : h.pos; };
   const showCur = (sx, sy, p) => { if (!cur) { cur = document.createElement('div'); cur.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:5;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.6)'; document.querySelector('.nm-ui').appendChild(cur); }
@@ -552,14 +569,86 @@ if (admin) {
     const rad = Math.max(4, Math.min(innerWidth / 2, Math.hypot(a[0] - b[0], a[1] - b[1]))), cv = view(), o = cv ? cv.getBoundingClientRect() : { left: 0, top: 0 };
     cur.style.display = 'block'; cur.style.borderColor = erase ? '#ff5a5a' : '#fff'; cur.style.width = cur.style.height = Math.round(2 * rad) + 'px';
     cur.style.transform = `translate(${Math.round(o.left + a[0] - rad)}px,${Math.round(o.top + a[1] - rad)}px)`; };
-  const dab = (e) => { const cv = e.target.getBoundingClientRect(), sx = e.clientX - cv.left, sy = e.clientY - cv.top, p = pickAt(sx, sy); showCur(sx, sy, p); if (!p || !stroke) return;
+  const dab = (e) => { const cv = e.target.getBoundingClientRect(), sx = e.clientX - cv.left, sy = e.clientY - cv.top, p = pickAt(sx, sy); showCur(sx, sy, p); if (!p || !(stroke || latch)) return;
     const f = painting.f, ch = erase ? paintErase(f, p, brush) > 0 : paintAdd(f, p, brush); if (ch) dirty = true; };
   const onCanvas = (e) => painting && e.target && e.target.tagName === 'CANVAS';
-  window.addEventListener('pointerdown', (e) => { if (!onCanvas(e) || e.button !== 0 || !e.isPrimary) return; e.stopPropagation(); e.preventDefault(); stroke = true; try { e.target.setPointerCapture(e.pointerId); } catch (x) {} dab(e); }, true);
-  window.addEventListener('pointermove', (e) => { if (!onCanvas(e)) return; if (stroke) { e.stopPropagation(); e.preventDefault(); } const t = performance.now(); if (t - lastDab < 25) return; lastDab = t; dab(e); }, true);
-  window.addEventListener('pointerup', (e) => { if (!stroke) return; stroke = false; e.stopPropagation(); keep(); mark(); fixList();
+  const inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+  // 14 Dec (owner: "if something is fully blank how will the outline help", "connect the dots"): the outline is filled as one
+  // sheet: a plane fitted through the clicked points, covered edge to edge with dabs half a brush apart, so the rebuilt region
+  // has no gaps even over a hole (the fix job grows new splats there from the new video's own 3D points). The brush grows with
+  // the area so a big outline stays within PAINT_MAX.
+  const fillOutline = () => { const f = painting && painting.f; if (!f || outl.length < 3) { say('Click at least 3 points around the area.'); return; }
+    const n0 = outl.length, c = [0, 1, 2].map((k) => outl.reduce((a, q) => a + q[k], 0) / n0), X = outl.map((q) => q.map((v, k) => v - c[k]));
+    const C = [0, 1, 2].map((i) => [0, 1, 2].map((j) => X.reduce((a, q) => a + q[i] * q[j], 0)));          // covariance -> plane by power iteration
+    const mul = (M, v) => M.map((r) => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]), nrm = (v) => { const L = Math.hypot(...v) || 1; return v.map((x) => x / L); };
+    let u = nrm([1, 0.3, 0.2]); for (let i = 0; i < 50; i++) u = nrm(mul(C, u));                        // first axis
+    let v = nrm([-u[1], u[0] + 0.1, 0.4]); for (let i = 0; i < 50; i++) { v = mul(C, v); const d = v[0] * u[0] + v[1] * u[1] + v[2] * u[2]; v = nrm(v.map((x, k) => x - d * u[k])); }   // second axis
+    const P = X.map((q) => [q[0] * u[0] + q[1] * u[1] + q[2] * u[2], q[0] * v[0] + q[1] * v[1] + q[2] * v[2]]);
+    let area = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) area += (P[j][0] + P[i][0]) * (P[j][1] - P[i][1]); area = Math.abs(area / 2);
+    const need = 2 * Math.sqrt(area / (PAINT_MAX - f.pts.length - 20 || 1)), b = [0.1, 0.2, 0.4].find((x) => x >= Math.max(brush, need)) || 0.4;
+    const st = b * 0.51, xs = P.map((q) => q[0]), ys = P.map((q) => q[1]); let n = 0;
+    for (let y = Math.min(...ys); y <= Math.max(...ys) + 1e-6; y += st) for (let x = Math.min(...xs); x <= Math.max(...xs) + 1e-6; x += st) {
+      if (!inPoly(x, y, P)) continue; const q = [0, 1, 2].map((k) => c[k] + x * u[k] + y * v[k]);
+      if (erase ? paintErase(f, q, b) > 0 : paintAdd(f, q, b)) n++; }
+    for (const q of outl) if (!erase && paintAdd(f, q, b)) n++;                                           // and the outline itself
+    outl = []; dirty = true; keep(); mark(); fixList();
+    say(n ? (erase ? `Removed ${n} patches.` : `Area filled edge to edge (${(area * scale.k * scale.k).toFixed(1)} m², ${f.pts.length} patches). Outline more, or Done painting.`) : 'Nothing filled: click points further apart.'); };
+  addEventListener('keydown', (e) => { if (!painting || tool !== 'outline') return; if (e.key === 'Enter') fillOutline(); else if (e.key === 'Backspace' && outl.length) { e.preventDefault(); outl.pop(); } });
+  window.addEventListener('pointerdown', (e) => { if (!onCanvas(e) || e.button !== 0 || !e.isPrimary) return; e.stopPropagation(); e.preventDefault();
+    if (tool === 'outline') { const cv = e.target.getBoundingClientRect(), sx = e.clientX - cv.left, sy = e.clientY - cv.top;
+      const a = outl.length >= 3 && project(outl[0][0], outl[0][1], outl[0][2]); if (a && Math.hypot(a[0] - sx, a[1] - sy) < 16) { fillOutline(); return; }
+      let p = pickAt(sx, sy);
+      if (!p && outl.length) { const r = rayAt(sx, sy), dd = outl.reduce((a, q) => a + Math.hypot(q[0] - r.o[0], q[1] - r.o[1], q[2] - r.o[2]), 0) / outl.length; p = r.d.map((x, k) => r.o[k] + x * dd); }   // empty air (a hole): at the depth of the other points
+      if (!p) { say('Start on a surface next to the bad area (its edge). Later points can be over the empty part.'); return; } outl.push(p);
+      say(outl.length < 3 ? `Point ${outl.length}. Keep clicking around the area.` : `Point ${outl.length}. Click the first point (or press Enter) to fill.`); return; }
+    if (latch) { latch = false; stroke = false; keep(); mark(); fixList(); say('Stopped. Click again to paint more.'); return; }
+    stroke = true; down = { x: e.clientX, y: e.clientY, t: performance.now() }; try { e.target.setPointerCapture(e.pointerId); } catch (x) {} dab(e); }, true);
+  window.addEventListener('pointermove', (e) => { if (!onCanvas(e)) return; if (tool === 'outline') { const cv = e.target.getBoundingClientRect(); outl.hover = [e.clientX - cv.left, e.clientY - cv.top]; return; }
+    if (stroke) { e.stopPropagation(); e.preventDefault(); } const t = performance.now(); if (t - lastDab < 25) return; lastDab = t; dab(e); }, true);
+  window.addEventListener('pointerup', (e) => { if (!stroke) return; e.stopPropagation();
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6 && performance.now() - down.t < 350) { latch = true; down = null; say('Painting: move over the surface. Click again to stop.'); return; }   // a tap: keep painting with no button held
+    stroke = false; down = null; keep(); mark(); fixList();
     const ev = window.viewer && window.viewer.events; if (ev) [0, 60, 400].forEach((ms) => setTimeout(() => { try { ev.fire('navigateCancel'); } catch (x) {} }, ms)); }, true);
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && painting) setPaint(null); });
+  // ---- mirrors (15 Dec, owner: "people get inside it and the 3dgs is bad there in mirror. marking with edit tool is fine"). Click
+  // the glass's corners on its frame; poi_core.mirrorFit checks the corners lie on one wall: a click that went through the glass
+  // lands in the fake room behind it and is taken back with a note. Saved with the places (key `mirrors`); final/mirror.py uses it.
+  let mirroring = null;                                                                  // corners clicked so far, while marking
+  const mirBtn = $('nm-amir'), mirBar = $('nm-amirbar'), mirSt = (t) => { $('nm-amirst').textContent = t; say(t); };
+  const mirList = () => { const L = $('nm-amirl'); L.textContent = '';
+    mirrors.forEach((m, i) => { const row = document.createElement('div'); row.className = 'r'; const f = mirrorFit(m.corners, m.inside);
+      const b = document.createElement('button'); b.className = 'nm-pill'; b.textContent = `Mirror ${i + 1} · ${f ? (f.area * scale.k * scale.k).toFixed(1) : '?'} m²`;
+      b.title = 'Outlined in blue in the 3D view'; b.disabled = true;
+      const x = document.createElement('button'); x.className = 'nm-pill'; x.textContent = 'Remove';
+      x.onclick = () => { mirrors = mirrors.filter((y) => y !== m); dirty = true; keep(); mark(); mirList(); };
+      row.append(b, x); L.appendChild(row); });
+    if (!mirrors.length) L.innerHTML = '<div class="st">No mirrors marked.</div>'; };
+  const setMirror = (on) => { if (on && painting) setPaint(null); if (on && placing) setPlacing(false);
+    mirroring = on ? [] : null; mirBar.style.display = on ? 'flex' : 'none'; mirBtn.classList.toggle('on', on); mirBtn.textContent = on ? 'Marking…' : 'Mark a mirror';
+    document.body.classList.toggle('nm-painting', on);                                   // the photo strip and search stay away (clicks land on the view)
+    if (on) { const vs = window.viewer && window.viewer.state; try { if (vs && vs.cameraMode === 'anim') { vs.animationPaused = true; vs.cameraMode = 'fly'; } } catch (x) {}
+      mirSt('Stand in front of the mirror. Click the 4 corners of the glass, on its frame (not on the reflection), then click the first corner again.'); } };
+  mirBtn.onclick = () => { setMirror(!mirroring); mirBtn.blur(); };
+  $('nm-amirx').onclick = () => { setMirror(false); say('Mirror not marked.'); };
+  $('nm-amirundo').onclick = () => { if (mirroring && mirroring.length) mirroring.pop(); };
+  const mirDone = () => { const c = camC(), e = c && c.entity.getPosition(), inside = e ? [e.x, e.y, e.z] : null;
+    if (mirroring.length < 4) { mirSt('Click all 4 corners first.'); return; }
+    const f = mirrorFit(mirroring, inside);
+    if (f && f.off > MIRROR_FLAT) { const k = f.worst; if (k >= 0) { mirroring.splice(k, 1); mirSt(`Corner ${k + 1} went through the glass into the reflection. Click it again, on the frame.`); }
+      else { mirroring = []; mirSt('The corners are not on one wall. Click the 4 corners again, on the frame.'); } return; }
+    const m = makeMirror(mirroring, inside); if (!m) { mirSt('Too small to be a mirror. Click the 4 corners again.'); mirroring = []; return; }
+    mirrors.push(m); dirty = true; keep(); mark(); setMirror(false); mirList();
+    say(`Mirror ${mirrors.length} marked (${(f.area * scale.k * scale.k).toFixed(1)} m²). Save to the live tour; the next rebuild fixes it.`); };
+  // Enter and Escape are taken here: otherwise the still-focused "Mark a mirror" button also gets Enter and switches marking off (15 Dec)
+  addEventListener('keydown', (e) => { if (!mirroring) return; if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); }
+    if (e.key === 'Escape') setMirror(false); else if (e.key === 'Enter') mirDone(); else if (e.key === 'Backspace' && mirroring.length) { e.preventDefault(); mirroring.pop(); } });
+  window.addEventListener('pointerdown', (e) => { if (!mirroring || !e.target || e.target.tagName !== 'CANVAS' || e.button !== 0 || !e.isPrimary) return;
+    e.stopPropagation(); e.preventDefault(); const cv = e.target.getBoundingClientRect(), sx = e.clientX - cv.left, sy = e.clientY - cv.top;
+    const a = mirroring.length >= 4 && project(mirroring[0][0], mirroring[0][1], mirroring[0][2]); if (a && Math.hypot(a[0] - sx, a[1] - sy) < 16) { mirDone(); return; }
+    const p = pickAt(sx, sy); if (!p) { mirSt('No surface there: click on the mirror\'s frame.'); return; } mirroring.push(p);
+    mirSt(mirroring.length < 4 ? `Corner ${mirroring.length}. Click the next corner.` : `Corner ${mirroring.length}. Click the first corner again (or press Enter) to finish.`);
+    const ev = window.viewer && window.viewer.events; if (ev) [0, 60, 400].forEach((ms) => setTimeout(() => { try { ev.fire('navigateCancel'); } catch (x) {} }, ms)); }, true);
+  setTimeout(mirList, 0);
   // send a clip of a marked spot (13 Dec): the video, the spot and status 'uploaded' go to the private HF dataset <you>/namma-fixes
   // in one commit; a file with the job id only (no links, no tokens) is committed to the repository, which starts
   // .github/workflows/fix.yml (v3/fix_inbox.py): only the spot is retrained and published as a NEW copy of this tour. Its
@@ -625,7 +714,21 @@ if (admin) {
       g2.fillStyle = '#ff8a3d'; fixes.forEach((f) => { if (!isPaint(f)) return; g2.beginPath();
         f.pts.forEach((q) => { const a = project(q[0], q[1], q[2]), b = a && project(q[0], q[1] + f.b, q[2]); if (!a || !b || a[2] > 40) return;
           const rad = Math.max(2, Math.hypot(a[0] - b[0], a[1] - b[1])) * dpr, x = (o.left + a[0]) * dpr, y = (o.top + a[1]) * dpr; g2.moveTo(x + rad, y); g2.arc(x, y, rad, 0, 6.2832); });
-        g2.fill(); }); };
+        g2.fill(); });
+      if (painting && outl.length) { const P = outl.map((q) => project(q[0], q[1], q[2])).filter(Boolean).map((q) => [(o.left + q[0]) * dpr, (o.top + q[1]) * dpr]);
+        g2.save(); pc.style.opacity = '1'; g2.globalAlpha = 1; g2.strokeStyle = '#fff'; g2.lineWidth = 2.5 * dpr; g2.setLineDash([8 * dpr, 6 * dpr]); g2.beginPath();
+        P.forEach((q, i) => (i ? g2.lineTo(q[0], q[1]) : g2.moveTo(q[0], q[1]))); if (outl.hover) g2.lineTo((o.left + outl.hover[0]) * dpr, (o.top + outl.hover[1]) * dpr); g2.stroke(); g2.setLineDash([]);
+        P.forEach((q, i) => { g2.beginPath(); g2.arc(q[0], q[1], (i ? 5 : 9) * dpr, 0, 6.2832); g2.fillStyle = i ? '#fff' : '#ff8a3d'; g2.fill(); g2.strokeStyle = '#111'; g2.lineWidth = 1.5 * dpr; g2.stroke(); }); g2.restore(); }
+      else pc.style.opacity = '.45';
+      const poly = (pts, dash, close) => { const P = pts.map((q) => project(q[0], q[1], q[2])); if (P.some((q) => !q || q[2] > 40)) return null;
+        const Q = P.map((q) => [(o.left + q[0]) * dpr, (o.top + q[1]) * dpr]); g2.save(); g2.globalAlpha = 1; g2.strokeStyle = '#5ad1ff'; g2.lineWidth = 2.5 * dpr; g2.setLineDash(dash ? [8 * dpr, 6 * dpr] : []);
+        g2.beginPath(); Q.forEach((q, i) => (i ? g2.lineTo(q[0], q[1]) : g2.moveTo(q[0], q[1]))); if (close) g2.closePath(); g2.stroke(); g2.setLineDash([]); g2.restore(); return Q; };
+      if (admin) mirrors.forEach((m) => { const c = m.corners, cx = [0, 1, 2].map((k) => c.reduce((a, q) => a + q[k], 0) / c.length), f = mirrorFit(c, m.inside);   // ordered around the centre
+        const n = f ? f.n : [0, 0, 1], h0 = [-n[2], 0, n[0]], hl = Math.hypot(...h0), h = hl > 0.3 ? h0.map((x) => x / hl) : [1, 0, 0], vv = hl > 0.3 ? [0, 1, 0] : [0, 0, 1];   // along the wall, and up
+        const ang = (q) => { const d = q.map((v, k) => v - cx[k]); return Math.atan2(d[0] * vv[0] + d[1] * vv[1] + d[2] * vv[2], d[0] * h[0] + d[1] * h[1] + d[2] * h[2]); };
+        poly(c.slice().sort((p, q) => ang(p) - ang(q)), false, true); });
+      if (mirroring && mirroring.length) { pc.style.opacity = '1'; const Q = poly(mirroring, true, false);
+        if (Q) Q.forEach((q, i) => { g2.beginPath(); g2.arc(q[0], q[1], (i ? 5 : 9) * dpr, 0, 6.2832); g2.fillStyle = i ? '#fff' : '#5ad1ff'; g2.fill(); g2.strokeStyle = '#111'; g2.lineWidth = 1.5 * dpr; g2.stroke(); }); } };
     drawFixes = () => { drawPaint(); const ids = new Set(fixes.map((f) => f.id));
       for (const [id, el] of rings) if (!ids.has(id)) { el.remove(); rings.delete(id); }
       fixes.forEach((f, i) => { let el = rings.get(f.id); if (!el) { el = document.createElement('div'); el.className = 'nm-fixring'; el.style.cssText = 'position:absolute;left:0;top:0;border:2px dashed #ff8a3d;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.35);color:#fff;font:600 12px/1 system-ui;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px #000'; layer.appendChild(el); rings.set(f.id, el); }
@@ -685,7 +788,7 @@ if (admin) {
   // save. 1) straight to the live tour: one commit of pois.json to the Space through the Hub API (@huggingface/hub in the page,
   //    the way v3/collision_editor.html applies collision edits), signed in with Hugging Face or with a pasted write token;
   // 2) always possible: download pois.json (see the note it shows).
-  const out = () => new Blob([JSON.stringify(poisFile(pois, Date.now(), removed, { scale, checks, fixes }), null, 1)], { type: 'application/json' });
+  const out = () => new Blob([JSON.stringify(poisFile(pois, Date.now(), removed, { scale, checks, fixes, mirrors }), null, 1)], { type: 'application/json' });
   $('nm-adl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(out()); a.download = 'pois.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     say(`Downloaded. To put it live without signing in here: upload it as ${file} in the tour Space (Files tab), or commit it as colab/real_scenes/v3/pois/<run>.json and republish the tour.`); };
   const hub = () => import(HUB);
@@ -694,7 +797,7 @@ if (admin) {
       try { sessionStorage.setItem('nammaAdmin', '1'); } catch (e) {} location.href = url; }
     catch (e) { say('Sign-in is not available here (' + (e.message || e) + '). Paste a write token below, or download the file.'); } };
   $('nm-atok').onchange = (e) => { const v = e.target.value.trim(); e.target.value = ''; if (!v) return; token = v; store.set('nammaHf', JSON.stringify({ t: v })); mark(); say('Token kept in this browser only.'); };
-  $('nm-apub').onclick = async () => { if (!pois.length && !fixes.length && !live) { say('Nothing to save yet.'); return; } if (!token) { say('Sign in first (or paste a write token), or use Download.'); return; }
+  $('nm-apub').onclick = async () => { if (!pois.length && !fixes.length && !mirrors.length && !live) { say('Nothing to save yet.'); return; } if (!token) { say('Sign in first (or paste a write token), or use Download.'); return; }
     const b = $('nm-apub'); b.disabled = true;
     try { const h = await hub(); let name = spaceI.value.trim();
       if (!name) { const me = await h.whoAmI({ accessToken: token }), sub = location.hostname.split('.')[0], u = (me.name || '').toLowerCase();    // owner-space.static.hf.space
@@ -702,7 +805,7 @@ if (admin) {
       if (!/^[\w.-]+\/[\w.-]+$/.test(name)) throw new Error('fill in the Space as owner/name');
       spaceI.value = name; store.set('nammaSpace', name);
       const now = await getJson('./pois.json'); if (now && now.updated && base && now.updated !== base && !confirm('The live places changed since you opened this page. Replace them with yours?')) { say('Not saved.'); return; }
-      say('Saving ...'); const body = poisFile(pois, Date.now(), removed, { scale, checks, fixes });
+      say('Saving ...'); const body = poisFile(pois, Date.now(), removed, { scale, checks, fixes, mirrors });
       await h.uploadFiles({ repo: { type: 'space', name }, accessToken: token, files: [{ path: file, content: new Blob([JSON.stringify(body, null, 1)], { type: 'application/json' }) }],
         commitTitle: `Places: ${pois.length} in ${folder || 'tour'}` });
       dirty = false; base = body.updated; keep(); mark(); say(`Saved ${pois.length} places to ${name}/${file}. Visitors see them after the Space refreshes (about a minute).`); }

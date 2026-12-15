@@ -1,0 +1,40 @@
+# 15 Dec: what is in Mirror-NeRF's published data (zju3dv/Mirror-NeRF, MIT code; the real rooms the mirror papers report on),
+# before the mirror proof job is written: the Drive folder's files, one real scene's tree, and the repo's loader for real scenes.
+# Nothing is kept; read the log.
+name: mirror-data
+on:
+  workflow_dispatch:
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install -q gdown==5.2.0
+      - name: Drive folder
+        run: |
+          python - <<'EOF'
+          import gdown, json
+          fs = gdown.download_folder('https://drive.google.com/drive/folders/1fBeIAI64v5GRoIo7eceGnbqS0sF07YN_', skip_download=True, quiet=True, remaining_ok=True)
+          for f in fs: print(f.id, f.path)
+          json.dump([[f.id, f.path] for f in fs], open('files.json', 'w'))
+          EOF
+      - name: One real scene
+        run: |
+          python - <<'EOF'
+          import gdown, json, os, subprocess
+          fs = json.load(open('files.json'))
+          real = [f for f in fs if 'real' in f[1].lower() or any(k in f[1].lower() for k in ('market', 'lounge', 'discussion', 'clothing'))]
+          print('real-looking entries:', real)
+          pick = next((f for f in real if 'market' in f[1].lower()), real[0] if real else None)
+          if pick:
+              out = gdown.download(id=pick[0], output='scene_dl', quiet=False)
+              print('downloaded', out, os.path.getsize(out) if out and os.path.exists(out) else None)
+              subprocess.run('file scene_dl; mkdir -p s && (unzip -q scene_dl -d s || tar xf scene_dl -C s) ; find s -maxdepth 3 | head -80; find s -type f | sed "s/.*\\.//" | sort | uniq -c', shell=True)
+              subprocess.run('for f in $(find s -name "*.json" -o -name "*.txt" | head -6); do echo "== $f"; head -c 1500 $f; echo; done', shell=True)
+          EOF
+      - name: Loader for real scenes
+        run: |
+          git clone -q --depth 1 https://github.com/zju3dv/Mirror-NeRF mn
+          ls mn/datasets; sed -n 1,200p mn/datasets/real_arkit.py

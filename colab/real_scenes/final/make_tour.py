@@ -166,7 +166,7 @@ OVERLAY = """<style>
   #nm-hits{position:absolute;top:100%;left:0;right:0;margin:6px 0 0;flex-direction:column;max-height:50vh}
   #nm-route{top:calc(max(16px,env(safe-area-inset-top)) + 60px);z-index:31}                 /* under the search box; above the open floor plan (phone: "Take me there" was behind it) */
   #nm-strip,#nm-ms{transition:opacity .4s}
-  body.nm-idle #nm-strip,body.nm-idle #nm-ms,body.nm-idle #nm-find{opacity:0;pointer-events:none}   /* ours leave with the viewer's own bar after a few idle seconds */
+  body.nm-idle #nm-strip,body.nm-idle #nm-ms,body.nm-idle #nm-find,body.nm-painting #nm-strip,body.nm-painting #nm-find{opacity:0;pointer-events:none}   /* ours leave with the viewer's own bar after a few idle seconds */
   #nm-help .go{min-height:48px;font-size:15px;font-weight:600;background:var(--nm-acc);color:#111;border-color:transparent}
   #nm-twind{border-top:1px solid rgba(255,255,255,.1);padding-top:10px} #nm-twind summary{cursor:pointer;color:var(--nm-text);font-size:13px;min-height:28px}
   #nm-twind:not(:has(#nm-twin>*)){display:none}
@@ -372,7 +372,7 @@ OVERLAY = """<style>
     g.className = 'sse-settingsGroup'; g.id = 'nm-qgrp'; r1.className = 'sse-settingsRow'; r2.className = 'sse-settingsRow nm-qrow';
     a.style.cursor = 'default'; a.textContent = 'Picture quality'; b.id = 'nm-qv'; b.style.cssText = 'cursor:default;font-size:12px';
     b.textContent = NQ.pick === 'auto' ? 'Auto: ' + NQ.level : cap1(NQ.level); r1.append(a, b);
-    ['auto', 'low', 'balanced', 'high'].forEach((p) => { const x = document.createElement('button'); x.textContent = cap1(p); x.title = { auto: 'Fits this device and keeps it smooth', low: 'Half resolution: for small phones', balanced: 'Full resolution', high: 'Full resolution, best detail: for strong computers' }[p];
+    ['auto', 'low', 'balanced', 'high'].forEach((p) => { const x = document.createElement('button'); x.textContent = cap1(p); x.title = { auto: 'Fits this device and keeps it smooth', low: 'Fastest: half resolution', balanced: 'Full resolution', high: 'Full resolution, best detail: for strong computers' }[p];
       if (p === NQ.pick) x.className = 'nm-on'; x.onclick = (e) => { e.stopPropagation(); if (p !== NQ.pick) setLevel(p); }; r2.append(x); });
     g.append(r1, r2); sp.insertBefore(g, sp.firstChild);
     sp.querySelectorAll('.sse-settingsRow').forEach((r) => { if (/^\s*Performance Mode/i.test(r.textContent || '')) r.style.display = 'none'; }); };   // one quality control, ours (the level sets that switch)
@@ -395,7 +395,7 @@ OVERLAY = """<style>
       if (fps < 24) { good = 0; if (level !== 'low') { if (++bad >= 2) to('low', 'Picture quality lowered to keep it smooth. Change it in Settings (gear).'); }
         else if (fps < 20 && window.nammaLite && window.nammaModel === 'full' && ++slow >= 3) {   // half resolution was not enough: the lighter model
           slow = 0; try { sessionStorage.setItem('nammaModel', 'lite'); } catch (e) {} say('Switching to a lighter version of the room to keep it smooth…'); setTimeout(() => location.reload(), 1500); } }
-      else { bad = 0; slow = 0; if (fps > 50 && level === 'low' && !tried) { if (++good >= 5) { tried = true; to('balanced'); } } else good = 0; } };
+      else { bad = 0; slow = 0; if (fps > 50 && level === 'low' && !tried && !NQ.fast) { if (++good >= 5) { tried = true; to('balanced'); } } else good = 0; } };
     requestAnimationFrame(tick); }
   // Jump height (owner, 31 Oct: "on phone it sometimes jumps little"): while moving, the capsule brushes walls and furniture, and the
   // viewer reads any downward push-out as a ceiling and cancels the jump. Same check, but a ceiling only when the push is mostly
@@ -1098,7 +1098,7 @@ def collision(run, tour, faces=int(os.environ.get('TOUR_COLLISION_FACES', 80000)
         if m is not None: parts.append(m)
     else:
         parts, rep = collide.assemble(lo, hi, wj, m, ng.camera_path(tour), float((wj or {}).get('height', max(2.5, float(hi[1])))),
-                                      lambda *a: print(*a, flush=True))
+                                      lambda *a: print(*a, flush=True), collide.mirrors_of(tour))
         json.dump(rep, open(f'{tour}/collision.json', 'w'), indent=1)
     if parts:
         trimesh.util.concatenate(parts).export(f'{tour}/collision.glb')
@@ -1280,17 +1280,20 @@ def head(html, fmt, bud=4, levels=False, poster=None):
     # 'auto' (default) = the device's level, lowered by the page itself if the frame rate stays low (OVERLAY: governor, kept
     # for the browser session). The visitor's own choice (Settings > Picture quality, or ?q=low|balanced|high|auto) is kept
     # in localStorage 'nammaLevel'. Touch devices still get gaming controls; one help card: ours.
+    # 15 Dec (owner: "optimised by default ... some grains but high fps we used to have early"): TOUR_START=fast makes Auto start every
+    # device on the fast level (half resolution, the default of 17-27 Nov) and stay there; Settings > Picture quality still goes up.
+    fast = os.environ.get('TOUR_START') == 'fast'
     pre += ('var L="balanced",P="auto",D="balanced",M=false;try{var ls=localStorage,ua=navigator.userAgent;'
             'M=/Mobi|Android|iPhone|iPad/.test(ua)||(navigator.maxTouchPoints>1&&/Macintosh/.test(ua));'
             'var mem=navigator.deviceMemory||8,co=navigator.hardwareConcurrency||4;'
-            'D=M?((mem<=4||co<=4)?"low":"balanced"):((co>=8&&mem>=8)?"high":"balanced");'
+            'D=M?((mem<=4||co<=4)?"low":"balanced"):((co>=8&&mem>=8)?"high":"balanced");' + ('D="low";' if fast else '') +
             'P=q.get("q")||ls.getItem("nammaLevel")||"auto";if(!/^(auto|low|balanced|high)$/.test(P))P="auto";'
             'if(q.get("q")&&P!==ls.getItem("nammaLevel")){ls.setItem("nammaLevel",P);sessionStorage.removeItem("nammaAuto");}'
             'L=P==="auto"?(sessionStorage.getItem("nammaAuto")||D):P;if(!/^(low|balanced|high)$/.test(L))L=D;'
             'ls.setItem("quality",{low:"performance",balanced:"default",high:"high"}[L]);'
             'ls.setItem("performanceMode",(L==="low"&&!%s)?"true":"false");'
             'if(ls.getItem("nammaQ")!=="5"){if(M)ls.setItem("gamingControls","true");ls.setItem("controlsPanelOpen","false");ls.setItem("nammaQ","5");}'
-            '}catch(e){}window.nammaQuality={pick:P,level:L,device:D,mobile:M,levels:%s};q.delete("q");'
+            '}catch(e){}window.nammaQuality={pick:P,level:L,device:D,mobile:M,levels:%s' + (',fast:true' if fast else '') + '};q.delete("q");'
             'if(!q.has("hpr"))q.set("hpr",L==="low"?"0":"1");') % (('true', 'true') if levels else ('false', 'false'))
     pre += MODEL_PICK + GAMEPAD_SHIM
     # The viewer draws the room while it streams in (pieces popping in behind the loading bar); hide the 3D view until the
@@ -1525,6 +1528,17 @@ def build(run, tour, public, st='npx --no-install splat-transform'):
     # (27 Oct rebuild: dark walls and ceiling in the viewer), so SH1 stays the default; TOUR_SH=3 for all bands (91 MB vs 37.5 MB
     # for 1.5M splats). TOUR_FORMAT=sog gives base colour only at ~11 bytes/splat (-2.8 dB).
     fmt = os.environ.get('TOUR_FORMAT', 'cply')
+    # 15 Dec: mirrors the admin marked (pois.json `mirrors`, tour metres): the model is moved into tour metres first (the same
+    # -r -t -s as below), the fake room behind each mirror is swapped for the real room mirrored (final/mirror.py), and the
+    # result is written without moving it again.
+    import collide; mir = collide.mirrors_of(tour)
+    if mir:
+        import mirror
+        c = f'{st} -w -g cpu {tour}/clean.ply -r {E[0]:.6f},{E[1]:.6f},{E[2]:.6f} -t {t[0]:.6f},{t[1]:.6f},{t[2]:.6f} -s {s:.6f} -N {tour}/tour_t.ply'
+        print(c, flush=True); subprocess.run(c, shell=True, check=True)
+        print('mirrors:', json.dumps(mirror.bake_ply(f'{tour}/tour_t.ply', f'{tour}/clean.ply', mir)), flush=True); os.remove(f'{tour}/tour_t.ply')
+        json.dump(dict(mirrors=len(mir)), open(f'{tour}/mirrors_baked.json', 'w'))
+        E, t, s = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], 1.0
     # 30 Oct, measured in the real conversion on run 4 and run 6 held-out photos: all 3 bands -0.02 dB vs the trained model, band 1
     # only -2.2 / -2.4 dB. The "dark walls" of 27 Oct came from the room crop and smear filter (both gone), so all bands is the default.
     out, sh = (f'{tour}/scene.compressed.ply', int(os.environ.get('TOUR_SH', 3))) if fmt == 'cply' else (f'{tour}/scene.sog', 0)
@@ -1570,6 +1584,8 @@ def build(run, tour, public, st='npx --no-install splat-transform'):
     open(f'{tour}/index.html', 'w').write(html)
     arp = ar_page()                                                                        # on-site AR for this tour (needs a server: scripts/ar/serve_ar.py)
     if arp: open(f'{tour}/ar.html', 'w').write(arp)
+    lc = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'link_check.html')     # 14 Dec: add-a-room filming check (same server)
+    if arp and os.path.exists(lc): shutil.copy(lc, f'{tour}/link.html')
     info = json.load(open(f'{tour}/tour.json')); info.update(smears_removed=int(bad.sum()), collision='collisionUrl' in boot, nav=nav, scene_mb=round((sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(os.path.dirname(out)) for f in fs) if fmt == 'lod' else os.path.getsize(out)) / 1e6, 1), format=fmt, sh_bands=sh)
     json.dump(info, open(f'{tour}/tour.json', 'w'), indent=1); print('TOUR', json.dumps(info), flush=True)
     return info

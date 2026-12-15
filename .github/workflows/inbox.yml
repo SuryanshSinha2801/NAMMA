@@ -7,7 +7,7 @@ name: inbox
 
 on:
   push:
-    branches: [claude/wonderful-cori-i3fn41]
+    branches: [claude/wonderful-cori-i3fn41, round3/finale]   # 15 Dec: the app sends to round3/finale (final recipe)
     paths: [colab/real_scenes/v3/inbox/**]
   workflow_dispatch:
 
@@ -18,6 +18,8 @@ concurrency:
 env:
   KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN }}
   HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+  HF_SPACE_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}   # new tours' Spaces (as fast.yml)
+  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}            # places named by Gemini; none: skipped
 
 jobs:
   run:
@@ -27,6 +29,7 @@ jobs:
       PICK: ""
     outputs:
       still_running: ${{ steps.go.outputs.still_running }}
+      kernel: ${{ steps.go.outputs.kernel }}
       job: ${{ steps.pick.outputs.job }}
     steps: &steps
       - name: Free disk space on the runner (room for videos up to 8 GB; your video's real size is printed in the next steps)
@@ -63,16 +66,19 @@ jobs:
   collect1:
     env:
       PICK: --collect
+      COLLECT_KERNEL: ${{ needs.run.outputs.kernel }}
     needs: run
     if: needs.run.outputs.still_running == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 358
     outputs:
       still_running: ${{ steps.go.outputs.still_running }}
+      kernel: ${{ steps.go.outputs.kernel }}
     steps: *steps
   collect2:
     env:
       PICK: --collect
+      COLLECT_KERNEL: ${{ needs.collect1.outputs.kernel }}
     needs: collect1
     if: needs.collect1.outputs.still_running == 'true'
     runs-on: ubuntu-latest

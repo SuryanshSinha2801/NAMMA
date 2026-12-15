@@ -1,0 +1,66 @@
+# Proof of "Add a room" with real footage (owner, 14 Dec: "prove it"). The joined house tour (kitchen + family room) was built
+# from DL3DV scene d961728d…'s house video; the walk goes kitchen -> hall -> family room (778-930 s) -> gym. This job cuts the
+# end of that walk (from inside the family room, which is already built, into the gym) on this runner and stages it in
+# <HF_TOKEN user>/namma-rooms exactly as the Capture app does (meta.json kind room, the video, status.json 'uploaded').
+# Then room.yml runs it like any job sent from the app. Nothing is downloaded to a laptop; links never appear in these logs.
+name: room-proof
+on:
+  workflow_dispatch:
+    inputs:
+      scene: {description: "DL3DV scene hash of the building's video", default: "d961728dc5b54ceb70018b4d433041737a51957ebe9f90747097b777c0879f73"}
+      from_s: {description: "clip start (s)", default: "905"}
+      to_s: {description: "clip end (s; past the end = to the end)", default: "1100"}
+      space: {description: "tour Space", default: "anasrazy1/namma-tour-2"}
+      folder: {description: "tour folder", default: "20261213-1711-7388aa79b63131f1bc49"}
+      name: {description: "room name", default: "Gym (room proof)"}
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}   # the same account room.yml reads namma-rooms with
+      INBOX_NAME: namma-rooms
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: colab/real_scenes/v3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q huggingface_hub imageio-ffmpeg && ln -s "$(python -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg
+      - name: Cut the new room's clip and stage it as an app job
+        env:
+          SCENE: ${{ inputs.scene }}
+          FROM_S: ${{ inputs.from_s }}
+          TO_S: ${{ inputs.to_s }}
+          SPACE: ${{ inputs.space }}
+          FOLDER: ${{ inputs.folder }}
+          ROOM_NAME: ${{ inputs.name }}
+        run: |
+          cd colab/real_scenes/v3
+          python - <<'PY'
+          import json, os, re, secrets, subprocess, time
+          from huggingface_hub import HfApi, hf_hub_download
+          import inbox
+          E = os.environ; tok = E['HF_TOKEN']; vr = 'DL3DV/DL3DV-ALL-video'; api = HfApi(token=tok); scene = E['SCENE']
+          assert re.fullmatch(r'[0-9a-f]{64}', scene) and re.fullmatch(r'[\w.-]+/[\w.-]+', E['SPACE']) and re.fullmatch(r'[\w-]+', E['FOLDER'])
+          sub = next(k for k in [f'{i}K' for i in range(1, 12)] if api.file_exists(vr, f'{k}/{scene}/video.mp4', repo_type='dataset'))
+          src = hf_hub_download(vr, f'{sub}/{scene}/video.mp4', repo_type='dataset', token=tok, local_dir='dl')
+          m = re.search(r'Duration: (\d+):(\d+):([\d.]+)', subprocess.run(['ffmpeg', '-i', src], capture_output=True, text=True).stderr)
+          dur = int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3])                 # no ffprobe on the runner: ffmpeg's own header line
+          a, b = float(E['FROM_S']), min(float(E['TO_S']), dur)
+          print(f'video {dur:.1f} s; clip {a:.0f}-{b:.0f} s', flush=True)
+          subprocess.run(['ffmpeg', '-v', 'error', '-ss', str(a), '-to', str(b), '-i', src, '-an', '-c:v', 'libx264', '-crf', '17',
+                          '-preset', 'veryfast', '-pix_fmt', 'yuv420p', 'clip.mp4'], check=True)
+          os.remove(src)
+          job = time.strftime('%Y%m%d-%H%M%S', time.gmtime()) + '-' + secrets.token_hex(2)
+          api_, repo = inbox.hub()
+          meta = dict(kind='room', space=E['SPACE'], folder=E['FOLDER'], name=E['ROOM_NAME'], building='joined house (kitchen + family room)',
+                      source=f'room proof: DL3DV house video {a:.0f}-{b:.0f} s (staged by room-proof.yml, not a phone)',
+                      created=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
+          api_.upload_file(path_or_fileobj='clip.mp4', path_in_repo=f'{job}/video.mp4', repo_id=repo, repo_type='dataset', commit_message=f'{job}: video')
+          api_.upload_file(path_or_fileobj=json.dumps(meta, indent=1).encode(), path_in_repo=f'{job}/meta.json', repo_id=repo, repo_type='dataset', commit_message=f'{job}: meta')
+          inbox.set_status(job, 'uploaded')
+          print('staged room job', job, f'({os.path.getsize("clip.mp4") / 1e6:.0f} MB, {b - a:.0f} s)', flush=True)
+          open(E['GITHUB_STEP_SUMMARY'], 'a').write(f'staged room job `{job}`\n')
+          PY

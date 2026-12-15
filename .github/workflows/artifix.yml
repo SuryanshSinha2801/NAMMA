@@ -1,0 +1,34 @@
+# ArtiFixer on the switch room's floor and ceiling holes (owner 15 Dec, yes given, Rs 160 limit): v3/artifix_gh.py, settings
+# v3/ARTIFIX.json. "probe" lists the stored run, "kaggle" runs the whole job on a free Kaggle GPU (both spend nothing),
+# "run" rents one GridShare GPU and always stops it. Pictures leave only encrypted (this repo is public). Results: private HF dataset, artifix/<time>/.
+name: artifix
+on:
+  push:
+    branches: [round3/finale]
+    paths: [colab/real_scenes/v3/ARTIFIX.json]
+  workflow_dispatch:
+concurrency:
+  group: artifix-${{ github.sha }}   # a fast paid run may start while a free one is still going
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/v3
+            colab/real_scenes/final
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install -q huggingface_hub numpy opencv-python-headless scipy plyfile pillow kaggle==2.2.5 six
+      - name: Prepare, rent, run, stop
+        env:
+          GPU_API: ${{ secrets.GPU_API }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN }}
+        run: python colab/real_scenes/v3/artifix_gh.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: view, path: enc/view.cms, if-no-files-found: ignore, retention-days: 2 }
