@@ -24,11 +24,11 @@ jobs:
           from huggingface_hub import HfApi, snapshot_download
           api = HfApi(); repo = f"{api.whoami()['name']}/namma-v3-out"; f = os.environ['FOLDER'].strip('/')
           d = snapshot_download(repo, repo_type='dataset', allow_patterns=[f + '/*'], local_dir='peek')
-          for p in sorted(glob.glob(f'peek/{f}/*')):
+          for p in sorted(glob.glob(f'peek/{f}/**/*', recursive=True)):
               if p.endswith(('.json', '.log', '.txt')):
                   t = open(p, errors='replace').read(); print(f'==== {os.path.basename(p)} ({len(t)} chars)'); print(t[-6000:])
           def psnr(a, b): return 10 * np.log10(1 / max(((a - b) ** 2).mean(), 1e-10))
-          for p in sorted(glob.glob(f'peek/{f}/*.jpg')):
+          for p in sorted(glob.glob(f'peek/{f}/**/*.jpg', recursive=True)):
               im = cv2.imread(p).astype(np.float32) / 255; w = im.shape[1] // 3
               ph, A, B = im[:, :w], im[:, w:2 * w], im[:, 2 * w:3 * w]
               print(f'==== {os.path.basename(p)} {im.shape[1]}x{im.shape[0]} (photo | A | B)')
@@ -36,6 +36,17 @@ jobs:
               lap = lambda x: float(cv2.Laplacian(g(x), cv2.CV_32F).var())
               low = lambda x: cv2.GaussianBlur(x, (0, 0), 4)
               print(f'  sharpness (Laplacian var): photo {lap(ph):.0f}  A {lap(A):.0f}  B {lap(B):.0f}')
+              # flat areas of the photo (walls, ceiling): blotches = mid-size unevenness (2 to 16 px), in 1/255
+              band = lambda x: cv2.GaussianBlur(x, (0, 0), 2) - cv2.GaussianBlur(x, (0, 0), 16)
+              rough = cv2.GaussianBlur((band(ph) ** 2).mean(-1), (0, 0), 12) ** 0.5
+              flat = cv2.erode((rough < 0.012).astype(np.uint8), np.ones((9, 9))) > 0
+              if 'look_hidden' in p and flat.mean() > 0.02:
+                  bl = lambda x: 255 * float((band(x)[flat] ** 2).mean() ** 0.5)
+                  grey = lambda x: band(x).mean(-1, keepdims=True)
+                  co = lambda x: 255 * float(((band(x) - grey(x))[flat] ** 2).mean() ** 0.5)
+                  er = lambda x: 255 * float(np.abs(x - ph)[flat].mean())
+                  print(f'  flat areas {flat.mean():.0%} of the picture: blotches photo {bl(ph):.2f}  A {bl(A):.2f}  B {bl(B):.2f}'
+                        f' | colour blotches photo {co(ph):.2f}  A {co(A):.2f}  B {co(B):.2f} | error A {er(A):.1f}  B {er(B):.1f}')
               for n, x in (('A', A), ('B', B)):
                   fit = np.stack([np.polyval(np.polyfit(x[..., c].ravel(), ph[..., c].ravel(), 1), x[..., c]) for c in range(3)], -1)
                   sh = cv2.phaseCorrelate(g(ph), g(x))[0]
