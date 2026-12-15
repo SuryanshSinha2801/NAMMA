@@ -1,19 +1,17 @@
-# Read-only and free: what the venue's videos are (codec, size, frame rate, length, HDR), read from their index over the
-# network with the HF_VENUE_DATA secret. Prints facts only: no secret, no link.
+# Read-only and free: what the venue's videos are, and (mode colour) the same frames read three ways on the rented machine's own
+# system (Ubuntu 22.04's ffmpeg): as the pipeline read them so far, and HDR converted to normal colour with two standard curves.
+# The pictures go to a workflow artifact so the choice is made by eye. No secret and no link is printed.
 name: venue-facts
 on:
   workflow_dispatch:
     inputs:
-      repo:
-        description: dataset, e.g. clasher777/Raj
-        required: true
-      files:
-        description: comma-separated file names
-        required: true
+      repo: { description: "dataset, e.g. clasher777/Raj", required: true }
+      files: { description: "comma-separated file names", required: true }
+      mode: { description: "facts | colour", required: false, default: "facts" }
 jobs:
   facts:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with: { sparse-checkout: colab/real_scenes/v3 }
@@ -21,11 +19,24 @@ jobs:
           VENUE: ${{ secrets.HF_VENUE_DATA }}
           REPO: ${{ inputs.repo }}
           FILES: ${{ inputs.files }}
+          MODE: ${{ inputs.mode }}
         run: |
-          pip -q install huggingface_hub && (which ffprobe >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null))
-          cd colab/real_scenes/v3 && python3 - <<'PY'
-          import json, os, rent_gpu
-          for f in os.environ['FILES'].split(','):
+          pip -q install huggingface_hub && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          ffmpeg -version | head -1; echo "zscale: $(ffmpeg -hide_banner -filters 2>/dev/null | grep -c ' zscale ')  tonemap: $(ffmpeg -hide_banner -filters 2>/dev/null | grep -c ' tonemap ')"
+          ffmpeg -hide_banner -h full 2>/dev/null | grep -c fps_mode | sed 's/^/fps_mode option lines: /'
+          mkdir -p shots; cd colab/real_scenes/v3 && python3 - <<'PY'
+          import json, os, subprocess, rent_gpu
+          for k, f in enumerate(os.environ['FILES'].split(',')):
               u = rent_gpu.hf_links(os.environ['REPO'], [f.strip()], os.environ['VENUE'])[0]
               print('VIDEO', f.strip(), json.dumps(rent_gpu.video_facts(u)), flush=True)
+              if os.environ.get('MODE') != 'colour': continue
+              HDR = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap={}:desat=0,zscale=t=bt709:m=bt709:r=full,format=rgb24'
+              for t in ((300, 900, 1500) if k == 0 else (120, 1000)):
+                  for name, vf in (('asis', 'format=rgb24'), ('hable', HDR.format('hable')), ('mobius', HDR.format('mobius')), ('reinhard', HDR.format('reinhard'))):
+                      r = subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', str(t), '-i', u, '-frames:v', '1', '-vf', vf + ',scale=1280:-2:flags=area', '-q:v', '2',
+                                          f'../../../shots/v{k + 1}_{t:04d}_{name}.jpg'], capture_output=True, text=True)
+                      print('shot', k + 1, t, name, 'ok' if r.returncode == 0 else 'FAILED ' + r.stderr.replace(u, '<link>')[-200:], flush=True)
           PY
+      - uses: actions/upload-artifact@v4
+        if: inputs.mode == 'colour'
+        with: { name: venue-colour, path: shots/*.jpg, if-no-files-found: ignore, retention-days: 1 }
