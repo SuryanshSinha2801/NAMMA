@@ -160,7 +160,7 @@ def ssim_map(a, b, win=11):
 def fixer_rounds(S, name):
     import fix_workers
     py, ev = fix_workers.env('fixer', W); wk = f'{CODE}/fix_workers.py'; el = open(f'{W}/res_fixer.log', 'w')
-    subprocess.run([py, wk, 'fixer-setup', f'{W}/fx'], env=ev, stdout=el, stderr=el, check=True)
+    subprocess.run([py, wk, 'fixer-setup', f'{W}/fx', f'{CODE}/fixer_shim'], env=ev, stdout=el, stderr=el, check=True)
     P = subprocess.Popen([py, wk, 'fixer', f'{W}/fx', f'{CODE}/fixer_shim'], env=ev, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=el, text=True)
 
     def wait(tag):
@@ -213,13 +213,14 @@ def attempt(name, f):
 
 
 M = {'base': load(train('base'))}; score('base', M['base'])
-if attempt('depth', lambda: (depth_maps(), True)[1]):
+DO = F.get('do', ['fixer'])                                   # carve / depth are off: papers disagree on depth guides (owner: only what is proven)
+if ('carve' in DO or 'depth' in DO) and attempt('depth', lambda: (depth_maps(), True)[1]):
     M['carve'] = attempt('carve', lambda: carve(M['base']))
     if M['carve'] is not None: score('carve', M['carve'])
     M['depth'] = attempt('depth', lambda: load(train('depth', depth=True)))
     if M['depth'] is not None: score('depth', M['depth'])
 best = max((n for n in M if M[n] is not None), key=lambda n: rep['variants'][n]['psnr']); say('best before Fixer:', best); torch.cuda.empty_cache()
-r = attempt(f'{best}_fixer', lambda: fixer_rounds(M[best], f'{best}_fixer'))
+r = attempt(f'{best}_fixer', lambda: fixer_rounds(M[best], f'{best}_fixer')) if 'fixer' in DO else None
 if r is not None: M[f'{best}_fixer'] = r
 for n, S in M.items():
     if S is not None: write(S, f'{OUT}/{n}.ply')

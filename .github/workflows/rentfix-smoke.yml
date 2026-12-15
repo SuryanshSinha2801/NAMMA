@@ -1,5 +1,5 @@
 # Free check before renting a GPU for final/rent_fix.py: on the same system as the rented machine (Ubuntu 22.04, Python 3.10), do
-# the packages of NVIDIA Fixer and Depth Anything 3 install beside gsplat, import, and does DA3 give a depth map (CPU)?
+# the packages of NVIDIA Fixer install beside gsplat and import, up to the point where a GPU is needed?
 # Spends nothing, publishes nothing.
 name: rentfix-smoke
 on:
@@ -19,15 +19,13 @@ jobs:
           echo "torch==2.7.1" > pin.txt
           pip install -q -c pin.txt ninja gsplat==1.5.3 tyro "torchmetrics[image]" tensorboard tensorly scikit-learn "imageio[ffmpeg]" pyyaml matplotlib splines plyfile scikit-image opencv-python-headless viser
           pip install -q --no-deps "git+https://github.com/rmbrualla/pycolmap@cc7ea4b7301720ac29287dbe450952511b32125e"
-      - name: Depth Anything 3, then Fixer
+      - name: NVIDIA Fixer
         env: { PIP_CONSTRAINT: /home/runner/work/NAMMA/NAMMA/pin.txt }
         run: |
           cat > s.py <<'PY'
           import json, os, subprocess, sys, numpy as np, cv2; C = 'colab/real_scenes/final'; sys.path.insert(0, C); import fix_workers; R = '/tmp/w'; os.makedirs(R); ok = {}
           cv2.imwrite('t.jpg', cv2.GaussianBlur(np.random.randint(0, 255, (811, 1440, 3), np.uint8), (0, 0), 9)); json.dump(['t.jpg', 't.jpg'], open('l.json', 'w'))
-          py, ev = fix_workers.env('depth', R); r = subprocess.run([py, f'{C}/fix_workers.py', 'depth', 'l.json', R + '/raw'], env={**ev, 'NM_DEV': 'cpu'}, capture_output=True, text=True)
-          print(r.stdout[-700:], r.stderr[-2500:]); ok['depth'] = 'DEPTH OK' in r.stdout
-          py, ev = fix_workers.env('fixer', R); r = subprocess.run([py, f'{C}/fix_workers.py', 'fixer-setup', R + '/fx'], env=ev, capture_output=True, text=True); print(r.stdout[-1500:], r.stderr[-1500:]); ok['fixer_setup'] = r.returncode == 0
+          py, ev = fix_workers.env('fixer', R); r = subprocess.run([py, f'{C}/fix_workers.py', 'fixer-setup', R + '/fx', C + '/fixer_shim'], env=ev, capture_output=True, text=True); print(r.stdout[-1500:], r.stderr[-1500:]); ok['fixer_setup'] = r.returncode == 0
           r = subprocess.run([py, f'{C}/fix_workers.py', 'fixer', R + '/fx', C + '/fixer_shim'], env=ev, capture_output=True, text=True, stdin=subprocess.DEVNULL); print(r.stdout[-700:], r.stderr[-3500:])
           last = (r.stderr.strip().splitlines() or [''])[-1]; ok['fixer_reaches_gpu'] = r.returncode == 0 or any(k in last for k in ('CUDA', 'NVIDIA driver'))      # no GPU here: that is as far as it can go
           r = subprocess.run([sys.executable, '-c', 'import torch, numpy, gsplat, torchmetrics, plyfile; from torchmetrics.image.lpip import LearnedPerceptualImagePatchSimilarity; print(torch.__version__, numpy.__version__)'], capture_output=True, text=True)

@@ -40,5 +40,13 @@ def fixer(X, shim):
 
 if __name__ == '__main__':
     if sys.argv[1] == 'depth': depth(*sys.argv[2:4])
-    elif sys.argv[1] == 'fixer-setup': import fixer_lib; fixer_lib.setup(sys.argv[2])
+    elif sys.argv[1] == 'fixer-setup':                            # Kaggle had these already; then install whatever an import still misses
+        import fixer_lib
+        fixer_lib.setup(sys.argv[2]); subprocess.run('pip install -q pandas', shell=True)
+        for _ in range(15):
+            r = subprocess.run([sys.executable, __file__, 'fixer', *sys.argv[2:4]], stdin=subprocess.DEVNULL, capture_output=True, text=True); last = (r.stderr.strip().splitlines() or [''])[-1]
+            if r.returncode == 0 or 'No module named' not in last: break
+            m = last.split("'")[1].split('.')[0]; print('missing package, installing:', m, flush=True)
+            subprocess.run('pip install -q ' + {'cv2': 'opencv-python-headless', 'yaml': 'pyyaml', 'PIL': 'pillow', 'sklearn': 'scikit-learn'}.get(m, m), shell=True)
+        print('import check ends with:', last[-300:], flush=True)
     elif sys.argv[1] == 'fixer': fixer(*sys.argv[2:4])
