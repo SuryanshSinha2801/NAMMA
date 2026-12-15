@@ -10,6 +10,9 @@ RUN.json: n         run counter: change it to start a run (0 = do nothing)
           kaggle_user, env (overrides run.py settings, e.g. {"STEPS": "30000", "PREVIEW": "7000"})
           backend   "modal": run the job on a rented card instead of Kaggle (gpu, hours, image: see big_gpu.py); the inputs
                     are still taken from Kaggle datasets, the tour is built and published here as usual
+                    "rent" (15 Dec): the same job on a rented GridShare machine (v3/rent_gpu.py, GPU_API secret). source is
+                    hf:<repo>:<job>/video.json (the machine fetches the videos itself); "prep": "<name>" trains from an
+                    earlier prep run's frames + cameras (a run with env PREP_STOP=1 stores them under that name)
           runner_env  settings for the tour build on the runner (e.g. {"TOUR_FORMAT": "lod"})
           places    "gemini" (default when the GEMINI_API_KEY secret exists) or "off"; places_frames (40): frames asked
 Secrets: KAGGLE_API_TOKEN (contents of ~/.kaggle/access_token), HF_TOKEN (write; "Agree" clicked on DL3DV/DL3DV-Benchmark)."""
@@ -56,7 +59,12 @@ if cfg.get('collect'):                         # only wait for the version alrea
     say('collect only: no new Kaggle version'); t_push = 0; s = 'complete'
     if BACKEND == 'modal': assert cfg.get('modal_run'), 'collect on Modal: name the run to fetch in "modal_run"'
 else:
-    if src.startswith('dl3dv:'):
+    if BACKEND == 'rent':                                                                     # the machine fetches its big inputs itself
+        assert src.startswith('hf:') or cfg.get('prep'), 'backend rent: "source": "hf:<repo>:<job>/video.json" and/or "prep": "<name>"'
+        datasets = []; info['rent'] = dict(prep=cfg.get('prep'))
+        if src.startswith('hf:'): env['SOURCE'] = 'kaggle:namma-in-video'
+        if cfg.get('prep'): env['REUSE'] = '1'
+    elif src.startswith('dl3dv:'):
         tok = os.environ.get('HF_TOKEN'); assert tok, 'add the repository secret HF_TOKEN (after clicking Agree on DL3DV/DL3DV-Benchmark)'
         import dl3dv
         from PIL import Image
@@ -118,7 +126,17 @@ else:
         if rc or not st.strip().lower().endswith('ready'):
             from huggingface_hub import hf_hub_download
             os.makedirs('in', exist_ok=True); ext = os.path.splitext(path_)[1] or '.mp4'
-            if path_.endswith('.json'):                                                  # the app's parts -> one video
+            _man = {}
+            if path_.endswith('.json'):
+                try: _man = json.load(open(hf_hub_download(repo_, path_, repo_type='dataset', token=os.environ.get('HF_TOKEN'), local_dir='dl')))
+                except Exception: _man = {}
+            if _man.get('separate') and _man.get('videos'):                               # 15 Dec: videos staged by stage_videos.py (two 15 GB
+                import inbox                                                              # files): each on its own, the job reads them as one
+                for k, v_ in enumerate(_man['videos']):
+                    e2 = os.path.splitext(str(v_.get('name') or ''))[1].lower() or '.mp4'
+                    inbox.join_parts(repo_, v_, f'in/video{k + 1:02d}{e2}', os.environ.get('HF_TOKEN'))
+                    say('video', k + 1, f"{os.path.getsize(f'in/video{k + 1:02d}{e2}') / 1e9:.2f} GB, checksum matches")
+            elif path_.endswith('.json'):                                                # the app's parts -> one video
                 import inbox; m = inbox.assemble(repo_, path_, 'in/video', os.environ.get('HF_TOKEN')); ext = os.path.splitext(m.get('name', ''))[1] or '.mp4'
                 os.rename('in/video', f'in/video{ext}')
             elif ',' in path_:                                                            # several videos, one per wing (12 Dec):
@@ -216,14 +234,18 @@ else:
         datasets = list(datasets) + [WDS]; say('camera-solve weights: the copy on Kaggle is attached')
     except Exception as e: say('camera-solve weights: no copy on Kaggle (the job downloads them itself):', str(e)[:160])
 
+    if BACKEND == 'rent':                      # a rented GridShare machine (v3/rent_gpu.py): rent, run, collect into OUT, stop
+        import rent_gpu
+        t_push = time.time(); stage('training')
+        s = rent_gpu.run(cfg, env, src, MRUN, kg, say, OUT, weights=WDS if WDS in datasets else None)
     if BACKEND == 'modal':                     # the rented card: stage the same inputs, run, wait (the log streams here)
         import big_gpu
         t_push = time.time(); stage('training')
         s = big_gpu.run(cfg, env, datasets, f'{KU}/{src[6:]}' if src.startswith('reuse:') else '', MRUN, kg, say)
-    if BACKEND != 'modal' and cfg.get('only_if_idle'):   # never beside another of the owner's Kaggle jobs (one GPU session at a time)
+    if BACKEND == 'kaggle' and cfg.get('only_if_idle'):   # never beside another of the owner's Kaggle jobs (one GPU session at a time)
         b = kaggle_io.busy(KU, say)
         if b: sys.exit(f'another Kaggle job is running or queued ({b}): nothing started. Push again when it has finished.')
-    if BACKEND != 'modal':
+    if BACKEND == 'kaggle':
         # the Kaggle job = v3/run.py with these settings in front, plus the input dataset
         os.makedirs('kern', exist_ok=True)
         meta = json.load(open(f'{V}/kernel-metadata.json')); meta.update(id=KID, title=KID.split('/')[1], dataset_sources=datasets)
@@ -253,9 +275,9 @@ else:
 if cfg.get('collect') and os.environ.get('COLLECT_KERNEL'):   # the job may have been pushed again as <kernel>-r2 / -r3 (below)
     KID = os.environ['COLLECT_KERNEL']; say('collect:', KID.split('/')[1])
 seen, last, ran, tries = False, '', False, 1
-if BACKEND != 'modal': s = ''                          # Kaggle: the status is polled below; Modal: big_gpu.run has already waited
+if BACKEND == 'kaggle': s = ''                          # Kaggle: the status is polled below; Modal: big_gpu.run has already waited
 REQUEUE = float(cfg.get('requeue_min', 15))            # 13 Dec: run 11's push sat "queued" 2 h on one account and 1 h 20 min on the
-while BACKEND != 'modal' and time.time() - T0 < 345 * 60:   # other while fresh 1-minute GPU jobs started at once on both; a new push
+while BACKEND == 'kaggle' and time.time() - T0 < 345 * 60:   # other while fresh 1-minute GPU jobs started at once on both; a new push
     time.sleep(60); rc, s = kg('kernels', 'status', KID, check=False); s = s.lower()          # of the same job then ran within minutes
     if rc: say('status check failed:', s[-150:]); continue
     if s != last: say('status:', s[-100:]); last = s
@@ -271,7 +293,7 @@ while BACKEND != 'modal' and time.time() - T0 < 345 * 60:   # other while fresh 
     if 'complete' in s and (seen or time.time() - t_push > 900): break                    # (the previous version also reads 'complete')
 ok = 'complete' in s
 LATE = 240                                              # minutes; only in workflows with a follow-up job (they set COLLECT). Run 4 (10 Dec) came back after 308 min (115 of them in Kaggle's
-if ok and BACKEND != 'modal' and os.environ.get('COLLECT') == '' and os.environ.get('GITHUB_OUTPUT') and time.time() - T0 > LATE * 60:   # queue) and its tour build was cut
+if ok and BACKEND == 'kaggle' and os.environ.get('COLLECT') == '' and os.environ.get('GITHUB_OUTPUT') and time.time() - T0 > LATE * 60:   # queue) and its tour build was cut
     say(f'finished on Kaggle after {(time.time() - T0) / 60:.0f} min: results and tour are left to the next job, which has a full 6 hours')
     open(os.environ['GITHUB_OUTPUT'], 'a').write(f'still_running=true\nkernel={KID}\n'); sys.exit(0)
 if 'running' in s or 'queued' in s:                     # longer than one GitHub job (6 h): the workflow's next job collects it
@@ -283,9 +305,10 @@ os.makedirs(OUT, exist_ok=True)
 if BACKEND == 'modal':
     import big_gpu
     if not big_gpu.fetch(MRUN, OUT, say) and ok: ok, s = False, 'the Modal job was cut off before its end (no done.json)'
+elif BACKEND == 'rent': pass                           # rent_gpu.run has already put the outputs in OUT
 else: kg('kernels', 'output', KID, '-p', OUT, '-o', '--page-size', '200', check=False)
 json.dump(info, open(f'{OUT}/github_run.json', 'w'))
-for f in ['sfm_report.json', 'precheck.json', 'v3_summary.json', 'preview/metrics.json', 'full/metrics.json', 'budget.json', 'dense_report.json',
+for f in ['sfm_report.json', 'precheck.json', 'prep.json', 'fit.json', 'v3_summary.json', 'preview/metrics.json', 'full/metrics.json', 'budget.json', 'dense_report.json',
           'speed_bench.json', 'speed_report.json']:
     if os.path.exists(f'{OUT}/{f}'): print(f'==== {f}\n' + open(f'{OUT}/{f}').read(), flush=True)
 for lg in glob.glob(f'{OUT}/*.log'): print(f'==== {os.path.basename(lg)} (last 120 lines)\n' + ''.join(open(lg, errors='ignore').readlines()[-120:]), flush=True)
@@ -385,7 +408,9 @@ if cfg.get('env', {}).get('PERFGS'):                                            
         for _k, _x in (_r.get('runs') or {}).items(): say('PERF-GS run', _k, json.dumps({a_: b_ for a_, b_ in _x.items() if a_ != 'log_tail'}), '\n', _x.get('log_tail', '')[-1200:])
     if ok and not os.path.exists(_pf): ok, s = False, 'complete, but no perfgs/report.json'
     sys.exit(0 if ok else f'the GPU job ended with: {s[-200:]}')
-if cfg.get('env', {}).get('PREP_ONLY') == '1':                                       # whole-house pre-check: no model expected
+if cfg.get('env', {}).get('PREP_STOP') == '1':                                       # frames + cameras only (15 Dec): no model expected
+    if ok and not os.path.exists(f'{OUT}/prep.json'): ok, s = False, 'complete, but no prep.json'
+elif cfg.get('env', {}).get('PREP_ONLY') == '1':                                     # whole-house pre-check: no model expected
     if ok and not os.path.exists(f'{OUT}/precheck.json'): ok, s = False, 'complete, but no precheck.json'
 elif cfg.get('env', {}).get('SPEED') == '1':                                         # speed check: a report, no deliverable model
     if ok and not os.path.exists(f'{OUT}/speed_report.json'): ok, s = False, 'complete, but no speed_report.json'

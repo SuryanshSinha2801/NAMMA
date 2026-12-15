@@ -1,0 +1,55 @@
+# A run of the pipeline (colab/real_scenes/v3/run.py) on a rented GridShare GPU machine instead of Kaggle (15 Dec, the venue's
+# 4K videos): v3/gh_run.py with "backend": "rent" -> v3/rent_gpu.py rents one machine, the machine fetches the videos itself by
+# short-lived links, the job runs, the outputs come back, the machine is ALWAYS stopped; the tour is built and published here.
+# Start by hand: gh workflow run rent.yml --ref round3/finale -f cfg=RENT_<name>.json   (a file in colab/real_scenes/v3/)
+# Several can run side by side (one group per settings file). Links never appear in this log.
+name: rent
+on:
+  workflow_dispatch:
+    inputs:
+      cfg:
+        description: settings file in colab/real_scenes/v3/
+        required: true
+concurrency:
+  group: rent-${{ inputs.cfg }}
+  cancel-in-progress: false
+env:
+  KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN }}   # only for our copy of the camera solve's weights
+  HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+  HF_SPACE_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}
+  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+  GPU_API: ${{ secrets.GPU_API }}
+  RUN_JSON: colab/real_scenes/v3/${{ inputs.cfg }}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358             # GitHub ends a hosted runner at 360 min; rent_gpu.py stops the machine itself at hard_min (330)
+    steps:
+      - name: Room on the runner's disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup && df -h / | tail -1
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/v3
+            colab/real_scenes/final
+            tests/v3
+            scripts
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q kaggle==2.2.5 six huggingface_hub pandas pillow numpy pytest opencv-python-headless && (which ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null))
+      - name: Tests of what this path uses (several videos read as one, the fast recipe)
+        run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pytest -q --confcutdir=tests/v3 tests/v3/test_join_videos.py tests/v3/test_fast.py tests/v3/test_rent.py -p no:cacheprovider
+      - name: Rent, run, collect, stop; then the tour
+        run: python colab/real_scenes/v3/gh_run.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rent-out
+          path: |
+            out/*.json
+            out/*/metrics.json
+            out/tour/tour.json
+          if-no-files-found: ignore

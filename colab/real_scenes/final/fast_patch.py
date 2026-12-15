@@ -165,6 +165,7 @@ def recipe(kind, steps, fused=True, dense=None, full=None):
       thin<k>      train on every k-th training frame                           cache  frames kept in memory
       ppisp        PPISP camera model instead of the colour grid (the grid if PPISP is not installed)
       res<s>_<f>   s of full size for the first f of the steps                  dense  dense start points (if they were made)
+      full         train on the video's own full-size frames (run.py FULL_RES / a prep run's images_full), whole frames
     Returns None for a kind without any of them (the stock recipe), else env (text for the command line), flags, grid (the
     colour-grid flag), scaler (for --steps-scaler with --max-steps NOMINAL: exactly `steps` steps), notes, and data (the data
     folder with full-size frames when a crop token uses it, else None). `full`: that folder, if run.py made one."""
@@ -188,6 +189,10 @@ def recipe(kind, steps, fused=True, dense=None, full=None):
             if not full: notes.append('no full-size frames: whole frames only')
             elif 'ppisp' in kind.split('+'): notes.append('crops are not wired into PPISP: whole frames only')
             else: env['NM_CROP'] = f"{int(P)}:{float(f)}:{int(os.environ.get('LONG') or 1440)}"; data = full
+        elif t == 'full':                        # whole full-size frames from the first step (15 Dec: 4K video, rented 32 GB card)
+            fast = True
+            if full: data = full
+            else: notes.append('no full-size frames: trained at the usual size')
         elif t.startswith('res') and '_' in t:
             fast = True; s, f = t[3:].split('_'); env['NM_RES'] = f'{float(s)}:{float(f)}'
         elif t == 'dense':
