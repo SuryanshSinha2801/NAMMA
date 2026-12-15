@@ -1,0 +1,8 @@
+{
+ "n": 1,
+ "note": "15 Dec, owner: viewer link for the hotel room (DL3DV #44) of the trainer test. Winner B: MCMC 30,000 steps at 1,440 px, 1.5 M splats, 31.61 dB at 1,440 px / 30.68 at full 4K.",
+ "scene": "389a460ca1995e0658e85fe8e6b520b4e88b370cd6710dfe728b1564bba31aee",
+ "ply": "rent4k/20261215-0459/B_mcmc_30k.ply",
+ "run": "20261215-0459",
+ "out": "rent4k/20261215-0459/view_B"
+}
