@@ -2131,16 +2131,13 @@ better gpu").** Pages opened today: ArtiFixer repo, docs, issues, model card, li
   names flat floors and walls as the easy case. Added as the first engine, used automatically instead of by brush. Credit it.
 - Running (49511922883, Kaggle, free): holes of the room filled, then the hidden-photo test against real photos.
 
-### 15 Dec, 16:10 IST: us against the other finalists, scored on the official lines (owner's request)
-- Method: their public repos re-read today (Ply, Matrix, rpk and teamFaah pushed since 13 Dec), and ten live tours of eight
-  teams opened, ours included; nine were turned round from the start point (NoGrass's did not turn in this check). Splats' demo link is dead (410). Scores are my own judgement.
-  Pitch and Q&A (20) cannot be scored. Capture 20, reconstruction 20, viewer 20, search and routes 20, AR 10 = out of 90:
-  Ply 17/15/17/18/7 = 74; NAMMA 17/15/17/16/5 = 70; rpk 18/12/15/17/7 = 69; NoGrass 16/12/16/14/5 = 63;
-  Matrix 15/12/14/15/5 = 61; StarDust 15/12/15/15/4 = 61; Claudus 14/13/14/15/0 = 56; Splats 13/15/13/14/0 = 55;
-  teamFaah 10/7/15/16/6 = 54; Sunday Wasters 8/15/12/16/0 = 51. Rough, from descriptions only: CheckMate 51, Kaish 47,
-  One Beyond 44, Palak Sharma 42. Nine finalists have nothing public. Hustlers and Cyberforge are not on the 17 Dec schedule.
-- Seen: ours is the only one of those that turned which stays clean all the way round (a small room, filmed all round). Ply
-  has the most impressive space (a chapel) but breaks at its entrance; rpk's walls smear; Matrix's large venue has smeared floor.
-- New since 11 Dec: Ply's AR page is live and routes between floors; rpk has its own filming app, picture-based AR position and
-  rooms joined by doors (much of what we called ours); Matrix has a large venue, turn steps and Hindi/Telugu search words.
-- Our gaps: no large space of our own, AR and voice never run on a real phone, few automatic places, no stairs.
+### 15 Dec, 16:30 to 17:05 IST: hole fill result: dropped
+- Run 5 (free T4): the aisle hole became tiled floor with a visible patch; the "ceiling" was again the cable trays, wall tops got
+  dark marks; filmed photos 30.4 -> 29.1 dB. Run 7: real ceiling found (2.74 m), every fill judged by the real photos: 18 of 19 undone,
+  they painted over filmed surface. Run 8: fills kept strictly inside the hole, filmed splats untouched: 16 of 19 undone (error around the
+  hole 5 to 60 times higher), the aisle hole and all ceiling holes among them. 30.40 dB, looks the same as before.
+- **Decision: splat-repair / LaMa not added to the pipeline, no tour published, ArtiFixer not run.** Tours unchanged. The fix is filming
+  the floor in the middle and the ceiling edges on every pass.
+- Rented card (run 6): no usable result. GridShare moved the job to a new machine id and our script watched only the old one. Found with
+  gpu-status, stopped with the new gpu-stop.yml. Cost shown: Rs 12.72 and Rs 9.72 (at most Rs 22.44). The script now stops every machine with its label.
+- Notes about other finalists are no longer written here (this repo is public): `docs/pitch/LOG_RIVALS_PRIVATE.md`, not in git.
