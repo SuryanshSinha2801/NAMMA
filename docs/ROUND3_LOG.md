@@ -2394,3 +2394,20 @@ not matter, full quality, check the video formats, no compromise".
   (`machine-key.yml` made it and printed the public half), clears what an earlier job left on the machine, ends our job on the machine if it
   has to stop, and never stops the machine (it cannot). Steps queue one after another on the same machine.
   **Not proven:** no by-hand machine has been used yet.
+
+### 16 Dec, 03:20 to 03:35 IST: AIC Cloud as a second provider; no 6-hour limit (owner added `AICLOUD_GPU_API`; "faster, more efficient, no quality lost?")
+- Read with `aic-peek.yml` (GET only): the key works; **wallet Rs 0**; `/api/v1/cloud-gpu` answers with the account's machines, though the
+  documented API lists no GPU calls. The request format was read from the provider's own order page (offerId, displayName, image, diskGb,
+  sshKey; destroy by id). `rent_gpu.py` has `provider: "aic"`: offers picked per step by memory, disk, cores, price and country (not China),
+  one-time key, destroy at the end. The machine record can hold a password: records are never printed.
+- **No 6-hour limit:** with `carry`, a run still working at the GitHub job's limit is handed to the next job (hand-over note and key in the
+  private results dataset while it lasts; `rent.yml` job `carry`). So the whole-4K model can run its full 77 steps per view (`FIT_H` 9.5).
+- Settings: `RENT_VENUE_PREP_AIC.json` (48-core RTX PRO 4000 at Rs 45/h first: the solve is processor work) -> then, each on its own machine,
+  `RENT_VENUE_1440_AIC.json` (RTX 6000 Ada first) and `RENT_VENUE_4K_AIC.json` (RTX PRO 5000 48 GB first). Checked against the live offer
+  list from the laptop: each file finds 4-5 fitting offers.
+- Estimates given to the owner (not measured): prep 2.6-4 h, 1,440 px model about 2.5 h, whole-4K model 5-7 h; Rs 1,100-1,500 in all; asked
+  to add Rs 2,000 to the AIC wallet.
+- `gpu-sweep.yml` now also lists AIC machines and gives handed-on runs (`namma-long-`) 16.5 h. Run at 03:29: GridShare one machine (the
+  hall, 168 min, Rs 78), wallet Rs 162; AIC no machine, wallet Rs 0.
+- The first provider's venue retries were stopped (its wallet could not carry a venue job beside the hall); the AIC job was started and
+  retries by itself until the wallet has money. **Not proven: nothing has been launched at AIC yet.**
