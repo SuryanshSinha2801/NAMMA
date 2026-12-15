@@ -23,20 +23,15 @@ jobs:
         env: { PIP_CONSTRAINT: /home/runner/work/NAMMA/NAMMA/pin.txt }
         run: |
           cat > s.py <<'PY'
-          import sys, traceback, numpy as np, torch; sys.path.insert(0, 'colab/real_scenes/final')
-          torch.nn.Module.to_ = torch.nn.Module.to; torch.nn.Module.to = lambda s, *a, **k: s.to_(*['cpu' if x == 'cuda' else x for x in a], **k)
-          ok = {}
-          try:
-              import densify, cv2; cv2.imwrite('t.jpg', cv2.GaussianBlur(np.random.randint(0, 255, (811, 1440, 3), np.uint8), (0, 0), 9))
-              m = densify.da3('depth-anything/DA3-BASE'); z = np.asarray(m.inference(['t.jpg', 't.jpg']).depth); print('DA3 depth', z.shape, float(z.min()), float(z.max())); ok['da3'] = True
-          except Exception: traceback.print_exc()
-          try:
-              import fixer_lib; fixer_lib.setup('/tmp/fx'); fixer_lib.load('/tmp/fx', 'colab/real_scenes/final/fixer_shim', 'cuda')
-          except Exception as e:
-              t = traceback.format_exc(); print(t[-3000:]); ok['fixer_imports'] = any(k in t for k in ('CUDA', 'cuda', 'NVIDIA'))      # no GPU here: reaching it is the pass
-          for n in ('torch', 'numpy', 'gsplat', 'torchmetrics', 'plyfile'): 
-              try: print(n, getattr(__import__(n), '__version__', 'ok'))
-              except Exception as e: print(n, 'BROKEN', repr(e)); ok[n] = False
-          print('SMOKE', ok); sys.exit(0 if ok.get('da3') and ok.get('fixer_imports') and False not in ok.values() else 1)
+          import json, os, subprocess, sys, numpy as np, cv2; C = 'colab/real_scenes/final'; sys.path.insert(0, C); import fix_workers; R = '/tmp/w'; os.makedirs(R); ok = {}
+          cv2.imwrite('t.jpg', cv2.GaussianBlur(np.random.randint(0, 255, (811, 1440, 3), np.uint8), (0, 0), 9)); json.dump(['t.jpg', 't.jpg'], open('l.json', 'w'))
+          py, ev = fix_workers.env('depth', R); r = subprocess.run([py, f'{C}/fix_workers.py', 'depth', 'l.json', R + '/raw'], env={**ev, 'NM_DEV': 'cpu'}, capture_output=True, text=True)
+          print(r.stdout[-700:], r.stderr[-2500:]); ok['depth'] = 'DEPTH OK' in r.stdout
+          py, ev = fix_workers.env('fixer', R); r = subprocess.run([py, f'{C}/fix_workers.py', 'fixer-setup', R + '/fx'], env=ev, capture_output=True, text=True); print(r.stdout[-1500:], r.stderr[-1500:]); ok['fixer_setup'] = r.returncode == 0
+          r = subprocess.run([py, f'{C}/fix_workers.py', 'fixer', R + '/fx', C + '/fixer_shim'], env=ev, capture_output=True, text=True, stdin=subprocess.DEVNULL); print(r.stdout[-700:], r.stderr[-3500:])
+          last = (r.stderr.strip().splitlines() or [''])[-1]; ok['fixer_reaches_gpu'] = r.returncode == 0 or any(k in last for k in ('CUDA', 'NVIDIA driver'))      # no GPU here: that is as far as it can go
+          r = subprocess.run([sys.executable, '-c', 'import torch, numpy, gsplat, torchmetrics, plyfile; from torchmetrics.image.lpip import LearnedPerceptualImagePatchSimilarity; print(torch.__version__, numpy.__version__)'], capture_output=True, text=True)
+          print(r.stdout, r.stderr[-800:]); ok['main_env_untouched'] = r.returncode == 0
+          print('SMOKE', ok); sys.exit(0 if all(ok.values()) else 1)
           PY
           python s.py

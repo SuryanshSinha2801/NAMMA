@@ -123,16 +123,14 @@ def train(name, depth=False):
 
 def depth_maps():
     """One metric-consistent depth map per training photo; photos whose map disagrees with their own SfM points are left out."""
-    import dense_init, densify
-    os.makedirs(f'{W}/depth', exist_ok=True); model = densify.da3('depth-anything/DA3-BASE'); sp, used = [], 0
-    for a in range(0, len(tr), 8):
-        js = tr[a:a + 8]
-        with torch.no_grad(): pred = model.inference([par.image_paths[i] for i in js])
-        for i, z in zip(js, np.asarray(pred.depth)):
-            z = z.astype(np.float32); sc_, n, spr = dense_init.sfm_scale(z, K0, W0, H0, np.linalg.inv(C[i]), par.points[par.point_indices.get(par.image_names[i], np.zeros(0, int))])
+    import dense_init, fix_workers
+    os.makedirs(f'{W}/depth', exist_ok=True); json.dump([par.image_paths[i] for i in tr], open(f'{W}/dl.json', 'w')); py, ev = fix_workers.env('depth', W); sp, used = [], 0
+    r = subprocess.run([py, f'{CODE}/fix_workers.py', 'depth', f'{W}/dl.json', f'{W}/raw'], env=ev, capture_output=True, text=True)
+    if r.returncode: raise RuntimeError('depth worker: ' + (r.stdout + r.stderr)[-1500:])
+    for n_, i in enumerate(tr):
+            z = np.load(f'{W}/raw/{n_:05d}.npy'); sc_, n, spr = dense_init.sfm_scale(z, K0, W0, H0, np.linalg.inv(C[i]), par.points[par.point_indices.get(par.image_names[i], np.zeros(0, int))])
             if sc_ is None or spr > 0.10: continue
             z = z * sc_; z[dense_init.edges(z)] = 0; np.save(f'{W}/depth/{i:05d}.npy', z); used += 1; sp.append(spr)
-    del model; gc.collect(); torch.cuda.empty_cache()
     rep['depth'] = dict(model='depth-anything/DA3-BASE (Apache-2.0)', photos=len(tr), used=used, median_disagreement=round(float(np.median(sp or [9])), 4)); say('depth guide:', json.dumps(rep['depth'])); save()
     assert used > len(tr) * 0.3, 'too few photos with a trustworthy depth map'
 
@@ -160,8 +158,19 @@ def ssim_map(a, b, win=11):
 
 
 def fixer_rounds(S, name):
-    import fixer_lib
-    fixer_lib.setup(f'{W}/fx', say); fix = fixer_lib.load(f'{W}/fx', f'{CODE}/fixer_shim', DEV, say=say)
+    import fix_workers
+    py, ev = fix_workers.env('fixer', W); wk = f'{CODE}/fix_workers.py'; el = open(f'{W}/res_fixer.log', 'w')
+    subprocess.run([py, wk, 'fixer-setup', f'{W}/fx'], env=ev, stdout=el, stderr=el, check=True)
+    P = subprocess.Popen([py, wk, 'fixer', f'{W}/fx', f'{CODE}/fixer_shim'], env=ev, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=el, text=True)
+
+    def wait(tag):
+        for line in P.stdout:
+            if line.startswith(tag): return
+        el.flush(); raise RuntimeError('Fixer stopped: ' + open(f'{W}/res_fixer.log', errors='ignore').read()[-1500:])
+    wait('READY'); say('Fixer ready')
+
+    def fix(rgb):
+        Image.fromarray(rgb).save(f'{W}/fi.png'); P.stdin.write(f'{W}/fi.png\t{W}/fo.png\n'); P.stdin.flush(); wait('OK'); return np.asarray(Image.open(f'{W}/fo.png').convert('RGB'))
     S = {k: torch.nn.Parameter(v.clone()) for k, v in S.items()}; k_ = F.get('fix_lr', 0.3); lrs = dict(means=1.6e-4 * par.scene_scale * 0.1, scales=5e-3, quats=1e-3, opacities=5e-2, sh0=2.5e-3, shN=2.5e-3 / 20)
     opt = torch.optim.Adam([dict(params=[S[n]], lr=lrs[n] * k_) for n in S], eps=1e-15)
     up = -np.median(C[:, :3, 1], 0); up /= np.linalg.norm(up); rng = np.random.default_rng(0)
@@ -193,6 +202,7 @@ def fixer_rounds(S, name):
                 loss = F.get('fix_weight', 0.3) * (((r - g).abs().mean(-1) * m).sum() + 0.2 * ((1 - ssim_map(r.clamp(0, 1), g)) * m).sum()) / m.sum()
             opt.zero_grad(); loss.backward(); opt.step()
         score(f'{name}_round{rnd + 1}', S)
+    P.stdin.close(); P.wait(60)
     return {k: v.detach() for k, v in S.items()}
 
 

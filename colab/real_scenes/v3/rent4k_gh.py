@@ -77,7 +77,7 @@ SCRIPT = 'rent_ab.sh' if AB else 'rent4k_lite.sh' if LITE else 'rent4k.sh'
 for f in (('rent_ab.sh', 'rent_ab.py') if AB else ('rent4k_lite.sh', 'rent4k_lite.py', 'thin_model.py') if LITE else ('rent4k.sh', 'rent4k.py')) + ('gsplat_warm.py',): shutil.copy(f'{FIN}/{f}', f'{W}/code/{f}')
 shutil.copy(f'{FIN}/fused_ssim_shim/fused_ssim.py', f'{W}/code/shim/fused_ssim.py')
 if FIX:
-    for f in ('rent_fix.py', 'dense_init.py', 'densify.py', 'fixer_lib.py'): shutil.copy(f'{FIN}/{f}', f'{W}/code/{f}')
+    for f in ('rent_fix.py', 'fix_workers.py', 'dense_init.py', 'densify.py', 'fixer_lib.py'): shutil.copy(f'{FIN}/{f}', f'{W}/code/{f}')
     shutil.copytree(f'{FIN}/fixer_shim', f'{W}/code/fixer_shim', dirs_exist_ok=True); open(f'{W}/code/main.txt', 'w').write('rent_fix.py')
 json.dump({k: cfg.get(k) for k in (('variants', 'long', 'keep_ply', 'reference', 'fix') if AB else ('iterations', 'runs', 'max_min', 'keep_ply') if LITE else ('steps', 'cap_base', 'cap_4k', 'keep_ply', 'max_min'))}, open(f'{W}/cfg.json', 'w'))
 
