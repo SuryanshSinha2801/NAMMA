@@ -1,7 +1,7 @@
 {
- "n": 4,
+ "n": 5,
  "mode": "kaggle",
- "note": "Short trial of the whole chain on Kaggle's free GPU (small settings; scores mean nothing). n 2 broke: ArtiFixer's packages went into the system Python.",
+ "note": "Owner's find: splat-repair (Nicolas Drum, Apache-2.0) with LaMa closes the floor and ceiling holes, free on Kaggle; full settings. ArtiFixer waits: it needs more than the free card's 16 GB.",
  "run": "20261211-1840",
  "image": "gridshare/ubuntu:latest",
  "min_vram_gb": 30,
@@ -22,19 +22,6 @@
  "artifix": {
   "min_seen": 4,
   "grain": 0.012,
-  "steps": 2000,
-  "cap": 300000,
-  "block_frames": 8,
-  "blocks": 1,
-  "between": 4,
-  "frames": 29,
-  "pitch": 52,
-  "cell": 0.008,
-  "fill": true
- },
- "full_settings": {
-  "min_seen": 4,
-  "grain": 0.012,
   "steps": 20000,
   "cap": 1000000,
   "block_frames": 24,
@@ -43,6 +30,11 @@
   "frames": 161,
   "pitch": 52,
   "cell": 0.008,
-  "fill": true
+  "fill": true,
+  "engines": [
+   "repair"
+  ],
+  "min_hole": 0.015,
+  "max_holes": 40
  }
 }

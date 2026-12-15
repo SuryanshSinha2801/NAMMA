@@ -130,6 +130,6 @@ if not os.path.exists(f'{OUT}/report.json'):
     for f in glob.glob(f'{OUT}/*tail.txt') + glob.glob(f'{OUT}/setup.log') + glob.glob('kout/*.log'): print(f'==== {f}\n' + open(f, errors='ignore').read()[-5000:], flush=True)
 if os.path.isdir(OUT):
     hf.upload_folder(folder_path=OUT, path_in_repo=DST, repo_id=repo, repo_type='dataset'); say(f'results: hf://datasets/{repo}/{DST}')
-    if os.path.exists(f'{OUT}/filled.ply'): hf.upload_file(path_or_fileobj=f'{OUT}/filled.ply', path_in_repo=f'{RUN}/artifix/filled.ply', repo_id=repo, repo_type='dataset')
-    os.makedirs('enc', exist_ok=True); subprocess.run(f'cd {OUT} && tar cf /tmp/p.tar $(ls | grep -E "jpg$|json$|txt$|log$") && openssl cms -encrypt -binary -aes256 -in /tmp/p.tar -out {os.path.abspath("enc")}/view.cms -outform DER {V}/artifix_view.crt', shell=True, check=True)
+    for f in glob.glob(f'{OUT}/filled_*.ply'): hf.upload_file(path_or_fileobj=f, path_in_repo=f'{RUN}/artifix/{os.path.basename(f)}', repo_id=repo, repo_type='dataset')
+    os.makedirs('enc', exist_ok=True); subprocess.run(f'cd {OUT} && tar cf /tmp/p.tar $(ls | grep -E "jpg$|png$|json$|txt$|log$") && openssl cms -encrypt -binary -aes256 -in /tmp/p.tar -out {os.path.abspath("enc")}/view.cms -outform DER {V}/artifix_view.crt', shell=True, check=True)
 rep = json.load(open(f'{OUT}/report.json')) if os.path.exists(f'{OUT}/report.json') else {}; sys.exit(0 if rep.get('ok') else f'run: {result}')

@@ -10,7 +10,10 @@ What the holes are: not empty, but smeared junk splats where the phone never poi
     unfilmed junk is removed ONLY in the cells that were filled. Every filmed splat stays byte for byte the same
   4 honest test first: stretches of the video are hidden, a fresh model is trained without them, the same steps run, and the
     result is compared with the real hidden photos
-Output: report.json, log.txt, look_*.jpg, filled.ply"""
+Engines (cfg 'engines'): "repair" = splat-repair by Nicolas Drum (github.com/NicolasDrum/splat-repair, Apache-2.0, sent by the owner
+15 Dec) with LaMa (Apache-2.0): a straight picture of the surface, the hole filled in the picture, every pixel one flat splat.
+Commercially usable, runs on a free T4. "artifixer" = the NVIDIA model above (needs > 16 GB).
+Output: report.json, log.txt, look_*.jpg, filled_<engine>.ply"""
 import gc, glob, json, os, subprocess, sys, time
 W = '/root/w'; OUT = f'{W}/out'; cfg = json.load(open(f'{W}/cfg.json')); F = cfg['artifix']; T0 = time.time(); EX = f'{W}/gsplat/examples'; CODE = f'{W}/code'; AF = f'{W}/af'
 rep = dict(cfg=F, ok=False); DEV = 'cuda'; os.makedirs(AF, exist_ok=True)
@@ -48,7 +51,7 @@ P
 cd src && PYTHONPATH={AF}/src:{AF}/shim ../env/bin/python -m model_eval.run_inference --help > /dev/null
 PYTHONPATH={AF}/src:{AF}/shim ../env/bin/python -c "import model_eval.inference, torch; print('ready', torch.__version__, torch.cuda.get_device_name(0))"
 touch {AF}/READY'''
-open(f'{AF}/setup.sh', 'w').write(SETUP); setup = subprocess.Popen(['bash', f'{AF}/setup.sh'], env=ENV0, stdout=open(f'{W}/res_afsetup.log', 'w'), stderr=subprocess.STDOUT)
+open(f'{AF}/setup.sh', 'w').write(SETUP); ENG = F.get('engines', ['repair']); setup = None if 'artifixer' not in ENG else subprocess.Popen(['bash', f'{AF}/setup.sh'], env=ENV0, stdout=open(f'{W}/res_afsetup.log', 'w'), stderr=subprocess.STDOUT)
 
 import cv2, numpy as np, torch
 import torch.nn.functional as Fn
@@ -123,10 +126,11 @@ def seen(X, Z, cams, planes):
     Xr = roomt(X); cnt = torch.zeros(len(X), device=DEV); flat = torch.zeros(len(X), dtype=torch.bool, device=DEV)
     for q in planes.values(): flat |= (Xr[:, 1] - (q[0] * Xr[:, 0] + q[1] * Xr[:, 2] + q[2])).abs() < 0.12
     for i in cams:
-        m = torch.tensor(np.linalg.inv(C[i]), dtype=torch.float32, device=DEV); pc = X @ m[:3, :3].T + m[:3, 3]; d = pc[:, 2]
+        ci, yi = (C[i], float(Cr[i, 1, 3])) if not isinstance(Z, tuple) else (Z[1][i], float(roomt(torch.tensor(Z[1][i][None, :3, 3], dtype=torch.float32, device=DEV))[0, 1]))
+        m = torch.tensor(np.linalg.inv(ci), dtype=torch.float32, device=DEV); pc = X @ m[:3, :3].T + m[:3, 3]; d = pc[:, 2]
         u = pc[:, 0] / d * fx + cx_; v = pc[:, 1] / d * fy + cy_; ok = (d > 1e-3) & (u >= 2) & (u < wd - 2) & (v >= 2) & (v < hd - 2)
-        z = Z[i].to(DEV).float()[v.clamp(0, hd - 1).nan_to_num().long(), u.clamp(0, wd - 1).nan_to_num().long()]; ok &= d < 1.06 * z + 0.04 / s_
-        dm = d * s_; sin = ((Xr[:, 1] - float(Cr[i, 1, 3])).abs() / dm.clamp(min=1e-3)).clamp(max=1); cnt += ok & (~flat | (dm / PX / sin.clamp(min=0.02) < F['grain']))
+        z = (Z[0] if isinstance(Z, tuple) else Z)[i].to(DEV).float()[v.clamp(0, hd - 1).nan_to_num().long(), u.clamp(0, wd - 1).nan_to_num().long()]; ok &= d < 1.06 * z + 0.04 / s_
+        dm = d * s_; sin = ((Xr[:, 1] - yi).abs() / dm.clamp(min=1e-3)).clamp(max=1); cnt += ok & (~flat | (dm / PX / sin.clamp(min=0.02) < F['grain']))
     return cnt
 
 
@@ -134,11 +138,13 @@ def fit_planes(S, Z, cams):
     """Floor and ceiling as y = a x + b z + c in room metres, from well-filmed opaque splats."""
     cnt = seen(S['means'], Z, cams, {}); op = torch.sigmoid(S['opacities']); X = roomt(S['means'])[(cnt >= 8) & (op > 0.5)].cpu().numpy(); out = {}
     inb = (X[:, 0] > BOX[0]) & (X[:, 0] < BOX[3]) & (X[:, 2] > BOX[2]) & (X[:, 2] < BOX[5]); X = X[inb]
-    for n, lo, hi in (('floor', -0.3, 0.3), ('ceiling', 2.1, BOX[4] + 0.3)):
-        y = X[(X[:, 1] > lo) & (X[:, 1] < hi)]; hst, e = np.histogram(y[:, 1], bins=np.arange(lo, hi + 0.02, 0.02)); c0 = float(e[np.argmax(ndimage.uniform_filter1d(hst.astype(float), 3))] + 0.01); q = np.array([0, 0, c0])
+    w0, w1 = np.percentile(Cr[:, :3, 3], 5, 0) - 0.3, np.percentile(Cr[:, :3, 3], 95, 0) + 0.3; mid = X[(X[:, 0] > w0[0]) & (X[:, 0] < w1[0]) & (X[:, 2] > w0[2]) & (X[:, 2] < w1[2])]
+    for n, lo, hi in (('floor', -0.3, 0.3), ('ceiling', 2.0, BOX[4] + 0.6)):
+        hs = np.arange(lo, hi, 0.02); area = [len(np.unique(np.floor(mid[np.abs(mid[:, 1] - h) < 0.04][:, [0, 2]] / 0.1).astype(int), axis=0)) * 0.01 for h in hs]; c0 = float(hs[int(np.argmax(area))]); q = np.array([0, 0, c0]); y = mid[np.abs(mid[:, 1] - c0) < 0.15]
         for tol in (0.08, 0.05, 0.03):
             m = np.abs(y[:, 1] - (q[0] * y[:, 0] + q[1] * y[:, 2] + q[2])) < tol; q = np.linalg.lstsq(np.c_[y[m][:, [0, 2]], np.ones(m.sum())], y[m][:, 1], rcond=None)[0]
-        out[n] = q.tolist(); say(f'{n}: height {q[2]:.3f} m, tilt {np.degrees(np.hypot(q[0], q[1])):.2f} deg, {int(m.sum())} splats')
+        top = sorted(zip(area, hs), reverse=True)[:1] + [(round(a_, 2), round(float(h), 2)) for a_, h in zip(area, hs) if a_ > 0.4 * max(area)][::3]
+        out[n] = q.tolist(); say(f'{n}: height {q[2]:.3f} m, tilt {np.degrees(np.hypot(q[0], q[1])):.2f} deg, {int(m.sum())} splats, covers {max(area):.1f} m2 of the walked part; other heights (m2, m): {top[1:8]}')
     return out
 
 
@@ -237,6 +243,61 @@ def bake(cams, ys, ops, planes, S_clean, S_low, which):
     info['junk_dropped'] = int(drop.sum()); return new, drop, info
 
 
+def repair_setup():
+    """splat-repair's Python engine beside ours; same gsplat 1.5.3. LaMa as its own setup_deep.py installs it (--no-deps)."""
+    sh = lambda c: subprocess.run(c, shell=True, check=True)
+    if not os.path.isdir(f'{W}/sr'): sh(f'git clone -q https://github.com/NicolasDrum/splat-repair {W}/sr && git -C {W}/sr checkout -q cef0d2c7ed9c44402bb59ec22b980117fa4c4162 && python3 -m pip install -q zstandard fire && python3 -m pip install -q --no-deps simple-lama-inpainting==0.1.2')
+    if f'{W}/sr/core' not in sys.path: sys.path.append(f'{W}/sr/core')
+
+
+def holes(S, Z, cams, planes):
+    """The unfilmed spots of the floor and the ceiling a visitor can see: 2 cm cells of the plane that fewer than min_seen photos really show, but that the tilted walk views do see."""
+    G = 0.02; out = []; info = {}; pc_ = np.concatenate([path(np.arange(N), a, 60) for a in (-65, -45, -25, 25, 45, 65)]); pm = np.array([c2w_model(c) for c in pc_]); pz = torch.stack([render(S, c, Kd, wd, hd, depth=True)[0][..., 3] for c in pm]).half().cpu()
+    nx, nz = int((BOX[3] - BOX[0]) / G), int((BOX[5] - BOX[2]) / G); gx, gz = np.mgrid[0:nx, 0:nz]; x, z = BOX[0] + (gx.ravel() + 0.5) * G, BOX[2] + (gz.ravel() + 0.5) * G
+    for n, (a, b, c) in planes.items():
+        X = torch.tensor(unroom(np.stack([x, a * x + b * z + c, z], 1)), dtype=torch.float32, device=DEV); vis = (seen(X, (pz, pm), range(len(pm)), {}) >= 2).cpu().numpy().reshape(nx, nz); cnt = seen(X, Z, cams, planes).cpu().numpy().reshape(nx, nz)
+        h = ndimage.binary_opening((cnt < F['min_seen']) & vis, iterations=2); h = ndimage.binary_fill_holes(ndimage.binary_closing(h, iterations=2)); lab, k = ndimage.label(h); big = [j for j in range(1, k + 1) if (lab == j).sum() * G * G >= F.get('min_hole', 0.015)]
+        for j in big: out.append(dict(plane=n, cells=lab == j, m2=round(float((lab == j).sum() * G * G), 3)))
+        info[n] = dict(visible_m2=round(float(vis.sum() * G * G), 2), holes=len(big), hole_m2=round(float(sum((lab == j).sum() for j in big) * G * G), 2)); m_ = np.zeros((nz, nx, 3), np.uint8); m_[vis.T] = [90, 90, 90]; m_[np.isin(lab, big).T] = [255, 60, 60]; info[n]['map'] = m_
+    return out, info, G
+
+
+@torch.no_grad()
+def repair_fill(S, Z, cams, name):
+    """Every hole closed by splat-repair's picture fill, working on the thin slab around its plane only: furniture, fan and trays cannot be touched. Returns the new model and which old splats went."""
+    repair_setup(); from splatcore import imfill; from splatcore.io import SplatSet
+    H, info, G = holes(S, Z, cams, PL); maps = {n: v.pop('map') for n, v in info.items()}; say(f'{name}: holes a visitor can see', json.dumps(info), [(h['plane'], h['m2']) for h in H]); cnt = seen(S['means'], Z, cams, PL); low = cnt < F['min_seen']
+    gone = torch.zeros(len(cnt), dtype=torch.bool, device=DEV); add, done = [], []; nx, nz = int((BOX[3] - BOX[0]) / G), int((BOX[5] - BOX[2]) / G); reach = torch.exp(S['scales']).amax(1) * s_; X = roomt(S['means'])
+    for h in sorted(H, key=lambda q: -q['m2'])[:F.get('max_holes', 40)]:
+        a, b, c = PL[h['plane']]; sg = 1 if h['plane'] == 'floor' else -1; t1 = time.time(); D_ = torch.tensor(ndimage.distance_transform_edt(~h['cells']) * G, device=DEV, dtype=torch.float32)      # metres to the hole, on the plane
+        gx, gz = ((X[:, 0] - BOX[0]) / G).long(), ((X[:, 2] - BOX[2]) / G).long(); ins = (gx >= 0) & (gx < nx) & (gz >= 0) & (gz < nz); d = torch.where(ins, D_[gx.clamp(0, nx - 1), gz.clamp(0, nz - 1)], torch.full_like(X[:, 0], 9.)); hh = sg * (X[:, 1] - (a * X[:, 0] + b * X[:, 2] + c))
+        slab = hh.abs() < 0.12; sel = slab & ((d < 0.03) | (low & (d < (2 * reach).clamp(max=0.6)))) & ~gone; junk = low & (d < 0.03) & (hh >= 0.12) & (hh < (1.2 if sg > 0 else 0.6)); keep = (slab & ~gone).nonzero()[:, 0]; si = sel[keep].nonzero()[:, 0].cpu().numpy(); say(f'  {h["plane"]} hole {h["m2"]} m2: {len(si)} splats to replace, {int(junk.sum())} loose ones in front')
+        g = lambda k, q=None: (S[k][keep] if q is None else S[k][keep][:, q]).cpu().numpy(); sub = SplatSet(xyz=g('means'), f_dc=g('sh0', 0), f_rest=g('shN'), opacity=g('opacities'), scale=g('scales'), rot=Fn.normalize(S['quats'][keep], dim=-1).cpu().numpy())
+        if add: sub = sub.concat(SplatSet(*[np.concatenate([x[j] for x in add]) for j in range(6)]))
+        try:
+            with torch.enable_grad(): res = imfill.fill(sub, si, (R.T @ np.array([0, -float(sg), 0])), imfill.ImFillParams(passes=1))
+            A = res.added; rem = np.asarray(res.removed, int); n0 = len(keep); old = rem[rem < n0]; assert A.n > 0 and np.isfinite(A.xyz).all(), res.info
+            gone[keep[torch.tensor(old, device=DEV)]] = True; gone |= junk
+            add.append([np.asarray(x, np.float32) for x in (A.xyz, A.f_dc, A.f_rest, A.opacity, A.scale, A.rot)]); done.append(dict(plane=h['plane'], m2=h['m2'], new=int(A.n), removed=int(len(old)), sec=round(time.time() - t1, 1), mode=str(res.info.get('mode')), engine={k: v for k, v in res.info.items() if isinstance(v, (int, float, str, bool)) and k not in ('mode', 'added', 'removed')})); h['ok'] = True
+        except Exception as e: done.append(dict(plane=h['plane'], m2=h['m2'], error=f'{type(e).__name__}: {str(e)[:200]}')); import traceback; say('   not filled:', traceback.format_exc()[-700:])
+        say('  ', json.dumps(done[-1]))
+    parts = [take(S, ~gone)] + [dict(means=T_(x[0]), sh0=T_(x[1])[:, None], shN=T_(x[2]), opacities=T_(x[3]), scales=T_(x[4]), quats=T_(x[5])) for x in add]; rep.setdefault('repair', {})[name] = dict(holes=info, fills=done, removed=int(gone.sum()), added=int(sum(len(x[0]) for x in add))); save()
+    for n, m in maps.items(): Image.fromarray(m).resize((m.shape[1] * 3, m.shape[0] * 3), Image.NEAREST).save(f'{OUT}/look_holes_{name}_{n}.png')
+    return join(*parts), H, G
+
+
+T_ = lambda x: torch.tensor(np.asarray(x), dtype=torch.float32, device=DEV)
+
+
+def look_at_holes(S0_, S1_, H, G, name, most=6):
+    """Before | after, from a visitor's eye (a filmed standing point 0.6 to 2.2 m away), the largest holes."""
+    rows = []
+    for h in sorted([q for q in H if q.get('ok')], key=lambda q: -q['m2'])[:most]:
+        i, k = np.nonzero(h['cells']); x, z = BOX[0] + (i.mean() + .5) * G, BOX[2] + (k.mean() + .5) * G; a, b, c = PL[h['plane']]; tg = np.array([x, a * x + b * z + c, z]); P = Cr[:, :3, 3]; dd = np.linalg.norm(P[:, [0, 2]] - tg[[0, 2]], axis=1); e = P[int(np.argmin(np.abs(dd - 1.1)))].copy(); e[1] = 1.35
+        fw = tg - e; fw /= np.linalg.norm(fw); rt = np.cross(fw, [0, 1, 0]); rt /= np.linalg.norm(rt); cm = np.eye(4); cm[:3, :3] = np.c_[rt, np.cross(fw, rt), fw]; cm[:3, 3] = e; rows.append(np.concatenate([u8(render(q, c2w_model(cm), Kf, Wf, Hf)[0])[::2, ::2] for q in (S0_, S1_)], 1))
+    if rows: Image.fromarray(np.concatenate(rows)).save(f'{OUT}/look_{name}.jpg', quality=88)
+
+
 def fit_colour(x, y, m=None):                                                                   # exposure-fair: one affine colour map per picture
     a, b = x.reshape(-1, 3), y.reshape(-1, 3); A = np.c_[a, np.ones(len(a))]; return np.clip(A @ np.linalg.lstsq(A[::7], b[::7], rcond=None)[0], 0, 1).reshape(x.shape)
 
@@ -246,8 +307,10 @@ def hidden_test():
     B, NB = F['block_frames'], F['blocks']; Xs, own = [], []
     for i in range(0, N, 2):
         z = Z0[i].float().numpy()[::24, ::24]; v, u = np.mgrid[0:hd:24, 0:wd:24]; X = np.stack([(u - Kd[0, 2]) / Kd[0, 0] * z, (v - Kd[1, 2]) / Kd[1, 1] * z, z], -1).reshape(-1, 3) @ C[i, :3, :3].T + C[i, :3, 3]; Xs.append(X); own += [i] * len(X)
-    X = torch.tensor(np.concatenate(Xs), dtype=torch.float32, device=DEV); own = np.array(own); tot = seen(X, Z0, range(N), PL); sc = []
-    for b in range(0, N - B + 1, B // 3): o = torch.tensor((own >= b) & (own < b + B), device=DEV); left = tot[o] - seen(X[o], Z0, range(max(0, b - 2), min(N, b + B + 2)), PL); sc.append((float((left < F['min_seen']).float().mean()), b))
+    X = torch.tensor(np.concatenate(Xs), dtype=torch.float32, device=DEV); own = np.array(own); Xr = roomt(X); fl = torch.zeros(len(X), dtype=torch.bool, device=DEV)
+    for a, b, c in PL.values(): fl |= (Xr[:, 1] - (a * Xr[:, 0] + b * Xr[:, 2] + c)).abs() < 0.06
+    X, own = X[fl], own[fl.cpu().numpy()]; tot = seen(X, Z0, range(N), PL); sc = []
+    for b in range(0, N - B + 1, B // 3): o = torch.tensor((own >= b) & (own < b + B), device=DEV); left = tot[o] - seen(X[o], Z0, range(max(0, b - 2), min(N, b + B + 2)), PL); sc.append((float((left < F['min_seen']).sum()) / (B / 2 * 405), b))
     pick = []
     for g, b in sorted(sc, reverse=True):
         if len(pick) < NB and all(abs(b - q[1]) >= 2 * B for q in pick): pick.append((round(g, 3), b))
@@ -256,22 +319,31 @@ def hidden_test():
     rc = subprocess.run(f'cd {EX} && {shim} NM_HIDE={W}/hide.json python3 simple_trainer.py mcmc --data-dir {D} --data-factor 1 --result-dir {res} --max-steps {st} --eval-steps {st} --save-steps {st} --ply-steps {st} --save-ply --disable-viewer --disable-video '
                         f'--strategy.cap-max {F["cap"]} > {res}.log 2>&1', shell=True).returncode; ply = glob.glob(f'{res}/ply/*.ply')
     if rc or not ply: raise RuntimeError('hidden training: ' + open(f'{res}.log', errors='ignore').read()[-1500:])
-    S = load(ply[0]); say(f'model without the hidden photos: {len(S["means"])} splats, {(time.time() - t1) / 60:.1f} min'); Z = depths(S); cnt = seen(S['means'], Z, tr, PL); low = cnt < F['min_seen']; S_c, S_l = take(S, ~low), take(S, low); wait_setup()
+    S = load(ply[0]); say(f'model without the hidden photos: {len(S["means"])} splats, {(time.time() - t1) / 60:.1f} min'); Z = depths(S); cnt = seen(S['means'], Z, tr, PL); low = cnt < F['min_seen']; S_c, S_l = take(S, ~low), take(S, low)
     lp = LearnedPerceptualImagePatchSimilarity(net_type='alex', normalize=True).to(DEV); rows = []; new, drop = [], torch.zeros(len(S_l['means']), dtype=torch.bool, device=DEV); vids = {}
     from scipy.spatial.transform import Rotation, Slerp
+    alt = {}
+    if 'repair' in ENG:
+        alt['repair'], H, G = repair_fill(S, Z, tr, 'hidden'); look_at_holes(S, alt['repair'], H, G, 'hidden_holes')
+    if 'artifixer' in ENG:
+        wait_setup()
+        for q, (g, b) in enumerate(sorted(pick, key=lambda x: x[1])):
+            ks = np.arange(b, b + B); tq = np.linspace(b, b + B - 1, (B - 1) * F['between'] + 1); rot = Slerp(ks, Rotation.from_matrix(Cr[ks, :3, :3]))(tq).as_matrix(); cs = np.tile(np.eye(4), (len(tq), 1, 1)); cs[:, :3, :3] = rot; cs[:, :3, 3] = np.stack([np.interp(tq, ks, Cr[ks, k, 3]) for k in range(3)], 1)
+            y, o = artifixer(f'hidden{q}', cs, S_c, anchors(cs, tr, Z, S_c)); vids[q] = (b, y, o); nw, dr, inf = bake(cs, y, o, PL, S_c, S_l, ('floor', 'ceiling')); new += nw; drop |= dr; rep['paths'][f'hidden{q}']['bake'] = inf; say(f'hidden{q} baked', json.dumps(inf))
+        alt['artifixer'] = join(S_c, take(S_l, ~drop), *new)
+    T = lambda x: torch.tensor(x, dtype=torch.float32, device=DEV).permute(2, 0, 1)[None]
     for q, (g, b) in enumerate(sorted(pick, key=lambda x: x[1])):
-        ks = np.arange(b, b + B); tq = np.linspace(b, b + B - 1, (B - 1) * F['between'] + 1); rot = Slerp(ks, Rotation.from_matrix(Cr[ks, :3, :3]))(tq).as_matrix(); cs = np.tile(np.eye(4), (len(tq), 1, 1)); cs[:, :3, :3] = rot; cs[:, :3, 3] = np.stack([np.interp(tq, ks, Cr[ks, k, 3]) for k in range(3)], 1)
-        y, o = artifixer(f'hidden{q}', cs, S_c, anchors(cs, tr, Z, S_c)); vids[q] = (b, y, o); nw, dr, inf = bake(cs, y, o, PL, S_c, S_l, ('floor', 'ceiling')); new += nw; drop |= dr; rep['paths'][f'hidden{q}']['bake'] = inf; say(f'hidden{q} baked', json.dumps(inf))
-    S_f = join(S_c, take(S_l, ~drop), *new); T = lambda x: torch.tensor(x, dtype=torch.float32, device=DEV).permute(2, 0, 1)[None]
-    for q, (b, y, o) in vids.items():
         for j in range(B):
-            gt = np.asarray(Image.fromarray(photo(b + j)).resize((Wf, Hf), Image.LANCZOS)) / 255.; k = j * F['between']; hole = o[k] < 128; pics = dict(now=u8(render(S, C[b + j], Kf, Wf, Hf)[0]) / 255., artifixer=y[k].astype(float), filled=u8(render(S_f, C[b + j], Kf, Wf, Hf)[0]) / 255.); r = dict(i=b + j, hole=float(hole.mean()))
-            for n, x in pics.items(): x2 = fit_colour(x, gt); e = ((x2 - gt) ** 2).mean(-1); r[n] = [-10 * np.log10(e.mean() + 1e-10), float(lp(T(x2), T(gt))), -10 * np.log10(e[hole].mean() + 1e-10) if hole.mean() > 0.01 else None]
+            gt = np.asarray(Image.fromarray(photo(b + j)).resize((Wf, Hf), Image.LANCZOS)) / 255.; hole = render(S_c, C[b + j], Kf, Wf, Hf)[1].cpu().numpy() < 0.5; pics = dict(now=u8(render(S, C[b + j], Kf, Wf, Hf)[0]) / 255., **{n: u8(render(x, C[b + j], Kf, Wf, Hf)[0]) / 255. for n, x in alt.items()})
+            ch = np.zeros((Hf, Wf), bool)                                                      # where a fill changed the picture: the fair place to compare
+            for n in alt: ch |= np.abs(pics[n] - pics['now']).max(-1) > 0.04
+            hole = ndimage.binary_opening(ch, iterations=1); r = dict(i=b + j, hole=float(hole.mean()))
+            for n, x in pics.items(): x2 = fit_colour(x, gt); e = ((x2 - gt) ** 2).mean(-1); r[n] = [-10 * np.log10(e.mean() + 1e-10), float(lp(T(x2), T(gt))), -10 * np.log10(e[hole].mean() + 1e-10) if hole.mean() > 0.005 else None]
             rows.append((r, [gt] + list(pics.values()) + [np.repeat(hole[..., None], 3, 2).astype(float)]))
     out = {}
-    for n in ('now', 'artifixer', 'filled'):
+    for n in ['now'] + list(alt):
         v = [r[0][n] for r in rows]; h = [x[2] for x in v if x[2] is not None]; out[n] = dict(psnr=round(float(np.mean([x[0] for x in v])), 2), lpips=round(float(np.mean([x[1] for x in v])), 4), psnr_in_holes=round(float(np.mean(h)), 2) if h else None)
-    for n in ('artifixer', 'filled'): out[n]['photos_better_than_now'] = dict(psnr=sum(r[0][n][0] > r[0]['now'][0] for r in rows), lpips=sum(r[0][n][1] < r[0]['now'][1] for r in rows), in_holes=sum(1 for r in rows if r[0][n][2] is not None and r[0][n][2] > r[0]['now'][2]), of=len(rows), of_holes=len([1 for r in rows if r[0]['now'][2] is not None]))
+    for n in alt: out[n]['photos_better_than_now'] = dict(psnr=sum(r[0][n][0] > r[0]['now'][0] for r in rows), lpips=sum(r[0][n][1] < r[0]['now'][1] for r in rows), in_holes=sum(1 for r in rows if r[0][n][2] is not None and r[0][n][2] > r[0]['now'][2]), of=len(rows), of_holes=len([1 for r in rows if r[0]['now'][2] is not None]))
     rep['hidden'] = dict(stretches=pick, photos=len(rows), mean_hole=round(float(np.mean([r[0]['hole'] for r in rows])), 3), scores=out); say('HIDDEN PHOTOS:', json.dumps(rep['hidden'])); save()
     top = sorted(rows, key=lambda r: -r[0]['hole'])[:30:6]; Image.fromarray(np.concatenate([np.concatenate([(p_[::2, ::2] * 255).astype(np.uint8) for p_ in pics], 1) for _, pics in top])).save(f'{OUT}/look_hidden.jpg', quality=86)
 
@@ -297,21 +369,26 @@ rep['check_psnr'] = round(float(np.mean(g)), 2); say(f'the stored model against 
 Z0 = depths(S0); PL = fit_planes(S0, Z0, range(0, N, 2)); rep['planes'] = PL; cnt = seen(S0['means'], Z0, range(N), PL); low = cnt < F['min_seen']; S_c, S_l = take(S0, ~low), take(S0, low); rep['unfilmed_splats'] = int(low.sum())
 say(f'{int(low.sum())} of {len(cnt)} splats were seen by fewer than {F["min_seen"]} photos'); save()
 for n in ('floor', 'ceiling'): Image.fromarray(np.concatenate([top_view(S0, n), top_view(S_c, n)])).save(f'{OUT}/look_map_{n}_before.jpg', quality=88)
-err_ = None
-try: hidden_test()
-except Exception as e: import traceback; err_ = traceback.format_exc()[-2500:]; rep['hidden_error'] = str(e)[:1500]; say('HIDDEN TEST FAILED:', err_); save(); gc.collect(); torch.cuda.empty_cache()
-if F.get('fill', True):
+MODELS = {}
+if F.get('fill', True) and 'repair' in ENG:
+    try: MODELS['repair'], H, G = repair_fill(S0, Z0, range(N), 'room'); look_at_holes(S0, MODELS['repair'], H, G, 'room_holes', 8)
+    except Exception as e: import traceback; say('REPAIR FAILED:', traceback.format_exc()[-2500:]); rep['repair_error'] = str(e)[:800]; save()
+if F.get('fill', True) and 'artifixer' in ENG:
     wait_setup(); new, drop = [], torch.zeros(len(S_l['means']), dtype=torch.bool, device=DEV); half = [range(0, N // 2 + 10), range(N // 2 - 10, N)]
     for n, pitch in (('floor', -F['pitch']), ('ceiling', F['pitch'])):
         for q, idx in enumerate(half):
             S_now = join(S_c, *new); cs = path(np.array(idx), pitch, F['frames']); y, o = artifixer(f'{n}{q}', cs, S_now, anchors(cs, range(N), Z0, S_c)); nw, dr, inf = bake(cs, y, o, PL, S_now, S_l, (n,)); new += nw; drop |= dr; rep['paths'][f'{n}{q}']['bake'] = inf; say(f'{n}{q} baked', json.dumps(inf)); save()
-    S1 = join(S_c, take(S_l, ~drop), *new); rep['filled'] = dict(splats=len(S1['means']), new=sum(len(x['means']) for x in new), junk_dropped=int(drop.sum())); write(S1, f'{OUT}/filled.ply'); say('filled model:', json.dumps(rep['filled']))
-    g = []
+    S1 = join(S_c, take(S_l, ~drop), *new); rep['filled'] = dict(splats=len(S1['means']), new=sum(len(x['means']) for x in new), junk_dropped=int(drop.sum())); MODELS['artifixer'] = S1; say('filled model:', json.dumps(rep['filled']))
+for name, S1 in MODELS.items():
+    write(S1, f'{OUT}/filled_{name}.ply'); g = []
     for i in range(5, N, N // 12): x = u8(render(S1, C[i], K0, W0, H0)[0]) / 255.; y = photo(i) / 255.; g.append(-10 * np.log10(((fit_colour(x, y) - y) ** 2).mean()))
-    rep['check_psnr_filled'] = round(float(np.mean(g)), 2); say(f'the filled model against the filmed photos: {rep["check_psnr_filled"]} dB (was {rep["check_psnr"]}: filmed parts must not get worse)')
-    for n in ('floor', 'ceiling'): Image.fromarray(np.concatenate([top_view(S0, n), top_view(S1, n)])).save(f'{OUT}/look_map_{n}.jpg', quality=88)
+    rep.setdefault('check_psnr_filled', {})[name] = round(float(np.mean(g)), 2); say(f'{name}: the filled model against the filmed photos {np.mean(g):.2f} dB (was {rep["check_psnr"]}: filmed parts must not get worse), {len(S1["means"])} splats'); save()
+    for n in ('floor', 'ceiling'): Image.fromarray(np.concatenate([top_view(S0, n), top_view(S1, n)])).save(f'{OUT}/look_map_{n}_{name}.jpg', quality=88)
     for n, pitch in (('floor', -55), ('ceiling', 50)):
         row = []
         for i in np.linspace(N * 0.05, N * 0.95, 6).astype(int): c = path(np.arange(max(0, i - 8), min(N, i + 8)), pitch, 12)[-1]; row.append(np.concatenate([u8(render(S, c2w_model(c), Kf, Wf, Hf)[0])[::2, ::2] for S in (S0, S1)], 1))
-        Image.fromarray(np.concatenate([np.concatenate(row[:3]), np.concatenate(row[3:])], 1)).save(f'{OUT}/look_{n}.jpg', quality=86)
-rep['ok'] = 'hidden' in rep and ('filled' in rep or not F.get('fill', True)); save(); say('done in', rep['total_min'], 'min; ok', rep['ok'])
+        Image.fromarray(np.concatenate([np.concatenate(row[:3]), np.concatenate(row[3:])], 1)).save(f'{OUT}/look_{n}_{name}.jpg', quality=86)
+err_ = None
+try: hidden_test()
+except Exception as e: import traceback; err_ = traceback.format_exc()[-2500:]; rep['hidden_error'] = str(e)[:1500]; say('HIDDEN TEST FAILED:', err_); save(); gc.collect(); torch.cuda.empty_cache()
+rep['ok'] = 'hidden' in rep and (len(MODELS) == len(ENG) or not F.get('fill', True)); save(); say('done in', rep['total_min'], 'min; ok', rep['ok'])
