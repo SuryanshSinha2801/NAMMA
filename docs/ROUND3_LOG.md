@@ -2096,3 +2096,21 @@ splats, then 3 rounds of about 100 repaired off-path views, 1,500 steps each:
 - The hidden photos are up to 0.14 brighter or darker than the render, so the absolute PSNR here is mostly exposure, not sharpness.
 - Unseen angles cost about 10 dB against the filmed path (31.6 at the same size, different split and step count): filming every
   wall, corner and the ceiling is worth far more than any repair afterwards. Not used for the venue.
+
+**Hole filling, second look with a rented card in mind (15 Dec, owner: "arent there anything that can fill holes ... we now even have
+better gpu").** Pages opened today: ArtiFixer repo, docs, issues, model card, licence PDF, paper v1.
+- **Best match: NVIDIA ArtiFixer** (SIGGRAPH 2026, https://github.com/nv-tlabs/artifixer). It is given the render AND its opacity,
+  so it knows where the holes are, plus real photos as references. The paper says Difix3D+ and Fixer "generally fail to inpaint
+  plausible context": matches our Fixer result today (2-3 % of pixels changed).
+- Changed since our 11 Dec note: prebuilt Docker image (Oct), own camera path for new views, lower memory option (3 Dec merge),
+  a Cosmos3-Nano variant. Authors say renders from gsplat should work (issue 1).
+- Their numbers, new content on DL3DV (PSNR / LPIPS): 14B 20.27 / 0.301, 1.3B 19.12 / 0.332. Trained on DL3DV-10K, so a DL3DV test
+  room may flatter it: test on the switch room (our own video).
+- Memory: 1.3B = 3.4 GB weights, fits a 5090 (32 GB) by their table (not run by us). 14B at 1024x576 with 12 references = 72 GB with
+  the low-memory option, so a 96 GB card; Vast lists RTX PRO 6000 from 1.08 dollars/h today. GridShare 96 GB stock not checked.
+- Frames are 1024x576: use it only inside holes and unfilmed angles, never over filmed detail.
+- Licence: code Apache-2.0, **weights research or evaluation only**. So: an optional, labelled "AI-filled" layer, not in the product.
+- Risks: one user got poor quality after squeezing memory (issue 12). It invents what was not filmed.
+- No commercial-licence hole filler for rooms found (one search pass; new papers without confirmed code: arXiv 2609.13262, 2609.08449).
+- Proposed, not started: 1.3B on the 5090 we already rent (Rs 53/h, about 2 h, cap Rs 160), switch room with one stretch hidden,
+  judged by eye against the hidden photos. Waits for the owner's yes.
