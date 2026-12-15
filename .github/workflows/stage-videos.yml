@@ -1,40 +1,35 @@
-# One-off (13 Dec): videos uploaded from the laptop as a PRIVATE draft release (drafts are visible only to people with write
-# access) -> the private Hugging Face inbox of the HF_TOKEN account, then the draft is deleted. Prints only the dataset name
-# and file sizes. Start: push this file.
+# Big videos uploaded from the laptop in pieces as a PRIVATE draft release (scripts/venue_upload.py; drafts are visible only to
+# people with write access) -> checked piece by piece -> the private Hugging Face inbox of the HF_TOKEN account, in the Capture
+# app's format (<tag>/video.json + parts) -> the draft is deleted. Prints sizes and video facts only.
+# Start by hand: gh workflow run stage-videos.yml --ref round3/finale -f tag=<tag>
 name: stage-videos
 on:
   workflow_dispatch:
-  push:
-    branches: [round3/finale]
-    paths: [.github/workflows/stage-videos.yml]
+    inputs:
+      tag:
+        description: the draft release the pieces are in
+        required: true
+      keep_draft:
+        description: "1 = leave the draft in place"
+        required: false
+        default: ""
 permissions:
   contents: write
 jobs:
   stage:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 240
     env:
-      TAG: twovid-20261213
+      TAG: ${{ inputs.tag }}
+      KEEP_DRAFT: ${{ inputs.keep_draft }}
       GH_TOKEN: ${{ github.token }}
       HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
     steps:
-      - run: pip install -q huggingface_hub
-      - name: Draft assets -> private HF inbox
-        run: |
-          set -e
-          mkdir -p v/$TAG
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -D v/$TAG
-          ls -la v/$TAG
-          python - <<'PY'
-          import os
-          from huggingface_hub import HfApi
-          api = HfApi(token=os.environ['HF_TOKEN']); me = api.whoami()['name']; repo = f'{me}/namma-inbox'
-          api.create_repo(repo, repo_type='dataset', private=True, exist_ok=True)
-          tag = os.environ['TAG']
-          api.upload_folder(repo_id=repo, repo_type='dataset', folder_path=f'v/{tag}', path_in_repo=tag, commit_message=f'videos {tag}')
-          info = api.dataset_info(repo); assert info.private, 'inbox must stay private'
-          print('STAGED', repo, sorted(f for f in api.list_repo_files(repo, repo_type='dataset') if f.startswith(tag + '/')))
-          PY
-      - name: Delete the draft (the videos now live only in the private inbox)
-        if: success()
-        run: gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" -y
+      - name: Room on the runner's disk (one whole video is joined here to be checked)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /usr/share/swift; df -h / | tail -1
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: colab/real_scenes/v3
+      - run: pip install -q huggingface_hub && (which ffprobe || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null))
+      - name: Draft pieces -> checked -> private inbox
+        run: python colab/real_scenes/v3/stage_videos.py
