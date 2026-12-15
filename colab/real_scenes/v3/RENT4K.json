@@ -1,5 +1,5 @@
 {
- "n": 5,
+ "n": 6,
  "note": "15 Dec, owner: our own commercially usable trainer (gsplat Apache-2.0 + fused-ssim MIT, ideas only from LiteGS / papers), cheap test with the score early. Same DL3DV #44 photos and held-out set as the LiteGS runs.",
  "mode": "run",
  "trainer": "gsplat_ab",
