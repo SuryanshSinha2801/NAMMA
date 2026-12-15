@@ -12,7 +12,7 @@
   "disk_gb": 200,
   "hard_min": 330,
   "stall_min": 25,
-  "wait_min": 45,
+  "wait_min": 20,
   "min_balance": 70,
   "streams": 16,
   "back_skip": [
@@ -20,7 +20,8 @@
    "sfm_work/pairs*",
    "sfm_work/sfm/*",
    "snapshot/*"
-  ]
+  ],
+  "need_min": 270
  },
  "env": {
   "NAMMA_REF": "round3/finale",
@@ -40,5 +41,9 @@
   "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
  },
  "scene": "VENUE (the auditorium), full-quality step 1 on the best rented machine offered (owner, 16 Dec: cost does not matter, nothing of the footage may be lost). The two iPhone videos are 3,840 x 2,160, 10-bit HDR (HLG, wide colour), 32.2 min at 47 frames a second on average (uneven) and 18.5 min at 60. So: every decoded frame counted once (no repeats from a forced constant frame rate); 2,200 frames chosen by motion and sharpness; those frames taken at full 4K with the HDR signal converted to normal colour in linear light with a standard curve (hable: chosen by eye from real frames, no highlight is cut off); the 1,440 px frames written from the converted 4K ones; then one camera solve over both videos on those frames. Stored as prep 'venue-full' with the 4K frames.",
- "how": "Pass: 2,200 of 2,200 full-size frames; one model with at least 95 % of the frames, frames of both videos in it; reprojection near 1.2 px."
+ "how": "Pass: 2,200 of 2,200 full-size frames; one model with at least 95 % of the frames, frames of both videos in it; reprojection near 1.2 px.",
+ "then": [
+  "RENT_VENUE_1440.json",
+  "RENT_VENUE_4K.json"
+ ]
 }

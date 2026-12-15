@@ -3,6 +3,8 @@
 # short-lived links, the job runs, the outputs come back, the machine is ALWAYS stopped; the tour is built and published here.
 # Start by hand: gh workflow run rent.yml --ref round3/finale -f cfg=RENT_<name>.json   (a file in colab/real_scenes/v3/)
 # Several can run side by side (one group per settings file). Links never appear in this log.
+# 16 Dec, so that nothing waits on a person at night: a job that got no machine (none free, wallet too low) starts itself again
+# after 10 minutes, up to `tries` times; a job whose settings name the next steps ("then": [...]) starts them when it has passed.
 name: rent
 on:
   workflow_dispatch:
@@ -10,6 +12,13 @@ on:
       cfg:
         description: settings file in colab/real_scenes/v3/
         required: true
+      attempt:
+        description: which try this is (set by the job itself when it starts again)
+        required: false
+        default: "1"
+permissions:
+  contents: read
+  actions: write
 concurrency:
   group: rent-${{ inputs.cfg }}
   cancel-in-progress: false
@@ -24,7 +33,10 @@ env:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 358             # GitHub ends a hosted runner at 360 min; rent_gpu.py stops the machine itself at hard_min (330)
+    timeout-minutes: 358             # GitHub ends a hosted runner at 360 min; rent_gpu.py stops the machine itself before that (RUNNER_MIN)
+    outputs:
+      retry: ${{ steps.go.outputs.retry }}
+      then: ${{ steps.go.outputs.then }}
     steps:
       - name: Room on the runner's disk
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup && df -h / | tail -1
@@ -44,6 +56,7 @@ jobs:
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu
           python -m pytest -q --confcutdir=tests/v3 tests/v3/test_join_videos.py tests/v3/test_fast.py tests/v3/test_rent.py -p no:cacheprovider
       - name: Rent, run, collect, stop; then the tour
+        id: go
         run: python colab/real_scenes/v3/gh_run.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -54,3 +67,27 @@ jobs:
             out/*/metrics.json
             out/tour/tour.json
           if-no-files-found: ignore
+  # no machine was rented (none free, or the wallet too low): the same job again in 10 minutes, without anyone awake
+  again:
+    needs: run
+    if: always() && needs.run.outputs.retry != '' && fromJSON(inputs.attempt) < 30
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          echo "no machine (${{ needs.run.outputs.retry }}): try ${{ inputs.attempt }} of 30, again in 10 minutes"
+          sleep 600
+          gh workflow run rent.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f cfg="${{ inputs.cfg }}" -f attempt="$(( ${{ inputs.attempt }} + 1 ))"
+  # this step passed and its settings name the next ones: start them
+  next:
+    needs: run
+    if: needs.run.result == 'success' && needs.run.outputs.then != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          for c in $(echo "${{ needs.run.outputs.then }}" | tr ',' ' '); do
+            echo "starting the next step: $c"; gh workflow run rent.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f cfg="$c"
+          done

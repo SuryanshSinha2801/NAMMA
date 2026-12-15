@@ -13,9 +13,10 @@
   "disk_gb": 160,
   "hard_min": 330,
   "stall_min": 25,
-  "wait_min": 90,
+  "wait_min": 20,
   "min_balance": 0,
-  "streams": 16
+  "streams": 16,
+  "need_min": 270
  },
  "env": {
   "NAMMA_REF": "round3/finale",

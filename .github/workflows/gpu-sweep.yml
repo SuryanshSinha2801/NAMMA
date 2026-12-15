@@ -1,0 +1,35 @@
+# Safety net for rented machines (16 Dec): every 20 minutes, stop any machine of ours (label "namma-...") that has been running
+# longer than any of our jobs can legitimately run (a GitHub job ends at 6 h; ours stop their machine before that). A machine
+# older than that has lost its job (runner killed, network cut) and would bill until the wallet is empty.
+# Touches nothing else. Prints ids, ages and costs only.
+name: gpu-sweep
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: { GPU_API: "${{ secrets.GPU_API }}" }
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error, datetime
+          def api(m, p):
+              r = urllib.request.Request('https://gridshare.in' + p, method=m, headers={'Authorization': 'Bearer ' + os.environ['GPU_API'], 'User-Agent': 'namma-sweep'})
+              try:
+                  t = urllib.request.urlopen(r, timeout=60).read().decode(); return json.loads(t) if t.strip() else {}
+              except urllib.error.HTTPError as e: return {'http': e.code}
+          L = api('GET', '/v1/instances/'); L = L if isinstance(L, list) else next((v for v in L.values() if isinstance(v, list)), [])
+          now = datetime.datetime.now(datetime.timezone.utc); LIMIT = 372                      # minutes
+          for m in L:
+              if m.get('status') in ('stopped', 'error', 'deleted', 'terminated'): continue
+              t0 = m.get('started_at') or m.get('created_at') or ''
+              try: age = (now - datetime.datetime.fromisoformat(t0.replace('Z', '+00:00'))).total_seconds() / 60
+              except Exception: age = -1
+              ours = str(m.get('label', '')).startswith('namma-')
+              print('machine', str(m.get('id'))[:8], m.get('status'), 'label ours' if ours else 'label not ours', f'age {age:.0f} min', 'cost', m.get('total_cost_inr'), 'rate', m.get('rate_per_hr_inr'))
+              if ours and age > LIMIT: print('  older than any job of ours can be: STOPPING', api('DELETE', f"/v1/instances/{m['id']}"))
+          w = api('GET', '/buyers/wallet'); print('wallet Rs', w.get('total_inr', w.get('balance_inr')))
+          PY

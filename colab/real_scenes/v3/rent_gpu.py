@@ -25,6 +25,11 @@ DEF = dict(image='gridshare/ubuntu:latest', wait_min=30, min_vram_gb=30, disk_gb
            back_skip=['images_full/*', 'sfm_work/matches*', 'sfm_work/pairs*', 'sfm_work/sfm/*', 'snapshot/*'])
 FIRST = 'import glob, json, os, shutil, subprocess, sys, time\n'
 LAST = {}                                           # what the last run cost (for the tour's build note)
+JOB0 = time.time()                                  # when this GitHub job began (the module is loaded in its first seconds)
+RUNNER_MIN = float(os.environ.get('RUNNER_MIN') or 340)   # GitHub ends a hosted job at 360 min WITHOUT running our clean-up: the machine is stopped by us before that
+
+
+def runner_left(): return RUNNER_MIN - (time.time() - JOB0) / 60
 
 
 def api(method, path, body=None):
@@ -198,14 +203,18 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
                                '-o', 'ServerAliveInterval=30', '-o', 'ConnectTimeout=30', '-o', 'BatchMode=yes', 'root@relay.gridshare.in']
     try:
         st, k = api('POST', '/buyers/ssh-keys/', dict(label=label, public_key=pub)); kid = k.get('id') if isinstance(k, dict) else None; say('ssh key added:', st)
+        need = float(R.get('need_min') or 60)                                                     # minutes of machine this job needs at the very least
         for k in range(max(1, int(R.get('wait_min', 30)))):                                       # 15 Dec: "no NVIDIA GPU available right now, try again shortly"
+            if runner_left() < need + 25: st, m = 0, f'no machine in time: {runner_left():.0f} min of this GitHub job are left, the run needs at least {need:.0f}'; LAST['retry'] = 'no GPU free'; break
             st, m = api('POST', '/v1/instances/', dict(image=R['image'], label=label, gpu_count=1, min_vram_gb=R['min_vram_gb'], disk_gb=R['disk_gb'], ssh_pubkey=pub, env={}, exposed_ports=[]))
             if st != 503: break
+            LAST['retry'] = 'no GPU free'
             if k % 5 == 0: say(f'no GPU free at the provider (asked {k + 1} times, once a minute, for up to {R.get("wait_min", 30)} min)')
             time.sleep(60)
         say('machine requested:', st, brief(m) if isinstance(m, dict) else m)
+        if st == 402: LAST['retry'] = 'wallet too low'
         assert st in (200, 201, 202) and isinstance(m, dict) and m.get('id'), f'could not rent: {m}'
-        iid = m['id']
+        iid = m['id']; LAST.pop('retry', None)
         for _ in range(60):                                                                    # up to 20 min to start
             st, m = api('GET', f'/v1/instances/{iid}')
             if isinstance(m, dict) and m.get('status') in ('running', 'error', 'stopped'): break
@@ -228,7 +237,8 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
         seen, last_bytes, idle, tick = 0, -1, 0, 0
         while True:
             mins = (time.time() - t_run) / 60
-            if mins > R['hard_min']: result = f"error: stopped at the {R['hard_min']} min safety limit (GitHub's runner limit)"; break
+            if mins > R['hard_min'] or runner_left() < 22:                                       # 22 min: packing, pulling the outputs, stopping
+                result = f"error: stopped at the safety limit ({mins:.0f} min of machine, {runner_left():.0f} min of this GitHub job left)"; break
             time.sleep(60); tick += 1
             look = ("cat /root/w/out/log.txt /root/w/out/run.log 2>/dev/null | tr '\\r' '\\n' | grep -a -v -E 'it/s|s/it|%\\|' | tail -n +" + str(seen + 1) + " | head -400;"
                     " echo __GPU__ $(nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader,nounits | head -1);"

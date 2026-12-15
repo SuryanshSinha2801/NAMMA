@@ -245,6 +245,8 @@ else:
         import rent_gpu
         t_push = time.time(); stage('training')
         s = rent_gpu.run(cfg, env, src, MRUN, kg, say, OUT, weights=WDS if WDS in datasets else None)
+        if rent_gpu.LAST.get('retry') and os.environ.get('GITHUB_OUTPUT'):          # no machine was rented (none free, wallet low): the workflow starts this job again later
+            open(os.environ['GITHUB_OUTPUT'], 'a').write(f"retry={rent_gpu.LAST['retry']}\n")
         os.environ['BUILD_WHERE'] = 'A rented GPU machine (GridShare), started from GitHub Actions; hosted free on Hugging Face'
         os.environ['BUILD_COST_INR'] = str(float(cfg.get('cost_before_inr') or 0) + float(rent_gpu.LAST.get('cost_inr') or 0))   # earlier sessions of this model + this one
     if BACKEND == 'modal':                     # the rented card: stage the same inputs, run, wait (the log streams here)
@@ -434,4 +436,6 @@ elif cfg.get('env', {}).get('SPEED') == '1':                                    
 elif ok and not os.path.exists(f'{OUT}/full/metrics.json'): ok, s = False, 'complete, but no full model (metrics.json missing)'
 if not ok: stage('failed', reason=f'the GPU job ended with: {s[-200:]}')
 elif os.environ.get('INBOX_JOB') and not os.path.exists('tour_url.txt'): stage('failed', reason='no tour was published (see the GitHub log)')
+if ok and BACKEND == 'rent' and cfg.get('then') and os.environ.get('GITHUB_OUTPUT'):   # this step is done and stored: the workflow starts the next ones itself
+    open(os.environ['GITHUB_OUTPUT'], 'a').write('then=' + ','.join(str(x) for x in cfg['then']) + '\n')
 sys.exit(0 if ok else f'the GPU job ended with: {s[-200:]}')
