@@ -1985,3 +1985,21 @@ Changed (6e8ed35 + this): no time cap; the machine is stopped only when finished
 under 5 % and logs not growing, read over SSH every minute), or at 330 min (GitHub ends a runner at 6 h); progress.txt with GPU
 load and cost every 5 min; scoring by LiteGS's own renderer at full 4K for every model; a check of how a standard renderer reads
 the .ply (padding / quaternion order / view-dependent colour); the models are kept. Run 2 started.
+
+**LiteGS 4K run 2 (rent4k 49454281802): real 4K training wins, modestly.** RTX 5090, 45 min, **Rs 40.08**, machine stopped, key
+deleted; the not-training watch read GPU 100 % during every training. All runs to their full 30k steps. Scored by LiteGS's own
+renderer at full 4K (3,808 x 2,144 after undistortion) on the 52 held-out photos:
+| model | train | PSNR | fine detail | SSIM | LPIPS vgg | LPIPS alex |
+|---|---|---|---|---|---|---|
+| 1,440 px photos, 1.5 M splats (shown at 4K) | 2.1 min | 31.25 | 29.44 | 0.895 | 0.290 | 0.330 |
+| **full 4K photos, 1.5 M splats** | 6.3 min | **31.66** | **30.04** | **0.899** | 0.290 | 0.333 |
+| full 4K photos, 4 M splats | 8.2 min | 31.76 (LiteGS's check during training; the 4K re-score ran out of GPU memory) | | | | |
+Per photo, 4K beats 1,440 px on PSNR 39 / 52, fine detail 35 / 52, SSIM 44 / 52; LPIPS alex 8 / 52 (equal within 0.003).
+So training on the whole 4K photos adds +0.4 dB overall and +0.6 dB in the most detailed square; 4 M splats add only +0.1 more.
+LiteGS itself: its 1,440 px model scores 31.25 at 4K where our gsplat MCMC 1,440 px model scored 29.76 on the same room (not the
+exact same pixels: this run undistorts to a centred pinhole), and trains in 2 min instead of 11.
+**Blocker for the tour:** a standard renderer (gsplat) still draws LiteGS's .ply wrongly (11.8 dB against LiteGS's own render,
+too bright: mean RGB 0.82 / 0.76 / 0.53 against 0.61 / 0.57 / 0.51). Not padding (no zero-rotation or non-finite rows), not the
+quaternion order, not view-dependent colour. Cause not found yet; the tour viewer would show the same until it is.
+Models kept: hf://datasets/anasrazy/namma-v3-out/rent4k/20261215-0322/ (1440.ply, 4k.ply, 4k_1.5m.ply, crops photo | 1440 | 4k_1.5m).
+Rented GPU spend on 15 Dec: Rs 107.53 + 33.27 + 40.08 = Rs 180.88.
