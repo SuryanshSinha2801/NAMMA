@@ -24,6 +24,7 @@ API = 'https://gridshare.in'
 DEF = dict(image='gridshare/ubuntu:latest', wait_min=30, min_vram_gb=30, disk_gb=120, max_rate=95, stall_min=25, hard_min=330, streams=12,
            back_skip=['images_full/*', 'sfm_work/matches*', 'sfm_work/pairs*', 'sfm_work/sfm/*', 'snapshot/*'])
 FIRST = 'import glob, json, os, shutil, subprocess, sys, time\n'
+LAST = {}                                           # what the last run cost (for the tour's build note)
 
 
 def api(method, path, body=None):
@@ -244,6 +245,8 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
         result = f'error: {type(e).__name__}: {str(e)[:300]}'; say('RENT FAILED:', result)
     finally:
         if iid:
+            try: LAST['cost_inr'] = float((api('GET', f'/v1/instances/{iid}')[1] or {}).get('total_cost_inr') or 0); say('cost of this machine: Rs', LAST['cost_inr'])
+            except Exception: pass
             for _ in range(5):
                 try: say('MACHINE STOPPED:', api('DELETE', f'/v1/instances/{iid}')[0]); break
                 except Exception as e: say('stop call failed, again:', str(e)[:100]); time.sleep(10)

@@ -26,16 +26,29 @@ def scale_for(newz, d, j, refs):
     s = np.median(r); spread = np.median(np.abs(np.log(r / s)))
     return (s if spread < 0.1 else None), len(r)                                   # disagreement > ~10%: do not trust this frame
 
-def da3(name='depth-anything/DA3NESTED-GIANT-LARGE'):
+def da3_class(tries=60):
+    """Depth Anything 3's model class, installed here without its dependency list (it pins packages that break gsplat's), then
+    whatever its import asks for, one package at a time. Kaggle's image has most of them; a bare rented machine does not (15 Dec:
+    25 tries were not enough there and the dense start was silently skipped), so: more tries, and every step is printed."""
     sh = lambda c: subprocess.call(c, shell=True)
     sh('pip -q install --no-deps --ignore-requires-python "git+https://github.com/ByteDance-Seed/Depth-Anything-3.git" 2>&1 | tail -3')
     sh('pip -q install einops omegaconf huggingface_hub safetensors pillow imageio plyfile trimesh scipy addict moviepy 2>&1 | tail -2')
-    for _ in range(25):                                                              # same self-heal as run.py stage 2
-        try: from depth_anything_3.api import DepthAnything3; break
+    names = {'cv2': 'opencv-python-headless', 'PIL': 'pillow', 'yaml': 'pyyaml', 'sklearn': 'scikit-learn', 'skimage': 'scikit-image', 'pillow_heif': 'pillow-heif'}
+    asked = []
+    for _ in range(tries):                                                           # same self-heal as run.py stage 2
+        try:
+            from depth_anything_3.api import DepthAnything3
+            if asked: print('depth model: installed on the way:', ' '.join(asked), flush=True)
+            return DepthAnything3
         except ModuleNotFoundError as e:
-            pkg = {'cv2': 'opencv-python-headless', 'PIL': 'pillow', 'yaml': 'pyyaml', 'sklearn': 'scikit-learn'}.get(e.name.split('.')[0], e.name.split('.')[0])
-            sh(f'pip -q install {pkg} 2>&1 | tail -1')
-    return DepthAnything3.from_pretrained(name).to('cuda').eval()
+            mod = e.name.split('.')[0]; pkg = names.get(mod, mod)
+            if pkg in asked: raise RuntimeError(f'depth model: package {pkg} was installed but module {e.name} is still missing (installed so far: {asked})') from e
+            asked.append(pkg); sh(f'pip -q install {pkg} 2>&1 | tail -1')
+    raise RuntimeError(f'depth model: still not importable after {tries} packages: {asked}')
+
+
+def da3(name='depth-anything/DA3NESTED-GIANT-LARGE'):
+    return da3_class().from_pretrained(name).to('cuda').eval()
 
 def run(cache, keep, out, chunk=8):
     import torch, cv2

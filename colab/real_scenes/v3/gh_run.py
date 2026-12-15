@@ -238,6 +238,8 @@ else:
         import rent_gpu
         t_push = time.time(); stage('training')
         s = rent_gpu.run(cfg, env, src, MRUN, kg, say, OUT, weights=WDS if WDS in datasets else None)
+        os.environ['BUILD_WHERE'] = 'A rented GPU machine (GridShare), started from GitHub Actions; hosted free on Hugging Face'
+        os.environ['BUILD_COST_INR'] = str(float(cfg.get('cost_before_inr') or 0) + float(rent_gpu.LAST.get('cost_inr') or 0))   # earlier sessions of this model + this one
     if BACKEND == 'modal':                     # the rented card: stage the same inputs, run, wait (the log streams here)
         import big_gpu
         t_push = time.time(); stage('training')

@@ -1411,7 +1411,7 @@ def build_facts(info, budget=None, metrics=None, now=None):
     if isinstance(p, (int, float)): out['psnr_db'] = round(float(p), 2)
     if isinstance(metrics.get('heldout_ssim_exposure_fair') or metrics.get('heldout_ssim'), (int, float)): out['ssim'] = round(float(metrics.get('heldout_ssim_exposure_fair') or metrics['heldout_ssim']), 3)
     if isinstance(metrics.get('splats'), (int, float)): out['splats'] = int(metrics['splats'])
-    out.update(cost_inr=0, where='Free cloud GPUs (Kaggle, 2 x T4), started from GitHub Actions; hosted free on Hugging Face',
+    out.update(cost_inr=round(float(os.environ.get('BUILD_COST_INR') or 0)), where=os.environ.get('BUILD_WHERE') or 'Free cloud GPUs (Kaggle, 2 x T4), started from GitHub Actions; hosted free on Hugging Face',
                published=(now or datetime.datetime.now(datetime.timezone.utc)).strftime('%Y-%m-%dT%H:%M:%SZ'))
     return out
 

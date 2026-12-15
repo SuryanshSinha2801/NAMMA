@@ -1,0 +1,29 @@
+# Free check before paying for a rented machine (15 Dec): on the machine's system (Ubuntu 22.04, Python 3.11, the packages
+# v3/kagglebox.sh and v3/run.py install, CPU PyTorch), does everything the training job imports install and import, up to the
+# point where a GPU is needed? Spends nothing, publishes nothing.
+name: rent-smoke
+on:
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: colab/real_scenes/final }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: |
+          pip install -q torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q numpy opencv-python-headless scipy pillow huggingface_hub pandas matplotlib scikit-learn scikit-image tqdm requests uv psutil
+          echo "torch==2.7.1" > pin.txt
+          pip install -q -c pin.txt ninja gsplat==1.5.3 viser tyro "torchmetrics[image]" tensorboard tensorly scikit-learn "imageio[ffmpeg]" pyyaml matplotlib splines plyfile scikit-image trimesh
+      - name: Depth model of the dense start (final/densify.py)
+        run: |
+          cd colab/real_scenes/final && python - <<'PY'
+          import densify, torch
+          C = densify.da3_class(); print('SMOKE depth model class imports:', C.__name__)
+          import numpy, cv2, gsplat, torchmetrics, plyfile; print('SMOKE main packages still import: numpy', numpy.__version__, 'torch', torch.__version__)
+          try: m = C.from_pretrained('depth-anything/DA3-BASE'); print('SMOKE weights load on CPU:', sum(p.numel() for p in m.parameters()) // 10**6, 'M parameters')
+          except Exception as e: print('SMOKE weights:', type(e).__name__, str(e)[:300]); raise
+          PY
