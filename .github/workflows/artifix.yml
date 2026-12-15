@@ -1,6 +1,6 @@
 # ArtiFixer on the switch room's floor and ceiling holes (owner 15 Dec, yes given, Rs 160 limit): v3/artifix_gh.py, settings
-# v3/ARTIFIX.json. "probe" lists the stored run (spends nothing), "check" runs everything that needs no GPU on this free runner,
-# "run" rents one GridShare GPU and always stops it. Results: private HF dataset, artifix/<time>/.
+# v3/ARTIFIX.json. "probe" lists the stored run, "kaggle" runs the whole job on a free Kaggle GPU (both spend nothing),
+# "run" rents one GridShare GPU and always stops it. Pictures leave only encrypted (this repo is public). Results: private HF dataset, artifix/<time>/.
 name: artifix
 on:
   push:
@@ -13,7 +13,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 345
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,3 +29,6 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN }}
         run: python colab/real_scenes/v3/artifix_gh.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: view, path: enc/view.cms, if-no-files-found: ignore, retention-days: 2 }
