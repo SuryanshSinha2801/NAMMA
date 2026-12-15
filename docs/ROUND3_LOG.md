@@ -2278,3 +2278,21 @@ Notes on other finalists from the same sweep: `docs/pitch/LOG_RIVALS_PRIVATE.md`
 - Tests: `tests/v3/test_rent.py` (5), join tests (3), budget tests: 26 pass on the laptop.
 - **Not proven yet:** anything on the rented machine with `run.py` (first paid test, rent.yml 49578164815, running); a camera
   solve above 1,000 frames; whole-4K training with our trainer to a full schedule; the tour of a 4 M-splat model.
+
+### 15 Dec, 21:15 to 23:40 IST: the rented-machine path tested end to end (short 4K clips), before the venue footage
+All on `rent.yml` with the two 4K station clips of 13 Dec (20 s). The provider gave an RTX 4000 Ada (20 GB, 4 cores, Rs 28/h) because the
+tests ask for 20 GB only; the venue jobs ask for 30 GB (RTX 5090 class). About Rs 37 spent in all.
+| Run | What | Result |
+|---|---|---|
+| 49578164815 | test A | stopped before renting: huggingface_hub's metadata call gave no storage link. Now taken from the Hub's own redirect; link checked without a token, valid about 60 min. Rs 0 |
+| 49578948112 | test A | provider: "no NVIDIA GPU available right now". Rs 0. Now asks once a minute for up to `wait_min` |
+| 49580019533 | test A | machine set up in 2 min; my size check failed on plain video files; 8 of its 11 min went on 530 MB of weights over the SSH relay. Fixed: check; weights fetched by link |
+| 49583470967 | **test A passed** | 9 min of machine: videos fetched by link, two videos read as one (ffmpeg 4.4.2, NVDEC), camera solve with the cu128 build: 68 of 68 frames, 1 model, 1.19 px; stored as prep `test-twovid`; machine stopped |
+| 49591239687 | test B | whole chain ran (4K frames read again from the videos: 68 at 3840x2160 in 1.4 min; training on them; QA; tour published) but: dense start skipped (depth model not importable), trainer exit 1 at its own final score (cusolver error on 8 M-pixel pictures; model saved before) |
+| 49601802989, next | rent-smoke (free) | cause of the dense-start failure: Depth Anything 3 imports `moviepy.editor`, gone in moviepy 2 (Kaggle ships 1.x). Pinned to 1.0.3; smoke passes, weights load |
+| 49602921186 | **test B passed** | dense start loaded (DA3-BASE), trainer exit 0, held-out photos scored at 1,440 px (21.92 plain / 22.45 fair; full-size 21.72: a 68-frame throwaway), fit: 0.19 s/step and 3.4 GB at 4K with 0.6 M splats on that small card; tour built and published; build note says rented GPU, Rs 15; machine stopped |
+- Outputs now come back as one tar stream in 150 MB parts over 12 connections: 8.2 MB/s (one connection gave 0.9 MB/s).
+- **Still not proven:** the RTX 5090 with this job (its CUDA 12.8 branch is the one `rent_ab.sh` used on 15 Dec); a camera solve above
+  1,000 frames; whole-4K training at venue size (speed, memory, quality); availability of a 30 GB card when we ask.
+- Two throwaway test tours were published to the third tour Space (28 MB each).
+- The venue upload has not started: the iPhone has not been plugged in.
