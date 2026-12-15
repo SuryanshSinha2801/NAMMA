@@ -44,14 +44,35 @@ def machines():
 
 
 # ---- signed links (made on the runner, used by the machine)
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k): return None
+
+
+def storage_link(url, token, hops=5):
+    """Where the Hub sends a download of this file: the signed storage link of its first redirect that leaves the Hub.
+    (huggingface_hub's own metadata call returns the Hub address itself for these files, 15 Dec.) The token is sent to the Hub only."""
+    op = urllib.request.build_opener(_NoRedirect)
+    for _ in range(hops):
+        req = urllib.request.Request(url, method='HEAD', headers={'Authorization': f'Bearer {token}'} if token else {})
+        try:
+            with op.open(req, timeout=60) as r: return None                       # answered directly: a small file kept in git, no storage link
+        except urllib.error.HTTPError as e:
+            if e.code not in (301, 302, 303, 307, 308): raise
+            loc = e.headers.get('Location') or ''
+        if loc.startswith('/'): url = 'https://huggingface.co' + loc; continue    # a redirect inside the Hub (renamed repo, cache): ask again
+        if loc.split('/')[2].endswith('huggingface.co'): url = loc; continue
+        return loc
+    return None
+
+
 def hf_links(repo, paths, token):
-    """A signed storage link for each file of a private dataset: where the Hub redirects a download to. Each is tried without
-    the token (1 byte), so a link that would not work on the machine is found here, before any money is spent."""
-    from huggingface_hub import hf_hub_url, get_hf_file_metadata
+    """A signed storage link for each file of a private dataset. The first and last are tried without the token (1 byte), so
+    links that would not work on the machine are found here, before any money is spent."""
+    from huggingface_hub import hf_hub_url
     out = []
     for p in paths:
-        loc = get_hf_file_metadata(hf_hub_url(repo, p, repo_type='dataset'), token=token).location
-        assert loc and 'huggingface.co/datasets' not in loc.split('?')[0], f'{p}: the Hub gave no storage link (a small text file? those go over SSH)'
+        loc = storage_link(hf_hub_url(repo, p, repo_type='dataset'), token)
+        assert loc, f'{p}: the Hub gave no storage link (a small text file? those go over SSH)'
         out.append(loc)
     for u in (out[:1] + out[-1:]):
         with urllib.request.urlopen(urllib.request.Request(u, headers={'Range': 'bytes=0-0'}), timeout=60) as r: assert r.status in (200, 206), f'storage link answered {r.status}'
