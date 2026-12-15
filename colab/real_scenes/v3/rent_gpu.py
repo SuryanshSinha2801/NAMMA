@@ -310,7 +310,7 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
                 if subprocess.run(ssh + ['nvidia-smi -L'], capture_output=True, text=True).returncode == 0: break
                 time.sleep(15)
             else: raise AssertionError('could not log in to the machine (is our public key in it, are the address and port right, is it running?)')
-            busy = subprocess.run(ssh + ['pgrep -f "kagglebox.sh|/kaggle/temp/run.py" | head -1'], capture_output=True, text=True).stdout.strip()
+            busy = subprocess.run(ssh + ['pgrep -f "[k]agglebox.sh|[/]kaggle/temp/run.py" | head -1'], capture_output=True, text=True).stdout.strip()
             assert not busy, 'another job of ours is still running on this machine: wait for it, or start this one on another machine'
         elif PROV == 'aic' and R.get('adopt'):                                                   # 16 Dec: the key may list, stop and destroy GPU machines but not launch
             nm = str(R['adopt']); m = None                                                           # them. Someone launches one by hand with our public key and this name
@@ -334,7 +334,7 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             if not ssh: AD = None; raise AssertionError('the machine runs but accepts neither our key nor its own')
             if ssh[2] != key: shutil.copy(ssh[2], key); os.chmod(key, 0o600); ssh = mk(key); say('logged in with the key the provider made for this machine')
             sshs = ' '.join(ssh)
-            busy = subprocess.run(ssh + ['pgrep -f "kagglebox.sh|/kaggle/temp/run.py" | head -1'], capture_output=True, text=True).stdout.strip()
+            busy = subprocess.run(ssh + ['pgrep -f "[k]agglebox.sh|[/]kaggle/temp/run.py" | head -1'], capture_output=True, text=True).stdout.strip()
             if busy: AD = None; LAST['retry'] = 'the machine is busy with an earlier step'; raise AssertionError('an earlier step is still running on this machine')
         elif PROV == 'aic':
             need = float(R.get('need_min') or 60); assert runner_left() > min(need, 120) + 25, 'too little of this GitHub job is left to start a machine'

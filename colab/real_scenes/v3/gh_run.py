@@ -306,12 +306,12 @@ while BACKEND == 'kaggle' and time.time() - T0 < 345 * 60:   # other while fresh
     if 'running' in s or 'queued' in s: seen = True
     if 'error' in s or 'cancel' in s: break
     if 'complete' in s and (seen or time.time() - t_push > 900): break                    # (the previous version also reads 'complete')
-ok = 'complete' in s
+ok = (s == 'complete') if BACKEND == 'rent' else 'complete' in s      # a rented run answers with exactly 'complete'; its error texts are free words
 LATE = 240                                              # minutes; only in workflows with a follow-up job (they set COLLECT). Run 4 (10 Dec) came back after 308 min (115 of them in Kaggle's
 if ok and BACKEND == 'kaggle' and os.environ.get('COLLECT') == '' and os.environ.get('GITHUB_OUTPUT') and time.time() - T0 > LATE * 60:   # queue) and its tour build was cut
     say(f'finished on Kaggle after {(time.time() - T0) / 60:.0f} min: results and tour are left to the next job, which has a full 6 hours')
     open(os.environ['GITHUB_OUTPUT'], 'a').write(f'still_running=true\nkernel={KID}\n'); sys.exit(0)
-if 'running' in s or 'queued' in s:                     # longer than one GitHub job (6 h): the workflow's next job collects it
+if BACKEND == 'kaggle' and ('running' in s or 'queued' in s):   # longer than one GitHub job (6 h): the workflow's next job collects it (Kaggle's status words only: 16 Dec, a rented run's error text held the word 'running')
     say('still running on Kaggle after', round((time.time() - T0) / 60), 'min: the next job collects it'); stage('training', note='still training')
     if os.environ.get('GITHUB_OUTPUT'): open(os.environ['GITHUB_OUTPUT'], 'a').write(f'still_running=true\nkernel={KID}\n')
     sys.exit(0)
