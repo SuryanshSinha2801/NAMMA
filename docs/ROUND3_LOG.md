@@ -1891,3 +1891,12 @@ which splits the splats between them, so the saved model held one GPU's share. W
 far (> 6 m) rays dropped from the outline, an outline over 8 m refused, and a self-check (scorer minus trainer, > 1.5 dB = the
 numbers are flagged invalid). Outline code checked locally on a made-up 1.2 x 0.8 m mirror: 4 corners, 1.19 x 0.79 m.
 Rerun: 49434754274.
+
+**Why the 4K model lost (results-peek 49435370495, a new read-only workflow: prints a results folder's text files and measures its
+crops on a runner; no pictures leave the private dataset).** Not a lack of detail. In the 4 crops (photo | 1,440 px model | 4K model)
+the 4K model is as sharp or sharper in 3 (Laplacian 25/30/14/27 against 31/27/12/22) and its fine-detail error is lower in 2,
+equal in 1. In the 15 per-photo rows readable in the report it wins fine detail in 5 (e.g. frame 297: 31.1 against 29.6) but the
+whole photo in 1. It loses on coarse errors: blurred 4 px, crop 1 scores 22.0 against 31.8 (a wrong-coloured patch, mean colour
+shift up to 0.047), and frames 313/321 drop to 24/22 in their detailed square. That is the pattern of an unfinished MCMC run:
+it was cut at 15k of 20k steps, where the learning rate (and MCMC's position noise, which follows it) has not run down, with 4 M
+splats fitting the same 359 photos. Verdict unchanged for the pitch; a full 4K run might close the gap but is not needed.
