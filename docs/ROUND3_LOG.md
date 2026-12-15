@@ -2237,3 +2237,44 @@ switch to turn the animation off; the 3D view left alone; then the same for the 
 
 **To undo (Space history):** tour page: 3ecff2ed1c = without the admin work, 1e46c7c4fc = without the button work, `index.v1.html` = before
 interface v2. Collision editor: 9449d04f65 = the old page.
+
+### 15 Dec, 20:30 to 21:15 IST: venue footage (two 4K 60 fps iPhone videos, about 30 + 15 min, 30 GB) and "is our recipe the best" (owner)
+
+**Owner:** the venue is filmed: two parts, 4K 60 fps, focus and exposure locked, HDR off, on an iPhone; part 2 starts somewhere else in
+the same venue. "Full quality, no compromise, we have rented GPUs now." And: check whether anything proven beats our recipe.
+
+**Research, recipe (one independent pass, pages opened 15 Dec; the numbers came through a page-summarising reader, so re-open a table
+before quoting it in the pitch).** Verdict: nothing released is proven to beat run 7's recipe by a useful margin for our case.
+- Off the filmed path ("Mind the Gap", arXiv 2607.01556, table 3, 10 real scenes, a sector held out): MCMC 21.50, 3DGS 21.32,
+  Mip-Splatting 21.19; the gap to on-path is 5.8-6.0 dB for every method (ours: about 10 dB on the hotel room). The best
+  regulariser tested there adds 0.17 dB. The gap follows the angle to the nearest filmed view: coverage, not the trainer.
+- On the path (NerfBaselines, Mip-NeRF 360): MCMC 27.98, PGSR 27.20, 2DGS 26.81; only Zip-NeRF (28.55, not splats) is higher.
+- gsplat's own flags (docs, Mip-NeRF 360): default 29.00, absgrad 29.11, antialiased 29.03, MCMC 1/2/3 M 29.18/29.53/29.65: no flag
+  is worth more than 0.1 dB. Latest tag is still 1.5.3.
+- Newest candidate: "Better Starts, Better Splats" (arXiv 2612.21400, 14 Dec 2026, MIT, one day old): +0.3 to +0.55 dB over MCMC on
+  the path, unreplicated, touches the optimiser. Not taken.
+- Indoor priors (DN-Splatter): gains come from phone depth sensors; with monocular depth 24.68 vs 24.72 (nothing). Not taken.
+- Cameras (arXiv 2603.20428, table 2, scenes with thousands of images): COLMAP incremental 24.00, GLOMAP 19.26, VGGT-Long 17.11,
+  MASt3R-SfM 12.87. So the venue stays on COLMAP incremental.
+- 4K: nothing published beyond the +0.4 dB we measured. Large scenes: no paper compares chunked training with one MCMC model.
+- Not verified: gsplat's issue tracker (pose refinement reports), whether "Better Starts" reran its baseline.
+Notes on other finalists from the same sweep: `docs/pitch/LOG_RIVALS_PRIVATE.md` (not in git).
+
+**Built for the venue footage**
+- **Upload without space on the laptop:** `scripts/venue_upload.py` reads the iPhone's own files over the cable (AFC, nothing
+  converted), 1.9 GB at a time, into a private draft release; stop and continue any time. `stage-videos.yml` checks every piece
+  (size, checksum), moves them to the private inbox in the Capture app's format, reads what each video is (codec, 4K, fps, HDR)
+  and deletes the draft. Proven end to end with two small test videos (run 49575353618): 5 pieces, checksums match, staged,
+  draft deleted. Not yet done with the iPhone (not plugged in so far).
+- **Two long videos as one walk, no 30 GB copy:** `frames.join_videos(link=True)` writes a list ffmpeg reads as one video.
+  Checked on the laptop: frames picked from both videos, each full-size frame is the same picture as its small frame (mean
+  difference 3 of 255; a neighbouring frame gives 8). Frame count from the files' index (OpenCV cannot open a list).
+- **Rented machine as a backend** (`"backend": "rent"`, `v3/rent_gpu.py`, `v3/kagglebox.sh`, `rent.yml`): the same `run.py` on
+  one GridShare machine. It fetches the videos itself through short-lived signed links (no token on the machine, nothing big
+  over the 3.6 MB/s relay); outputs come back as tar shards; always stopped. Plan in three sessions: prep (frames + one camera
+  solve over both videos, up to 2,200 frames; the T4's proven range is 1,000), then two trainings side by side from that prep:
+  run 7's recipe at 1,440 px, and the same recipe on whole 4K frames (`full`), each with splat count and steps fitted to the
+  card by a dry run (`FIT_H`) so no schedule is cut. Settings: `v3/RENT_VENUE_{PREP,1440,4K}.json`.
+- Tests: `tests/v3/test_rent.py` (5), join tests (3), budget tests: 26 pass on the laptop.
+- **Not proven yet:** anything on the rented machine with `run.py` (first paid test, rent.yml 49578164815, running); a camera
+  solve above 1,000 frames; whole-4K training with our trainer to a full schedule; the tour of a 4 M-splat model.
