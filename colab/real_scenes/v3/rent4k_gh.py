@@ -43,7 +43,8 @@ d = snapshot_download(R, repo_type='dataset', token=tok, local_dir='dl', allow_p
                                                                                          f'{S}/nerfstudio/colmap/sparse/0/points3D.bin', f'{S}/nerfstudio/images/*'])
 src = f'{d}/{S}/nerfstudio'; W = os.path.abspath('w'); say('downloaded', len(os.listdir(f'{src}/images')), 'photos')
 cams, ims, pts = thin_model.read_model(f'{src}/colmap/sparse/0'); say('cameras:', {k: (v[0], v[1], v[2]) for k, v in cams.items()}, len(ims), 'posed photos,', len(pts), 'points')
-AB = cfg.get('trainer') == 'gsplat_ab'                   # our own trainer's A/B test: same photos as the LiteGS runs
+FIX = cfg.get('trainer') == 'floater_fix'                # final/rent_fix.py: floaters at unseen angles, same machine setup
+AB = FIX or cfg.get('trainer') == 'gsplat_ab'                   # our own trainer's A/B test: same photos as the LiteGS runs
 LITE = cfg.get('trainer') == 'litegs' or AB             # LiteGS: one copy, undistorted to a centred pinhole (it ignores cx, cy)
 for k in (('data',) if LITE else ('data_4k', 'data_base')): os.makedirs(f'{W}/{k}/images', exist_ok=True)
 have = {os.path.splitext(f)[0]: f for f in os.listdir(f'{src}/images')}; n = 0
@@ -75,7 +76,10 @@ os.makedirs(f'{W}/code/shim', exist_ok=True)
 SCRIPT = 'rent_ab.sh' if AB else 'rent4k_lite.sh' if LITE else 'rent4k.sh'
 for f in (('rent_ab.sh', 'rent_ab.py') if AB else ('rent4k_lite.sh', 'rent4k_lite.py', 'thin_model.py') if LITE else ('rent4k.sh', 'rent4k.py')) + ('gsplat_warm.py',): shutil.copy(f'{FIN}/{f}', f'{W}/code/{f}')
 shutil.copy(f'{FIN}/fused_ssim_shim/fused_ssim.py', f'{W}/code/shim/fused_ssim.py')
-json.dump({k: cfg.get(k) for k in (('variants', 'long', 'keep_ply', 'reference') if AB else ('iterations', 'runs', 'max_min', 'keep_ply') if LITE else ('steps', 'cap_base', 'cap_4k', 'keep_ply', 'max_min'))}, open(f'{W}/cfg.json', 'w'))
+if FIX:
+    for f in ('rent_fix.py', 'dense_init.py', 'densify.py', 'fixer_lib.py'): shutil.copy(f'{FIN}/{f}', f'{W}/code/{f}')
+    shutil.copytree(f'{FIN}/fixer_shim', f'{W}/code/fixer_shim', dirs_exist_ok=True); open(f'{W}/code/main.txt', 'w').write('rent_fix.py')
+json.dump({k: cfg.get(k) for k in (('variants', 'long', 'keep_ply', 'reference', 'fix') if AB else ('iterations', 'runs', 'max_min', 'keep_ply') if LITE else ('steps', 'cap_base', 'cap_4k', 'keep_ply', 'max_min'))}, open(f'{W}/cfg.json', 'w'))
 
 # 2 rent: one-time key, one machine; everything after this point ends with the machine stopped
 key = os.path.abspath('k'); subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', f'namma-rent4k-{STAMP}', '-f', key], check=True)

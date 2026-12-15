@@ -47,4 +47,5 @@ grep -q "reset_every == 0 and step > 0" $D && say "gsplat opacity-reset bug fixe
 say "packages in $(( ($(date +%s) - T0) / 60 )) min; torch $(python3 -c 'import torch; print(torch.__version__, torch.cuda.get_device_name(0))')"
 python3 $W/code/gsplat_warm.py | tee -a $W/out/log.txt
 set +e
-python3 $W/code/rent_ab.py
+export PIP_CONSTRAINT=$W/pin.txt PIP_BREAK_SYSTEM_PACKAGES=1
+python3 $W/code/$(cat $W/code/main.txt 2>/dev/null || echo rent_ab.py)      # rent_ab.py or rent_fix.py

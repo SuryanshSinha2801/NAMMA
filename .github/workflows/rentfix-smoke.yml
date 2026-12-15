@@ -1,0 +1,42 @@
+# Free check before renting a GPU for final/rent_fix.py: on the same system as the rented machine (Ubuntu 22.04, Python 3.10), do
+# the packages of NVIDIA Fixer and Depth Anything 3 install beside gsplat, import, and does DA3 give a depth map (CPU)?
+# Spends nothing, publishes nothing.
+name: rentfix-smoke
+on:
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: colab/real_scenes/final }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.10' }
+      - run: |
+          pip install -q --upgrade pip
+          pip install -q torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cpu
+          echo "torch==2.7.1" > pin.txt
+          pip install -q -c pin.txt ninja gsplat==1.5.3 tyro "torchmetrics[image]" tensorboard tensorly scikit-learn "imageio[ffmpeg]" pyyaml matplotlib splines plyfile scikit-image opencv-python-headless viser
+          pip install -q --no-deps "git+https://github.com/rmbrualla/pycolmap@cc7ea4b7301720ac29287dbe450952511b32125e"
+      - name: Depth Anything 3, then Fixer
+        env: { PIP_CONSTRAINT: /home/runner/work/NAMMA/NAMMA/pin.txt }
+        run: |
+          cat > s.py <<'PY'
+          import sys, traceback, numpy as np, torch; sys.path.insert(0, 'colab/real_scenes/final')
+          torch.nn.Module.to_ = torch.nn.Module.to; torch.nn.Module.to = lambda s, *a, **k: s.to_(*['cpu' if x == 'cuda' else x for x in a], **k)
+          ok = {}
+          try:
+              import densify, cv2; cv2.imwrite('t.jpg', cv2.GaussianBlur(np.random.randint(0, 255, (811, 1440, 3), np.uint8), (0, 0), 9))
+              m = densify.da3('depth-anything/DA3-BASE'); z = np.asarray(m.inference(['t.jpg', 't.jpg']).depth); print('DA3 depth', z.shape, float(z.min()), float(z.max())); ok['da3'] = True
+          except Exception: traceback.print_exc()
+          try:
+              import fixer_lib; fixer_lib.setup('/tmp/fx'); fixer_lib.load('/tmp/fx', 'colab/real_scenes/final/fixer_shim', 'cuda')
+          except Exception as e:
+              t = traceback.format_exc(); print(t[-3000:]); ok['fixer_imports'] = any(k in t for k in ('CUDA', 'cuda', 'NVIDIA'))      # no GPU here: reaching it is the pass
+          for n in ('torch', 'numpy', 'gsplat', 'torchmetrics', 'plyfile'): 
+              try: print(n, getattr(__import__(n), '__version__', 'ok'))
+              except Exception as e: print(n, 'BROKEN', repr(e)); ok[n] = False
+          print('SMOKE', ok); sys.exit(0 if ok.get('da3') and ok.get('fixer_imports') and False not in ok.values() else 1)
+          PY
+          python s.py
