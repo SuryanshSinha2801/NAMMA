@@ -2298,3 +2298,24 @@ tests ask for 20 GB only; the venue jobs ask for 30 GB (RTX 5090 class). About R
   1,000 frames; whole-4K training at venue size (speed, memory, quality); availability of a 30 GB card when we ask.
 - Two throwaway test tours were published to the third tour Space (28 MB each).
 - The venue upload has not started: the iPhone has not been plugged in.
+
+### 16 Dec, 00:00 to 00:30 IST: the hall take of 15 Dec ("blue desk"), why it is bad (owner's question)
+Inbox job 20261215-121708-e9c3 (inbox.yml 49553925129, Kaggle 257 min, first run of the `final` preset on a long take). Tour:
+third tour Space, folder 20261215-1344-c123bb21da6e2bff7ef4. Read with the new read-only `inbox-peek.yml` (capture notes + results, no links).
+- **The capture, by the app's own check (meta.json): verdict "bad", score 0, uploaded anyway.** Live coverage, 1,920 x 1,080, 40 Mbit/s,
+  locked at 1/100 s ISO 353; 1,196 s in one take, 9 files. Blurry 336 s (28 %), aimed at the floor 26 % of the time, tracking lost
+  9 times, turned too fast 5 s, coverage 29 % (41,805 good of 143,166 seen voxels). The video holds 24,254 frames = 20.3 per second,
+  not 30 (the same shortfall as measured on 15 Dec at 21 per second).
+- **The job:** 999 frames (the cap of 1,000; 0.84 per second of video), 996 placed in one model, 1.15 px; hall 20.9 x 24.8 x 5.4 m,
+  462 m2 walkable. Full model 67,144 steps, 1.5 M splats: held-out 22.33 plain / 25.94 exposure-fair, LPIPS 0.289, colour swing with
+  viewing angle 0.075 (run 19's rejected no-grid model: 0.061). Floater filter removed 765,555 low-opacity splats (51 %): 734,445 left
+  for 462 m2 (the switch room: 1.5 M for 12 m2). The 7,000-step preview: 24.20 plain / 25.69 fair, LPIPS 0.322, swing 0.034; kept
+  out by the LPIPS rule.
+- **Looked at in the browser (default fast level):** start view, spots 5 and 6 (the blue reception desk, the stairs beside it) are
+  clean. Spot 2 (corridor by the railing), spot 3 and spot 4 (lift lobby, ceiling) are smeared: streaks, a purple-dark ceiling, ghost
+  surfaces. So the good part is where the camera dwelt; the rest is the blurry, fast, floor-aimed footage.
+- **Recipe faults this shows (not fixed):** (1) the `final` preset's sizes are a room's: 1,000 frames and 1.5 M splats whatever the
+  floor area (budget.cap_for would give 4 M here; the fast path does not use it); (2) with a locked exposure the colour grid costs
+  the shown picture 3.6 dB over a long training and raises the colour swing (same as runs 19-21); (3) the tour's "This twin" card
+  shows the exposure-fair 25.94 dB, not the 22.33 dB of the picture it shows.
+- The venue jobs (`RENT_VENUE_*`) already use 2,200 frames and up to 4 M splats. Not changed: the grid stays on (owner's decision of 15 Dec).
