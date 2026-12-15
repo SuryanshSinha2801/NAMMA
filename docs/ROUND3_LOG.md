@@ -2073,3 +2073,10 @@ the tour Space; link in the private results dataset at `rent4k/20261215-0459/vie
 No room mesh, so walking meets only the floor and the room's edge, not the furniture. Looked at in the browser: level is right;
 spots 3 and 5 are close to a photo; a view close to the ceiling by the window (spot 1 after the camera was moved) is smeared.
 DL3DV is non-commercial footage: a test scene, not for the product. `tour_best` (switch room) is live in the same Space.
+
+**Owner's verdict on the hotel page (15 Dec): far scenes good, walls smudged and blotchy, floaters in space, "our earlier model was
+better".** Confirmed on the owner's three screenshots. The A/B trained gsplat's plain MCMC only: none of the parts our switch-room
+recipe (run 7) adds were on: dense start points, room prior (flat floor/ceiling, no needle splats), colour grid (exposure). The video,
+room and lens differ too, so how much is the recipe and how much the footage is not measured. The held-out dB did not show it: those
+photos lie on the filmed path. **So the A/B ranks step counts and growth rules of the bare trainer only; it is no reason to change
+the venue recipe. The "set the venue to 30,000 steps" proposal is withdrawn; run 7's recipe stays as it is.**
