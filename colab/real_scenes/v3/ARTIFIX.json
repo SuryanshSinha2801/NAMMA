@@ -1,5 +1,5 @@
 {
- "n": 3,
+ "n": 4,
  "mode": "kaggle",
  "note": "Short trial of the whole chain on Kaggle's free GPU (small settings; scores mean nothing). n 2 broke: ArtiFixer's packages went into the system Python.",
  "run": "20261211-1840",
