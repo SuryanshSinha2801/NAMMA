@@ -88,6 +88,8 @@ class Net {
   }
 
   async hub(u, method, headers, body) {
+    // the real Hub redirects such an address without CORS headers, so a browser cannot read the answer
+    if (u.pathname.startsWith('/api/') && u.pathname.endsWith('/')) throw new TypeError('Failed to fetch');
     const p = decodeURIComponent(u.pathname);
     let m;
     if (p === '/oauth/userinfo') return reply({ sub: '1', preferred_username: USER, name: 'Ada L', picture: 'https://example.org/a.png' });

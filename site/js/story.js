@@ -136,7 +136,7 @@ export function mountStory(section, { base = 'media/' } = {}) {
     if (dead) return;
     if (!r) { still(); return; }
     room = r; onSize();
-  }).catch((err) => { console.warn('[namma] room', err); still(); });
+  }).catch((err) => { if (dead) return; console.warn('[namma] room', err); still(); });
 
   return () => {
     dead = true; cancelAnimationFrame(raf); eye.disconnect(); ro.disconnect();

@@ -82,7 +82,9 @@ Scopes this code needs: `read-repos` and `write-repos` (private datasets, commit
 ## Hub calls (the ones `Hub.kt` makes)
 
 - `GET /api/whoami-v2`; `POST /api/repos/create` `{ type, name, private, sdk }` (409 = exists); `GET /api/<type>s/<repo>` (404 = missing)
-- `GET /<type>s/<repo>/resolve/main/<path>`; `GET /api/<type>s/<repo>/tree/main/<path>` (next page in the `Link` header)
+- `GET /<type>s/<repo>/resolve/main/<path>`; `GET /api/<type>s/<repo>/tree/main/<path>` (next page in the
+  `Link` header; for the top folder `tree/main` WITHOUT a slash at the end: `tree/main/` is redirected without CORS headers and the
+  browser blocks it, found 16 Dec 2026)
 - Large file: `POST /<type>s/<repo>.git/info/lfs/objects/batch` `{ operation: 'upload', transfers: ['basic','multipart'],
   hash_algo: 'sha256', ref: { name: 'main' }, objects: [{ oid, size }] }`. No `actions.upload` = already stored. With
   `header.chunk_size`: PUT each chunk to `header['1'], header['2'], ...`, read each `ETag`, then POST `{ oid, parts:
