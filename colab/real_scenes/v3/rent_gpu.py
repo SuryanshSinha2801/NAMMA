@@ -420,26 +420,21 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             t = time.time(); _clean = 'rm -rf /root/w /kaggle/working /kaggle/temp/v3 /kaggle/temp/input /kaggle/temp/run.py'   # (a machine used before: nothing of the earlier job may remain)
             try: r = subprocess.run(f'tar cf - -C {Wd} . | {sshs} "{_clean}; mkdir -p /root/w && tar xf - -C /root/w"', shell=True, timeout=100)
             except subprocess.TimeoutExpired: r = subprocess.CompletedProcess([], 1)
-            if r.returncode != 0:                                                                  # 16 Dec 21:15: to one host the 1.5 MB stream stalled every time while short commands went through.
-                say('the copy to the machine stalled: the machine fetches the code itself and the three small files go in short pieces')   # So: nothing large is sent
-                import base64, gzip, hashlib
-                sha = subprocess.run('git rev-parse HEAD', shell=True, capture_output=True, text=True).stdout.strip(); repo = os.environ.get('GITHUB_REPOSITORY') or 'RazyAnas/NAMMA'
-                get = (f'{_clean}; mkdir -p /root/w/code /root/w/input/namma-code /root/w/_src && cd /root/w/_src && '
-                       f'(curl -sL --retry 5 https://codeload.github.com/{repo}/tar.gz/{sha} || wget -qO- https://codeload.github.com/{repo}/tar.gz/{sha}) | tar xz --strip-components=1 && '
-                       'tar cf - colab/real_scenes/final colab/real_scenes/v3 scripts | gzip -1 > /root/w/input/namma-code/code.pack && cd /root && rm -rf /root/w/_src && stat -c %s /root/w/input/namma-code/code.pack')
-                for _c in range(3):
-                    g = subprocess.run(ssh + [get], capture_output=True, text=True, timeout=900)
-                    if g.returncode == 0 and g.stdout.strip().isdigit() and int(g.stdout.strip()) > 200000: break
-                    say(f'the machine could not fetch the code (try {_c + 1} of 3):', (g.stderr or g.stdout)[-200:]); time.sleep(15)
-                ok = g.returncode == 0
-                for fn in sorted(os.listdir(f'{Wd}/code')):
-                    raw = open(f'{Wd}/code/{fn}', 'rb').read(); b6 = base64.b64encode(gzip.compress(raw, 9)).decode(); want = hashlib.sha256(raw).hexdigest(); got = ''
-                    for _c in range(3):
-                        subprocess.run(ssh + ['rm -f /root/w/.part'], capture_output=True, timeout=120)
-                        sent = all(subprocess.run(ssh + ['cat >> /root/w/.part'], input=b6[i:i + 2400], capture_output=True, text=True, timeout=120).returncode == 0 for i in range(0, len(b6), 2400))
-                        got = subprocess.run(ssh + [f'base64 -d /root/w/.part | gunzip > /root/w/code/{fn} && rm -f /root/w/.part && sha256sum /root/w/code/{fn}'], capture_output=True, text=True, timeout=120).stdout.split(' ')[0] if sent else ''
-                        if got == want: break
-                    ok = ok and got == want
+            if r.returncode != 0:                                                                  # 16 Dec 21:15: to one host the 1.5 MB stream stalled every time while short commands went through;
+                say('the copy to the machine stalled: the bundle goes to the private results dataset and the machine downloads it (one short command)')   # 22:15: sending the files in short pieces failed there too
+                import tarfile
+                bun = Wd + '.tar'; pth_ = f'handoff/{name}-{int(time.time())}.tar'
+                with tarfile.open(bun, 'w') as tf_: tf_.add(Wd, arcname='.')
+                hf.upload_file(path_or_fileobj=bun, path_in_repo=pth_, repo_id=res_repo, repo_type='dataset', commit_message='job bundle for a rented machine (removed after the copy)')
+                url_ = hf_links(res_repo, [pth_], tok)[0]; ok = False
+                get = f"{_clean}; mkdir -p /root/w && curl -fsSL --retry 5 --retry-delay 5 '{url_}' | tar xf - -C /root/w && test -s /root/w/code/run.py && test -s /root/w/input/namma-code/code.pack && echo COPIED"
+                for _c in range(8):
+                    try: g = subprocess.run(ssh + [get], capture_output=True, text=True, timeout=240); ok = 'COPIED' in g.stdout
+                    except subprocess.TimeoutExpired: ok = False
+                    if ok: break
+                    say(f'the machine did not take the bundle (try {_c + 1} of 8)'); time.sleep(10)
+                try: hf.delete_file(pth_, repo_id=res_repo, repo_type='dataset', commit_message='job bundle removed'); os.remove(bun)
+                except Exception as e: say('bundle not removed from the results dataset:', str(e)[:100])
                 r = subprocess.CompletedProcess([], 0 if ok else 1)
             assert r.returncode == 0, 'copy to the machine failed'; say(f'code and settings copied in {(time.time() - t) / 60:.1f} min; job settings', env)
             os.remove(f'{Wd}/code/run.py')                                                         # it holds the links
