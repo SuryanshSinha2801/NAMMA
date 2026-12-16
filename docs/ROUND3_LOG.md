@@ -2486,3 +2486,19 @@ not matter, full quality, check the video formats, no compromise".
   (Kaggle third account, kernel `namma-venue-train`): run 7's recipe at 1,440 px on prep `venue-full`, up to 4 M splats, schedules
   shortened by the dry run to what a T4 session holds.
 - forks-check result (49696465269): passed. By git and by archive alone, the fork is installed, passes the job's own check and imports `SceneManager`; nerfview installed.
+
+### 16 Dec, 07:30 to 07:52 IST: second machine; the real cause of the library fault found on the machine and fixed
+- The owner launched a new machine (`namma-long-venue`, RTX PRO 5000, 96 cores, 63 GB RAM, Czechia, dashboard burn Rs 138/h; wallet
+  Rs 495 after its first hour). The queued job (49696084584) attached at 07:33 and failed after 15 min at the new check `FORK_OK`:
+  the retried installs also left no fork. The quick-fail rule held: chain stopped, machine kept.
+- **Cause, seen on the machine (`aic-debug.yml`, key from the machine's record):** the image is Ubuntu 22.04 with its own pip 22.0.2 and
+  setuptools 59.6. For the fork's archive that pip prints "Preparing metadata … done" and then installs nothing, exit 0 (so `&& return 0`
+  believed it). GridShare's image and the GitHub check's venv have a current pip, which is why both passed. My first fix (retries, two
+  routes) did not touch this; the check I added is what caught it before any training time was spent.
+- **Fix, proven on that machine before the rerun:** `python -m pip install -U pip setuptools wheel` first (pip 26.3.1), then the forks by
+  `python -m pip`: nerfview 0.1.2 and pycolmap 0.0.1 installed, `from pycolmap import SceneManager` and `import simple_trainer` pass.
+  Same lines now in `run.py` `FORKS`.
+- 07:51: `RENT_VENUE_1440_AIC.json` started again (49700779545) on the kept machine. About Rs 45 of machine time went on the failed try
+  and the diagnosis.
+- Lesson for the checks: a free check must run on the same base as the machine (system Python and system pip of the provider's
+  image), not in a fresh venv.
