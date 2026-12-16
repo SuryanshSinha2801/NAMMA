@@ -15,7 +15,10 @@ $VGGT_OUT: prior.npz (names, C centres, F viewing directions, R camera-to-world,
 import glob, json, os, subprocess, sys, time
 import numpy as np
 
-FR = os.environ.get('VGGT_FRAMES') or next(iter(sorted(glob.glob('/kaggle/input/*/frames'))), 'frames')
+FR = os.environ.get('VGGT_FRAMES')
+if not FR:                                                                                 # Kaggle: wherever the dataset's pictures were put
+    import collections; dirs = collections.Counter(os.path.dirname(f) for f in glob.glob('/kaggle/input/**/*.jpg', recursive=True))
+    FR = dirs.most_common(1)[0][0] if dirs else 'frames'; print('frames folder:', FR, '| folders with pictures:', len(dirs), '| top of /kaggle/input:', os.listdir('/kaggle/input')[:5], flush=True)
 OUT = os.environ.get('VGGT_OUT', '/kaggle/working'); CFG = json.loads(os.environ.get('VGGT') or '{}')
 CHUNK, OVER, GRID = int(CFG.get('chunk', 64)), int(CFG.get('overlap', 24)), int(CFG.get('grid', 6)); T0 = time.time()
 def say(*a): print(f'[{(time.time() - T0) / 60:5.1f} min]', *a, flush=True)
