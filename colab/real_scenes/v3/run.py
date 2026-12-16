@@ -262,12 +262,18 @@ if REUSE:
         sh(f'{E} -c "import hloc, lightglue, pycolmap; print(\'hloc ok, pycolmap\', pycolmap.__version__)"', check=True)
         lim_ = float(os.environ.get('SFM_LIMIT_MIN') or 240)
         if os.path.exists(f'{INP}/namma-prior/prior.npz'): os.environ['SEQ_PRIOR'] = f'{INP}/namma-prior/prior.npz'; say('rough positions given for the loop pairs (namma-prior)')
-        sh(f'cd {W} && PYTHONUNBUFFERED=1 timeout -k 30 {int(lim_ * 60)} {E} {F}/sfm_seq.py {R0}/images {W}/reso {os.environ.get("SEQ_N", "12")} {os.environ.get("SEQ_NEAR", "12")} SIMPLE_RADIAL 2>&1 '
+        HOW = os.environ.get('RESOLVE_HOW', 'seq'); _pri = os.environ.get('SEQ_PRIOR')
+        if HOW == 'prior':                                   # poses given (final/vggt_prior.py or an odometry run): refined, not solved from the matches
+            assert _pri, 'RESOLVE_HOW=prior needs the rough poses (settings: "prior": "<name>")'
+            _cmd = f'{F}/sfm_prior.py {R0}/images {W}/reso {_pri} {R0}/sparse/0 {os.environ.get("SEQ_N", "25")} {os.environ.get("SEQ_NEAR", "12")}'
+        else: _cmd = f'{F}/sfm_seq.py {R0}/images {W}/reso {os.environ.get("SEQ_N", "12")} {os.environ.get("SEQ_NEAR", "12")} SIMPLE_RADIAL'
+        sh(f'cd {W} && PYTHONUNBUFFERED=1 timeout -k 30 {int(lim_ * 60)} {E} {_cmd} 2>&1 '
            f'| tee -a {W}/sfm.log | grep --line-buffered -v -E "it/s|s/it" | while IFS= read -r l; do echo "[$(date -u +%H:%M:%S)] $l"; done')
         assert os.path.exists(f'{W}/reso/sfm/images.bin') and os.path.exists(f'{W}/reso/sfm_report.json'), 'the new camera solve gave no model (see its log above)'
         RS = json.load(open(f'{W}/reso/sfm_report.json')); R0S = f'{W}/reso/sfm'; shutil.copy(f'{W}/reso/sfm_report.json', f'{O}/resolve_report.json')
         sfm_min = round((time.time() - t_sfm) / 60, 1); say(f'cameras solved again in {sfm_min} min:', json.dumps({k: v for k, v in RS.items() if k != 'camera_params'}))
         mj = int(os.environ.get('RESOLVE_MAX_JUMPS', '6'))
+        _still = (RS.get('still') or 0) / max(RS['frames'], 1); assert _still <= float(os.environ.get('RESOLVE_MAX_STILL', '0.25')), f"the new camera solve has {RS.get('still')} of {RS['frames']} steps with no movement at all: seats matched to their neighbours; not training on it"
         assert RS.get('jumps') is not None and RS['jumps'] <= mj and RS['registered'] >= 0.8 * RS['frames'], \
             f"the new camera solve is not sound ({RS.get('jumps')} jumps in the walk, {RS['registered']} of {RS['frames']} frames placed): not training on it"
     n = take(int(os.environ.get('THIN', '1')))['frames']

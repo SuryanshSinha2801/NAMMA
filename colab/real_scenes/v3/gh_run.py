@@ -71,6 +71,8 @@ else:
         _t = os.environ['HF_TOKEN']; e_, k_ = rent_gpu.prep_entry(f"{HfApi(token=_t).whoami()['name']}/namma-v3-out", cfg['prep'], _t)
         EXTRA_FETCH.append(e_); say(f"frames and cameras the job fetches itself: prep {cfg['prep']} ({k_} parts)")
         datasets, env['REUSE'] = [], '1'; info['reuse'] = f"prep:{cfg['prep']}"
+        if cfg.get('prior'):                                                                 # rough camera poses for the solve (final/vggt_prior.py; run.py RESOLVE)
+            EXTRA_FETCH.append(dict(dir='namma-prior', files=[['prior.npz', rent_gpu.hf_links(f"{HfApi(token=_t).whoami()['name']}/namma-v3-out", [f"priors/{cfg['prior']}/prior.npz"], _t)[0]]])); info['prior'] = cfg['prior']
     elif src.startswith('hflink:'):                                                          # 16 Dec, the venue's 28 GB of video: the Kaggle job
         import rent_gpu                                                                      # fetches the files itself through signed links (about an
         repo_, path_ = src[7:].split(':', 1)                                                 # hour's life: a job with nothing attached starts in under a

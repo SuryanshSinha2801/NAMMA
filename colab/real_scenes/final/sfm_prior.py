@@ -14,7 +14,8 @@ video): they follow the walk continuously. This script only refines them:
   3. the walk is checked for jumps; sfm_report.json says how many and how far the refined poses moved from the rough ones.
 
 Usage: python sfm_prior.py <frames_dir> <out_dir> <prior.npz> <f,cx,cy,k | cameras.bin dir> [seq=25] [near=12]
-prior.npz: names, R (camera-to-world, Nx3x3), C (centres, Nx3). Env: SEQ_RADIUS (6), SEQ_JUMP (8), ROUNDS ("40,16,6,4").
+prior.npz: names, R (camera-to-world, Nx3x3), C (centres, Nx3). Env: SEQ_RADIUS (6), SEQ_JUMP (8), ROUNDS ("40,16,6,4"),
+SEQ_FIRST / SEQ_LAST (frame names, inclusive: a stretch of the walk only).
 Output as sfm_hloc.py: <out_dir>/sfm (COLMAP model), sfm_report.json, sfm.npz."""
 import json, os, shutil, sys, time
 from pathlib import Path
@@ -27,7 +28,8 @@ SEQ = int(sys.argv[5]) if len(sys.argv) > 5 else 25; NEAR = int(sys.argv[6]) if 
 RAD = float(os.environ.get('SEQ_RADIUS', '6')); JUMP = float(os.environ.get('SEQ_JUMP', '8')); ROUNDS = [float(x) for x in os.environ.get('ROUNDS', '40,16,6,4').split(',')]
 T = {'start': time.time()}; feats, matches = out / 'feats.h5', out / 'matches.h5'
 z = np.load(PRI, allow_pickle=True); pn = {str(n): i for i, n in enumerate(z['names'])}
-names = [n for n in sorted(p.name for p in frames.glob('*.jpg')) if n in pn]; N = len(names); assert N >= 10, f'the rough poses cover {N} of the frames'
+lo, hi = os.environ.get('SEQ_FIRST'), os.environ.get('SEQ_LAST')                           # a stretch of the walk only (frame names, inclusive)
+names = [n for n in sorted(p.name for p in frames.glob('*.jpg')) if n in pn and (not lo or n >= lo) and (not hi or n <= hi)]; N = len(names); assert N >= 10, f'the rough poses cover {N} of the frames'
 R0 = np.asarray(z['R'], float)[[pn[n] for n in names]]; C0 = np.asarray(z['C'], float)[[pn[n] for n in names]]; F0 = R0[:, :, 2]
 fc, mc = extract_features.confs['aliked-n16'], match_features.confs['aliked+lightglue']
 if os.environ.get('SFM_MP', '1') != '0': mc = dict(mc, model=dict(mc['model'], mp=True))
