@@ -3353,3 +3353,24 @@ Tour (preview, one stretch only): https://anasrazy1-namma-tour-3.static.hf.space
   `aic_debug.sh` now prints the relocation counts; look at 00:24.
 - The Kaggle training on the second account (run 49869517490) still runs the crashed recipe (a T4's cap is lower; outcome open).
 
+### 17 Dec, 00:12-00:50 IST: the join of the two videos: frames located a seat row off; the two placements are tested against each other
+
+- **Join attempt 1** (Kaggle run 49869524992): 74 of 80 query frames of video 2 located in video 1's solve (median 233 2D-3D
+  inliers); 40 agree with the best placement, 32 with another (scale 1.36). Refused (rule: 1.5 x the best other).
+- `sfm_join.py` extended: prints in walk order which placement each located frame agrees with; when no single similarity fits,
+  lays video 2 on piece by piece (the 10 neighbours in walk order must agree within 1 step of A, under a seat row), counts breaks,
+  and keeps the localizations (`join_loc.npz`). Free test (run 49878702349, 40 real frames): rigid case back within 0.003 steps;
+  **bent case** (second half a further 25 degrees, x1.6, shifted) detected, laid on piece by piece, back within 0.003 steps,
+  1 break found at the right frame; joint solve 40 of 40, 0 jumps, 1.01 px. `JOIN MINI OK`.
+- **Join attempt 2** (run 49875632872, 120 queries): 110 located (median 249 inliers); 62 agree with placement 1, 47 with
+  placement 2 (scales 1.394 and 1.420), **mixed along the walk** (`22222111122111211121211121211222222121...1111111111111111111111122211221122`):
+  not two stretches, so not a bent solve but frames located at a look-alike place. Piece by piece: 74 of 110 agree with their
+  neighbours (needed 77), 10 breaks. Refused. Localizations stored: `20261216-1845/join_loc.npz`.
+- **Test of the two placements** (free, no matching for the join itself: `JOIN_LOC`, `JOIN_FORCE=1|2`): each is solved jointly
+  (sfm_prior, 2,196 frames, SEQ 8, NEAR 8) and `sfm_prior.py` now reports what is kept BETWEEN the videos per round (pairs keeping
+  15+ / 50+ matches, kept matches). The true placement should keep seats and everything else, a row-shifted one only seats.
+  Runs 49882491730 (placement 1, fourth account, prep `venue-joint-h1`) and 49882503984 (placement 2, third account, `venue-joint-h2`).
+- Paid training (restart, fast test's recipe): step 12,366 at 00:29 with 6.3 GB (the crashed run had 22.6 GB at 8,148).
+- Kaggle: the training with the crashed recipe on the second account failed (run 49869517490); restarted there with the new
+  recipe as a free backup (run 49882366256). Video 1's insurance solve on the third account finished (prep `venue-dpvo-k`).
+
