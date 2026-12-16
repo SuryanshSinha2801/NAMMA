@@ -1,5 +1,5 @@
 {
- "n": 1,
+ "n": 2,
  "backend": "kaggle",
  "source": "prep",
  "prep": "venue-full",
@@ -21,7 +21,7 @@
   "LONG": "1440",
   "RESOLVE": "1",
   "RESOLVE_HOW": "join",
-  "JOIN_QUERIES": "80",
+  "JOIN_QUERIES": "120",
   "JOIN_A_EVERY": "5",
   "SEQ_N": "12",
   "SEQ_NEAR": "10",

@@ -286,7 +286,8 @@ if REUSE:
                 os.makedirs(f'{W}/join_in/{_t}', exist_ok=True)
                 for _b in ('cameras.bin', 'images.bin', 'points3D.bin'): shutil.copy(f'{_j}/{_t}_{_b}', f'{W}/join_in/{_t}/{_b}')
             sh(f'cd {W} && PYTHONUNBUFFERED=1 {E} {F}/sfm_join.py {R0}/images {W}/join {W}/join_in/a {W}/join_in/b 2>&1 | grep --line-buffered -v -E "it/s|s/it"')
-            if os.path.exists(f'{W}/join/join_report.json'): shutil.copy(f'{W}/join/join_report.json', f'{O}/join_report.json')
+            for _f in ('join_report.json', 'join_loc.npz'):
+                if os.path.exists(f'{W}/join/{_f}'): shutil.copy(f'{W}/join/{_f}', f'{O}/{_f}')
             assert os.path.exists(f'{W}/join/prior_join.npz'), 'the second video could not be laid onto the first with confidence (see the JOIN line above): nothing is solved or trained from it'
             shutil.copy(f'{W}/join/prior_join.npz', f'{O}/prior_join.npz'); _pri = f'{W}/join/prior_join.npz'; HOW = 'prior'
         if HOW == 'prior':                                   # poses given (final/vggt_prior.py or an odometry run): refined, not solved from the matches

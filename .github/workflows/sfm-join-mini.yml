@@ -77,6 +77,22 @@ jobs:
           print('second video after the join, against where it really was: position off, in steps: median %.3f max %.3f | direction off, deg: median %.2f max %.2f' % (np.median(e[b]), e[b].max(), np.median(ang[b]), ang[b].max()))
           assert np.median(e[b]) < 0.5 and np.median(ang[b]) < 2, 'the join did not bring the second video back'
           PY
+          python3 - <<'PY'
+          import numpy as np
+          z = np.load('b.npz', allow_pickle=True); t = np.load('truth.npz'); C = z['C'].copy(); R = z['R'].copy(); h = len(C) // 2      # second half: a further 12 degrees, x1.15, shifted
+          a = np.array([0.1, 0.9, 0.2]); a /= np.linalg.norm(a); th = np.radians(12); Kx = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]]); Rr = np.eye(3) + np.sin(th) * Kx + (1 - np.cos(th)) * Kx @ Kx
+          C[h:] = 1.15 * C[h:] @ Rr.T + np.array([0.4, 0.2, -0.3]); R[h:] = np.einsum('ij,njk->nik', Rr, R[h:]); np.savez('b_bent.npz', names=z['names'], R=R, C=C)
+          PY
+          cp outj/feats.h5 outj/matches.h5 . 2>/dev/null; mkdir -p outk
+          SFM_MP=0 JOIN_QUERIES=20 JOIN_A_EVERY=2 JOIN_MIN=3 JOIN_LOCAL=5 JOIN_A_LIST=a.txt python colab/real_scenes/final/sfm_join.py fr2 outk outA b_bent.npz 2>&1 | grep -v -E "it/s|s/it|%\|" | grep -E "^solve A|located|^JOIN|OpenCV|Traceback|Error|File |assert" | cut -c1-1100
+          python3 - <<'PY'
+          import json, numpy as np
+          z = np.load('outk/prior_join.npz', allow_pickle=True); t = np.load('truth.npz'); o = {str(n): i for i, n in enumerate(z['names'])}; i = [o[str(n)] for n in t['names']]; r = json.load(open('outk/join_report.json'))
+          step = np.median(np.linalg.norm(np.diff(t['C'], axis=0), axis=1)); e = np.linalg.norm(z['C'][i] - t['C'], axis=1) / step; b = np.array([str(n)[0] == 'b' for n in t['names']])
+          print('BENT second video after the join (%s): position off, in steps: median %.3f max %.3f | breaks %s' % (r['how'], np.median(e[b]), e[b].max(), r.get('breaks')))
+          assert r['how'] == 'piece by piece' and np.median(e[b]) < 0.5 and e[b].max() < 3, 'the bent second video was not brought back piece by piece'
+          print('JOIN BENT OK')
+          PY
           SFM_MP=0 python colab/real_scenes/final/sfm_prior.py fr2 out2 outj/prior_join.npz outA 4 4 2>&1 | grep -v -E "it/s|s/it|%\|" | grep -E "rough model|round [0-9]|ROUND|did not take|nothing triangulated|^frames|^SFM|Traceback|Error|File |assert" | cut -c1-900 | tail -40
           python3 -c "
           import json, numpy as np
