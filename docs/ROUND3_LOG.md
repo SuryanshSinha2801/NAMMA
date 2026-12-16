@@ -2451,3 +2451,16 @@ not matter, full quality, check the video formats, no compromise".
 - **Full venue run on the AIC machine (rent.yml 49665060121):** frames for both videos, the 4K HDR conversion (2,196 full-size frames)
   and matching took 55 min (04:09 to 05:04); camera mapping at 05:50 had placed 1,467 of 2,196 frames in 46 min, one model so far.
   AIC wallet Rs 917, billed Rs 141.59 per started hour: paid up to about 11:45.
+
+### 16 Dec, 07:00 IST: venue camera positions done (one map from both videos); 1,440 px training started on the same machine
+- **Prep `venue-full` (rent.yml 49665060121, AIC RTX PRO 5000, 32 cores): 2,180 of 2,196 frames placed, 1 model, 0.904 px, 215,083 points.**
+  36,018 pairs; minutes: pairs 4.9, features 0.4, matching 4.5, mapping 116.5. Whole step 171 min (frames + 4K HDR conversion + matching
+  55 min, mapping 116 min). The second video (started elsewhere in the hall) joined the first; the seat rows did not split the map.
+  2,196 full-size frames at 3840x2160, HDR (HLG) converted, in 16.7 min; kept in the prep for the 4K step.
+- `next` job started `RENT_VENUE_1440_AIC.json` (rent.yml 49693539156) at 07:01; seen on the machine at 07:07: cameras reused (2,180),
+  full-size frames 2,180, inputs 5.79 GB fetched in 25 s.
+- Free Kaggle fallback prep (big.yml 49642701471, 1,500 frames, old colour handling) finished after 242 min and is stored as prep `venue`.
+- **Fault found:** the retry chain of the first AIC attempt (`RENT_VENUE_PREP_AIC.json`, started 03:48) was still alive at try 14, every
+  ~13 min: "busy" counts as a retry reason, so each try found the machine busy and queued the next. Harmless while a step ran, but in
+  the gap between two steps it would have started the prep again. Cancelled (49691893434) and the settings file removed from the branch
+  (the `_B` copy is the one that ran). To fix properly: a retry chain must end when its prep is already stored.
