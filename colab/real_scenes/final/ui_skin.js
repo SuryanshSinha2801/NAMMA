@@ -24,7 +24,8 @@
     eraser: '<path d="m7 21-4.3-4.3a2 2 0 0 1 0-2.8L12.9 3.7a2 2 0 0 1 2.8 0l4.6 4.6a2 2 0 0 1 0 2.8L10.5 21"/><path d="M21 21H7M5 11.6l7.4 7.4"/>',
     check: '<path d="M20 6 9 17l-5-5"/>', save: '<path d="M12 3v12M17 8l-5-5-5 5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>', load: '<path d="M12 15V3M7 10l5 5 5-5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
     enter: '<path d="m10 17 5-5-5-5M15 12H3M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>', move: '<path d="M12 2v20M2 12h20M15 19l-3 3-3-3M19 9l3 3-3 3M5 9l-3 3 3 3M9 5l3-3 3 3"/>',
-    bin: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>' };
+    bin: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    zap: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>' };
   const svg = (k) => `<svg class="nm2-i" viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
   const css = document.getElementById('nm2-css'); if (css) document.body.appendChild(css);   // last in the page: wins over styles the overlays add later
   document.body.classList.add('nm2');
@@ -63,8 +64,11 @@
     const tour = mk('tour', 'Guided tour', 'tour', () => { const G = window.nammaGuide, out = $('#nm-ovback'); if (out && out.getClientRects().length) out.click();   // from the overview: go back inside first
       if (G) (G.begin || G.start)(); });
     const ms = $('#nm-ms'); if (ms) { ms.className = 'nm-btn'; ms.dataset.l = 'Measure'; ms.insertAdjacentHTML('afterbegin', svg('ruler')); ms.classList.add('nm2-b'); g.appendChild(ms); }
+    // 16 Dec, owner: the high-frame-rate mode of the first tours as a button again (the page's nammaFast: half resolution, live)
+    const fast = mk('fast', 'Fast', 'zap', () => { const F = window.nammaFast; if (F) { F.toggle(); sync(); } });
     const cams = box.querySelector('.sse-orbitCamera').parentElement; cams.after(g); cams.classList.add('nm2-segs'); slide(cams, '.sse-controlButton.sse-active');
     const sync = () => { const o = $('#nm-ovw'); ov.hidden = !o || o.style.display === 'none'; tour.hidden = !window.nammaGuide;
+      { const F = window.nammaFast, on = !!(F && F.on()); fast.hidden = !F; fast.classList.toggle('on', on); fast.setAttribute('aria-pressed', on ? 'true' : 'false'); fast.title = on ? 'Fast mode is on: tap for full sharpness' : 'Fast mode: highest frame rate'; }
       if (ms) { const on = ms.classList.contains('on'); ms.classList.add('nm2-b'); ms.dataset.l = on ? 'Done' : 'Measure'; }
       document.body.style.setProperty('--nm2w', box.getBoundingClientRect().width + 'px'); };
     sync(); setInterval(sync, 400); });

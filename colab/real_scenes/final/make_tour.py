@@ -386,6 +386,7 @@ OVERLAY = """<style>
     const say = (t) => { const e = document.getElementById('nm-toast'); if (!e) return; e.textContent = t; e.classList.add('ok'); e.style.display = 'block'; setTimeout(() => { e.style.display = 'none'; }, 6000); };
     const to = (lv, msg) => { level = lv; bad = good = 0; half(lv === 'low'); try { sessionStorage.setItem('nammaAuto', lv); } catch (e) {} const q = document.getElementById('nm-qv'); if (q) q.textContent = 'Auto: ' + lv; if (msg) say(msg); };
     const tick = (t) => { requestAnimationFrame(tick);
+      if (window.nammaManual) return;                                                     // the visitor chose with the Fast button: no more automatic changes
       if (!document.body.classList.contains('namma-show') || document.visibilityState !== 'visible') { t0 = 0; return; }
       if (!since) since = t; if (t - since < 3000) return;                                 // the first seconds: still loading
       if (!t0 || t - last > 400) { t0 = t; n = 0; last = t; lc = camState(); return; }      // a pause: start a new window
@@ -397,6 +398,18 @@ OVERLAY = """<style>
           slow = 0; try { sessionStorage.setItem('nammaModel', 'lite'); } catch (e) {} say('Switching to a lighter version of the room to keep it smooth…'); setTimeout(() => location.reload(), 1500); } }
       else { bad = 0; slow = 0; if (fps > 50 && level === 'low' && !tried && !NQ.fast) { if (++good >= 5) { tried = true; to('balanced'); } } else good = 0; } };
     requestAnimationFrame(tick); }
+  // Fast mode (16 Dec, owner: "a button for turning on ... optimized mode, it has very high fps", as the viewer's own Performance
+  // Mode switch of the first tours, which Picture quality replaced on 27 Nov): one tap in the bar, live, no reload. On = half
+  // resolution (the level "low"); off = full resolution. It is the Picture quality choice, kept on the device the same way.
+  { let cur = NQ.level;
+    const live = (lv) => { const v = window.viewer; try { if (NQ.levels) v.state.quality = lv === 'low' ? 'performance' : 'default'; else v.state.performanceMode = lv === 'low'; return true; } catch (e) { return false; } };
+    const mark = () => { const b = document.getElementById('nm-qv'); if (b) b.textContent = cap1(cur);
+      document.querySelectorAll('#nm-qgrp .nm-qrow button').forEach((x) => x.classList.toggle('nm-on', x.textContent.trim().toLowerCase() === cur)); };
+    const tell = (t) => { const e = document.getElementById('nm-toast'); if (!e) return; e.textContent = t; e.classList.add('ok'); e.style.display = 'block'; clearTimeout(tell.k); tell.k = setTimeout(() => { e.style.display = 'none'; }, 3500); };
+    window.nammaFast = { on: () => cur === 'low', toggle: () => { const to = cur === 'low' ? 'balanced' : 'low';
+      window.nammaManual = true; try { localStorage.setItem('nammaLevel', to); sessionStorage.removeItem('nammaAuto'); } catch (e) {}
+      if (!live(to)) { location.reload(); return to === 'low'; }
+      cur = to; mark(); tell(to === 'low' ? 'Fast mode on: highest frame rate, a little less sharp' : 'Fast mode off: full sharpness'); return to === 'low'; } }; }
   // Jump height (owner, 31 Oct: "on phone it sometimes jumps little"): while moving, the capsule brushes walls and furniture, and the
   // viewer reads any downward push-out as a ceiling and cancels the jump. Same check, but a ceiling only when the push is mostly
   // downward: a wall brushed while moving keeps the full jump (the jump itself, gravity and speed are the viewer's own).

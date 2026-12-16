@@ -295,3 +295,9 @@ body.nm2:not(.nm2-fx) :is(button,button *,.sse-toggleSwitch *,.nm2-seg,#nm-admin
   body.nm2 .sse-viewer .sse-settingsPanel{max-height:calc(100dvh - max(12px,env(safe-area-inset-bottom)) - 70px - max(12px,env(safe-area-inset-top)) - 108px)}
   body.nm2:has(.sse-settings.sse-active) :is(#nm-plan,#nm-sharp){opacity:0;pointer-events:none}   /* no room for both on a phone */
 }
+/* 16 Dec: eight tools on a phone now (Fast added). Each is an eighth of the bar, at most 44 px, so none runs off a 360-375 px screen
+   (measured at 375 px before this: Help ended at 399 px). */
+@media (max-width:420px){
+  body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-buttonGroup{padding-left:1px;padding-right:1px}
+  body.nm2 .sse-viewer .sse-controlsWrap>.sse-buttonsContainer .sse-controlButton,body.nm2 .nm2-b,body.nm2 .nm2-tools #nm-ms{min-width:0;width:min(44px,calc((100vw - 52px)/8))}
+}
