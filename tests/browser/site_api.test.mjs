@@ -721,7 +721,7 @@ test('bootScript sets the job\'s settings and never prints them', () => {
   const src = boot();
   const settings = JSON.parse(JSON.parse(/os\.environ\.update\(json\.loads\((".*")\)\)/.exec(src)[1]));
   assert.deepEqual(settings, {
-    NAMMA_REF: 'claude/fast-train', SOURCE: `hf:${USER}/namma-inbox:${JOB}/video.json`, INBOX_JOB: JOB, INBOX_REPO: `${USER}/namma-inbox`,
+    NAMMA_REF: 'round3/finale', SOURCE: `hf:${USER}/namma-inbox:${JOB}/video.json`, INBOX_JOB: JOB, INBOX_REPO: `${USER}/namma-inbox`,
     RESULTS_REPO: `${USER}/namma-v3-out`, TOUR_SPACE: `${USER}/namma-tour`, SITE_JOB: '1', HF_TOKEN: TOKEN, ...PRESETS.fast,
   });
   assert.ok(Object.values(settings).every((v) => typeof v === 'string'));
@@ -736,6 +736,16 @@ test('bootScript sets the job\'s settings and never prints them', () => {
   assert.equal(JSON.parse(JSON.parse(/json\.loads\((".*")\)\)/.exec(boot({ ref: 'main', preset: 'quality' }))[1])).FAST_STEPS, '28000');
 });
 
+test('website jobs run the same branch and recipe as the Capture app', () => {
+  const file = JSON.parse(readFileSync(path.join(ROOT, 'colab/real_scenes/v3/PIPELINE.json'), 'utf8'));
+  assert.equal(DEFAULT_REF, file.presets[file.default].env.NAMMA_REF);
+  assert.ok(PRESETS[file.default], 'the app default is a setting of the site');
+  const env = (over) => JSON.parse(JSON.parse(/json\.loads\((".*")\)\)/.exec(boot(over))[1]));
+  assert.equal(env({ preset: 'final' }).NAMMA_REF, DEFAULT_REF);
+  assert.equal(env({ preset: 'final', ref: 'trial' }).NAMMA_REF, 'trial', 'the Space variable wins');
+  assert.match(readFileSync(path.join(ROOT, 'site/js/pages/create.js'), 'utf8'), /\['final', 'Quality'/);
+});
+
 test('bootScript refuses values that could change the script', () => {
   for (const over of [{ ref: '-x' }, { ref: 'a b' }, { ref: 'a"b' }, { ref: '../x' }, { hfUser: 'a/b' }, { hfUser: '' }, { job: '1' }, { job: `${JOB}'` }, { preset: 'best' },
     { hfToken: '' }, { hfToken: 'a"b\\c' }, { hfToken: 'tok en-with-space' }, { hfToken: undefined }]) {
@@ -746,7 +756,7 @@ test('bootScript refuses values that could change the script', () => {
 test('the preset table matches v3/PIPELINE.json', () => {
   const file = JSON.parse(readFileSync(path.join(ROOT, 'colab/real_scenes/v3/PIPELINE.json'), 'utf8')).presets;
   for (const name of Object.keys(PRESETS)) {
-    if (file[name]) assert.deepEqual(PRESETS[name], file[name].env, `preset ${name} differs from PIPELINE.json: copy it into site/js/api/boot.js`);
+    if (file[name]) assert.deepEqual(PRESETS[name], { ...file[name].env, ...file[name].runner_env }, `preset ${name} differs from PIPELINE.json: copy it into site/js/api/boot.js`);
     else assert.ok(PROVISIONAL_PRESETS.includes(name), `preset ${name} is not in PIPELINE.json and is not marked provisional`);
   }
 });
@@ -806,7 +816,7 @@ test('the notebook compiles as Python', { skip: !hasPython && 'python3 is not in
 test('the notebook writes status failed when the clone fails', { skip: !hasPython && 'python3 is not installed' }, () => {
   const r = runBoot('clone-fails');
   assert.equal(r.err, 'CalledProcessError');
-  assert.deepEqual(r.calls[0].slice(0, 2), ['git', ['git', 'clone', '-q', '--depth', '1', '-b', 'claude/fast-train', 'https://github.com/RazyAnas/NAMMA', '/kaggle/working/NAMMA']]);
+  assert.deepEqual(r.calls[0].slice(0, 2), ['git', ['git', 'clone', '-q', '--depth', '1', '-b', 'round3/finale', 'https://github.com/RazyAnas/NAMMA', '/kaggle/working/NAMMA']]);
   assert.equal(r.calls[0][2].check, true);
   assert.equal(r.calls[0][2].shell, undefined);
   assert.equal(r.written.length, 1);

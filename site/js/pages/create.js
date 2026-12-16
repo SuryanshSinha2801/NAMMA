@@ -5,7 +5,7 @@ const VIDEO_EXT = /\.(mp4|mov)$/i;
 const SPLAT_EXT = /\.(compressed\.ply|ply|sog|splat)$/i;
 const PRESETS = [
   ['fast', 'Fast', 'About 55 minutes. Good for most rooms.'],
-  ['quality', 'Quality', 'About 90 minutes. Sharper details.'],
+  ['final', 'Quality', 'About 90 minutes. Sharper details.'],
 ];
 const TIPS = [
   'Walk slowly. No fast turns.',

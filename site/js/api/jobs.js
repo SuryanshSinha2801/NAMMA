@@ -18,7 +18,7 @@ const STOPPED = 'The Kaggle job stopped. Open the notebook log on Kaggle.';
 
 /** Settings tests may change. partSize: bytes per video part (32 MB, as the Android app). commitEvery: parts per commit while
  *  uploading. needsHours: how long the Hugging Face sign-in must still last to start a job of that preset. */
-export const config = { partSize: 32 * 1024 * 1024, commitEvery: 4, needsHours: { fast: 2, quality: 4 }, errorGraceMs: 120000 };
+export const config = { partSize: 32 * 1024 * 1024, commitEvery: 4, needsHours: { fast: 2, quality: 4, final: 4 }, errorGraceMs: 120000 };
 
 /** Use this fetch for Hugging Face and Kaggle (node tests pass a fake one). */
 export function setFetch(fn) { setHubFetch(fn); setKaggleFetch(fn); }

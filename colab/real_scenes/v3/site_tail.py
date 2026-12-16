@@ -68,13 +68,20 @@ def build(W, O, D, EX, F, sh, say):
     open(f'{EX}/datasets/__init__.py', 'a').close()        # else Kaggle's installed Hugging Face `datasets` package is imported instead
     sh('pip install -q plyfile trimesh fast-simplification scipy pillow 2>&1 | tail -1')
     sh(f'cd {T} && PYTHONPATH={EX}:{F}:$PYTHONPATH python {F}/make_tour.py plan {EX} {D} {O} {O}/tour', check=True)
-    env = ''
+    env = ''; os.environ.setdefault('SOLID_MAX_MIN', '25')   # the clean-up's view pass runs on the CPU: if it would take longer, only the
+                                                             # faint splats go (solidify.py); gh_run.py gives its runner a limit too
     if sh(f'cd {EX} && SOLID_ONLY_CLEAN=1 PYTHONPATH={EX}:{F}:$PYTHONPATH python {F}/solidify.py {D} {O}/full/model.ply {O}/solid 480 3') == 0 \
             and os.path.exists(f'{O}/solid/clean.ply'): env = 'TOUR_MODEL=solid/clean.ply '
     else: say('clean-up failed, the tour uses the trained model as is')
     sh(f'cd {T} && PATH={nb}:$PATH {env}PYTHONPATH={EX}:{F}:$PYTHONPATH python {F}/make_tour.py build {O} {O}/tour '
        f'{T}/node_modules/@playcanvas/supersplat-viewer/public {T}/node_modules/.bin/splat-transform', check=True)
     assert os.path.exists(f'{O}/tour/index.html') and os.path.getsize(f'{O}/tour/index.js') > 1e6, 'the tour page was not written'
+    try:                                                     # "This twin" in the page: stage minutes, size, score (as gh_run.py)
+        sys.path.insert(0, F); import make_tour
+        read = lambda f: json.load(open(f)) if os.path.exists(f) else None
+        os.environ.setdefault('BUILD_WHERE', 'Free Kaggle GPUs (2 x T4) of the person who filmed it, started from the NAMMA website; hosted free on Hugging Face')
+        make_tour.write_build_log(f'{O}/tour', read(f'{O}/budget.json'), read(f'{O}/full/metrics.json'))
+    except Exception as e: say('build log skipped:', type(e).__name__, str(e)[:120])
     return T
 
 

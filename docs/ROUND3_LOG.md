@@ -3019,3 +3019,20 @@ more details maybe that is causing the problem".
 - `sfm-seq-smoke.yml` (free, 80 real venue frames on a CPU runner): first run failed on the runner's Python 3.14 (worker
   processes start the script twice without a main guard; the machines use 3.10); rerun on 3.10 (49777931338).
 
+## 16 Dec, 16:10-17:00 IST: website jobs run the Round 3 pipeline (Suryansh)
+
+**Asked:** a video uploaded on the website ran on the old pipeline on Kaggle; "check and fix that".
+
+- **Cause:** `site/js/api/boot.js` told every Kaggle notebook to fetch `claude/fast-train` (27 Nov).
+- **Changed** (10d57c3): website jobs fetch `round3/finale`, like the Capture app. The page's "Quality" now sends the app's default preset `final` (28,000
+  steps or 77 per view, 1.5 M splats, a 7,000-step preview as insurance, streamed tour); "Fast" keeps its recipe on the new code. The Space variable
+  `NAMMA_REF` still overrides the branch. `v3/site_tail.py`: the clean-up before the tour has a 25-minute limit (it had none and runs on the CPU), and
+  the tour gets its "This twin" facts. A test now fails when the site's branch or recipe differs from the app's default.
+- **Proof:** `site_tail.run` run for real on Linux (WSL) on a stand-in result: the switch room's published model (518,523 splats), its camera path as a
+  COLMAP model with 358 frames, and a Hub that only writes down what it is sent. Finished in 7 min on 24 cores: tour in the interface v2 with streamed
+  model, 326 files to the visitor's Space, nothing deleted there, library entry, status `done`. The tour opens in Chrome. Tests on Linux: 33 (site API)
+  and 49 (site, site_tail) passed. Live: `site` run 49779862833, `keep_gallery=true`.
+- **Not tested:** a whole website job on Kaggle with the new code (frames, cameras, training). The packing of the tour will take longer there than here:
+  4 cores and three times the splats. The 55 / 90 minutes on the site were measured without it.
+- **Good to know:** a job already running keeps the old code. Website jobs follow this branch, so a broken push here breaks them too. The AI-found places
+  need the owner's Gemini key, which a visitor's notebook does not get: website tours come without them.

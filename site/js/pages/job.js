@@ -17,7 +17,7 @@ const KAGGLE_TEXT = {
   error: 'Stopped with an error',
   cancelled: 'Cancelled',
 };
-const PRESET_TEXT = { fast: 'Fast setting, usually about 55 minutes', quality: 'Quality setting, usually about 90 minutes' };
+const PRESET_TEXT = { fast: 'Fast setting, usually about 55 minutes', quality: 'Quality setting, usually about 90 minutes', final: 'Quality setting, usually about 90 minutes' };
 
 export function render(ctx) {
   const { jobs } = ctx.api;
