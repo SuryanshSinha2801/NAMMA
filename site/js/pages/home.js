@@ -1,7 +1,7 @@
 // Home (#/) and the privacy note (#/privacy). Works without sign-in.
 import { h, replace, icon, extLink, fmtDate } from '../ui.js';
 import { mountStory } from '../story.js';
-import { APP_DOES, appButton } from '../app-link.js';
+import { APP_DOES, appButton, appSteps } from '../app-link.js';
 
 export const PRIVACY_NOTE = 'Link-only tours sit in a public Space with a random folder name. Anyone who knows how can list the folder names, so do not treat link-only as private.';
 export const PRIVATE_NOTE = 'Private means this site does not show or share the link. The files stay in the same public Space until you delete the tour.';
@@ -95,7 +95,8 @@ function recorder() {
       h('div', { class: 'app__main' },
         h('h2', { id: 'app-title', class: 'title' }, 'Film it with our Android app'),
         h('p', { class: 'app__lead' }, 'A good tour starts with a good video. The app films with you.'),
-        appButton('btn btn--primary btn--lg')),
+        appButton('btn btn--primary btn--lg'),
+        h('ol', { class: 'app-steps' }, (appSteps() || []).map((t) => h('li', null, t)))),
       h('ul', { class: 'app__does' }, APP_DOES.map(([a, b]) => h('li', null, h('b', null, a), h('span', null, b)))),
       h('p', { class: 'app__small' }, 'For Android 8 or newer. On an iPhone, or without the app, your own camera works too.')));
 }

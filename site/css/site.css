@@ -224,6 +224,11 @@ a.tour:hover .tour__open .ico { transform: translate(2px, -2px); }
 .app__does { display: grid; align-content: center; gap: 24px; }
 .app__does b { display: block; font-size: clamp(1.25rem, 1.9vw, 1.6rem); font-weight: 800; letter-spacing: -.03em; line-height: 1.2; }
 .app__does span { display: block; margin-top: 4px; color: #bdb8b0; text-wrap: pretty; }
+.app-steps { counter-reset: n; display: grid; gap: 6px; margin-top: 22px; color: #bdb8b0; font-size: 15px; }
+.app-steps:empty { display: none; }
+.app-steps li { counter-increment: n; position: relative; padding-left: 24px; }
+.app-steps li::before { content: counter(n); position: absolute; left: 0; font-weight: 800; }
+.app-card .app-steps { margin: 0; color: var(--dim); font-size: 14px; }
 .app__small { grid-column: 1 / -1; color: #bdb8b0; font-size: 15px; }
 .app :focus-visible { outline-color: #fff; }
 @media (max-width: 860px) { .app { grid-template-columns: minmax(0, 1fr); } }

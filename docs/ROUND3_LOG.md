@@ -3237,6 +3237,14 @@ Tour (preview, one stretch only): https://anasrazy1-namma-tour-3.static.hf.space
 - **Checked:** 31 node tests (two new: this very case, and a take in two files); both pages in Chrome at 1440 and 390 px; the storage question asked from the
   live address. **Not tested:** a signed-in upload (it needs Anas's account), a real take of the app through the website.
 
+### 16 Dec, 22:55-23:10 IST: website: the app button opens the GitHub page of the latest app build (Suryansh)
+- **Asked:** link the app's download to the build in this repository.
+- **Done:** "Get the app on GitHub" on the start page and on Create opens `actions/runs/49536019809#artifacts` (version 1.0.23, `namma-capture-apk`), with four
+  short steps beside it. Checked in the file: signed, version 1.0.23, label `namma-latest`, no token or key inside.
+- **Good to know:** GitHub shows that page to everybody but asks for a sign-in before the download, and gives a zip. The file is kept until 15 Mar 2027. After a new
+  app build, change the address in `site/js/app-link.js`. A GitHub release with the APK would be one tap with no account: put its link in the Space variable
+  `APK_URL` and the button and the steps change by themselves.
+
 ### 16 Dec, 21:58-22:25 IST: two more set-up faults on the rented machine; third start running; video 1 on Kaggle too
 
 - **21:59, my fault:** `dpvo_prior.py` unpacked Eigen and the weights with `unzip`; Kaggle has it (where it was tested), the rented

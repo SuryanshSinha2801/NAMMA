@@ -65,8 +65,8 @@ Source: https://huggingface.co/docs/hub/spaces-oauth and https://huggingface.co/
 
 - A free Space holds 1 GB, old versions of its files included (`GET /api/spaces/<id>?expand[]=usedStorage`). Over that the LFS batch call
   answers 403. `jobs.uploadSplat` therefore asks first and goes on to `namma-tour-2`, `-3`, ... (16 Dec; `v3/tour_publish.py` does the same).
-- Space variable `APK_URL` (Settings > Variables): the address of the Android app's APK. The buttons read it (`site/js/app-link.js`); without it they say
-  that the download is coming.
+- Space variable `APK_URL` (Settings > Variables): the address of the Android app's APK. The buttons read it (`site/js/app-link.js`); without it they open the GitHub
+  page of the latest build (a GitHub sign-in is needed there).
 - Space `README.md`: `hf_oauth: true`, `hf_oauth_scopes` (`openid profile` are always added), `hf_oauth_expiration_minutes`
   (default 480, at most 43200). The page then finds `window.huggingface.variables.OAUTH_CLIENT_ID` and `OAUTH_SCOPES`.
 - A live static Space (`huggingfacejs-static-variables.static.hf.space`, read on 27 Nov 2026) has exactly these variables:
