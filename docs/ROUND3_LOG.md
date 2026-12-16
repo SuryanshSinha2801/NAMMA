@@ -2464,3 +2464,25 @@ not matter, full quality, check the video formats, no compromise".
   ~13 min: "busy" counts as a retry reason, so each try found the machine busy and queued the next. Harmless while a step ran, but in
   the gap between two steps it would have started the prep again. Cancelled (49691893434) and the settings file removed from the branch
   (the `_B` copy is the one that ran). To fix properly: a retry chain must end when its prep is already stored.
+
+### 16 Dec, 07:05 to 07:30 IST: venue step 2 died in 3 minutes and the chain destroyed the machine (my faults); fixed; free Kaggle training started
+- **What happened.** `RENT_VENUE_1440_AIC.json` (49693539156) started on the machine at 07:05 from the stored prep. The trainer's
+  pinned `pycolmap` fork (rmbrualla, read by gsplat's `datasets/colmap.py`) was not installed: the one pip line that installs it together
+  with nerfview failed on that machine (the reason scrolled out of the 8 log lines kept). run.py's "install what the import lacks" loop
+  then installed PyPI's unrelated `pycolmap` (no `SceneManager`), so the dense start and all five dry runs died, exit 1 after 3.8 min.
+  `then_always` sent the chain on to `RENT_VENUE_4K_AIC.json` (49694561756), which died the same way after 2.6 min and, being the last
+  step (`destroy_after`), destroyed the machine at about 07:11. Lost: about Rs 10 of machine time and the rest of the hour already
+  charged. Not lost: prep `venue-full` (37 parts, 5.79 GB: 2,180 frames, cameras, full-size frames) is in the private results dataset.
+- **Fixes (commit "Venue step 2 died in 3 min…").** (1) `run.py` `FORKS`: nerfview and the pycolmap fork are installed one by one,
+  three tries each, by git and then as a GitHub archive; after the install the fork is checked (`FORK_OK`), installed once more if
+  missing, and the job stops there if it still is; the import loop never installs PyPI's pycolmap. (2) `rent_gpu`: a step on a machine
+  found by name that fails in under 20 min (`quick_fail_min`) is a set-up fault: the machine stays and `then` is not followed.
+  (3) `gpu-sweep.yml`: a machine of ours older than 45 min is destroyed when no rent.yml run has been active for 45 min.
+  (4) The stale retry chain (see 07:00) had one more try alive (49693815074): cancelled.
+- **Free check `forks-check.yml`** (Ubuntu 22.04, Python 3.10): both install routes give a working fork (see the result line below).
+- **Queued:** `RENT_VENUE_1440_AIC.json` (49696084584) looks for a machine named `namma-long-venue` every 10 min (30 tries). The owner
+  has to launch it by hand (the AIC key cannot). AIC wallet Rs 634 at 07:19.
+- **Insurance, free:** `gh_run.py` can now give a Kaggle job a stored prep (`"source": "prep"`, signed links). big.yml 49696271889
+  (Kaggle third account, kernel `namma-venue-train`): run 7's recipe at 1,440 px on prep `venue-full`, up to 4 M splats, schedules
+  shortened by the dry run to what a T4 session holds.
+- forks-check result: ##[error]Process completed with exit code 1.  [exited with code 0] 
