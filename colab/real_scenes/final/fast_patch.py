@@ -201,6 +201,17 @@ def recipe(kind, steps, fused=True, dense=None, full=None):
             else: notes.append('no dense points: sparse start')
         elif t not in TOKENS: raise ValueError(f'unknown variant kind {t!r} in {kind!r}')
     if not fast: return None
+    if os.environ.get('REFINE_STEPS'):
+        # 17 Dec, the venue: --steps-scaler stretches the splat clean-up with the schedule (every 100 steps of 30,000 became every
+        # 290 of 87,000, first at step 1,746). In that hall about 0.012 % of the splats fade out per step (the same in the fast
+        # test and in the long runs), so 9 to 24 % were dead at the first clean-up, landed as many copies on the few live ones, and
+        # the share grew to 99 % (out of memory at step 8,148 and 52,598). The fast test, cleaning up every 26 steps, relocated
+        # 0.3 % at a time and held 25.8 dB. REFINE_STEPS = the clean-up interval in REAL steps, whatever the length.
+        sc_ = (int(steps) + 0.5) / NOMINAL; rs_ = float(os.environ['REFINE_STEPS'])
+        flags.append(f'--strategy.refine-every {max(1, round(rs_ / sc_))} --strategy.refine-start-iter {max(1, round(5 * rs_ / sc_))}')
+        notes.append(f'splat clean-up every {int(max(1, round(rs_ / sc_)) * sc_)} steps (REFINE_STEPS)')
+    if os.environ.get('PLY_PARTS'):               # the model also written on the way (a run that dies late leaves its newest one): n parts of the schedule
+        n_ = max(1, int(os.environ['PLY_PARTS'])); env['NM_PLY_STEPS'] = ','.join(str(int(NOMINAL * k / n_)) for k in range(1, n_ + 1))   # (read by run.py for --ply-steps; as an env word it changes nothing)
     if 'NM_CROP' in env and 'NM_RES' in env: notes.append('crop and res together: the crop schedule decides the size'); env.pop('NM_RES')
     return dict(env=' '.join(f'{k}={v}' for k, v in env.items()), flags=' '.join(flags), grid=grid, scaler=(int(steps) + 0.5) / NOMINAL, notes=notes, data=data)
 

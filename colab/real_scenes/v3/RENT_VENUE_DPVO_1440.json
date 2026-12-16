@@ -1,5 +1,5 @@
 {
- "n": 3,
+ "n": 4,
  "backend": "rent",
  "source": "prep",
  "prep": "venue-dpvo",
@@ -36,8 +36,10 @@
   "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128",
   "MESH_CAMS": "40",
   "MESH_VOXELS": "256",
-  "DROP_NO_POINTS": "1"
+  "DROP_NO_POINTS": "1",
+  "REFINE_STEPS": "26",
+  "PLY_PARTS": "3"
  },
- "scene": "VENUE on the new camera positions (prep 'venue-dpvo', 16 Dec): the owner's recipe (run 7: 1,440 px, colour grid on, dense start, room prior, 77 steps per training view), up to 4 M splats. Then mesh, object layer, tour. [17 Dec 00:15: run 7's recipe with the room prior and full size from step 0 lost its splats on these cameras (99 % relocated by step 8,148, then out of memory); now the recipe of the fast test that worked on them (25.8 dB): colour grid, dense start, half size for the first 60 % of the steps, depth loss (9 frames without points left out), no room prior; 77 steps per view, up to 4 M splats.]",
+ "scene": "VENUE on the new camera positions (prep 'venue-dpvo', 16 Dec): the owner's recipe (run 7: 1,440 px, colour grid on, dense start, room prior, 77 steps per training view), up to 4 M splats. Then mesh, object layer, tour. [17 Dec 00:15: run 7's recipe with the room prior and full size from step 0 lost its splats on these cameras (99 % relocated by step 8,148, then out of memory); now the recipe of the fast test that worked on them (25.8 dB): colour grid, dense start, half size for the first 60 % of the steps, depth loss (9 frames without points left out), no room prior; 77 steps per view, up to 4 M splats.; 17 Dec 01:25: that run faded out too, more slowly (9 % of the splats relocated at the first clean-up, 96 % by step 46,529, out of memory at 52,598). Now the same recipe with the splat clean-up every 26 real steps, as in the fast test (REFINE_STEPS=26), and the model also written at 1/3 and 2/3 of the schedule.]",
  "how": "Judge by the tour itself: the six spots against their filmed pictures, then held-out PSNR / LPIPS against the first venue model (16.1 dB)."
 }
