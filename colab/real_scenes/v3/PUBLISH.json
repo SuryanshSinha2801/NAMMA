@@ -1,7 +1,7 @@
 {
  "run": "20261216-0458",
- "dst": "tour_c3",
- "url_name": "tour_c3_url.txt",
+ "dst": "tour_c4",
+ "url_name": "tour_c4_url.txt",
  "check": true,
  "prune": false,
  "keep": [
@@ -18,11 +18,11 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 86,
+ "n": 87,
  "rebuild": false,
  "from": "tour",
  "how": "",
- "note": "16 Dec: new copy of the venue's 1,440 px tour (run 20261216-0458; the first copy ...89859525... is not changed): walls and collision for a place that is not on one level (floor read under the cameras, tiers rising 0.88 m, a floor to walk up; closed straight border; rows of seats in their own shape 0.2 m off the walk; the walker 0.3 m wide). Against tour_c2 (...4f5f4b2f...): the routes between places fit the thin walker (42 route points ran into seats), and the stand on the stage is a thing of its own shape, not thick wall boxes (1 blocked point on the filmed walk).",
+ "note": "16 Dec: new copy of the venue's 1,440 px tour (run 20261216-0458; the first copy ...89859525... is not changed): walls and collision for a place that is not on one level (floor read under the cameras, tiers rising 0.88 m, a floor to walk up; closed straight border; rows of seats in their own shape). Against tour_c3 (...f0ea561b...): the walker is 0.24 m wide and the seats keep 0.22 m from the walk, because in tour_c3 (0.3 m, 0.2 m) the walker rubbed along the seats between two rows at a tenth of its speed.",
  "head": true,
  "collision": true,
  "format": "lod",

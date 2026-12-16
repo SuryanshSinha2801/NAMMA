@@ -1018,7 +1018,9 @@ def clear_of_walk(Pm, walk, clear=0.42, most=0.8):
     return P, int((g < clear - 0.03).sum())
 
 
-TIER_BODY = 0.15              # the walker's radius in a place of tiers (0.25 elsewhere: collide.RADIUS): rows of seats 0.7 m apart
+TIER_BODY = 0.12              # the walker's radius in a place of tiers (0.25 elsewhere: collide.RADIUS): rows of seats 0.7 m apart.
+                              # 0.15 at first: 2 to 5 cm to spare on each side between two rows, and the walker rubbed along the seats at a
+                              # tenth of its speed (measured in the viewer, tour_c3)
 
 
 def _area_grid(lo, hi, res=0.05):
@@ -1177,9 +1179,9 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0, floor=None):
     try:
         # how far a thing keeps from the walk: 0.3 m and an outline 0.36 m off. Between tiers of seats (rows 0.7 m apart in the
         # venue, each 0.45 m deep, walked on both sides) that leaves nothing of a row, and 0.25 m leaves a 10 cm fence in a way
-        # exactly as wide as the walker: there the walker is 0.3 m wide (TIER_BODY: walls.json `body`, the page's capsule and the
-        # walk test use it) and a thing keeps 0.2 m from the walk, in the shape its own cells have: a row keeps 0.3 m of itself
-        off, clr = (0.20, None) if floor is not None else (0.3, 0.36)
+        # exactly as wide as the walker: there the walker is 0.24 m wide (TIER_BODY: walls.json `body`, the page's capsule and the
+        # walk test use it) and a thing keeps 0.22 m from the walk, in the shape its own cells have: a row keeps 0.25 m of itself
+        off, clr = (0.225, None) if floor is not None else (0.3, 0.36)
         excl = ndimage.binary_dilation(pcd, iterations=r(off)) if floor is None else ndimage.distance_transform_edt(~pcd) * res <= off   # tiers: a true 0.2 m, on the slant too
         ob = solid_b & S & ~wall & ~excl
         low = occ((y > 0.15) & (y < 1.0)); lab_o, _ = ndimage.label(ob, np.ones((3, 3), int)); cell_of = ij[:, 0] * shape[1] + ij[:, 1]
