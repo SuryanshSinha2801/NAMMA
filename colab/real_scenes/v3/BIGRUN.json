@@ -19,5 +19,7 @@
   "VARIANTS": "[[\"full\", 28000, 4000000, \"fbg+dense+prior\"]]"
  },
  "scene": "VENUE on FREE Kaggle (16 Dec 07:25, insurance: the rented machine was lost to a set-up fault): the owner's recipe (run 7: 1,440 px, colour grid on, dense start, room prior, 77 steps per view) on the stored prep 'venue-full' (2,180 frames of both videos, HDR converted, one camera map, 0.90 px). The job fetches the prep itself through signed links. A T4 cannot train all 146,916 steps in a session: the dry run shortens the schedules to what fits.",
- "how": "A real venue tour by evening without anyone launching a machine. The rented run, when it happens, is the better model (full schedule)."
+ "how": "A real venue tour by evening without anyone launching a machine. The rented run, when it happens, is the better model (full schedule).",
+ "collect": true,
+ "note": "16 Dec 09:10: the GitHub runner that started this job was lost after 1 h 41 min (\"hosted runner lost communication\"); the Kaggle kernel may still be running. Collect only: no new Kaggle version, wait for namma-venue-train and fetch its results."
 }
