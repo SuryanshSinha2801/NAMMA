@@ -410,7 +410,7 @@ def walk_test(tri, lo, hi, path, nav=None, places=(), radius=RADIUS, eye=EYE, me
         snags.append(dict(x=round(float(x), 2), z=round(float(z), 2), on=on, grade=grade, routes=1))
     def probe(x, z, floor, on):
         if stopped(occ, o, cell, x, z, floor, 0.10): add(x, z, on, 'blocked')
-        elif stopped(occ, o, cell, x, z, floor, radius - 0.05): add(x, z, on, 'tight')
+        elif radius - 0.05 > 0.10 and stopped(occ, o, cell, x, z, floor, radius - 0.05): add(x, z, on, 'tight')
     for p in d: probe(p[0], p[2], p[1] - eye, 'filmed walk')
     routes = none = 0
     if nav is not None and len(places) > 1:
@@ -510,7 +510,10 @@ def check(tour, say=print):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import navgrid
     lo, hi = box_of(tour); m = trimesh.load(f'{tour}/collision.glb', force='mesh')
     nav = navgrid.decode(json.load(open(f'{tour}/nav.json'))) if os.path.exists(f'{tour}/nav.json') else None
-    rep = walk_test(np.asarray(m.triangles, float), lo, hi, navgrid.camera_path(tour), nav, places_of(tour))
+    try: body_r = float(json.load(open(f'{tour}/walls.json')).get('body') or RADIUS)          # a hall of tiers: the thinner walker of make_tour.TIER_BODY
+    except (OSError, ValueError, TypeError): body_r = RADIUS
+    rep = walk_test(np.asarray(m.triangles, float), lo, hi, navgrid.camera_path(tour), nav, places_of(tour), radius=body_r)
+    if body_r != RADIUS: rep['body'] = body_r
     json.dump(rep, open(f'{tour}/collision_check.json', 'w'), indent=1)
     try: solid_map(tour, np.asarray(m.triangles, float), lo, hi, rep['snags'])
     except Exception as e: say('collision map not drawn:', type(e).__name__, str(e)[:120])

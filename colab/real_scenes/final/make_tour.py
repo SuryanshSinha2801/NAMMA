@@ -224,6 +224,7 @@ OVERLAY = """<style>
 <script type="module">
   const o = await (await fetch('./overlay.json')).json(); const f = o.floor;
   let wj = null; try { wj = await (await fetch('./walls.json')).json(); } catch (e) {}
+  if (wj && wj.body > 0.09 && wj.body < 0.4) { window.nammaBody = wj.body; const w0 = window.nammaWalk; if (w0 && typeof w0.capsuleRadius === 'number') w0.capsuleRadius = wj.body; }   // a hall of tiers: a body that fits between its rows
   const walls = (wj && wj.walls) || [], H = (wj && wj.height) || 2.5;
   const openW = (wj && wj.open) || [], outline = (wj && wj.outline && wj.outline.length > 2) ? wj.outline : null;   // sides never filmed; the closed outline
   const inOutline = (x, z) => { if (!outline) return true; let c = false;                    // inside the room's outline (even-odd)
@@ -428,7 +429,7 @@ OVERLAY = """<style>
       if (!this._grounded && o.y > 0 && this._velocity.y < 0) { this._velocity.y = 0; this._grounded = true; } }; };
   document.getElementById('nm-jump').onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); const w = window.nammaWalk; if (w && w._pendingMove) w._pendingMove[1] = 1; };
   const walkUi = (m) => { document.body.classList.toggle('nm-walk', m === 'walk' && !!window.nammaWalk);
-    if (m === 'walk') { const w = window.nammaWalk; fixJump(w); setEye(eye); if (w && typeof w.capsuleRadius === 'number') w.capsuleRadius = 0.25; } };   // the walker's body: 0.25 m, the same as the route grid (it was 0.35 from 27 Nov to 10 Dec, which with wall boxes 12-16 cm proud of the walls stopped people half a metre from a wall)
+    if (m === 'walk') { const w = window.nammaWalk; fixJump(w); setEye(eye); if (w && typeof w.capsuleRadius === 'number') w.capsuleRadius = window.nammaBody || 0.25; } };   // the walker's body: 0.25 m, the same as the route grid (it was 0.35 from 27 Nov to 10 Dec, which with wall boxes 12-16 cm proud of the walls stopped people half a metre from a wall)
   const hookUi = () => { const v = window.viewer; if (!v || !v.events) return setTimeout(hookUi, 300); v.events.on('cameraMode:changed', walkUi); walkUi(v.state.cameraMode); };
   hookUi();
   // Stopped by something you cannot see (10 Dec; owner: "invisible boundaries when in real life there is nothing there"). Looking
@@ -1017,6 +1018,9 @@ def clear_of_walk(Pm, walk, clear=0.42, most=0.8):
     return P, int((g < clear - 0.03).sum())
 
 
+TIER_BODY = 0.15              # the walker's radius in a place of tiers (0.25 elsewhere: collide.RADIUS): rows of seats 0.7 m apart
+
+
 def _area_grid(lo, hi, res=0.05):
     """The 5 cm grid walk_area and floor_levels share: (corner (x, z) of cell [0, 0], shape)."""
     lo, hi = np.asarray(lo, float), np.asarray(hi, float); pd = max(1, int(round(0.3 / res))) + 2
@@ -1170,21 +1174,26 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0, floor=None):
     #   its top   its own height in every cell (see below), up to 2.2 m.
     objects = []
     try:
-        # how far a thing keeps from the walk: 0.3 m and an outline 0.36 m off; between tiers of seats (rows 0.7 m apart in the
-        # venue, walked on both sides) that leaves nothing of a row, so there the body's own 0.25 m and 0.30 m: the rows stay as
-        # what is between two walks, and the walk is free of them
-        off, clr = (0.25, 0.30) if floor is not None else (0.3, 0.36)
-        ob = solid_b & S & ~wall & ~ndimage.binary_dilation(pcd, iterations=r(off))
+        # how far a thing keeps from the walk: 0.3 m and an outline 0.36 m off. Between tiers of seats (rows 0.7 m apart in the
+        # venue, each 0.45 m deep, walked on both sides) that leaves nothing of a row, and 0.25 m leaves a 10 cm fence in a way
+        # exactly as wide as the walker: there the walker is 0.3 m wide (TIER_BODY: walls.json `body`, the page's capsule and the
+        # walk test use it) and a thing keeps 0.2 m from the walk, in the shape its own cells have: a row keeps 0.3 m of itself
+        off, clr = (0.20, None) if floor is not None else (0.3, 0.36)
+        excl = ndimage.binary_dilation(pcd, iterations=r(off)) if floor is None else ndimage.distance_transform_edt(~pcd) * res <= off   # tiers: a true 0.2 m, on the slant too
+        ob = solid_b & S & ~wall & ~excl
         low = occ((y > 0.15) & (y < 1.0)); lab_o, _ = ndimage.label(ob, np.ones((3, 3), int)); cell_of = ij[:, 0] * shape[1] + ij[:, 1]
         for k, sl_ in enumerate(ndimage.find_objects(lab_o), 1):
             m = lab_o[sl_] == k
             if max(m.shape) * res < 0.3 or m.sum() * res * res < 0.04 or low[sl_][m].mean() < 0.33: continue
-            full = np.zeros(shape, bool); full[sl_] = ndimage.binary_fill_holes(m); lp = max(_loops(full), key=len)
+            full = np.zeros(shape, bool); full[sl_] = ndimage.binary_fill_holes(m)
+            if floor is not None: full &= ~excl                                            # (a hole that is the walk through it stays a hole)
+            if not full.any(): continue
+            lp = max(_loops(full), key=len)
             # its own outline, not a box (16 Dec, owner: "its making cuboidal shapes which is not correct ... it should depend on shape
             # of the objects"): the border of the patch thinned by 3 cm only, so a round table stays round and a slanted desk slanted
             L_ = np.array(lp + [lp[0]], float) * res + u0; Po = _simplify(L_, 0.03)[:-1]
             if len(Po) < 3: continue
-            Po, _ = clear_of_walk(Po, path, clear=clr)                                     # 0.36: the walker's radius + a 5 cm cell + 6 cm
+            if clr: Po, _ = clear_of_walk(Po, path, clear=clr)                             # 0.36: the walker's radius + a 5 cm cell + 6 cm
             if np.ptp(Po, 0).max() < 0.25: continue
             gi, gj = np.arange(sl_[0].start, sl_[0].stop), np.arange(sl_[1].start, sl_[1].stop)
             inP = _inside(Po, np.stack([np.broadcast_to(u0[0] + (gi + 0.5)[:, None] * res, m.shape), np.broadcast_to(u0[1] + (gj + 0.5)[None, :] * res, m.shape)], -1).reshape(-1, 2)).reshape(m.shape)
@@ -1212,6 +1221,7 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0, floor=None):
         Fa = np.where(ndimage.binary_dilation(S | in_, iterations=r(0.6)), Fg, 0.0); m2 = (shape[0] // 2) * 2, (shape[1] // 2) * 2
         out['floor'] = dict(x0=round(float(u0[0]), 4), z0=round(float(u0[1]), 4), res=2 * res, h=np.round(Fa[:m2[0], :m2[1]].reshape(m2[0] // 2, 2, m2[1] // 2, 2).mean((1, 3)), 2).tolist())
         cc = np.clip(((path[:, [0, 2]] - u0) / res).astype(int), 0, np.array(shape) - 1); path = path.copy(); path[:, 1] = Fg[cc[:, 0], cc[:, 1]] + 1.35; out['walk'] = path
+        out['body'] = TIER_BODY
     return out
 
 
@@ -1348,8 +1358,8 @@ def floorplan(run, tour, M=None):
         wc.update(walls=[sg for sg, f in sides if f], open=[sg for sg, f in sides if not f], bound=[sg for sg, _ in sides], shapes=[],
                   outline=[[round(float(x), 3), round(float(z), 3)] for x, z in big], source='area', area_m2=area['area_m2'],
                   objects=[dict(poly=[[round(float(x), 3), round(float(z), 3)] for x, z in o_['poly']], top=o_['top'], base=o_.get('base', 0.0)) for o_ in area.get('objects', [])])
-        if lev: wc['levels'] = [lev['lo'], lev['hi']]
-        else: wc.pop('levels', None)
+        if lev: wc['levels'] = [lev['lo'], lev['hi']]; wc['body'] = area.get('body', 0.25)
+        else: wc.pop('levels', None); wc.pop('body', None)
         json.dump(dict(objects=[dict(poly=[[round(float(x), 3), round(float(z), 3)] for x, z in o_['poly']], top=o_['top'], base=o_.get('base', 0.0), cells=o_.get('cells')) for o_ in area.get('objects', [])],
                        floor=area.get('floor')), open(f'{tour}/shapes.json', 'w'))                                         # the same things with their height in every cell: for the collision
         wc['own'] = len(wc['walls'])

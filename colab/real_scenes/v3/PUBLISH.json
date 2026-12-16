@@ -1,7 +1,7 @@
 {
  "run": "20261216-0458",
- "dst": "tour_c1",
- "url_name": "tour_c1_url.txt",
+ "dst": "tour_c2",
+ "url_name": "tour_c2_url.txt",
  "check": true,
  "prune": false,
  "keep": [
@@ -18,11 +18,11 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 84,
+ "n": 85,
  "rebuild": false,
  "from": "tour",
  "how": "",
- "note": "16 Dec: new copy of the venue's 1,440 px tour (run 20261216-0458; the first copy ...89859525... is not changed) with the walls and collision of 16 Dec for a place that is not on one level: the floor is read under the filmed cameras (tiers rising 0.87 m), the border of the visitor's area is closed and straight, the rows of seats and other things collide in their own shape from their own tread, and the collision has a floor to walk up. The first copy's walk test: 60 blocked.",
+ "note": "16 Dec: new copy of the venue's 1,440 px tour (run 20261216-0458; the first copy ...89859525... is not changed): walls and collision for a place that is not on one level. The floor is read under the filmed cameras (tiers rising 0.87 m) and the collision has that floor to walk up; the border of the visitor's area is closed and straight; the rows of seats collide in their own shape from their own tread, 0.2 m off where the camera went; the walker is 0.3 m wide in a hall of tiers (rows 0.7 m apart). tour_c1 (...742290a7...): the same with a 0.5 m walker, in which the walked rows of seats were cut away.",
  "head": true,
  "collision": true,
  "format": "lod",
