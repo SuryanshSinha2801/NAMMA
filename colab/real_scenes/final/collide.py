@@ -73,14 +73,25 @@ def ground_clutter(vertices, faces, floor=0.0, step=STEP):
     return V[F][:, :, 1].max(1) < floor + step
 
 
+def jump(path):
+    """How far apart two filmed positions in a row may be and still be one walk: 3 m for a walk of keyframes metres apart, down
+    to 0.6 m where every filmed position is known (three times their usual step). 16 Dec, the venue: 2,180 positions 0.23 m
+    apart, 99 steps of 1.5 to 8.6 m between them (frames dropped for blur, the second video); joined by straight lines they ran
+    through the rows of seats, and the walk test tried to walk them."""
+    P = np.asarray(path, float).reshape(-1, 3)
+    if len(P) < 200: return 3.0                                                            # keyframes (120 at most) or a few points: as before
+    st = np.linalg.norm(np.diff(P[:, [0, 2]], axis=0), axis=1); st = st[st > 1e-6]
+    return float(np.clip(3 * np.median(st), 0.6, 3.0)) if len(st) else 3.0
+
+
 def dense(path, step=0.1):
-    """The walk sampled every `step` m (a jump over 3 m is a new place, not joined)."""
+    """The walk sampled every `step` m (a jump, see above, is a new place, not joined)."""
     P = np.asarray(path, float).reshape(-1, 3)
     if len(P) < 2: return P
-    out = [P[:1]]
+    out = [P[:1]]; far = jump(P)
     for a, b in zip(P[:-1], P[1:]):
         d = float(np.linalg.norm((b - a)[[0, 2]]))
-        if d > 3.0: out.append(b[None]); continue
+        if d > far: out.append(b[None]); continue
         k = max(1, int(np.ceil(d / step))); out.append(a + (b - a) * (np.arange(1, k + 1) / k)[:, None])
     return np.concatenate(out)
 
@@ -225,6 +236,26 @@ def shape(poly, cells, floor=0.0):
     return trimesh.Trimesh(np.array(V, float), np.array(F, np.int64), process=False)
 
 
+def ground(fl, least=0.03):
+    """The floor of a place that is not on one level, as a surface to walk on (make_tour.floor_levels): `fl` = dict(x0, z0, res,
+    h[i][j] metres above y = 0). One continuous sheet (each corner the mean of the cells round it), only where it is above the
+    slab at y = 0; the tiers of a lecture hall come out as a ramp, which the walker goes up without jumping. None: flat."""
+    import trimesh
+    from scipy import ndimage
+    H = np.asarray(fl['h'], float); r = float(fl['res']); x0, z0 = float(fl['x0']), float(fl['z0']); ni, nj = H.shape
+    need = ndimage.binary_dilation(H > least, iterations=2)
+    if not need.any(): return None
+    Hp = np.pad(H, 1, mode='edge'); cor = (Hp[:-1, :-1] + Hp[1:, :-1] + Hp[:-1, 1:] + Hp[1:, 1:]) / 4      # (ni + 1, nj + 1)
+    ii, jj = np.nonzero(need); vid = -np.ones((ni + 1, nj + 1), np.int64); V = []
+    def vert(i, j):
+        if vid[i, j] < 0: vid[i, j] = len(V); V.append([x0 + i * r, cor[i, j], z0 + j * r])
+        return vid[i, j]
+    F = []
+    for i, j in zip(ii, jj):
+        a, b, c, d = vert(i, j), vert(i + 1, j), vert(i + 1, j + 1), vert(i, j + 1); F += [[a, c, b], [a, d, c]]   # facing up
+    return trimesh.Trimesh(np.array(V, float), np.array(F, np.int64), process=False)
+
+
 def fence(lo, hi, height, pad=0.45):
     """Four sides at the edge of the room box (`pad` m outside it, still on the floor slab): where the scan ends."""
     a, b = np.asarray(lo, float)[[0, 2]] - pad, np.asarray(hi, float)[[0, 2]] + pad
@@ -245,7 +276,7 @@ def sample(mesh_tri, step=0.08):
 
 
 # ---- the collision of a tour
-def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None, bound=None, objects=None):
+def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None, bound=None, objects=None, floor=None):
     """lo, hi: room box; walls: dict(walls=[[x0, z0, x1, z1]], open=[...], outline=...) or None; mesh: trimesh of the room
     (tour metres, cut to the box) or None; path: filmed camera positions (n, 3); mirrors: the admin's marked mirrors (pois.json
     `mirrors`: corners + inside, tour metres) or None: each one's glass is a solid box down to the floor and the room mesh seen only
@@ -268,8 +299,10 @@ def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None, bou
             mesh = mesh.copy(); mesh.update_faces(ok_); mesh.remove_unreferenced_vertices(); rep['raised_floor_faces'] = int(ok_.sum())
             if len(mesh.faces): parts.append(mesh)
         mesh = None
-        made = [shape(o['poly'], o['cells']) if o.get('cells') else prism(o['poly'], float(o['top'])) for o in objects if len(o.get('poly', [])) >= 3]
+        made = [shape(o['poly'], o['cells'], float(o.get('base', 0.0))) if o.get('cells') else prism(o['poly'], float(o['top']), float(o.get('base', 0.0))) for o in objects if len(o.get('poly', [])) >= 3]
         parts += made; rep.update(objects=len(made), object_faces=int(sum(len(m_.faces) for m_ in made)))
+        g_ = ground(floor) if floor else None                                             # a place not on one level: its floor to walk on
+        if g_ is not None: parts.append(g_); rep.update(ground_faces=int(len(g_.faces)), ground_top=round(float(np.max(floor['h'])), 2))
     if mesh is not None and len(mesh.faces):
         V, F = np.asarray(mesh.vertices, float), np.asarray(mesh.faces, np.int64)
         bad = specks(V, F); cut = tunnel(V, F, path) & ~bad; low = ground_clutter(V, F) & ~bad & ~cut

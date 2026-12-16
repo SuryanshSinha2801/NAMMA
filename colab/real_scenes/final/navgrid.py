@@ -67,10 +67,11 @@ def camera_path(tour):
 def dense(path, step):
     """The polyline through `path` sampled every `step` metres (consecutive points only; a jump longer than 3 m is a new
     place, e.g. the start view after the walk, and is not joined)."""
-    out = [path[:1]]
+    out = [path[:1]]; st = np.linalg.norm(np.diff(path[:, [0, 2]], axis=0), axis=1); st = st[st > 1e-6]
+    far = float(np.clip(3 * np.median(st), 0.6, 3.0)) if len(path) >= 200 and len(st) else 3.0   # collide.jump: every filmed position known -> 0.6 m
     for a, b in zip(path[:-1], path[1:]):
         d = float(np.linalg.norm((b - a)[[0, 2]]))
-        if d > 3.0: out.append(b[None]); continue
+        if d > far: out.append(b[None]); continue
         k = max(1, int(np.ceil(d / step))); out.append(a + (b - a) * (np.arange(1, k + 1) / k)[:, None])
     return np.concatenate(out)
 

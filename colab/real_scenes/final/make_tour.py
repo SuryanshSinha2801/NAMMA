@@ -1017,7 +1017,51 @@ def clear_of_walk(Pm, walk, clear=0.42, most=0.8):
     return P, int((g < clear - 0.03).sum())
 
 
-def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
+def _area_grid(lo, hi, res=0.05):
+    """The 5 cm grid walk_area and floor_levels share: (corner (x, z) of cell [0, 0], shape)."""
+    lo, hi = np.asarray(lo, float), np.asarray(hi, float); pd = max(1, int(round(0.3 / res))) + 2
+    return lo[[0, 2]] - pd * res, tuple(((hi[[0, 2]] - lo[[0, 2]]) / res).astype(int) + 2 * pd + 1)
+
+
+def floor_levels(Q, a, lo, hi, cams, res=0.05, eye=1.35):
+    """The floor under every part of a place that is not on one level (16 Dec, the venue: tiers of seats rising 0.9 m from the
+    front row to the last; everything measured from y = 0 called the back rows' floor "a thing at body height", 1,341 of 2,180
+    walk points "over a counter", and the walk test 162 blocked). Read where it is known best, under the filmed cameras:
+      under a camera  the lowest 15 cm layer of splats, at least 0.5 m below the phone, that is nearly as filled (60 %) as the
+                      fullest one there (the tread, not the seat pans above it), in a 45 cm square;
+      under a cell    the 35th percentile of what was found under the cameras within 0.7 m (a phone held over a seat reads the
+                      seat's own level: the lower readings are the floor), the five nearest further away; smoothed over 15 cm,
+                      so the steps of the tiers become a ramp a walker goes up without a jump.
+    -> None when the place is on one level (fewer than 5 % of the cameras stand 25 cm or more off y = 0: the hall), else
+    dict(F=(nx, nz) floor height on _area_grid, walk=(n, 3) the cameras' x, z at eye height above that floor, found, lo, hi)."""
+    from scipy import ndimage
+    from scipy.spatial import cKDTree
+    Q, a, lo, hi = np.asarray(Q, float), np.asarray(a, float), np.asarray(lo, float), np.asarray(hi, float); cams = np.asarray(cams, float).reshape(-1, 3)
+    if len(cams) < 20: return None
+    u0, shape = _area_grid(lo, hi, res); y0, dy = -1.0, 0.05; ny = int((min(float(hi[1]), 3.5) - y0) / dy) + 1
+    ok = (a > 0.2) & (Q[:, 1] >= y0) & (Q[:, 1] < y0 + ny * dy); ij = ((Q[ok][:, [0, 2]] - u0) / res).astype(int); kb = ((Q[ok][:, 1] - y0) / dy).astype(int)
+    inb = np.all((ij >= 0) & (ij < shape), 1); H = np.zeros(shape + (ny,), bool); H[ij[inb, 0], ij[inb, 1], kb[inb]] = True
+    C = ndimage.uniform_filter(H.astype(np.float32), size=(9, 9, 1)); del H
+    C[:, :, 1:-1] = C[:, :, 1:-1] + C[:, :, :-2] + C[:, :, 2:]; ys = y0 + (np.arange(ny) + 0.5) * dy
+    ci = ((cams[:, [0, 2]] - u0) / res).astype(int); fl = np.full(len(cams), np.nan)
+    for q in np.flatnonzero(np.all((ci >= 0) & (ci < shape), 1)):
+        col = C[ci[q, 0], ci[q, 1]]; under = ys < cams[q, 1] - 0.5
+        if not under.any() or col[under].max() < 0.5: continue
+        j = int(np.flatnonzero(under & (col >= 0.6 * col[under].max()))[0])
+        while j + 1 < ny and under[j + 1] and col[j + 1] > col[j]: j += 1
+        fl[q] = ys[j]
+    del C; v = np.isfinite(fl)
+    if v.sum() < 20 or (np.abs(fl[v]) >= 0.25).sum() < max(10, 0.05 * v.sum()): return None
+    T = cKDTree(cams[v][:, [0, 2]]); f = fl[v]; cs = 2                                       # on every second cell (10 cm), then spread
+    gi, gj = np.arange(0, shape[0], cs), np.arange(0, shape[1], cs); pts = np.stack(np.meshgrid(u0[0] + (gi + 0.5 * cs) * res, u0[1] + (gj + 0.5 * cs) * res, indexing='ij'), -1).reshape(-1, 2)
+    near = T.query_ball_point(pts, 0.7); _, k5 = T.query(pts, k=min(5, len(f)))
+    Fc = np.array([np.percentile(f[i_], 35) if len(i_) >= 3 else np.median(f[np.atleast_1d(k_)]) for i_, k_ in zip(near, k5)]).reshape(len(gi), len(gj))
+    F = ndimage.gaussian_filter(np.repeat(np.repeat(ndimage.gaussian_filter(Fc, 1.5, mode='nearest'), cs, 0), cs, 1)[:shape[0], :shape[1]], 1.5, mode='nearest')
+    F = np.where(np.abs(F) < 0.03, 0.0, F); w = cams.copy(); cc = np.clip(ci, 0, np.array(shape) - 1); w[:, 1] = F[cc[:, 0], cc[:, 1]] + eye
+    return dict(F=F, walk=w, found=int(v.sum()), lo=round(float(F.min()), 2), hi=round(float(F.max()), 2))
+
+
+def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0, floor=None):
     """Where a visitor can be, and its border as the walls of the tour (16 Dec, owner: "collision detection itself is bad ... i am
     going inside wall"). Measured in the published hall tour, in the viewer's own collision: from the start a body could reach
     213 m2 outside the room, through gaps between pieces of wall and through every side the plan called "open", which had no
@@ -1029,6 +1073,8 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
       the border of the area and of the walls and columns inside it, made straight (square_up); each side is a `wall` where
                  something tall stands within 35 cm of it, else `open`: the filmed floor just ends there (drawn dashed).
     Every side, wall or open, is solid for the walker: nobody walks where nothing was filmed. Needs the walk.
+    `floor`: the floor height on this grid where the place is not on one level (floor_levels): every height below is then
+    measured from the floor under it, and the things' heights are given back from y = 0 with their `base`.
     -> dict(polys=[(n, 2) arrays], solid=[[bool per side]], area_m2) or None."""
     from scipy import ndimage
     Q, a, lo, hi = np.asarray(Q, float), np.asarray(a, float), np.asarray(lo, float), np.asarray(hi, float)
@@ -1036,11 +1082,16 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
     ok = (a > 0.2) & np.all((Q[:, [0, 2]] >= lo[[0, 2]]) & (Q[:, [0, 2]] <= hi[[0, 2]]), 1); P = Q[ok]
     if len(P) < 200 or len(path) < 2: return None
     r = lambda m: max(1, int(round(m / res))); pd = r(0.3) + 2
-    ys = np.linspace(0.3, min(0.9 * h, 2.6), 9); u0 = lo[[0, 2]] - pd * res; shape = tuple(((hi[[0, 2]] - lo[[0, 2]]) / res).astype(int) + 2 * pd + 1)
+    ys = np.linspace(0.3, min(0.9 * h, 2.6), 9); u0, shape = _area_grid(lo, hi, res)
     ij = ((P[:, [0, 2]] - u0) / res).astype(int); inb = np.all((ij >= 0) & (ij < shape), 1); ij = ij[inb]; y = P[inb, 1]
+    Fg = np.zeros(shape) if floor is None else np.nan_to_num(np.asarray(floor, float))     # the floor under each cell
+    if floor is not None: y = y - Fg[ij[:, 0], ij[:, 1]]
     occ = lambda m: np.bincount(ij[m, 0] * shape[1] + ij[m, 1], minlength=shape[0] * shape[1]).reshape(shape) > 0
-    sl = [ndimage.binary_dilation(occ((y > y0) & (y < y1))) for y0, y1 in zip(ys[:-1], ys[1:])]
-    foot = ndimage.binary_closing(occ((y > ys[0]) & (y < ys[-1])), np.ones((3, 3), bool))
+    # eight slices of the height between knee and head, each cell's own: under a low ceiling (the last rows of a hall of tiers:
+    # 1.5 m of headroom) they are thinner, so that a row of seats there is not "filled floor to ceiling"
+    top_c = np.clip(ys[-1] - Fg, 1.2, ys[-1]); ks = np.floor((y - ys[0]) / (top_c[ij[:, 0], ij[:, 1]] - ys[0]) * 8).astype(int)
+    sl = [ndimage.binary_dilation(occ(ks == k_)) for k_ in range(8)]
+    foot = ndimage.binary_closing(occ((ks >= 0) & (ks < 8)), np.ones((3, 3), bool))
     # The walk is where the phone was, not where the feet were: someone filming over a counter or a desk holds it out over the
     # thing. Such points stand 0.4 m outside it instead (16 Dec, the hall: the counter's shape was carved along the phone's way
     # over it, and the walk test called 13 points there blocked). "Over a thing": the cell under the point is solid at body
@@ -1051,15 +1102,22 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
     solid_b = ndimage.binary_closing(cnt >= 3, np.ones((3, 3), bool))
     over = ndimage.binary_opening(solid_b & (ndimage.maximum_filter(topg, size=5) <= 1.25), iterations=2); moved = 0
     if over.any():
+        over_ = ndimage.binary_dilation(over, iterations=1) if floor is not None else ndimage.binary_dilation(over, iterations=r(0.4))
         keep_off = ndimage.binary_dilation(over, iterations=r(0.4)); _, (ni, nj) = ndimage.distance_transform_edt(keep_off, return_indices=True)   # 0.4: clear of the 0.3 its shape keeps from the walk
         pi = ((path[:, [0, 2]] - u0) / res).astype(int); okp = np.all((pi >= 0) & (pi < shape), 1); path = path.copy()
         for q in np.flatnonzero(okp):
             i_, j_ = pi[q]
-            if not keep_off[i_, j_]: continue
+            if not over_[i_, j_]: continue                                                 # (16 Dec: only a point over the thing itself; one beside it, a row of seats on each hand, walked there)
             a_, b_ = int(ni[i_, j_]), int(nj[i_, j_])
             if np.hypot(a_ - i_, b_ - j_) * res <= 1.0: path[q, 0], path[q, 2] = u0[0] + (a_ + 0.5) * res, u0[1] + (b_ + 0.5) * res; moved += 1
     pj = ((path[:, [0, 2]] - u0) / res).astype(int); pj = pj[np.all((pj >= 0) & (pj < shape), 1)]; pc = np.zeros(shape, bool); pc[pj[:, 0], pj[:, 1]] = True
     if not pc.any(): return None
+    pcd = pc
+    if floor is not None:                                                                  # and the lines between positions filmed one after the other
+        try:                                                                               # (what the walk test walks: nothing may stand on them). Tiers
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import collide   # only: on one level a line from a point moved off a counter
+            dj = ((collide.dense(path, res)[:, [0, 2]] - u0) / res).astype(int); dj = dj[np.all((dj >= 0) & (dj < shape), 1)]; pcd = pc.copy(); pcd[dj[:, 0], dj[:, 1]] = True   # clips its corner
+        except Exception: pass
     wall = (np.sum(sl, 0) >= 5) & (sl[-1] | sl[-2]) & foot & ~ndimage.binary_dilation(pc, iterations=r(0.25))
     wall = ndimage.binary_closing(wall, np.ones((3, 3), bool))
     def joined(m):                                                                         # the part of a mask the walk is in
@@ -1078,7 +1136,18 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
         if len(loop) < 16: continue                                                        # under 0.8 m of border
         Pm = square_up(np.array(loop, float) * res + u0, th)
         if len(Pm) < 3: continue
-        Pm, cr = clear_of_walk(Pm, path); crossed += cr
+        Pm, cr = clear_of_walk(Pm, path)
+        if floor is not None and np.ptp(Pm, 0).max() < 0.15: continue                       # a speck
+        if cr and floor is not None and np.ptp(Pm, 0).max() < 1.5:
+            # a column or stand (never the area's own border: under 1.5 m across) that the walk goes round too closely for
+            # straight sides to keep off it: what of it is a body's width from the walk, in its own shape
+            gi_, gj_ = np.mgrid[0:shape[0], 0:shape[1]]; cm_ = _inside(Pm, np.c_[u0[0] + (gi_.ravel() + 0.5) * res, u0[1] + (gj_.ravel() + 0.5) * res]).reshape(shape)
+            cm_ &= ~ndimage.binary_dilation(pcd, iterations=r(0.3)); lb_, nb_ = ndimage.label(cm_)
+            if not nb_: continue
+            cm_ = lb_ == 1 + int(np.argmax(ndimage.sum(cm_, lb_, range(1, nb_ + 1)))); lp_ = max(_loops(cm_), key=len)
+            Pm = _simplify(np.array(lp_ + [lp_[0]], float) * res + u0, 0.03)[:-1]; cr = 0
+            if len(Pm) < 3: continue
+        crossed += cr
         flags = []
         for p_, q_ in zip(Pm, np.roll(Pm, -1, 0)):
             k_ = max(2, int(np.hypot(*(q_ - p_)) / 0.1) + 1); pts = ((p_ + np.linspace(0, 1, k_)[:, None] * (q_ - p_) - u0) / res).astype(int)
@@ -1095,7 +1164,11 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
     #   its top   its own height in every cell (see below), up to 2.2 m.
     objects = []
     try:
-        ob = solid_b & S & ~wall & ~ndimage.binary_dilation(pc, iterations=r(0.3))
+        # how far a thing keeps from the walk: 0.3 m and an outline 0.36 m off; between tiers of seats (rows 0.7 m apart in the
+        # venue, walked on both sides) that leaves nothing of a row, so there the body's own 0.25 m and 0.30 m: the rows stay as
+        # what is between two walks, and the walk is free of them
+        off, clr = (0.25, 0.30) if floor is not None else (0.3, 0.36)
+        ob = solid_b & S & ~wall & ~ndimage.binary_dilation(pcd, iterations=r(off))
         low = occ((y > 0.15) & (y < 1.0)); lab_o, _ = ndimage.label(ob, np.ones((3, 3), int)); cell_of = ij[:, 0] * shape[1] + ij[:, 1]
         for k, sl_ in enumerate(ndimage.find_objects(lab_o), 1):
             m = lab_o[sl_] == k
@@ -1105,22 +1178,33 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
             # of the objects"): the border of the patch thinned by 3 cm only, so a round table stays round and a slanted desk slanted
             L_ = np.array(lp + [lp[0]], float) * res + u0; Po = _simplify(L_, 0.03)[:-1]
             if len(Po) < 3: continue
-            Po, _ = clear_of_walk(Po, path, clear=0.36)                                    # the walker's radius + a 5 cm cell + 6 cm
+            Po, _ = clear_of_walk(Po, path, clear=clr)                                     # 0.36: the walker's radius + a 5 cm cell + 6 cm
             if np.ptp(Po, 0).max() < 0.25: continue
             gi, gj = np.arange(sl_[0].start, sl_[0].stop), np.arange(sl_[1].start, sl_[1].stop)
             inP = _inside(Po, np.stack([np.broadcast_to(u0[0] + (gi + 0.5)[:, None] * res, m.shape), np.broadcast_to(u0[1] + (gj + 0.5)[None, :] * res, m.shape)], -1).reshape(-1, 2)).reshape(m.shape)
             full[sl_] &= inP                                                              # its cells end where its outline was moved to
             if not full[sl_].any(): continue
+            if floor is not None:                                                         # and its outline is theirs again (the moved one can bulge
+                lb_, nb_ = ndimage.label(full)                                            # across a line of the walk): the largest piece of them
+                if nb_ > 1: full = lb_ == 1 + int(np.argmax(ndimage.sum(full, lb_, range(1, nb_ + 1))))
+                lp = max(_loops(full), key=len); Po = _simplify(np.array(lp + [lp[0]], float) * res + u0, 0.03)[:-1]
+                if len(Po) < 3 or np.ptp(Po, 0).max() < 0.25: continue
             # and its own height at every 5 cm of it: the highest splat in each cell up to 2.2 m (a chair's seat is lower than its
             # back, a counter has its top), a cell with none taking its neighbours'; 3 x 3 median against a lone high splat
             hg = np.where(full[sl_], topg[sl_], 0.0); have = hg > 0.3
             if not have.any(): continue
             if (full[sl_] & ~have).any(): _, (fi, fj) = ndimage.distance_transform_edt(~have, return_indices=True); hg = np.where(full[sl_], hg[fi, fj], 0.0)
             hg = np.where(full[sl_], np.round(ndimage.median_filter(hg, size=3, mode='nearest') / 0.05) * 0.05, 0.0); hg = np.where(full[sl_], np.maximum(hg, 0.35), 0.0)
-            objects.append(dict(poly=Po, top=round(float(hg.max()), 2),
+            base = float(Fg[sl_][full[sl_]].min()); hg = np.where(full[sl_], hg + Fg[sl_], 0.0)
+            objects.append(dict(poly=Po, top=round(float(hg.max()), 2), base=round(base, 2),
                                 cells=dict(x0=round(float(u0[0] + sl_[0].start * res), 4), z0=round(float(u0[1] + sl_[1].start * res), 4), res=res, h=np.round(hg, 2).tolist())))
     except Exception as e: print('things inside the area skipped:', type(e).__name__, str(e)[:160], flush=True)
-    return dict(polys=polys, solid=solid, area_m2=round(float(W.sum() * res * res), 1), crossed=crossed, objects=objects, walk=path, moved=moved)
+    out = dict(polys=polys, solid=solid, area_m2=round(float(W.sum() * res * res), 1), crossed=crossed, objects=objects, walk=path, moved=moved)
+    if floor is not None:                                                                  # the floor to walk on, 10 cm cells, 0 away from the area
+        Fa = np.where(ndimage.binary_dilation(S, iterations=r(0.6)), Fg, 0.0); m2 = (shape[0] // 2) * 2, (shape[1] // 2) * 2
+        out['floor'] = dict(x0=round(float(u0[0]), 4), z0=round(float(u0[1]), 4), res=2 * res, h=np.round(Fa[:m2[0], :m2[1]].reshape(m2[0] // 2, 2, m2[1] // 2, 2).mean((1, 3)), 2).tolist())
+        cc = np.clip(((path[:, [0, 2]] - u0) / res).astype(int), 0, np.array(shape) - 1); path = path.copy(); path[:, 1] = Fg[cc[:, 0], cc[:, 1]] + 1.35; out['walk'] = path
+    return out
 
 
 def walk_track(cam, eye=1.35, win=31):
@@ -1227,7 +1311,7 @@ def floorplan(run, tour, M=None):
         wc = dict(walls=[[round(float(v), 3) for v in b4[k] + b4[(k + 1) % 4]] for k in range(4)], open=[], outline=[[round(float(v), 3) for v in q] for q in b4], yaw=0.0, source='box')
     # 16 Dec: the walls are the border of where a visitor can be (walk_area): closed by how it is made, and straight. TOUR_WALLS=cells:
     # the outline fit above and the free shapes below, as until the morning of 16 Dec (walls piece by piece; they left gaps).
-    area = None
+    area = lev = None
     if os.environ.get('TOUR_WALLS', 'area') == 'area':
         try:
             Qx, ax = splat_cloud(v, M, s)
@@ -1239,20 +1323,27 @@ def floorplan(run, tour, M=None):
                     np.savez_compressed(os.environ['TOUR_DUMP_CLOUD'], vox=vox, lo=np.asarray(lo, float), hi=np.asarray(hi, float), h=float(h), yaw=float(wc.get('yaw', 0.0)),
                                         walk=np.asarray(wk, float), walk_raw=np.asarray(pl.get('walk_raw') or [], float))
                 except Exception as e: print('cloud not dumped:', type(e).__name__, str(e)[:120], flush=True)
-            area = walk_area(Qx, ax, lo, hi, h, wk, yaw=float(wc.get('yaw', 0.0))); del Qx, ax
+            try:                                                                           # a place not on one level: the floor under the cameras
+                raw = np.array(pl.get('walk_raw') or [], float).reshape(-1, 3)
+                if len(raw) >= 20 and len(raw) == len(wk) and os.environ.get('TOUR_LEVELS', '1') == '1': lev = floor_levels(Qx, ax, lo, hi, raw)
+                if lev: print(f"floor plan: the floor is not on one level: {lev['lo']} to {lev['hi']} m above y = 0, read under {lev['found']} of {len(raw)} cameras", flush=True)
+            except Exception as e: print('floor levels skipped:', type(e).__name__, str(e)[:160], flush=True)
+            area = walk_area(Qx, ax, lo, hi, h, lev['walk'] if lev else wk, yaw=float(wc.get('yaw', 0.0)), floor=lev['F'] if lev else None); del Qx, ax
         except Exception as e: print('walk area skipped:', type(e).__name__, str(e)[:160], flush=True)
     if area:
-        if area.get('moved'):                                                              # the walk where the feet were (walk_area): kept for the collision and the walk test
-            print(f"floor plan: {area['moved']} points of the walk were over a counter or desk (the phone was held out): they stand at its edge now", flush=True)
+        if area.get('moved') or lev:                                                       # the walk where the feet were (walk_area): kept for the collision and the walk test
+            if area.get('moved'): print(f"floor plan: {area['moved']} points of the walk were over a counter or desk (the phone was held out): they stand at its edge now", flush=True)
             if pl.get('walk') and len(pl['walk']) == len(area['walk']): pl['walk'] = np.round(area['walk'], 3).tolist(); json.dump(pl, open(f'{tour}/plan.json', 'w'))
         seg = lambda p_, q_: [round(float(p_[0]), 3), round(float(p_[1]), 3), round(float(q_[0]), 3), round(float(q_[1]), 3)]
         sides = [(seg(p_, q_), f) for Pm, fl in zip(area['polys'], area['solid']) for p_, q_, f in zip(Pm, np.roll(Pm, -1, 0), fl) if np.hypot(*(q_ - p_)) >= 0.05]
         big = max(area['polys'], key=lambda Pm: float(np.ptp(Pm, 0).prod()))
         wc.update(walls=[sg for sg, f in sides if f], open=[sg for sg, f in sides if not f], bound=[sg for sg, _ in sides], shapes=[],
                   outline=[[round(float(x), 3), round(float(z), 3)] for x, z in big], source='area', area_m2=area['area_m2'],
-                  objects=[dict(poly=[[round(float(x), 3), round(float(z), 3)] for x, z in o_['poly']], top=o_['top']) for o_ in area.get('objects', [])])
-        json.dump(dict(objects=[dict(poly=[[round(float(x), 3), round(float(z), 3)] for x, z in o_['poly']], top=o_['top'], cells=o_.get('cells')) for o_ in area.get('objects', [])]),
-                  open(f'{tour}/shapes.json', 'w'))                                         # the same things with their height in every cell: for the collision
+                  objects=[dict(poly=[[round(float(x), 3), round(float(z), 3)] for x, z in o_['poly']], top=o_['top'], base=o_.get('base', 0.0)) for o_ in area.get('objects', [])])
+        if lev: wc['levels'] = [lev['lo'], lev['hi']]
+        else: wc.pop('levels', None)
+        json.dump(dict(objects=[dict(poly=[[round(float(x), 3), round(float(z), 3)] for x, z in o_['poly']], top=o_['top'], base=o_.get('base', 0.0), cells=o_.get('cells')) for o_ in area.get('objects', [])],
+                       floor=area.get('floor')), open(f'{tour}/shapes.json', 'w'))                                         # the same things with their height in every cell: for the collision
         wc['own'] = len(wc['walls'])
         if area.get('crossed'): print(f"floor plan: WARNING {area['crossed']} points of the walk are still within 42 cm of the border (the walk test will show where)", flush=True)
         print(f"floor plan: the visitor's area {area['area_m2']} m2, border of {len(sides)} straight sides in {len(area['polys'])} loops: "
@@ -1562,11 +1653,11 @@ def collision(run, tour, faces=int(os.environ.get('TOUR_COLLISION_FACES', 80000)
         if m is not None: parts.append(m)
     else:
         say_ = lambda *a: print(*a, flush=True); wk_ = ng.camera_path(tour); hh_ = float((wj or {}).get('height', max(2.5, float(hi[1])))); mir_ = collide.mirrors_of(tour)
-        obj_ = (wj or {}).get('objects')
-        if obj_ is not None and os.path.exists(f'{tour}/shapes.json'):                       # with their height in every cell
-            try: obj_ = json.load(open(f'{tour}/shapes.json'))['objects']
+        obj_ = (wj or {}).get('objects'); floor_ = None
+        if obj_ is not None and os.path.exists(f'{tour}/shapes.json'):                       # with their height in every cell, and the floor of a place not on one level
+            try: sh_ = json.load(open(f'{tour}/shapes.json')); obj_ = sh_['objects']; floor_ = sh_.get('floor')
             except Exception: pass
-        parts, rep = collide.assemble(lo, hi, wj, m, wk_, hh_, say_, mir_, bound=(wj or {}).get('bound'), objects=obj_)
+        parts, rep = collide.assemble(lo, hi, wj, m, wk_, hh_, say_, mir_, bound=(wj or {}).get('bound'), objects=obj_, floor=floor_)
         # 16 Dec: the border-and-shapes collision is right for a place on one level (the hall: walk test 0 blocked) and wrong, so far,
         # for one with a stage and stepped seating (the venue preview: 183 blocked). It is never allowed to be worse than what it
         # replaces: when it stops the walker on the filmed walk more than five times, the room-mesh collision is built as well and

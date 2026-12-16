@@ -325,3 +325,60 @@ def test_a_thing_keeps_its_own_shape_and_heights():
     assert np.hypot(V[:, 0] - 5, V[:, 2] - 5).max() <= 0.5 + 0.08                                          # round: nothing sticks out to a square's corner
     occ, o, cell = collide.occupancy(np.asarray(m.triangles, float), np.array([3, 0, 3.]), np.array([7, 3, 7.]))
     assert collide.stopped(occ, o, cell, 5.0, 5.0, 0.0, 0.10) and not collide.stopped(occ, o, cell, 5.0 + 0.45, 5.0 + 0.45, 0.0, 0.10)   # the corner a box would fill is free
+
+
+def _tiers():
+    """A hall of tiers, 8 x 6 m: a flat front 2 m deep, then six tiers 1 m deep, each 0.15 m higher (the last 0.9 m up), walls
+    all round to 3.2 m; on tiers 2 and 4 a row of seats (0.35 m deep, 0.3 to 0.75 m above its tread) from z = 1.2 to 4.8.
+    Walked across the front and along every tier, phone 1.35 m above the tread. -> (Q, a, lo, hi, cams)"""
+    pts = []; tread = lambda x: 0.0 if x < 2 else 0.15 * (int(x - 2) + 1)
+    for x in np.arange(0.02, 8, 0.04):
+        for z in np.arange(0.02, 6, 0.04): pts.append((x, tread(x), z))
+    for x0, z0, x1, z1 in ((0, 0, 8, 0), (0, 6, 8, 6), (0, 0, 0, 6), (8, 0, 8, 6)):
+        n = int(np.hypot(x1 - x0, z1 - z0) / 0.03) + 1
+        for t in np.linspace(0, 1, n):
+            for y in np.arange(0.05, 3.2, 0.1): pts.append((x0 + t * (x1 - x0), y, z0 + t * (z1 - z0)))
+    for xr in (3.6, 5.6):
+        for x in np.arange(xr, xr + 0.35, 0.03):
+            for z in np.arange(1.2, 4.8, 0.03):
+                for y in np.arange(0.3, 0.76, 0.05): pts.append((x, tread(x) + y, z))
+    cams = [[1.0, 1.35, z] for z in np.arange(0.6, 5.4, 0.15)]
+    for k in range(6):
+        x = 2.2 + k; zs = np.arange(0.6, 5.4, 0.15); cams += [[x, tread(x) + 1.35, z] for z in (zs if k % 2 == 0 else zs[::-1])]
+    Q = np.array(pts); return Q, np.ones(len(Q)), np.r_[-1.0, 0, -1.0], np.r_[9.0, 3.4, 7.0], np.array(cams)
+
+
+def test_one_level_has_no_floor_levels():
+    Q, a, lo, hi, walk, _ = _l_room()
+    assert make_tour.floor_levels(Q, a, lo, hi, walk) is None                              # the hall: nothing changes for a flat place
+
+
+def test_tiers_are_floor_not_things_and_the_rows_on_them_are():
+    import collide, trimesh
+    Q, a, lo, hi, cams = _tiers(); lev = make_tour.floor_levels(Q, a, lo, hi, cams)
+    assert lev is not None and lev['lo'] <= 0.05 and 0.8 <= lev['hi'] <= 1.0, lev and (lev['lo'], lev['hi'])
+    u0, shape = make_tour._area_grid(lo, hi); F = lev['F']; at = lambda x, z: float(F[int((x - u0[0]) / 0.05), int((z - u0[1]) / 0.05)])
+    assert abs(at(1.0, 3.0)) < 0.05 and abs(at(4.5, 3.0) - 0.45) < 0.12 and abs(at(7.5, 3.0) - 0.9) < 0.12      # front, third tier, last tier
+    assert np.allclose(lev['walk'][:, 1] - 1.35, [at(x, z) for x, _, z in lev['walk']], atol=1e-6)               # the walk stands on that floor
+    A = make_tour.walk_area(Q, a, lo, hi, 3.2, lev['walk'], floor=F)
+    assert A is not None and 40 <= A['area_m2'] <= 49, A and A['area_m2']                                          # the whole hall (48 m2), tiers and all
+    rows = [o for o in A['objects'] if np.ptp(np.asarray(o['poly'])[:, 1]) > 2.5]
+    assert len(A['objects']) == len(rows) == 2, [np.ptp(np.asarray(o['poly']), 0).round(2).tolist() for o in A['objects']]
+    for o, x in zip(sorted(rows, key=lambda o: o['base']), (3.6, 5.6)):
+        t = 0.15 * (int(x - 2) + 1); assert abs(o['base'] - t) < 0.12 and abs(o['top'] - (t + 0.75)) < 0.15, (o['base'], o['top'], t)   # from its tread to its own top
+    assert A['floor'] and abs(np.max(A['floor']['h']) - lev['hi']) < 0.05
+    segs = [[*p, *q] for Pm in A['polys'] for p, q in zip(Pm.tolist(), np.roll(Pm, -1, 0).tolist()) if np.hypot(q[0] - p[0], q[1] - p[1]) >= 0.05]
+    parts, rep = collide.assemble(lo, hi, None, None, A['walk'], 3.2, lambda *a_: None, None, bound=segs, objects=A['objects'], floor=A['floor'])
+    assert rep['ground_faces'] > 100 and 0.8 <= rep['ground_top'] <= 1.0
+    T = collide.walk_test(np.asarray(trimesh.util.concatenate(parts).triangles, float), lo, hi, A['walk'])
+    assert T['blocked'] == 0 and T['tight'] == 0, T['snags'][:6]                                                 # the whole walk, on every tier
+    g = collide.ground(A['floor']); V = np.asarray(g.vertices); n = np.cross(*(np.asarray(g.triangles)[:, 1:] - np.asarray(g.triangles)[:, :1]).transpose(1, 0, 2))
+    assert (n[:, 1] > 0).all() and V[:, 1].min() >= -1e-6                                                        # one sheet, facing up, never under the slab
+
+
+def test_positions_filmed_far_apart_are_not_joined():
+    import collide
+    w = np.array([[x, 1.35, 0.0] for x in np.arange(0, 30, 0.2)] + [[x, 1.35, 4.0] for x in np.arange(30, 0, -0.2)])   # 300 positions 0.2 m apart, one jump of 4 m
+    d = collide.dense(w, 0.1); assert abs(collide.jump(w) - 0.6) < 1e-6 and not ((d[:, 2] > 0.3) & (d[:, 2] < 3.7)).any()
+    k = np.array([[0, 1.35, 0.0], [2.3, 1.35, 0], [4.6, 1.35, 0.5], [6.9, 1.35, 0]])                                 # keyframes metres apart: joined as before
+    assert collide.jump(k) == 3.0 and len(collide.dense(k, 0.1)) > 60
