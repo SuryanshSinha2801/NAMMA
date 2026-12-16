@@ -119,6 +119,33 @@ print('registered frames in the rough model:', n_reg(ref), flush=True)
 print(f'rough model {how}: {len(ref.images)} frames, {posed(ref)} with a pose, rigs {len(getattr(ref, "rigs", {}))}, frames {len(getattr(ref, "frames", {}))}; '
       f'first centre off by {np.linalg.norm(c0[names[0]][0] - C0[0]):.2e}, last by {np.linalg.norm(c0[names[-1]][0] - C0[-1]):.2e}', flush=True)
 
+def verify(ids, reference, dbo, max_error):
+    """hloc's known-pose verification (a match is kept when both points lie within max_error px of the other's epipolar line for the
+    reference poses), with one difference: the kept matches are written as CALIBRATED. hloc writes them without a kind, and COLMAP 4
+    skips two-view geometries of UNDEFINED kind when it loads the database (database_cache.cc), so nothing was triangulated (16 Dec)."""
+    from hloc.utils.io import get_keypoints, get_matches
+    from hloc.utils.parsers import parse_retrieval
+    from hloc.utils.geometry import compute_epipolar_errors
+    kind = pycolmap.TwoViewGeometryConfiguration.CALIBRATED; done = set(); kp = {}
+
+    def keys(n):
+        if n not in kp:
+            im = reference.images[ids[n]]; cam = reference.cameras[im.camera_id]; k_, noise = get_keypoints(feats, n, return_uncertainty=True)
+            kp[n] = (im, cam, np.stack(cam.cam_from_img(k_)) if len(k_) else np.zeros((0, 2)), 1.0 if noise is None else noise)
+        return kp[n]
+    for n0, others in parse_retrieval(pfile).items():
+        im0, cam0, k0, s0 = keys(n0)
+        for n1 in others:
+            id0, id1 = ids[n0], ids[n1]
+            if (id0, id1) in done or (id1, id0) in done: continue
+            done.add((id0, id1)); im1, cam1, k1, s1 = keys(n1); m = get_matches(matches, n0, n1)[0]; g = pycolmap.TwoViewGeometry()
+            if len(m):
+                c0, c1 = im0.cam_from_world, im1.cam_from_world; c0 = c0() if callable(c0) else c0; c1 = c1() if callable(c1) else c1
+                e0, e1 = compute_epipolar_errors(c1 * c0.inverse(), k0[m[:, 0]], k1[m[:, 1]])
+                g.inlier_matches = m[(e0 <= cam0.cam_from_img_threshold(s0 * max_error)) & (e1 <= cam1.cam_from_img_threshold(s1 * max_error))]; g.config = kind
+            dbo.write_two_view_geometry(id0, id1, g)
+
+
 # 2. rounds: keep the matches that agree with the poses, triangulate, adjust
 rounds = []; rec = None
 for k, E in enumerate(ROUNDS):
@@ -126,7 +153,7 @@ for k, E in enumerate(ROUNDS):
     ids = triangulation.create_db_from_model(ref, db)
     with pycolmap.Database.open(db) as dbo:
         triangulation.import_features(ids, dbo, feats); triangulation.import_matches(ids, dbo, pfile, matches, None, False)
-        triangulation.geometric_verification(ids, ref, dbo, feats, pfile, matches, max_error=E)
+        verify(ids, ref, dbo, E)
         try: tv = dbo.read_two_view_geometries(); kept = [len(g.inlier_matches) for g in (tv[1] if isinstance(tv, tuple) else tv)]; print(f'  round {k}, limit {E:g} px: {sum(1 for x in kept if x >= 15)} of {len(kept)} pairs keep 15+ matches (median {int(np.median(kept)) if kept else 0})', flush=True)
         except Exception as e: print('  (pairs kept: not readable:', str(e)[:80], ')', flush=True)
     lim = max(4.0, E * 0.6)
