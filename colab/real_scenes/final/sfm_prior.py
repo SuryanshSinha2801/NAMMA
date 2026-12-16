@@ -1,0 +1,144 @@
+"""Camera solve from given rough camera poses, for a place whose repeats fool feature matching (16 Dec, the venue: an auditorium).
+
+What goes wrong there: frames one seat-width apart look the same, so features match to the NEIGHBOURING seat. A solve that works
+out the motion from the matches then decides the camera did not move, or puts a stretch a few rows off. Here the motion is not
+taken from the matches. Rough poses for every frame come from outside (final/vggt_prior.py, or an odometry run on the dense
+video): they follow the walk continuously. This script only refines them:
+
+  1. features (ALIKED) and matches (LightGlue) for walk-order pairs (each frame with its next SEQ) and loop pairs (frames more than
+     SEQ apart in time that the rough poses put within RAD typical steps, looking the same way; NEAR nearest each).
+  2. rounds, from loose to strict (ROUNDS, pixels): a match is kept only if it agrees with the CURRENT poses (epipolar error under
+     the round's limit: hloc's known-pose verification), points are triangulated with the poses held, then a bundle adjustment
+     moves poses, points and the lens together. A seat matched to its neighbour gives rays that do not meet at the walk's real
+     motion, so it is dropped instead of deciding the motion.
+  3. the walk is checked for jumps; sfm_report.json says how many and how far the refined poses moved from the rough ones.
+
+Usage: python sfm_prior.py <frames_dir> <out_dir> <prior.npz> <f,cx,cy,k | cameras.bin dir> [seq=25] [near=12]
+prior.npz: names, R (camera-to-world, Nx3x3), C (centres, Nx3). Env: SEQ_RADIUS (6), SEQ_JUMP (8), ROUNDS ("40,16,6,4").
+Output as sfm_hloc.py: <out_dir>/sfm (COLMAP model), sfm_report.json, sfm.npz."""
+import json, os, shutil, sys, time
+from pathlib import Path
+import numpy as np, pycolmap
+from hloc import extract_features, match_features, triangulation
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import thin_model
+
+frames, out, PRI, CAMARG = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]; out.mkdir(parents=True, exist_ok=True)
+SEQ = int(sys.argv[5]) if len(sys.argv) > 5 else 25; NEAR = int(sys.argv[6]) if len(sys.argv) > 6 else 12
+RAD = float(os.environ.get('SEQ_RADIUS', '6')); JUMP = float(os.environ.get('SEQ_JUMP', '8')); ROUNDS = [float(x) for x in os.environ.get('ROUNDS', '40,16,6,4').split(',')]
+T = {'start': time.time()}; feats, matches = out / 'feats.h5', out / 'matches.h5'
+z = np.load(PRI, allow_pickle=True); pn = {str(n): i for i, n in enumerate(z['names'])}
+names = [n for n in sorted(p.name for p in frames.glob('*.jpg')) if n in pn]; N = len(names); assert N >= 10, f'the rough poses cover {N} of the frames'
+R0 = np.asarray(z['R'], float)[[pn[n] for n in names]]; C0 = np.asarray(z['C'], float)[[pn[n] for n in names]]; F0 = R0[:, :, 2]
+fc, mc = extract_features.confs['aliked-n16'], match_features.confs['aliked+lightglue']
+if os.environ.get('SFM_MP', '1') != '0': mc = dict(mc, model=dict(mc['model'], mp=True))
+
+
+def write_pairs(path, pairs): path.write_text('\n'.join(f'{a} {b}' for a, b in sorted(pairs))); return path
+
+
+def quat(Rm):
+    """Rotation matrix -> (w, x, y, z)."""
+    t = np.trace(Rm)
+    if t > 0: s = np.sqrt(t + 1) * 2; q = [0.25 * s, (Rm[2, 1] - Rm[1, 2]) / s, (Rm[0, 2] - Rm[2, 0]) / s, (Rm[1, 0] - Rm[0, 1]) / s]
+    else:
+        i = int(np.argmax(np.diag(Rm))); j, k = (i + 1) % 3, (i + 2) % 3; s = np.sqrt(Rm[i, i] - Rm[j, j] - Rm[k, k] + 1) * 2
+        q = [0, 0, 0, 0]; q[0] = (Rm[k, j] - Rm[j, k]) / s; q[1 + i] = 0.25 * s; q[1 + j] = (Rm[j, i] + Rm[i, j]) / s; q[1 + k] = (Rm[k, i] + Rm[i, k]) / s
+    q = np.array(q); return q / np.linalg.norm(q)
+
+
+def centres(rec):
+    P = {}
+    for im in rec.images.values():
+        cfw = im.cam_from_world; cfw = cfw() if callable(cfw) else cfw; M = np.asarray(cfw.matrix()); R, t = M[:3, :3], M[:3, 3]; P[im.name] = (-R.T @ t, R.T)
+    return P
+
+
+# the lens: f, cx, cy, k of one SIMPLE_RADIAL camera (from an earlier solve of these frames, or given)
+from PIL import Image
+W_, H_ = Image.open(frames / names[0]).size
+if os.path.isdir(CAMARG): cam = next(iter(thin_model.read_model(CAMARG)[0].values())); assert cam[0] == 2 and (cam[1], cam[2]) == (W_, H_), f'that camera is not a SIMPLE_RADIAL {W_}x{H_}: {cam[:3]}'; prm = tuple(cam[3])
+else: prm = tuple(float(x) for x in CAMARG.split(','))
+assert len(prm) == 4, 'the lens needs f,cx,cy,k'
+
+# 1. pairs from the rough poses, features, matches
+st = np.linalg.norm(np.diff(C0, axis=0), axis=1); s = float(np.mean(np.clip(st, 0, np.percentile(st, 95)))) or 1e-6
+seq = {(names[i], names[j]) for i in range(N) for j in range(i + 1, min(N, i + SEQ + 1))}; loops = set()
+D = np.linalg.norm(C0[:, None] - C0[None], axis=2); ok = (D < RAD * s) & (F0 @ F0.T > 0.5) & (np.abs(np.arange(N)[:, None] - np.arange(N)[None]) > SEQ)
+for i in range(N):
+    js = np.where(ok[i])[0]
+    for j in js[np.argsort(D[i, js])[:NEAR]]: loops.add(tuple(sorted((names[i], names[int(j)]))))
+loops -= seq; pairs = seq | loops; pfile = write_pairs(out / 'pairs.txt', pairs)
+print(f'frames {N} | rough step {s:.4f} | walk-order pairs {len(seq)} | loop pairs {len(loops)} (within {RAD * s:.3f} units, looking the same way)', flush=True)
+extract_features.main(fc, frames, image_list=names, feature_path=feats); T['features'] = time.time()
+match_features.main(mc, pfile, feats, matches=matches); T['matching'] = time.time()
+
+# the rough poses as a COLMAP model without points
+pts_dt = np.dtype([('x', '<f8'), ('y', '<f8'), ('p', '<i8')]); ims = {}
+for i, n in enumerate(names):
+    Rw = R0[i].T; ims[i + 1] = dict(qt=[*quat(Rw), *(-Rw @ C0[i])], cam=1, name=n, p2=np.zeros(0, pts_dt))
+ref_dir = out / 'ref0'; thin_model.write_model(str(ref_dir), {1: (2, W_, H_, prm)}, ims, {})
+ref = pycolmap.Reconstruction(str(ref_dir)); print('rough model read:', ref.num_images() if callable(getattr(ref, 'num_images', None)) else len(ref.images), 'frames', flush=True)
+
+# 2. rounds: keep the matches that agree with the poses, triangulate, adjust
+rounds = []; rec = None
+for k, E in enumerate(ROUNDS):
+    d = out / f'round{k}'; shutil.rmtree(d, ignore_errors=True); d.mkdir(parents=True); db = d / 'database.db'; t1 = time.time()
+    ids = triangulation.create_db_from_model(ref, db)
+    with pycolmap.Database.open(db) as dbo:
+        triangulation.import_features(ids, dbo, feats); triangulation.import_matches(ids, dbo, pfile, matches, None, False)
+        triangulation.geometric_verification(ids, ref, dbo, feats, pfile, matches, max_error=E)
+    lim = max(4.0, E * 0.6)
+    opt = dict(triangulation=dict(create_max_angle_error=max(2.0, E / 6), continue_max_angle_error=max(2.0, E / 6), merge_max_reproj_error=lim, complete_max_reproj_error=lim),
+               mapper=dict(filter_max_reproj_error=lim))
+    try: rec = triangulation.run_triangulation(d / 'tri', db, frames, ref, False, opt)
+    except Exception as e:
+        print('  triangulation did not take the loosened limits (', str(e)[:140], '): default limits', flush=True); rec = triangulation.run_triangulation(d / 'tri', db, frames, ref, False, {})
+    n_tri = len(rec.points3D)
+    try:
+        bo = pycolmap.BundleAdjustmentOptions()
+        for a, v in (('refine_focal_length', True), ('refine_extra_params', True), ('refine_principal_point', False)):
+            if hasattr(bo, a): setattr(bo, a, v)
+        pycolmap.bundle_adjustment(rec, bo); ba = 'done'
+    except Exception as e: ba = 'failed: ' + str(e)[:140]
+    try: rec.filter_all_points3D(lim, 1.5)
+    except Exception: pass
+    err = None
+    try: err = round(float(rec.compute_mean_reprojection_error()), 3)
+    except Exception: pass
+    npts = lambda im: im.num_points3D() if callable(im.num_points3D) else im.num_points3D
+    with_pts = int(sum(npts(im) > 0 for im in rec.images.values()))
+    rounds.append(dict(limit_px=E, triangulated=n_tri, points=len(rec.points3D), reproj_px=err, frames_with_points=with_pts, adjust=ba, minutes=round((time.time() - t1) / 60, 1)))
+    print('ROUND', json.dumps(rounds[-1]), flush=True)
+    rec.write(str(d / 'tri')); ref = rec                                   # the next round verifies against the adjusted poses
+T['rounds'] = time.time(); assert rec is not None and len(rec.points3D) > 100, 'no points could be triangulated from the rough poses'
+shutil.rmtree(out / 'sfm', ignore_errors=True); (out / 'sfm').mkdir(parents=True); rec.write(str(out / 'sfm'))
+
+# 3. report: jumps in the walk, and how far the poses moved from the rough ones (after laying one onto the other)
+P = centres(rec); reg = [i for i, n in enumerate(names) if n in P]; C1 = np.array([P[names[i]][0] for i in reg]); R1 = np.array([P[names[i]][1] for i in reg])
+stp = np.linalg.norm(np.diff(C1, axis=0), axis=1) / np.maximum(np.diff(reg), 1); med = float(np.median(stp))
+X = C0[reg]; mx, my = X.mean(0), C1.mean(0); U, Dg, Vt = np.linalg.svd((C1 - my).T @ (X - mx) / len(X)); Sg = np.eye(3); Sg[2, 2] = np.sign(np.linalg.det(U) * np.linalg.det(Vt)) or 1.0
+Ra = U @ Sg @ Vt; sa = float((Dg * np.diag(Sg)).sum() / ((X - mx) ** 2).sum() * len(X)); moved = np.linalg.norm(sa * (X - mx) @ Ra.T + my - C1, axis=1) / (med or 1e-9)
+turned = np.degrees(np.arccos(np.clip((np.einsum('nij,nij->n', R1, np.einsum('ij,njk->nik', Ra, R0[reg])) - 1) / 2, -1, 1)))
+ks = list(T); mins = {k: round((T[k] - T[ks[i - 1]]) / 60, 2) for i, k in enumerate(ks) if i}
+rep = dict(frames=N, registered=len(rec.images), points=len(rec.points3D), look_alike_by='given poses (sfm_prior)', minutes=mins, pairs=len(pairs), walk_pairs=len(seq), loop_pairs=len(loops),
+           rounds=rounds, models=1, step_median=round(med, 4), step_p99=round(float(np.percentile(stp, 99)), 4), step_max=round(float(stp.max()), 4),
+           jumps=int((stp > JUMP * med).sum()) if med > 0 else None, jump_rule=f'a step over {JUMP:g} x the median step', still=int((stp < 0.02 * med).sum()),
+           moved_from_rough_steps=dict(median=round(float(np.median(moved)), 2), p90=round(float(np.percentile(moved, 90)), 2), max=round(float(moved.max()), 2)),
+           turned_from_rough_deg=dict(median=round(float(np.median(turned)), 2), p90=round(float(np.percentile(turned, 90)), 2)), matcher_mp=bool(mc['model'].get('mp')))
+try:
+    cam_ = next(iter(rec.cameras.values())); rep.update(mean_reproj_px=round(rec.compute_mean_reprojection_error(), 3), camera=str(cam_.model), camera_params=[round(float(x), 4) for x in cam_.params])
+except Exception as e: rep['report_error'] = str(e)[:100]
+npts = lambda im: im.num_points3D() if callable(im.num_points3D) else im.num_points3D
+rep['frames_without_points'] = int(sum(npts(im) == 0 for im in rec.images.values()))
+json.dump(rep, open(out / 'sfm_report.json', 'w'), indent=1); print('SFM', json.dumps(rep), flush=True)
+Nn, K, W2C, WH, OBS = [], [], [], [], []
+for im in rec.images.values():
+    cam_ = rec.cameras[im.camera_id]; cfw = im.cam_from_world; cfw = cfw() if callable(cfw) else cfw
+    M = np.eye(4); M[:3] = cfw.matrix(); uvz = []
+    for p in im.points2D:
+        if p.has_point3D():
+            xc = M[:3, :3] @ rec.points3D[p.point3D_id].xyz + M[:3, 3]
+            if xc[2] > 0: uvz.append((p.xy[0], p.xy[1], xc[2]))
+    Nn.append(im.name); K.append(cam_.calibration_matrix()); W2C.append(M); WH.append((cam_.width, cam_.height)); OBS.append(np.array(uvz, np.float32))
+pts = np.array([p.xyz for p in rec.points3D.values()], np.float32); rgb = np.array([p.color for p in rec.points3D.values()], np.uint8)
+np.savez(out / 'sfm.npz', names=np.array(Nn), K=np.array(K), w2c=np.array(W2C), wh=np.array(WH), obs=np.array(OBS, dtype=object), pts=pts, rgb=rgb)
