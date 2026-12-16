@@ -1,0 +1,80 @@
+# Dry run of the capsule-carve collision (final/carve.py) on a stored tour: nothing is published and nothing stored is changed.
+# Takes the run's tour folder, model and mesh from the private results dataset, runs our walk test on the collision it has
+# ("before"), builds the collision again with TOUR_COLLISION=carve, rebuilds the walkable grid and runs the same walk test
+# ("after"). Prints both reports; the maps and the new collision file are kept as an artifact of this run.
+name: carve-try
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: run in the results dataset
+        required: true
+        default: "20261215-1911"
+      from:
+        description: tour folder of that run
+        required: false
+        default: tour
+      env:
+        description: 'extra settings as JSON, e.g. {"TOUR_CARVE":"1.6,0.25","TOUR_CARVE_VOXEL":"0.05"}'
+        required: false
+        default: "{}"
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/v3
+            colab/real_scenes/final
+            tests/v3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: (sudo apt-get update -qq >/dev/null 2>&1; sudo apt-get install -y -q mesa-vulkan-drivers libvulkan1 vulkan-tools >/dev/null 2>&1 && (vulkaninfo --summary 2>/dev/null | grep -i deviceName)) || echo 'software Vulkan not installed'
+      - run: pip install -q huggingface_hub numpy scipy pillow plyfile trimesh fast-simplification opencv-python-headless pytest && python -m pytest -q --confcutdir=tests/v3 tests/v3/test_carve.py tests/v3/test_collide.py -p no:cacheprovider && node --version
+      - name: Carve
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          RUN: ${{ inputs.run }}
+          FROM: ${{ inputs.from }}
+          EXTRA: ${{ inputs.env }}
+        run: |
+          python - <<'PY'
+          import json, os, re, shutil, sys, time
+          from huggingface_hub import HfApi, snapshot_download
+          run, frm = os.environ['RUN'], os.environ.get('FROM') or 'tour'
+          assert re.fullmatch(r'[0-9A-Za-z._\-/]{1,60}', run) and re.fullmatch(r'[0-9A-Za-z._\-]{1,40}', frm)
+          for k, v in json.loads(os.environ.get('EXTRA') or '{}').items():
+              assert re.fullmatch(r'TOUR_[A-Z_]{1,24}', k) and re.fullmatch(r'[0-9A-Za-z.,\-]{1,40}', str(v)); os.environ[k] = str(v)
+          tok = os.environ['HF_TOKEN']; api = HfApi(token=tok); repo = f"{api.whoami()['name']}/namma-v3-out"
+          pats = [f'{run}/{frm}/{x}' for x in ('*.json', '*.glb', '*.png', '*.jpg', 'index.html')] + [f'{run}/full/model.ply', f'{run}/mesh/*']
+          d = snapshot_download(repo, repo_type='dataset', allow_patterns=pats, local_dir='pub', token=tok)
+          R, tour = os.path.join(d, run), os.path.join(d, run, frm); os.makedirs('out', exist_ok=True)
+          print('tour files:', sorted(os.listdir(tour)), flush=True); print('model MB:', round(os.path.getsize(f'{R}/full/model.ply') / 1e6), flush=True)
+          sys.path.insert(0, 'colab/real_scenes/final'); import make_tour, collide
+          brief = lambda r: {k: v for k, v in r.items() if k != 'snags'}
+          say = lambda *a: print(*a, flush=True)
+          b = collide.check(tour, say); print('BEFORE check', json.dumps(brief(b)), flush=True)
+          print('BEFORE collision.json', open(f'{tour}/collision.json').read().replace('\n', ' ') if os.path.exists(f'{tour}/collision.json') else None, flush=True)
+          for x in ('collision_map.jpg', 'collision.glb'):
+              if os.path.exists(f'{tour}/{x}'): shutil.copy(f'{tour}/{x}', f'out/before_{x}')
+          os.environ['TOUR_COLLISION'] = 'carve'; t0 = time.time()
+          make_tour.collision(R, tour); print('collision built in', round(time.time() - t0), 's;', round(os.path.getsize(f'{tour}/collision.glb') / 1e6, 2), 'MB', flush=True)
+          print('AFTER collision.json', open(f'{tour}/collision.json').read().replace('\n', ' '), flush=True)
+          print('navgrid:', make_tour.navgrid(tour), flush=True)
+          a = collide.check(tour, say); print('AFTER check', json.dumps(brief(a)), flush=True)
+          print('AFTER snags', json.dumps(a.get('snags', [])[:40]), flush=True)
+          for x in ('collision_map.jpg', 'collision.glb', 'collision.json', 'collision_check.json', 'nav.json'):
+              if os.path.exists(f'{tour}/{x}'): shutil.copy(f'{tour}/{x}', f'out/after_{x}')
+          for x in ('c.voxel.json', 'c.voxel.bin'):
+              if os.path.exists(f'carve_work/{x}'): shutil.copy(f'carve_work/{x}', f'out/{x}')
+          print('RESULT blocked', b.get('blocked'), '->', a.get('blocked'), '| tight', b.get('tight'), '->', a.get('tight'), '| routes with none', b.get('routes_none'), '->', a.get('routes_none'), flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: carve-try
+          path: out
+          retention-days: 3

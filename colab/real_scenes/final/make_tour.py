@@ -1091,6 +1091,19 @@ def collision(run, tour, faces=int(os.environ.get('TOUR_COLLISION_FACES', 80000)
             try: m = m.simplify_quadric_decimation(face_count=faces)
             except Exception as e: print('mesh simplify failed, keeping', len(m.faces), 'faces:', str(e)[:120], flush=True)
         if not len(m.faces): print('WARNING: 2DGS mesh had no faces inside the room box; room and wall boundaries only', flush=True); m = None
+    carved = None
+    if os.environ.get('TOUR_COLLISION') == 'carve':                                       # 16 Dec: solid = what a standing person cannot reach
+        import carve                                                                      # (final/carve.py: splat-transform's voxel flood fill)
+        cm, carved = carve.carve(run, tour, lambda *a: print(*a, flush=True)); print('carve:', json.dumps(carved), flush=True)
+        if cm is not None:
+            c = cm.triangles_center; cm.update_faces(np.all((c >= lo + [0, 0.08, 0]) & (c <= hi), 1)); cm.remove_unreferenced_vertices()
+            carved['faces_in_room'] = int(len(cm.faces))
+            if len(cm.faces) > faces:
+                try: cm = cm.simplify_quadric_decimation(face_count=faces)
+                except Exception as e: print('carve mesh simplify failed, keeping', len(cm.faces), 'faces:', str(e)[:120], flush=True)
+            if len(cm.faces): m = cm
+            else: carved.update(ok=False, why='no faces inside the room box')
+        if not carved.get('ok'): print('WARNING: carve gave no collision mesh (' + str(carved.get('why')) + '): the room mesh is used as before', flush=True)
     if old:                                                                               # every side of the plan is a wall
         if wj and wj.get('outline'): parts = [collide.slab(lo, hi)]
         else: parts = [trimesh.load(f'{tour}/room_collision.glb', force='mesh')] if os.path.exists(f'{tour}/room_collision.glb') else []
@@ -1099,6 +1112,7 @@ def collision(run, tour, faces=int(os.environ.get('TOUR_COLLISION_FACES', 80000)
     else:
         parts, rep = collide.assemble(lo, hi, wj, m, ng.camera_path(tour), float((wj or {}).get('height', max(2.5, float(hi[1])))),
                                       lambda *a: print(*a, flush=True), collide.mirrors_of(tour))
+        if carved is not None: rep.update(source='carve' if carved.get('ok') else 'mesh', carve=carved)
         json.dump(rep, open(f'{tour}/collision.json', 'w'), indent=1)
     if parts:
         trimesh.util.concatenate(parts).export(f'{tour}/collision.glb')
