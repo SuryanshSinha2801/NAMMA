@@ -1,7 +1,7 @@
 {
- "run": "20261211-1840",
- "dst": "tour_best",
- "url_name": "tour_best_url.txt",
+ "run": "20261215-1911",
+ "dst": "tour_v2",
+ "url_name": "tour_v2_url.txt",
  "check": true,
  "prune": false,
  "keep": [
@@ -18,12 +18,12 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 72,
- "rebuild": true,
+ "n": 73,
+ "rebuild": false,
  "from": "tour",
  "how": "",
- "note": "15 Dec (owner: latest UI + best model, fast by default as early on): new copy of run 7's switch room: streamed in chunks (first picture 6.5-8.5 s on a throttled phone, against > 60 s for the single file), current page code (flat walking floor, avatar, overview, mark a mirror), every device starts on the fast level; Settings > Picture quality goes up to High. Earlier copies not changed.",
- "head": false,
+ "note": "16 Dec (owner: use Suryansh's new interface; the high-frame-rate button of the first tours; the assistant must know the whole place without moving the view): new copy of the hall rebuild with the current page code only (model and collision as they are): interface v2, a Fast button in the bar, every device starts on the fast level, the assistant's things_near / find_things / peek. Earlier copies not changed.",
+ "head": true,
  "collision": false,
  "format": "lod",
  "env": {
