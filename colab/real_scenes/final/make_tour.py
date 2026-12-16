@@ -1230,7 +1230,16 @@ def floorplan(run, tour, M=None):
     area = None
     if os.environ.get('TOUR_WALLS', 'area') == 'area':
         try:
-            Qx, ax = splat_cloud(v, M, s); area = walk_area(Qx, ax, lo, hi, h, wk, yaw=float(wc.get('yaw', 0.0))); del Qx, ax
+            Qx, ax = splat_cloud(v, M, s)
+            if os.environ.get('TOUR_DUMP_CLOUD'):                                           # for working on walk_area away from the model: its input as 5 cm voxel counts
+                try:
+                    ok_ = (ax > 0.2) & np.all((Qx[:, [0, 2]] >= lo[[0, 2]]) & (Qx[:, [0, 2]] <= hi[[0, 2]]), 1) & (Qx[:, 1] > -0.5) & (Qx[:, 1] < 3.5)
+                    k_ = ((Qx[ok_] - np.array([lo[0], -0.5, lo[2]])) / 0.05).astype(int); n_ = k_.max(0) + 1
+                    vox = np.minimum(np.bincount((k_[:, 0] * n_[1] + k_[:, 1]) * n_[2] + k_[:, 2], minlength=int(n_.prod())), 255).astype(np.uint8).reshape(n_)
+                    np.savez_compressed(os.environ['TOUR_DUMP_CLOUD'], vox=vox, lo=np.asarray(lo, float), hi=np.asarray(hi, float), h=float(h), yaw=float(wc.get('yaw', 0.0)),
+                                        walk=np.asarray(wk, float), walk_plan=np.asarray(pl.get('walk') or [], float))
+                except Exception as e: print('cloud not dumped:', type(e).__name__, str(e)[:120], flush=True)
+            area = walk_area(Qx, ax, lo, hi, h, wk, yaw=float(wc.get('yaw', 0.0))); del Qx, ax
         except Exception as e: print('walk area skipped:', type(e).__name__, str(e)[:160], flush=True)
     if area:
         if area.get('moved'):                                                              # the walk where the feet were (walk_area): kept for the collision and the walk test

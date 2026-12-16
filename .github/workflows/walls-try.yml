@@ -31,6 +31,7 @@ jobs:
       - name: Walls
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          TOUR_DUMP_CLOUD: out/cloud.npz
           RUN: ${{ inputs.run }}
           FROM: ${{ inputs.from }}
         run: |
