@@ -158,10 +158,11 @@ first 2 minutes after the push, when Kaggle can still show the previous version'
 
 `bootScript({ ref, hfUser, job, preset, hfToken })` returns a Python script that:
 
-1. sets `os.environ`: `NAMMA_REF` (default `claude/fast-train`; the Space variable `NAMMA_REF` overrides it),
+1. sets `os.environ`: `NAMMA_REF` (default `round3/finale`, the Capture app's branch; the Space variable `NAMMA_REF` overrides it),
    `SOURCE=hf:<user>/namma-inbox:<job>/video.json`, `INBOX_JOB`, `INBOX_REPO`, `RESULTS_REPO=<user>/namma-v3-out`,
    `TOUR_SPACE=<user>/namma-tour`, `SITE_JOB=1`, `HF_TOKEN`, and the preset's variables (`PRESETS`, a copy of
-   `v3/PIPELINE.json` presets `fast` and `quality`; the test fails when they differ);
+   `v3/PIPELINE.json` presets `fast`, `quality` and `final`, with their `runner_env`; the test fails when they differ). The page's
+   "Quality" sends `final`, the app's default;
 2. `git clone --depth 1 -b <ref> https://github.com/RazyAnas/NAMMA /kaggle/working/NAMMA`, reads
    `colab/real_scenes/v3/run.py` from it, deletes the clone (`/kaggle/working` is uploaded as the job's result) and runs the
    source as `__main__`, as if `run.py` had been pushed with the settings in front (`gh_run.py`);

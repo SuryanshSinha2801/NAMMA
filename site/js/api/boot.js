@@ -3,10 +3,12 @@
 // in os.environ before run.py's first line). What run.py must do with SITE_JOB=1 is listed in site/api.md.
 // The script never prints its settings, and it writes status.json 'failed' with a short reason when the clone or the run raises.
 
-export const DEFAULT_REF = 'claude/fast-train';
+/** The branch whose pipeline a job runs: the same one as the Capture app's (16 Dec; before that the 27 Nov branch claude/fast-train). */
+export const DEFAULT_REF = 'round3/finale';
 export const GITHUB_REPO = 'https://github.com/RazyAnas/NAMMA';
 
-/** Settings per preset: a copy of colab/real_scenes/v3/PIPELINE.json presets.<name>.env (tests/browser/site_api.test.mjs
+/** Settings per preset: a copy of colab/real_scenes/v3/PIPELINE.json presets.<name>.env, with its runner_env (here the tour is
+ *  built in the notebook, not on a GitHub runner) (tests/browser/site_api.test.mjs
  *  fails when a preset that exists there differs from this table). */
 export const PRESETS = {
   fast: {
@@ -16,6 +18,10 @@ export const PRESETS = {
   quality: {
     FAST: '1', FAST_DEPS: '1', NFRAMES: 'auto', LONG: '1440', OBJECTS: '1', FAST_FRAMES: '420',
     FAST_STEPS: '28000', FAST_CAP: '1500000', FAST_KIND: 'fbg+dense+prior', FAST_SPV: '77',
+  },
+  final: {
+    NAMMA_REF: 'round3/finale', FAST: '1', FAST_DEPS: '1', NFRAMES: 'auto', LONG: '1440', OBJECTS: '1', FAST_FRAMES: '420', FAST_SPV: '77',
+    VARIANTS: '[["full", 28000, 1500000, "fbg+dense+prior"], ["preview", 7000, 1000000, "fbg+res0.5_0.6+dense"]]', TOUR_FORMAT: 'lod',
   },
 };
 /** Presets listed here may be missing from PIPELINE.json (placeholder values, not measured yet). None at the moment. */
@@ -106,6 +112,7 @@ export function bootScript({ ref = DEFAULT_REF, hfUser, job, preset = 'fast', hf
     SITE_JOB: '1',
     HF_TOKEN: hfToken,
     ...PRESETS[preset],
+    NAMMA_REF: ref,                                  // the Space variable wins over a preset's own branch
   };
   // JSON inside a JSON string: a valid Python string literal whatever the values are (v3/kaggle_io.py push_kernel does the same).
   return PYTHON.replace('__SETTINGS__', () => JSON.stringify(JSON.stringify(env))).replace('__GITHUB__', GITHUB_REPO);
