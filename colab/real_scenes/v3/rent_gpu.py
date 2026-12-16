@@ -337,6 +337,12 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
                 time.sleep(15)
             if not (m and m.get('status') == 'running' and m.get('ssh_host')): LAST['retry'] = 'no machine launched yet'; raise AssertionError(f'no running machine named "{nm}" at AIC Cloud yet')
             AD = m['id']; rate = (m.get('hourly_price_paise') or 0) / 100; say('machine found:', aic_brief(m))
+            if float(R.get('need_inr') or 0) > 0:                                            # 16 Dec: hours are prepaid; a machine whose wallet runs dry is stopped and then destroyed with
+                d_ = aic('GET', '/api/v1/cloud-gpu')[1]; bal_ = (d_.get('wallet_balance_paise') or 0) / 100 if isinstance(d_, dict) and d_.get('wallet_balance_paise') is not None else None   # everything on it
+                say(f'wallet Rs {bal_}; this step needs about Rs {R["need_inr"]} to finish')
+                if bal_ is not None and bal_ < float(R['need_inr']):
+                    say('NOT STARTED: the wallet cannot pay for this step to its end. The machine is destroyed so that nothing more is billed; the same step runs free on Kaggle instead')
+                    aic_destroy(AD, say); AD = None; raise AssertionError(f'wallet Rs {bal_:.0f} is below the Rs {R["need_inr"]} this step needs: not started, machine destroyed')
             for v_ in (m.get('ssh_host'), m.get('ssh_port'), m.get('public_ipaddr')):         # 16 Dec: an ssh error line carried the address into a public job log
                 if v_ and os.environ.get('GITHUB_ACTIONS'): print(f'::add-mask::{v_}', flush=True)
             if m.get('ssh_private_key'):                    # the provider made its own login key for this machine (the dashboard offers it as a download):

@@ -20,7 +20,8 @@
   "adopt_wait_min": 20,
   "destroy_on_fail": true,
   "destroy_after": true,
-  "lost_min": 10
+  "lost_min": 10,
+  "need_inr": 230
  },
  "env": {
   "NAMMA_REF": "round3/finale",

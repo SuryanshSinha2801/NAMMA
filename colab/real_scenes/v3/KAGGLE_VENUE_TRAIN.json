@@ -1,0 +1,25 @@
+{
+ "n": 1,
+ "backend": "kaggle",
+ "source": "prep",
+ "prep": "venue-dpvo",
+ "kernel": "namma-venue-train2",
+ "only_if_idle": true,
+ "places": "off",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "LONG": "1440",
+  "OBJECTS": "0",
+  "FAST_SPV": "77",
+  "VARIANTS": "[[\"full\", 28000, 4000000, \"fbg+dense+prior\"]]",
+  "MESH_CAMS": "40",
+  "MESH_VOXELS": "256"
+ },
+ "scene": "VENUE on the new camera positions (prep 'venue-dpvo', video 1's frames), on FREE Kaggle (16 Dec, owner: use the other Kaggle accounts): the owner's recipe (run 7: 1,440 px, colour grid on, dense start, room prior, 77 steps per training view), up to 4 M splats; the dry run shortens the schedules to what a T4 session holds. Then mesh and tour.",
+ "how": "Judge by the tour itself: the six spots against their filmed pictures, then held-out PSNR / LPIPS against the first venue model (16.1 dB)."
+}
