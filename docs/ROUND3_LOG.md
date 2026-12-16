@@ -3261,3 +3261,14 @@ Tour (preview, one stretch only): https://anasrazy1-namma-tour-3.static.hf.space
 - **Insurance:** video 1's camera solve also on free Kaggle, third account (run 49850846595, `KAGGLE_VENUE_V1.json`, kernel
   `namma-venue-v1`, prep `venue-dpvo-k`).
 
+### 16 Dec, 22:43 IST: video 2's cameras solved on free Kaggle (prep `venue-dpvo-v2`)
+
+- Run 49836308251 (first Kaggle account, T4), 83 min in all; the camera part 76 min (DPVO on the whole second video, then
+  sfm_prior: features 0.6, matching 17.9, rounds 11.1 min).
+- **898 frames of video 2 (05349 .. 09248), all placed; 97,324 points at 1.06 px; 0 jumps; 4 steps without movement (0.4 %);
+  largest step 7.8 x the median (the jump rule is 8 x); 3 frames without points.**
+- Refinement moved the frames 1.1 steps from DPVO's path (median; p90 2.0; max 17.5: drift the loop pairs took out), turned 0.9 degrees.
+- Pairs keeping 15+ matches at 4 px: 9,277 of 22,125 walk pairs, 2,398 of 5,255 loop pairs.
+- Its camera model is at `priors/venue-dpvo-v2/sparse` (prep-model run 49856281038), ready for the join.
+- Rented machine at 22:41: DPVO built ("Successfully installed dpvo"), 4,182 of about 15,150 frames of video 1 read.
+
