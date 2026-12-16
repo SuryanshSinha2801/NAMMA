@@ -158,8 +158,11 @@ const bar = $('nm-route'), rname = $('nm-rname'), rdist = $('nm-rdist'), rarr = 
 let R = null, arrived = null, lastPlan = 0, lastAt = null;
 // spoken turns (12 Dec): off until the visitor presses Voice; each instruction once, at most one every 2.5 s, the browser's own voice
 const rnext = $('nm-rnext'), rsay = $('nm-rsay'); let sayOn = store.get('nammaTurnVoice') === '1', sayKey = null, sayT = 0;
+// the device's own speech, with its best voice, in sentence-sized pieces; `done` once after the last piece
+function deviceSay(text, tag, rate = 1, done = null) { const sy = window.speechSynthesis; if (!sy) return false; const v = bestVoice(sy.getVoices(), tag), parts = sayParts(text);
+  try { sy.cancel(); parts.forEach((t, k) => { const u = new SpeechSynthesisUtterance(t); u.lang = v ? v.lang.replace('_', '-') : tag; if (v) u.voice = v; u.rate = rate; if (done && k === parts.length - 1) u.onend = done; sy.speak(u); }); } catch (e) {} return true; }
 function speakTurn(text) { const sy = window.speechSynthesis; if (!sayOn || !sy || !text) return true; if (Date.now() - sayT < 2500) return false; sayT = Date.now();   // false: too soon, try again
-  try { sy.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-IN'; u.rate = 1.05; sy.speak(u); } catch (e) {} return true; }
+  deviceSay(text, 'en-IN', 1.05); return true; }
 const sayUi = () => { rsay.classList.toggle('on', sayOn); rsay.setAttribute('aria-pressed', String(sayOn)); }; sayUi();
 rsay.onclick = (e) => { e.stopPropagation(); sayOn = !sayOn; store.set('nammaTurnVoice', sayOn ? '1' : '0'); sayUi(); sayT = 0; if (sayOn) speakTurn(rnext.textContent || 'Voice on'); else try { window.speechSynthesis.cancel(); } catch (x) {} };
 const ARRIVE = 1.0, BAND = 0.55;                                                           // metres: arrival distance, the band's width

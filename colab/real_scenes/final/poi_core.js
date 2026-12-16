@@ -328,6 +328,38 @@ export function fixGuide(f, k = 1) {
     `3. Start about ${back.toFixed(1)} m back, where the first walk passed.`,
     '4. Walk slowly around the spot for 20-40 s, at chest height, then waist height. Keep it in view.',
     '5. Send the clip with this spot.'].join('\n'); }
+// ---- what the tour says aloud (16 Dec) ----
+// A place's note without the "found by AI ..." remark: where a mark came from is for the search list and the admin, never for
+// the guided walk's voice, its caption or the assistant's answers.
+export const plainNote = (p) => String((p && p.note) || '').replace(/\s*(?:·\s*)?found by AI\b(?: in (?:\d+|one) (?:filmed )?views?)?(?:: check it)?\.?/gi, ' ').replace(/\s+/g, ' ').trim();
+export const guideText = (p) => { const n = plainNote(p), card = String(p.card || '').replace(/\s+/g, ' ').trim();
+  return p.category === 'help' && card ? card.slice(0, 320) : (/^(na|n\/a|-)?$/i.test(n) ? '' : n); };
+// A place's name as a person would say it. Only names read off signs or given by the AI find are touched: "EMERGENCY EXIT" is
+// "the emergency exit", "3 FLOOR" is "floor 3"; short codes (PSMB) stay. A name the admin typed is said as it is.
+export function spokenName(p) { let n = String(p.name || '').trim(); if (p.source !== 'ai') return n;
+  if (n === n.toUpperCase()) n = n.replace(/[A-Z]+/g, (w) => (/^(?:TO|OF|IN|ON|NO|THE|AND)$/.test(w) || (w.length > 3 && /[AEIOU]/.test(w)) ? w.toLowerCase() : w));
+  const f = n.match(/^(\d+) floor$/i); if (f) return 'floor ' + f[1];
+  if (/^[A-Z][a-z]/.test(n)) n = n[0].toLowerCase() + n.slice(1);
+  if (/^(?:no|do|please|keep|push|pull)\b.* /i.test(n)) return 'the sign “' + n + '”';
+  return /\d$/.test(n) || /^(?:the|a|an)\b/i.test(n) ? n : 'the ' + n; }
+// The sentence said at a stop: one opening for the first, one for the last, and the place's own one in between (so they vary, and
+// yet every sentence is known beforehand and can be recorded: voice_lines.mjs, v3/guide_voice.py).
+export function guideSay(p, at) { const n = spokenName(p), t = guideText(p), mid = ['Next, ', 'Here is ', 'Now, ', 'This is '][[...String(p.id)].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) % 4];
+  return ((at === 'first' ? 'First, ' : at === 'last' ? 'And finally, ' : mid) + n + '. ' + t).trim(); }
+export const isStop = (p) => !!(p && p.pos) && !/^using this tour$/i.test(p.name);
+// The best of the device's voices for a language: the natural online ones first, the old desktop ones last (Windows hands the page
+// "Microsoft David" before anything better). null when the device has none for that language.
+export function bestVoice(voices, tag) { const t = String(tag).toLowerCase(), p = t.split('-')[0]; let best = null, top = -1e9;
+  for (const v of voices || []) { const l = String(v.lang).replace('_', '-').toLowerCase(), n = String(v.name); if (l.split('-')[0] !== p) continue;
+    const s = (l === t ? 20 : 0) + (/natural|neural/i.test(n) ? 60 : /premium|enhanced|siri/i.test(n) ? 50 : /google/i.test(n) ? 40 : 0) + (/neerja/i.test(n) ? 10 : 0)
+      - (/^microsoft (?:david|zira|mark|hazel|george|susan|heera|ravi|hemant|kalpana)\b/i.test(n) ? 30 : 0) - (/espeak|compact/i.test(n) ? 50 : 0);
+    if (s > top) { top = s; best = v; } }
+  return best; }
+// Long text in pieces of whole sentences: Chrome's online voices fall silent about 15 s into one utterance.
+export function sayParts(text, max = 180) { const out = []; let cur = '';
+  for (const w of String(text || '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?।])\s+/).flatMap((s) => (s.length <= max ? [s] : s.match(new RegExp('.{1,' + max + '}(?:\\s|$)', 'g')) || [s]))) {
+    const s = w.trim(); if (!s) continue; if (cur && (cur + ' ' + s).length > max) { out.push(cur); cur = s; } else cur = cur ? cur + ' ' + s : s; }
+  if (cur) out.push(cur); return out; }
 export const fmtLen = (m) => (m < 1 ? Math.round(m * 100) + ' cm' : m.toFixed(2) + ' m');
 // search words of a place, as the object layer's `words`
 export const poiWords = (p) => [p.name, p.category, p.note, p.linkLabel].filter(Boolean).join(' ').toLowerCase();
