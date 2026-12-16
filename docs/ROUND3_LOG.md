@@ -2510,3 +2510,13 @@ not matter, full quality, check the video formats, no compromise".
 - For a second machine (owner asked for the settings): `RENT_VENUE_4K_AIC2.json` looks for a machine named `namma-long-venue4k`
   (queued: 49701086785); the chained `RENT_VENUE_4K_AIC.json` has `"yield_to": "namma-long-venue4k"`: if that machine is running when the
   1,440 px step ends, the first machine is destroyed instead of training 4K a second time.
+
+### 16 Dec, 08:17 IST: venue 4K training is past its dry run on a second machine (first measured 4K speed at venue size)
+- The owner launched `namma-long-venue4k` (RTX PRO 5000, 256 cores, Rs 113.50/h listed) at about 08:02 and topped up (wallet Rs 1,345,
+  both machines Rs 289/h). `RENT_VENUE_4K_AIC2.json` (49701086785) attached within a minute.
+- Cameras reused (2,180), full-size frames 2,180, trainer imports, colour grid, dense start loaded, held-out frames scored at 1,440 px.
+  **FIT: 4,000,000 splats, peak 9.9 GB of 48, 0.1419 s/step: all 146,916 steps in about 5.8 h, nothing shortened.**
+  Whole 4K frames cost 2.3x the time per step of 1,440 px frames (0.0619 s) and 1.5x the memory, at the same splat count.
+- This run will outlast its first GitHub job (limit 340 min, about 13:33): the first real use of the hand-over (`carry`). To watch then:
+  the sweeper's new idle rule destroys a machine after 45 min with no active rent.yml run, so a failed hand-over must be repaired within
+  that time.
