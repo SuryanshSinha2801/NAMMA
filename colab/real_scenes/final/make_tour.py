@@ -882,6 +882,116 @@ def wall_shapes(Q, a, lo, hi, h, path=None, res=0.05, known=None, eps=0.06):
     return out
 
 
+def _loops(mask):
+    """The borders of a cell mask as closed loops of grid corners [(i, j), ...], the mask on the left of the way round."""
+    pad = np.pad(mask, 1); nxt = {}
+    for i, j in zip(*np.nonzero(mask)):
+        for (di, dj), e in (((-1, 0), ((i, j + 1), (i, j))), ((1, 0), ((i + 1, j), (i + 1, j + 1))), ((0, -1), ((i, j), (i + 1, j))), ((0, 1), ((i + 1, j + 1), (i, j + 1)))):
+            if not pad[i + 1 + di, j + 1 + dj]: nxt.setdefault(e[0], []).append(e[1])
+    out = []
+    while nxt:
+        p0 = next(iter(nxt)); loop, p = [p0], p0
+        while True:
+            q = nxt[p].pop()
+            if not nxt[p]: nxt.pop(p)
+            p = q
+            if p == p0 or p not in nxt: break
+            loop.append(p)
+        out.append(loop)
+    return out
+
+
+def square_up(L, th=0.0, tol=15.0, eps=0.12, join=0.2, short=0.6):
+    """A closed outline [[x, z], ...] made of straight walls (16 Dec, owner: "the wall in map is not straight even"). The outline
+    is thinned to its corners (Douglas-Peucker, `eps` m); every side within `tol` degrees of one of the two wall directions (`th`
+    radians and across it) becomes exactly that direction, at the mean position of what it replaces; neighbouring sides on the same
+    line (within `join` m) become one; corners are where two such lines cross; a slanted piece under `short` m between two straight
+    sides is a worn corner and goes. A side that follows neither direction (a round wall, a slanted one) keeps its own points. -> (m, 2) array, closed by its first point being repeated implicitly."""
+    c, s_ = np.cos(th), np.sin(th); Rm = np.array([[c, s_], [-s_, c]]); P = np.asarray(L, float) @ Rm.T
+    S = _simplify(np.r_[P, P[:1]], eps)[:-1]
+    if len(S) < 3: return np.asarray(L, float)
+    t = np.tan(np.radians(tol)); E = []                                                    # sides: [kind, line, length, end point]
+    for a, b in zip(S, np.roll(S, -1, 0)):
+        d = b - a; k = 0 if abs(d[1]) <= t * abs(d[0]) else 1 if abs(d[0]) <= t * abs(d[1]) else 2    # 0: along u (v fixed), 1: along v (u fixed), 2: free
+        E.append([k, float((a[1] + b[1]) / 2 if k == 0 else (a[0] + b[0]) / 2 if k == 1 else 0.0), float(np.hypot(*d)), b.copy()])
+    merged = True
+    while merged and len(E) > 2:
+        merged = False
+        for i in range(len(E)):
+            j = (i + 1) % len(E); a, b = E[i], E[j]
+            if a[0] == b[0] != 2 and abs(a[1] - b[1]) < join:                              # neighbours on one line are one wall
+                w = a[2] + b[2]; a[1] = (a[1] * a[2] + b[1] * b[2]) / max(w, 1e-9); a[2] = w; a[3] = b[3]; E.pop(j); merged = True; break
+            if b[0] == 2 and b[2] < short and a[0] != 2 and E[(j + 1) % len(E)][0] != 2 and len(E) > 3:   # a short slanted piece between two straight
+                a[3] = (a[3] + b[3]) / 2; E.pop(j); merged = True; break                    # walls is a rounded corner: the walls meet
+    out = []
+    for i in range(len(E)):
+        a, b = E[i], E[(i + 1) % len(E)]; q = a[3]
+        if a[0] == 0 and b[0] == 1: out.append([b[1], a[1]])
+        elif a[0] == 1 and b[0] == 0: out.append([a[1], b[1]])
+        elif a[0] == 0 and b[0] == 0: out += [[q[0], a[1]], [q[0], b[1]]]                    # a step between two parallel walls
+        elif a[0] == 1 and b[0] == 1: out += [[a[1], q[1]], [b[1], q[1]]]
+        elif a[0] == 0: out.append([q[0], a[1]])
+        elif b[0] == 0: out.append([q[0], b[1]])
+        elif a[0] == 1: out.append([a[1], q[1]])
+        elif b[0] == 1: out.append([b[1], q[1]])
+        else: out.append([q[0], q[1]])
+    out = np.array(out, float); keep = np.hypot(*(out - np.roll(out, 1, 0)).T) > 1e-6
+    return (out[keep] if keep.sum() >= 3 else out) @ Rm
+
+
+def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
+    """Where a visitor can be, and its border as the walls of the tour (16 Dec, owner: "collision detection itself is bad ... i am
+    going inside wall"). Measured in the published hall tour, in the viewer's own collision: from the start a body could reach
+    213 m2 outside the room, through gaps between pieces of wall and through every side the plan called "open", which had no
+    collision at all. Walls found piece by piece always leave gaps; here the border is closed by how it is made:
+      the area   floor that was filmed (splats within 20 cm of floor level) or walked (within 0.6 m of the walk), not under
+                 anything that fills the height from knee to above head, and joined to the walk without crossing such a thing;
+      inside it  a gap of under 0.06 m2 is floor (missing splats); a larger one is a wall or column when a quarter of it is filled
+                 floor to ceiling, else furniture, which is left to the room mesh;
+      the border of the area and of the walls and columns inside it, made straight (square_up); each side is a `wall` where
+                 something tall stands within 35 cm of it, else `open`: the filmed floor just ends there (drawn dashed).
+    Every side, wall or open, is solid for the walker: nobody walks where nothing was filmed. Needs the walk.
+    -> dict(polys=[(n, 2) arrays], solid=[[bool per side]], area_m2) or None."""
+    from scipy import ndimage
+    Q, a, lo, hi = np.asarray(Q, float), np.asarray(a, float), np.asarray(lo, float), np.asarray(hi, float)
+    path = np.zeros((0, 3)) if path is None else np.asarray(path, float).reshape(-1, 3)
+    ok = (a > 0.2) & np.all((Q[:, [0, 2]] >= lo[[0, 2]]) & (Q[:, [0, 2]] <= hi[[0, 2]]), 1); P = Q[ok]
+    if len(P) < 200 or len(path) < 2: return None
+    r = lambda m: max(1, int(round(m / res))); pd = r(0.3) + 2
+    ys = np.linspace(0.3, min(0.9 * h, 2.6), 9); u0 = lo[[0, 2]] - pd * res; shape = tuple(((hi[[0, 2]] - lo[[0, 2]]) / res).astype(int) + 2 * pd + 1)
+    ij = ((P[:, [0, 2]] - u0) / res).astype(int); inb = np.all((ij >= 0) & (ij < shape), 1); ij = ij[inb]; y = P[inb, 1]
+    occ = lambda m: np.bincount(ij[m, 0] * shape[1] + ij[m, 1], minlength=shape[0] * shape[1]).reshape(shape) > 0
+    sl = [ndimage.binary_dilation(occ((y > y0) & (y < y1))) for y0, y1 in zip(ys[:-1], ys[1:])]
+    foot = ndimage.binary_closing(occ((y > ys[0]) & (y < ys[-1])), np.ones((3, 3), bool))
+    pj = ((path[:, [0, 2]] - u0) / res).astype(int); pj = pj[np.all((pj >= 0) & (pj < shape), 1)]; pc = np.zeros(shape, bool); pc[pj[:, 0], pj[:, 1]] = True
+    if not pc.any(): return None
+    wall = (np.sum(sl, 0) >= 5) & (sl[-1] | sl[-2]) & foot & ~ndimage.binary_dilation(pc, iterations=r(0.25))
+    wall = ndimage.binary_closing(wall, np.ones((3, 3), bool))
+    def joined(m):                                                                         # the part of a mask the walk is in
+        lf, _ = ndimage.label(m); ids = np.unique(lf[pc & m]); return np.isin(lf, ids[ids > 0])
+    W = joined((ndimage.binary_closing(occ(np.abs(y) < 0.2), iterations=r(0.15)) | ndimage.binary_dilation(pc, iterations=r(0.6))) & ~wall)
+    if W.sum() * res * res < 1.5: return None
+    W = ndimage.binary_closing(W, iterations=r(0.1)) & ~wall                               # the frayed edge of the filmed floor
+    W = joined(ndimage.binary_opening(W, iterations=r(0.1)) | (ndimage.binary_dilation(pc, iterations=r(0.3)) & ~wall))   # no slivers a body does not fit in
+    out_, _ = ndimage.label(~W); edge = np.unique(np.r_[out_[0], out_[-1], out_[:, 0], out_[:, -1]]); S = W.copy()
+    for k, sl_ in enumerate(ndimage.find_objects(out_), 1):
+        if k in edge or sl_ is None: continue
+        m = out_[sl_] == k; tall = wall[sl_][m].sum()
+        if m.sum() * res * res < 0.06 or tall < 0.25 * m.sum(): S[sl_] |= m                  # a pinhole, or furniture: not a wall
+    tallnear = ndimage.binary_dilation(wall, iterations=r(0.35)); th = np.radians(yaw); polys, solid = [], []
+    for loop in _loops(S):
+        if len(loop) < 16: continue                                                        # under 0.8 m of border
+        Pm = square_up(np.array(loop, float) * res + u0, th)
+        if len(Pm) < 3: continue
+        flags = []
+        for p_, q_ in zip(Pm, np.roll(Pm, -1, 0)):
+            k_ = max(2, int(np.hypot(*(q_ - p_)) / 0.1) + 1); pts = ((p_ + np.linspace(0, 1, k_)[:, None] * (q_ - p_) - u0) / res).astype(int)
+            pts = pts[np.all((pts >= 0) & (pts < shape), 1)]; flags.append(bool(len(pts) and tallnear[pts[:, 0], pts[:, 1]].mean() >= 0.4))
+        polys.append(Pm); solid.append(flags)
+    if not polys: return None
+    return dict(polys=polys, solid=solid, area_m2=round(float(W.sum() * res * res), 1))
+
+
 def walk_track(cam, eye=1.35, win=31):
     """Every filmed camera position as the walk of the tour, room metres (n, 3), for plan.json `walk`. x and z are the cameras' own;
     the height is `eye` above the floor the person stood on, read from the camera heights over about 30 frames (their median, so a
@@ -957,16 +1067,31 @@ def floorplan(run, tour, M=None):
     else:
         b4 = [[lo[0], lo[2]], [hi[0], lo[2]], [hi[0], hi[2]], [lo[0], hi[2]]]
         wc = dict(walls=[[round(float(v), 3) for v in b4[k] + b4[(k + 1) % 4]] for k in range(4)], open=[], outline=[[round(float(v), 3) for v in q] for q in b4], yaw=0.0, source='box')
-    # walls of any shape (wall_shapes), counted over the splats' extent; each polygon's edges are walls for the plans, the collision
-    # and the routes, which all read `walls` as line pieces
-    try:
+    # 16 Dec: the walls are the border of where a visitor can be (walk_area): closed by how it is made, and straight. TOUR_WALLS=cells:
+    # the outline fit above and the free shapes below, as until the morning of 16 Dec (walls piece by piece; they left gaps).
+    area = None
+    if os.environ.get('TOUR_WALLS', 'area') == 'area':
+        try:
+            Qx, ax = splat_cloud(v, M, s); area = walk_area(Qx, ax, lo, hi, h, _walk(tour), yaw=float(wc.get('yaw', 0.0))); del Qx, ax
+        except Exception as e: print('walk area skipped:', type(e).__name__, str(e)[:160], flush=True)
+    if area:
+        seg = lambda p_, q_: [round(float(p_[0]), 3), round(float(p_[1]), 3), round(float(q_[0]), 3), round(float(q_[1]), 3)]
+        sides = [(seg(p_, q_), f) for Pm, fl in zip(area['polys'], area['solid']) for p_, q_, f in zip(Pm, np.roll(Pm, -1, 0), fl) if np.hypot(*(q_ - p_)) >= 0.05]
+        big = max(area['polys'], key=lambda Pm: float(np.ptp(Pm, 0).prod()))
+        wc.update(walls=[sg for sg, f in sides if f], open=[sg for sg, f in sides if not f], bound=[sg for sg, _ in sides], shapes=[],
+                  outline=[[round(float(x), 3), round(float(z), 3)] for x, z in big], source='area', area_m2=area['area_m2'])
+        wc['own'] = len(wc['walls'])
+        print(f"floor plan: the visitor's area {area['area_m2']} m2, border of {len(sides)} straight sides in {len(area['polys'])} loops: "
+              f"{sum(np.hypot(sg[2] - sg[0], sg[3] - sg[1]) for sg, f in sides if f):.1f} m wall, {sum(np.hypot(sg[2] - sg[0], sg[3] - sg[1]) for sg, f in sides if not f):.1f} m where the filmed floor ends", flush=True)
+    else:
+      try:
         Qx, ax = splat_cloud(v, M, s); own = [list(w_) for w_ in wc['walls']] if wc.get('source') != 'box' else []
         shapes = wall_shapes(Qx, ax, lo, hi, h, _walk(tour), known=own); del Qx, ax
         if wc.get('source') == 'box' and shapes: wc.update(walls=[], open=wc['walls'], source='box+shapes')   # a box drawn for want of walls: its sides are not walls
         edges = [[p[0], p[1], q[0], q[1]] for sh in shapes for p, q in zip(sh, sh[1:] + sh[:1]) if np.hypot(q[0] - p[0], q[1] - p[1]) >= 0.08]
         wc['own'] = len(wc['walls']); wc['shapes'] = shapes; wc['walls'] = list(wc['walls']) + edges   # `own`: the first so many are the outline's own lines
         print(f"floor plan: {len(shapes)} walls of free shape, {sum(np.hypot(e[2] - e[0], e[3] - e[1]) for e in edges):.1f} m of border in {len(edges)} pieces", flush=True)
-    except Exception as e: print('walls of free shape skipped:', type(e).__name__, str(e)[:160], flush=True)
+      except Exception as e: print('walls of free shape skipped:', type(e).__name__, str(e)[:160], flush=True)
     img = img[ii, jj] * fill[..., None]
     # walls: opacity-weighted density between knee and head height (vertical surfaces stack up there)
     w = inside & (Q[:, 1] > 0.15 * h) & (Q[:, 1] < 0.85 * h) & (a > 0.3)
@@ -1262,7 +1387,7 @@ def collision(run, tour, faces=int(os.environ.get('TOUR_COLLISION_FACES', 80000)
         if m is not None: parts.append(m)
     else:
         parts, rep = collide.assemble(lo, hi, wj, m, ng.camera_path(tour), float((wj or {}).get('height', max(2.5, float(hi[1])))),
-                                      lambda *a: print(*a, flush=True), collide.mirrors_of(tour))
+                                      lambda *a: print(*a, flush=True), collide.mirrors_of(tour), bound=(wj or {}).get('bound'))
         if carved is not None: rep.update(source='carve' if carved.get('ok') else 'mesh', carve=carved)
         json.dump(rep, open(f'{tour}/collision.json', 'w'), indent=1)
     if parts:

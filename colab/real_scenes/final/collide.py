@@ -29,6 +29,7 @@ TUBE = 0.35                   # half-width of the tunnel kept free along the fil
 DOOR = 0.90                   # width of the opening cut into a wall box where the walk crosses it
 EYE = 1.35                    # camera height above the floor (make_tour.plan's scale)
 THICK = 0.12                  # wall box thickness
+BOUND_THICK = 0.24            # the border of the visitor's area: thicker, it is the only thing between the walker and the outside
 
 
 # ---- pieces of a mesh
@@ -178,7 +179,7 @@ def sample(mesh_tri, step=0.08):
 
 
 # ---- the collision of a tour
-def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None):
+def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None, bound=None):
     """lo, hi: room box; walls: dict(walls=[[x0, z0, x1, z1]], open=[...], outline=...) or None; mesh: trimesh of the room
     (tour metres, cut to the box) or None; path: filmed camera positions (n, 3); mirrors: the admin's marked mirrors (pois.json
     `mirrors`: corners + inside, tour metres) or None: each one's glass is a solid box down to the floor and the room mesh seen only
@@ -204,7 +205,11 @@ def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None):
     import trimesh
     for m in mir:                                                                          # the glass: solid, down to the floor
         gv, gf = mirror.glass_box(m, floor=float(min(lo[1], 0.0))); parts.append(trimesh.Trimesh(gv, gf, process=False)); rep['mirrors'] += 1
-    if walls:
+    if bound:                                                                              # 16 Dec: the border of where a visitor can be (make_tour.walk_area),
+        segs = [list(map(float, s)) for s in bound if np.hypot(s[2] - s[0], s[3] - s[1]) >= 0.05]   # every side solid, wall or end of the filmed floor: closed by
+        parts += [wall_box(s, height, BOUND_THICK) for s in segs]                               # how it is made, so no gap to walk out through
+        rep.update(rule='area', walls_plan=len(segs), bound_m=round(float(sum(np.hypot(s[2] - s[0], s[3] - s[1]) for s in segs)), 2))
+    elif walls:
         segs = [list(map(float, s)) for s in walls.get('walls', [])]; rep['walls_plan'] = len(segs)
         rep['open_freed_m'] = round(float(sum(np.hypot(s[2] - s[0], s[3] - s[1]) for s in walls.get('open', []))), 2)
         for s in segs:
@@ -216,7 +221,7 @@ def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None):
             k = float(sum(np.hypot(p[2] - p[0], p[3] - p[1]) for p in kept)); rep['walls_boxed_m'] += k; rep['walls_by_mesh_m'] += max(0.0, L - k)
             parts += [wall_box(p, height) for p in kept if np.hypot(p[2] - p[0], p[3] - p[1]) >= 0.05]
         rep['walls_boxed_m'], rep['walls_by_mesh_m'] = round(rep['walls_boxed_m'], 2), round(rep['walls_by_mesh_m'], 2)
-    say('collision (seen means solid):', json.dumps(rep))
+    say('collision (the border of the visitor\'s area is solid):' if bound else 'collision (seen means solid):', json.dumps(rep))
     return parts, rep
 
 

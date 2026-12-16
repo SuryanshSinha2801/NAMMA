@@ -184,3 +184,65 @@ def test_what_is_seen_through_a_window_is_not_a_wall_of_the_place():
     sh = make_tour.wall_shapes(Q, a, lo, hi, 3.0, walk); zc = [(np.min(s, 0)[1] + np.max(s, 0)[1]) / 2 for s in sh]
     assert any(abs(z - 4.05) < 0.3 for z in zc) and not any(z > 7 for z in zc), zc
     assert any(np.max(s, 0)[1] > 7 for s in make_tour.wall_shapes(Q, a, lo, hi, 3.0))   # with no walk to go by, nothing is ruled out
+
+
+# ---- the border of where a visitor can be (16 Dec: closed by how it is made, and straight) ----
+def _l_room():
+    """An L of floor: 8 x 4 m with a 4 x 4 m arm, turned by 7 degrees; walls on every side but one (the arm's far end is not
+    filmed: the floor just stops), a column in the middle, a low table. -> (Q, a, lo, hi, walk, turn)"""
+    pts = []
+    for x in np.arange(0, 8, 0.04):
+        for z in np.arange(0, 4, 0.04): pts.append((x, 0.0, z))
+    for x in np.arange(4, 8, 0.04):
+        for z in np.arange(4, 8, 0.04): pts.append((x, 0.0, z))
+    def wall(x0, z0, x1, z1):
+        n = int(np.hypot(x1 - x0, z1 - z0) / 0.03) + 1
+        for t in np.linspace(0, 1, n):
+            for y in np.arange(0.05, 3.0, 0.1):
+                for d in (-0.03, 0.03): pts.append((x0 + t * (x1 - x0) + d * (z1 - z0 != 0), y, z0 + t * (z1 - z0) + d * (x1 - x0 != 0)))
+    wall(0, 0, 8, 0); wall(0, 0, 0, 4); wall(0, 4, 4, 4); wall(4, 4, 4, 8); wall(8, 0, 8, 8)     # z = 8, x 4..8: open
+    _column(pts, 2.0, 1.8, 2.4, 2.2, 3.0); _column(pts, 5.5, 1.5, 6.5, 2.1, 0.75)           # a column; a table
+    Q = np.array(pts); th = np.radians(7.0); R = np.array([[np.cos(th), -np.sin(th)], [np.sin(th), np.cos(th)]])
+    walk = np.array([[x, 1.35, 1.0] for x in np.arange(0.8, 7.0, 0.1)] + [[7.0, 1.35, z] for z in np.arange(1.0, 7.0, 0.1)])
+    for A in (Q, walk): A[:, [0, 2]] = A[:, [0, 2]] @ R.T
+    lo = np.r_[Q[:, 0].min() - 1, 0, Q[:, 2].min() - 1]; hi = np.r_[Q[:, 0].max() + 1, 3.15, Q[:, 2].max() + 1]
+    return Q, np.ones(len(Q)), lo, hi, walk, 7.0
+
+
+def test_the_border_of_the_visitors_area_is_closed_and_straight():
+    Q, a, lo, hi, walk, yaw = _l_room()
+    A = make_tour.walk_area(Q, a, lo, hi, 3.0, walk, yaw=yaw)
+    assert A and 44 < A['area_m2'] < 49, A and A['area_m2']                               # 48 m2 of floor less the column and the table
+    outer = max(A['polys'], key=lambda P: np.ptp(P, 0).prod()); fl = A['solid'][[id(P) for P in A['polys']].index(id(outer))]
+    assert 6 <= len(outer) <= 10, len(outer)                                               # an L has six corners (a step or two more is fine)
+    d = np.roll(outer, -1, 0) - outer; ang = (np.degrees(np.arctan2(d[:, 1], d[:, 0])) - yaw) % 90
+    assert np.all(np.minimum(ang, 90 - ang) < 0.5), ang                                    # every side runs along the walls' two directions
+    L = np.hypot(d[:, 0], d[:, 1]); assert 30 < L.sum() < 34                               # 32 m round the L
+    openL = L[~np.array(fl)].sum(); assert 3.0 < openL < 5.0, (openL, fl)                  # only the unfilmed end, 4 m, is "open"
+    assert any(0.2 < np.ptp(P, 0).max() < 0.9 for P in A['polys'] if P is not outer)       # the column is a wall of its own
+    assert len(A['polys']) == 2                                                            # the table is furniture, not a wall
+
+
+def test_nobody_gets_out_through_the_collision():
+    import collide
+    from scipy import ndimage
+    Q, a, lo, hi, walk, yaw = _l_room(); A = make_tour.walk_area(Q, a, lo, hi, 3.0, walk, yaw=yaw)
+    bound = [[*p, *q] for P in A['polys'] for p, q in zip(P.tolist(), np.roll(P, -1, 0).tolist())]
+    parts, rep = collide.assemble(lo, hi, None, None, walk, 3.0, lambda *x: None, bound=bound)
+    assert rep['rule'] == 'area' and 30 < rep['bound_m'] < 36
+    import trimesh
+    occ, o, cell = collide.occupancy(np.asarray(trimesh.util.concatenate(parts).triangles, float), lo, hi)
+    y0, y1 = int((0.3 - o[1]) / cell), int((1.6 - o[1]) / cell); free = ~occ[:, :, y0:y1].any(2)   # [nz, nx]: nothing at body height
+    free = ndimage.binary_erosion(free, iterations=2)                                      # a body 10 cm thin
+    lab, _ = ndimage.label(free); s = lab[int((walk[0, 2] - o[2]) / cell), int((walk[0, 0] - o[0]) / cell)]; assert s > 0
+    reach = (lab == s).sum() * cell * cell
+    assert 35 < reach < 49, reach                                                          # the room, and nothing but the room
+    assert not (lab == s)[0].any() and not (lab == s)[:, 0].any() and not (lab == s)[-1].any() and not (lab == s)[:, -1].any()
+    assert collide.walk_test(np.asarray(trimesh.util.concatenate(parts).triangles, float), lo, hi, walk)['blocked'] == 0   # and the walk itself is free
+
+
+def test_square_up_keeps_a_round_wall_round():
+    t = np.radians(np.arange(0, 360, 5)); ring = np.c_[3 + 2 * np.cos(t), 3 + 2 * np.sin(t)]
+    out = make_tour.square_up(ring); assert len(out) >= 10 and np.abs(np.hypot(*(out - 3).T) - 2).max() < 0.5
+    box = np.array([[0, 0], [2, 0.03], [4, 0], [4.02, 3], [0, 3.02]])                      # a wobbly rectangle
+    sq = make_tour.square_up(box); assert len(sq) == 4 and np.allclose(np.sort(np.round(sq, 1), 0), [[0, 0], [0, 0], [4, 3], [4, 3]], atol=0.06)
