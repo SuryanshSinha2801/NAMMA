@@ -11,6 +11,7 @@ permissions:
   actions: write        # reads the rented runs; starts a new watcher for a job that lost its own
 jobs:
   sweep:
+    if: github.repository == 'RazyAnas/NAMMA'   # the machines, keys and rented jobs are that repo's; a second sweeper elsewhere would race it
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:

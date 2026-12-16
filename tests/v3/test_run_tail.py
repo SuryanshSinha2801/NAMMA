@@ -91,7 +91,7 @@ def run_tail(tmp, variants, train_s, mode='ok', dt=0.01, deadline_h=None, mesh_s
     pushed = []; T0 = time.time()
     clk = budget.Clock(T0, deadline_h=deadline_h or 11.25, path=f'{O}/budget.json')
     ns = dict(glob=glob, json=json, os=os, shutil=shutil, subprocess=subprocess, sys=sys, time=time, budget=budget, T0=T0, W=W, O=O, D=f'{W}/data',
-              EX=ex, F=fake, PP='', DEPTH='', SPS={}, NGPU=ngpu, VARIANTS=variants, CLK=clk, MESH=True, SOURCE='test', rep=dict(registered=8, frames=8),
+              EX=ex, F=fake, PP='', DEPTH='', SPS={}, NGPU=ngpu, VARIANTS=variants, FASTP=None, DFULL=f'{W}/data_full', CLK=clk, MESH=True, SOURCE='test', rep=dict(registered=8, frames=8),
               TRAIN_END=time.time() + train_s, push=lambda p, name: pushed.append(name),
               say=lambda *a: print('[run]', *a, flush=True),
               sh=lambda c, check=False: subprocess.call(c, shell=True, executable='/bin/bash'))
