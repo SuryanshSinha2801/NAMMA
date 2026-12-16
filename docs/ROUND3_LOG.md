@@ -3074,3 +3074,46 @@ more details maybe that is causing the problem".
 - New tools kept: `venue-poses.yml` (jump check of any stored prep), `sfm_seq.py` + `RESOLVE=1`, `aic-save.yml`, `aic-free.yml`,
   `sfm-seq-smoke.yml`.
 
+
+### 16 Dec, 15:20 to 17:40 IST (forked session): collision for a place that is not on one level (the venue's tiers)
+- **Why.** The venue's 1,440 px tour (run 20261216-0458, first copy `...89859525...`) failed its walk test: 60 blocked on the filmed
+  walk, 5 of 15 routes none. A dry run of the 16 Dec collision on it was worse (162 blocked; it fell back to the old rule).
+- **What the model shows** (dry run, 5 cm voxel counts saved as an artifact, `walls-try`): a hall of tiers. Side sections show
+  each row of seats higher than the one before; the floor read under the cameras rises 0.88 m from the front to the last
+  walked row. Everything was measured from y = 0, so the back rows' floor was "a thing at body height": 1,341 of 2,180 walk points
+  were "over a counter" and moved, and 99 steps of 1.5 to 8.6 m between frames (blur gaps, the second video) were joined by
+  straight lines through the seats.
+- **Code** (`make_tour.py`, `collide.py`, `navgrid.py`; flat places take the old path: hall dry run 0 blocked / 0 tight as before):
+  - `plan.json` keeps the raw camera positions (`walk_raw`, written by `respot` and `plan`).
+  - `floor_levels`: under each camera the lowest well-filled 15 cm layer at least 0.5 m below the phone; readings 20 cm off
+    their 15 neighbours dropped; per cell the 40th percentile within 0.7 m; no pit or bump over 15 cm in 1.5 m; smoothed to a
+    ramp. None when fewer than 5 % of cameras stand 25 cm off y = 0.
+  - `walk_area(floor=)`: all heights from the floor under the cell; the wall test's eight slices fit each cell's headroom;
+    a walk point is "over a thing" only when over it; things keep a true 0.22 m (Euclidean) from the walk and its lines, in
+    the shape of their own cells, with `base` and heights from y = 0; a column the walk goes round is a thing, not wall boxes.
+  - `collide.ground`: the floor as one sheet facing up (18,452 faces on the venue); `assemble(floor=)`; `shape(base)`.
+  - `collide.jump` / `navgrid.dense`: with 200 or more positions, two more than 3 usual steps apart (0.6 m at least) are not joined.
+  - **A hall of tiers has a thinner walker**, `walls.json body` = 0.12 m radius (0.25 elsewhere): the rows are 0.70 m apart
+    (measured: periodicity of the seats across the rows), each about 0.45 m deep. With 0.25 the walked rows were cut away
+    entirely (tour_c1); with 0.15 the walker rubbed along the seats at a tenth of its speed (tour_c3, keyboard in the viewer).
+    The page's capsule, the walk test and the route grid read it.
+  - Route grid for the thin walker: a cell beside the walk is freed only when nothing stands within 10 cm; the walk test
+    judges a route cell within 15 cm of the filmed walk at the walk. Collision map and reach test measure from the floor.
+  - Tests: a made-up hall of six tiers with two rows of seats, a flat place gives no levels, far-apart positions. 216 passed.
+- **Copies of the venue tour** (Space `anasrazy1/namma-tour-3`; nothing earlier changed):
+  | copy | folder | walker | build walk test | in the viewer (5 cm, the viewer's own capsule) |
+  |---|---|---|---|---|
+  | first (main session) | `...89859525cd7a33c6f303` | 0.5 m | 60 blocked, 14 tight, 5 routes none | not measured |
+  | tour_c1 | `...742290a727f37d3d9367` | 0.5 m | 1 blocked, 14 tight | 52.0 m2 reachable, 0 outside, 0 in things; walked rows of seats cut away |
+  | tour_c2 | `...4f5f4b2f162b903db887` | 0.3 m | 1 blocked on the walk, 42 on routes | 43.4 m2, 0 outside, 0 in things; rows stand |
+  | tour_c3 | `...f0ea561bbb9b8b4a3599` | 0.3 m | ok: 0 blocked, 0 tight, 15 routes | 43.6 m2, 0 outside, 0 in things; between two rows 0.54 m in 2.5 s (rubbing) |
+  Keyboard in the viewer (tour_c1): down the tiers, up onto the stage (0.24 m), the camera height follows the floor.
+- **Not from this work:** every copy fails one page check, "spot 5: the view does not show its photo (match 0.59 < 0.6)", with
+  the same number each time. Not looked into.
+- **Doubt, not acted on: the venue's metre scale.** The phone reads a median 0.87 m above the tier floors (1.35 assumed; the hall
+  reads 1.30 by the same measure), rows are 0.70 m apart (real halls 0.85 to 1.0), seat tops 0.65 m above their tread, 1.6 m of
+  headroom at the last row: all say the model is about 1.3 to 1.5 times too small (the scale puts the median camera 1.35 m
+  above y = 0, the front floor, while most cameras stood on tiers). A count of seats in a row from the top view (about 9 in
+  4.7 m) says the scale is right. If it is too small the ruler, room size and eye height are off with it.
+- **For the 4K venue tour:** its job builds with older code; a re-page with `floorplan`, `collision`, `head` (as PUBLISH.json
+  now does for `tour_c4`) gives it these walls and this collision as a new copy.
