@@ -3280,3 +3280,17 @@ Tour (preview, one stretch only): https://anasrazy1-namma-tour-3.static.hf.space
 - Its camera model is at `priors/venue-dpvo-v2/sparse` (prep-model run 49856281038), ready for the join.
 - Rented machine at 22:41: DPVO built ("Successfully installed dpvo"), 4,182 of about 15,150 frames of video 1 read.
 
+### 16 Dec, 23:43 IST: video 1's cameras solved on the rented machine (prep `venue-dpvo`); training and the join started
+
+- Rent run 49850976915 (RTX 4090, 80 min, about Rs 85): DPVO on the whole first video (15,154 poses in 8.3 min at 30 fps,
+  0 jumps), then sfm_prior on its 1,298 picked frames (features 0.9, matching 17.8, rounds 19.4 min).
+- **1,298 of 1,298 frames placed; 150,456 points at 1.04 px; 0 jumps; 8 steps without movement (0.6 %); largest step 7.4 x the
+  median; 9 frames without points.** Moved 0.54 steps from DPVO's path (median; max 2.6), turned 0.9 degrees.
+- Pairs keeping 15+ matches at 4 px: 10,226 of 32,125 walk pairs, 3,065 of 10,381 loop pairs.
+- Video 2 a second time (second Kaggle account, prep `venue-dpvo-v2b`): 898 of 898, 97,362 points (first copy 97,324): the same.
+- Camera models for the join: `priors/venue-dpvo/sparse` and `priors/venue-dpvo-v2/sparse`.
+- The owner topped the wallet up (Rs 312.91 at 23:46), so the chained paid training passed its wallet check: rent run 49868872188
+  (`RENT_VENUE_DPVO_1440.json`, run 7's recipe, 1,440 px, up to 4 M splats) on the machine since about 23:45.
+- Free, beside it: the same training on Kaggle's second account (run 49869517490, `KAGGLE_VENUE_TRAIN.json`), and the join of
+  the two videos on the fourth account (run 49869524992, `KAGGLE_VENUE_JOIN.json`, prep `venue-joint`).
+
