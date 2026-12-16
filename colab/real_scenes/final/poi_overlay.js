@@ -52,7 +52,7 @@ function drawPins() { const seen = new Set();
   pois.forEach((p) => { seen.add(p.id); let b = pinEl.get(p.id);
     if (!b) { b = document.createElement('button'); b.className = 'nm-pin'; b.innerHTML = '<span></span><i></i>'; pinsEl.appendChild(b); pinEl.set(p.id, b);
       b.onclick = (e) => { e.stopPropagation(); if (admin && panel) panel.edit(p.id); else if (p.category === 'help') openCard(p); else routeTo(p.id); }; }
-    b.firstChild.textContent = p.name; b.title = p.category === 'help' ? (p.name + ' — tap for help') : (p.note || p.name); b.classList.toggle('ai', p.source === 'ai'); b.classList.toggle('help', p.category === 'help'); });
+    b.firstChild.textContent = p.name; b.title = p.category === 'help' ? (p.name + ' — tap for help') : (plainNote(p) || p.name); b.classList.toggle('ai', p.source === 'ai'); b.classList.toggle('help', p.category === 'help'); });
   pinEl.forEach((b, id) => { if (!seen.has(id)) { b.remove(); pinEl.delete(id); } }); pinFresh(); }
 // 16 Dec (owner: "its lagging on phone even in fast"): measured on the hall tour at phone size, this function took 3.0-3.6 ms of
 // every frame on a laptop, four times the 3D engine's own 0.7 ms: each pin's size was read (offsetWidth) right after the pin
@@ -288,7 +288,7 @@ async function aiFind(text) { text = String(text || '').trim(); if (!text || !ai
 if (aiMeta && aiMeta.count) more = (s) => (s.length >= 3 && !parseSpatial(s) ? [{ ai: s, label: 'Find “' + esc(s) + '” with AI', size: aiEmbed ? 'looks through the filmed frames' : 'first use downloads a 65 MB model, then looks through the filmed frames', words: '' }] : []);
 // places the find agent marked on Kaggle (pois_ai.json): part of the tour unless the admin removed or re-placed them
 { const a = await getJson('./pois_ai.json'); ((a && a.pois) || []).forEach((p) => { if (p && p.id && Array.isArray(p.pos) && !byIdEarly(p.id) && !removed.includes(p.id))
-    { const poi = makePoi({ id: p.id, name: p.name, pos: p.pos, source: 'ai', category: 'other', thumb: p.thumb, confidence: p.confidence === 'high' ? 0.9 : p.confidence === 'medium' ? 0.7 : 0.4,
+    { const poi = makePoi({ id: p.id, name: p.name, pos: p.pos, source: 'ai', category: 'other', thumb: p.thumb, stand: p.stand, confidence: p.confidence === 'high' ? 0.9 : p.confidence === 'medium' ? 0.7 : 0.4,
         note: p.review ? 'found by AI in one view: check it' : 'found by AI' }, nav); pois.push(poi); index.insert({ id: poi.id, pos: poi.pos, poi }); } }); }
 function byIdEarly(id) { return pois.find((p) => p.id === id); }
 
@@ -357,7 +357,9 @@ function startGlide() { const v = window.viewer, c = camState(); if (!goal || !R
   const drone = !!droneCtl() && (obstacles.length > 0 || v.state.cameraMode === 'fly'), w = window.nammaWalk;
   if (!drone && !(w && w._position && w._targetAngles)) return false;
   try { if (drone) { if (v.state.cameraMode !== 'fly') v.state.cameraMode = 'fly'; } else if (v.state.cameraMode !== 'walk') { ownWalk = Date.now(); v.state.cameraMode = 'walk'; } } catch (e) {}
-  const pts = [[c.x, 0, c.z]].concat(R.fine), s2 = [0]; for (let i = 1; i < pts.length; i++) s2.push(s2[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]));
+  // from where the visitor stands; from beyond the walkable floor (drone, overview, an old position outside) the walk begins at the
+  // route's first point, never in a straight line through a wall to it
+  const off = Math.hypot(R.fine[0][0] - c.x, R.fine[0][2] - c.z) > 0.6, pts = (off && !drone ? [] : [[c.x, 0, c.z]]).concat(R.fine), s2 = [0]; for (let i = 1; i < pts.length; i++) s2.push(s2[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]));
   const to = (goal.pos || [ends(goal)[0], 1, ends(goal)[1]]).slice(), e0 = ends(goal); let len = s2[s2.length - 1];
   // stop where a person stands to look at it: back along the route until 1.2 m from the thing, staying within the arrival distance
   for (let k = pts.length - 1; k > 0; k--) { const p = pts[k]; if (Math.hypot(p[0] - to[0], p[2] - to[2]) >= 1.2 || Math.hypot(p[0] - e0[0], p[2] - e0[1]) >= ARRIVE - 0.15) { len = s2[k]; break; } }
