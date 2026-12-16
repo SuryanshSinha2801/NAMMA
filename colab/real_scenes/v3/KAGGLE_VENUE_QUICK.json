@@ -1,0 +1,27 @@
+{
+ "n": 1,
+ "backend": "kaggle",
+ "source": "prep",
+ "prep": "venue-dpvo",
+ "kernel": "namma-venue-quick",
+ "only_if_idle": true,
+ "places": "off",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "LONG": "1440",
+  "OBJECTS": "0",
+  "VARIANTS": "[[\"full\", 16000, 2000000, \"fbg+res0.5_0.6+dense\"]]",
+  "MESH_CAMS": "40",
+  "MESH_VOXELS": "256",
+  "DROP_NO_POINTS": "1",
+  "REFINE_STEPS": "26",
+  "PLY_PARTS": "2"
+ },
+ "scene": "VENUE, a QUICK whole-walk model of video 1 on free Kaggle (17 Dec 02:25): the fast test's recipe and clean-up rhythm (every 26 steps), 16,000 steps for the 1,298 frames (12 per view), up to 2 M splats. Not the final quality: a model of the whole walk to look at within about two hours, and the first sign whether the training holds with all frames.",
+ "how": "Look at the tour; held-out PSNR against the fast test (25.8 dB on the first 189 frames) and the first venue model (16.1 dB)."
+}
