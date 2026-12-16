@@ -1105,8 +1105,12 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
             # of the objects"): the border of the patch thinned by 3 cm only, so a round table stays round and a slanted desk slanted
             L_ = np.array(lp + [lp[0]], float) * res + u0; Po = _simplify(L_, 0.03)[:-1]
             if len(Po) < 3: continue
-            Po, _ = clear_of_walk(Po, path, clear=0.3)
+            Po, _ = clear_of_walk(Po, path, clear=0.36)                                    # the walker's radius + a 5 cm cell + 6 cm
             if np.ptp(Po, 0).max() < 0.25: continue
+            gi, gj = np.arange(sl_[0].start, sl_[0].stop), np.arange(sl_[1].start, sl_[1].stop)
+            inP = _inside(Po, np.stack([np.broadcast_to(u0[0] + (gi + 0.5)[:, None] * res, m.shape), np.broadcast_to(u0[1] + (gj + 0.5)[None, :] * res, m.shape)], -1).reshape(-1, 2)).reshape(m.shape)
+            full[sl_] &= inP                                                              # its cells end where its outline was moved to
+            if not full[sl_].any(): continue
             # and its own height at every 5 cm of it: the highest splat in each cell up to 2.2 m (a chair's seat is lower than its
             # back, a counter has its top), a cell with none taking its neighbours'; 3 x 3 median against a lone high splat
             hg = np.where(full[sl_], topg[sl_], 0.0); have = hg > 0.3
