@@ -3127,3 +3127,39 @@ more details maybe that is causing the problem".
     a second (49797674384) was running when the work stopped. **Not looked at: neither its result nor the copy in the viewer.**
 - **Not done:** a walk along a row by hand (the keyboard test was unreliable on tour_c4), a phone, the switch room and house with
   the new code, the 4K venue tour (needs a re-page: see the 17:40 entry).
+
+### 16 Dec, 17:35-19:50 IST: venue camera solve: what was tried, what passed its quick test
+Owner: "use proven SOTA ... show me quick testings as well before running the full model"; "arent there ready made solution".
+- **Research (two passes, sources in the session):** no published result for a hall of identical seat rows with any tool; no cloud
+  service takes a 50-minute video (Polycam 30 min, KIRI 3-5, Teleport 15); Postshot is Windows only; RealityScan has no in-order
+  matching. The fix people report for look-alike rooms on video: frames dense in time order, look-alike loop detection off (COLMAP
+  issue #1437). Ready-made tracker for the dense video: DPVO (Princeton, MIT). VidMap (ETH/Google 2026) is built for this failure
+  but proven only by its authors and needs a long source build: next option if DPVO's path is poor.
+- **Cause, now with numbers.** DPVO on 90 s of the real video (below): the walker moves 0.027 units per frame at 7.5 frames a
+  second, so 0.28 units between two picked frames (1.4 s apart); the rows it walks are 0.47 units apart. A step between picked
+  frames is about one seat, so neighbouring picked frames look the same shifted by one seat. That is the "525 of 664 steps with no
+  movement" of the walk-order solve and the fixed row offsets of the first solve.
+- **VGGT position prior (free Kaggle T4, `vggt_prior.py`, run 49793454389): failed.** 61 groups of 56 frames, 35 s each. Joining
+  groups by their shared frames' points: median misfit 12.6 % of the scene, worst 80 %; scale fell from 1 to 0.009 along the walk
+  (Umeyama's scale is pulled down by noise, 60 times in a row; and the groups disagree). Not used.
+- **`sfm_prior.py` (poses given, refined): passes** (`sfm-prior-mini.yml`, 40 real venue frames, CPU, run 49816068396). A walk-order
+  solve of the frames is shaken (1.5 deg, 0.3 step) and given back as rough poses: result 5,035 points at 1.03 px, 0 jumps, 0
+  still steps; against the unshaken solve position off 0.17 step (median), direction 0.53 deg. Three bugs on the way: (1) the
+  rough model written as the three old COLMAP files has no rig/frame records in pycolmap 4, built through pycolmap's own calls
+  now; (2) hloc writes pose-checked matches without a kind and COLMAP 4 skips UNDEFINED two-view geometries when it loads the
+  database, so nothing was triangulated: written as CALIBRATED now; (3) one adjustment threw points to 1e150: robust loss, wild
+  points removed. Lens kept from the earlier solve (REFINE_LENS=never). After each round, frames the adjusted poses put close
+  together are paired and matched too.
+- **DPVO (free Kaggle T4, `dpvo_prior.py`): passes on a clip.** Kaggle has PyTorch 2.11 / CUDA 13 / Python 3.13; DPVO needed:
+  `pip install --no-build-isolation`, `.type()` -> `.scalar_type()` in its dispatch calls (altcorr, lietorch; 3 files), and its
+  frames read in the same process (Python 3.13 starts a reader process by running the script again). 90 s of IMG_5305.MOV from
+  840 s (the stretch is 30 frames a second), 672x384, tracked twice: every 4th frame (675 poses, step median 0.0267, p99 0.041,
+  0 jumps) and every 6th (450 poses, step 0.045, 0 jumps); the two paths laid on each other differ by 0.79 of a step (median),
+  0.98 % of the path's span. 9 frames a second on the T4. The path is a walk down the aisle and along three seat rows, turning
+  at each end. No loop closure used.
+- Wired for the full run: `run.py` `RESOLVE_HOW=dpvo` (track each video, `dpvo_to_prior.py` maps the picked frames to the path by
+  pick.json's frame numbers, `sfm_prior.py` on video 1's frames), `rent_gpu.py` `video_too` (videos beside a prep) and `prior`,
+  run.py fetches single-file inputs (it skipped them). Settings: `RENT_VENUE_DPVO_PREP.json` -> prep `venue-dpvo` -> then
+  `RENT_VENUE_DPVO_1440.json`. **Not tested yet:** DPVO over a whole 30-minute video (drift), the frame-number mapping, the
+  solve with real DPVO poses. Video 2 is tracked but not solved or joined tonight.
+
