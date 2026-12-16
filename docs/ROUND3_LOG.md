@@ -3183,3 +3183,13 @@ Tour (preview, one stretch only): https://anasrazy1-namma-tour-3.static.hf.space
   named `namma-long-venue`): DPVO on both whole videos, solve of video 1's frames, then the 1,440 px run-7 training.
   Open: DPVO's drift over a whole video; video 2's frames (solved from the stored rough poses afterwards) and joining the two.
 
+### 16 Dec, 21:00-21:35 IST: full venue run started on a rented RTX 4090
+
+- Owner launched `namma-long-venue` at AIC (RTX 4090, Vietnam, 32 cores, Rs 64.36/h, about Rs 80/h with storage). Wallet Rs 223 at launch: needs about Rs 250 more for the ~5 h run (owner told).
+- Rent run 49831656966 found the machine and logged in, then failed: "copy to the machine failed". Short ssh commands reached this host; the 1.5 MB tar stream stalled every time (also on the retry run 49837494102, cancelled). Not seen on any other host today.
+- Fix in `rent_gpu.py`: the tar copy gets 100 s; if it fails the machine fetches the code from GitHub by commit (codeload tarball, repacked as `code.pack`) and the three small files (`kagglebox.sh`, `back.json`, `run.py`) go gzip+base64 in 2,400-character pieces, checked by sha256.
+- Rent run 49839004997 (`RENT_VENUE_DPVO_PREP.json`): job running on the machine since 21:27 (checked on the machine at 21:30: set-up installing). Chain: DPVO on both videos, pose-prior solve of video 1's frames, gates, then `RENT_VENUE_DPVO_1440.json`.
+- Sweeper chain restarted (run 49840351641); it had ended when the last machine went.
+- Video 2's cameras: free Kaggle run 49836308251 since 21:13 (prep `venue-dpvo-v2`).
+- Not built yet: joining the two videos into one model.
+
