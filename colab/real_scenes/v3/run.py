@@ -279,6 +279,16 @@ if REUSE:
             _pri = f"{W}/prior/prior_v{os.environ.get('DPVO_VIDEO', '1')}.npz"; shutil.copy(f'{W}/prior/prior_split.json', f'{O}/prior_split.json'); HOW = 'prior'
             os.makedirs(f'{O}/dpvo', exist_ok=True)                 # the paths and every video's rough poses come back with the results (small): the other video is solved from them later
             for _f in glob.glob(f'{W}/prior/prior_v*.npz') + _pp: shutil.copy(_f, f"{O}/dpvo/{os.path.basename(os.path.dirname(_f)) + '_' if _f in _pp else ''}{os.path.basename(_f)}")
+        if HOW == 'join':                                    # 16 Dec: two videos, each solved on its own: the second is laid onto the first (final/sfm_join.py),
+            _j = f'{INP}/namma-join'                         # then all frames are refined together, tied to each other wherever the videos overlap
+            assert os.path.exists(f'{_j}/a_images.bin') and os.path.exists(f'{_j}/b_images.bin'), 'RESOLVE_HOW=join needs both solves (settings: "join": ["<prep of video 1>", "<prep of video 2>"])'
+            for _t in 'ab':
+                os.makedirs(f'{W}/join_in/{_t}', exist_ok=True)
+                for _b in ('cameras.bin', 'images.bin', 'points3D.bin'): shutil.copy(f'{_j}/{_t}_{_b}', f'{W}/join_in/{_t}/{_b}')
+            sh(f'cd {W} && PYTHONUNBUFFERED=1 {E} {F}/sfm_join.py {R0}/images {W}/join {W}/join_in/a {W}/join_in/b 2>&1 | grep --line-buffered -v -E "it/s|s/it"')
+            if os.path.exists(f'{W}/join/join_report.json'): shutil.copy(f'{W}/join/join_report.json', f'{O}/join_report.json')
+            assert os.path.exists(f'{W}/join/prior_join.npz'), 'the second video could not be laid onto the first with confidence (see the JOIN line above): nothing is solved or trained from it'
+            shutil.copy(f'{W}/join/prior_join.npz', f'{O}/prior_join.npz'); _pri = f'{W}/join/prior_join.npz'; HOW = 'prior'
         if HOW == 'prior':                                   # poses given (final/vggt_prior.py or an odometry run): refined, not solved from the matches
             assert _pri, 'RESOLVE_HOW=prior needs the rough poses (settings: "prior": "<name>")'
             _cmd = f'{F}/sfm_prior.py {R0}/images {W}/reso {_pri} {R0}/sparse/0 {os.environ.get("SEQ_N", "25")} {os.environ.get("SEQ_NEAR", "12")}'

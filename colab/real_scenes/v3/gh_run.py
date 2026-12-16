@@ -76,6 +76,9 @@ else:
             e_v, vi_ = rent_gpu.video_entry(_r, _p, _vt, probe=False); EXTRA_FETCH.append(e_v); say('videos the job fetches itself:', vi_)
         if cfg.get('prior'):                                                                 # rough camera poses for the solve (final/vggt_prior.py; run.py RESOLVE)
             EXTRA_FETCH.append(dict(dir='namma-prior', files=[['prior.npz', rent_gpu.hf_links(f"{HfApi(token=_t).whoami()['name']}/namma-v3-out", [f"priors/{cfg['prior']}/prior.npz"], _t)[0]]])); info['prior'] = cfg['prior']
+        if cfg.get('join'):                                                                  # two videos' own camera solves (final/sfm_join.py; run.py RESOLVE_HOW=join)
+            _rr = f"{HfApi(token=_t).whoami()['name']}/namma-v3-out"
+            EXTRA_FETCH.append(dict(dir='namma-join', files=[[f'{t_}_{b_}', rent_gpu.hf_links(_rr, [f'priors/{nm_}/sparse/{b_}'], _t)[0]] for t_, nm_ in zip('ab', cfg['join']) for b_ in ('cameras.bin', 'images.bin', 'points3D.bin')])); info['join'] = cfg['join']
     elif src.startswith('hflink:'):                                                          # 16 Dec, the venue's 28 GB of video: the Kaggle job
         import rent_gpu                                                                      # fetches the files itself through signed links (about an
         repo_, path_ = src[7:].split(':', 1)                                                 # hour's life: a job with nothing attached starts in under a
