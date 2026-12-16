@@ -931,20 +931,25 @@ def square_up(L, th=0.0, tol=25.0, eps=0.18, join=0.3, short=1.0, long=2.0):
             sides = run[:-1] if len(run) > 1 else run                                       # the sides between those corners
             if len(run) >= 3 and np.abs(turn[run]).sum() >= 60 and sum(E[k_][2] for k_ in sides) >= long: lock[run] = True; lock[(run[0] - 1) % nE] = True   # (a corner the smoothing rounded is short)
     for k_ in np.flatnonzero(lock): E[k_][0] = 2
-    # slanted pieces: a run of them shorter than `long` m is the frayed edge of the filmed floor or a worn corner, and each piece
-    # takes the wall direction it is nearer to (a step); a longer run is a slanted or round wall and stays as it is
+    # slanted pieces in a row: shorter than `long` m in all, or zigzagging along one of the two wall directions (its ends line up
+    # with it), they are the frayed edge of the filmed floor or a worn corner, and each piece takes the direction it is nearer to
+    # (a step). A longer run whose ends do not line up is a slanted wall: one straight side from end to end.
     free = [e[0] == 2 for e in E]
     if any(free) and not all(free):
-        i0 = next(i for i in range(nE) if not free[i]); i = 0
+        i0 = next(i for i in range(nE) if not free[i]); i = 0; E2 = []
         while i < nE:
             j = (i0 + i) % nE
-            if not free[j]: i += 1; continue
+            if not free[j]: E2.append(E[j] + [False]); i += 1; continue
             run = []
             while i < nE and free[(i0 + i) % nE]: run.append((i0 + i) % nE); i += 1
-            if sum(E[k_][2] for k_ in run) < long and not any(lock[k_] for k_ in run):
-                for k_ in run: d = E[k_][3] - E[k_][4]; E[k_][0] = 0 if abs(d[0]) >= abs(d[1]) else 1
+            if any(lock[k_] for k_ in run): E2 += [E[k_] + [True] for k_ in run]; continue    # a round wall: as it is
+            ch = E[run[-1]][3] - E[run[0]][4]; along = abs(ch[1]) <= t * abs(ch[0]) or abs(ch[0]) <= t * abs(ch[1])
+            if sum(E[k_][2] for k_ in run) < long or along:                                # frayed, or zigzag along a straight wall: steps
+                for k_ in run: d = E[k_][3] - E[k_][4]; E[k_][0] = 0 if abs(d[0]) >= abs(d[1]) else 1; E2.append(E[k_] + [False])
+            else: E2.append([2, 0.0, float(np.hypot(*ch)), E[run[-1]][3], E[run[0]][4], False])   # a slanted wall: one straight side, end to end
+        E = E2
+    else: E = [e + [bool(lock[k_])] for k_, e in enumerate(E)]
     for e in E: e[1] = float((e[4][1] + e[3][1]) / 2 if e[0] == 0 else (e[4][0] + e[3][0]) / 2 if e[0] == 1 else 0.0)
-    for k_, e in enumerate(E): e.append(bool(lock[k_]))
     merged = True
     while merged and len(E) > 2:
         merged = False

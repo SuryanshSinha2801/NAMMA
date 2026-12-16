@@ -1,7 +1,7 @@
 {
  "run": "20261215-1911",
- "dst": "tour_v5",
- "url_name": "tour_v5_url.txt",
+ "dst": "tour_v6",
+ "url_name": "tour_v6_url.txt",
  "check": true,
  "prune": false,
  "keep": [
@@ -18,11 +18,11 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 76,
+ "n": 77,
  "rebuild": false,
  "from": "tour",
  "how": "",
- "note": "16 Dec: as tour_v4 (walls of any shape, current page code), with the walk taken from every filmed camera position, not the 120 keyframes joined by straight lines: the walls, the tunnel kept free along the walk and the walk test all use it. Earlier copies not changed.",
+ "note": "16 Dec (owner: \"collision detection itself is bad ... i am going inside wall ... the wall in map is not straight even\"): new copy of the hall rebuild. The walls are the border of where a visitor can be (make_tour.walk_area): one closed outline, made straight, every side solid in the collision. Measured in the earlier copy's own collision: 213 m2 outside the room could be reached. Earlier copies not changed.",
  "head": true,
  "collision": true,
  "format": "lod",
