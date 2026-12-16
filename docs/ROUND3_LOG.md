@@ -3053,3 +3053,24 @@ more details maybe that is causing the problem".
 - Owner asked about Kaggle and cost ("we can use cheaper one also but i want faster result"). Measured before: Kaggle T4, 4 cores:
   camera solve 66 min for 1,000 frames and 122 min for 1,500; this job is 2,196 frames and about 150,000 training steps.
 
+### 16 Dec, 17:13-17:20 IST: the walk-order solve of the venue failed its check; machine destroyed
+- Rent run 49779250832 (solve step, 49 min on the machine): 2,196 frames, 54,575 walk-order pairs (window 25), one piece.
+  Coarse solve (every 2nd frame): 231 of 1,098 placed, so no loop pairs were made. Full solve, walk order only, 34.6 min:
+  **14 separate models, the largest 665 of 2,196 frames** (frames 0-677 of the walk, in 4 stretches), 69,369 points, 0.98 px.
+  The job refused to train on it (`not sound (218 jumps ..., 665 of 2196 frames placed)`); the chain stopped; nothing was stored.
+- Inside that largest model 525 of 664 steps from one frame to the next are under 0.0001 of the model's span (the 10th and 25th
+  percentile are 0.0000) while the camera turns 4 deg a step (median): the frames sit in clusters at single points with a few
+  long moves between them. Either the phone was turned on the spot for most of those 16 minutes, or the solve cannot tell
+  position without sideways movement; both mean frames 1.4 s apart, in walk order only, do not hold this footage together.
+- First solve's jumps again (`poses.npz`, 90 jumps over 2 units): about 35 are plus or minus one vector, (3.0, -1.2, 0.5) units in
+  the hall's own axes (it climbs 0.5 for 3 back, like the tiers), 8 are plus or minus (1, 2, 0), the rest scattered; 37 of 89 are
+  followed by the jump back. So look-alike matching mostly put stretches a fixed number of seat rows off. Undoing the jumps by
+  hand was not tried: 40 % of them fit no vector.
+- Where the venue stands: look-alike matching places every frame but in the wrong rows; walk order alone places 30 %. No sound
+  camera solve of this footage exists. Not tried: a denser frame pick (several frames a second over a short stretch), a learned
+  pose model. Both are new work.
+- `aic-destroy` (49789432399): machine `namma-long-venue4k` destroyed at 17:19, before its 17:50 charge. AIC wallet Rs 303.96,
+  nothing billing. Spent on AIC today: about Rs 2,200 of top-ups minus Rs 304.
+- New tools kept: `venue-poses.yml` (jump check of any stored prep), `sfm_seq.py` + `RESOLVE=1`, `aic-save.yml`, `aic-free.yml`,
+  `sfm-seq-smoke.yml`.
+
