@@ -2429,3 +2429,25 @@ not matter, full quality, check the video formats, no compromise".
 - Also started (free, Kaggle first account, fast.yml 49659134112): a quick first look at the venue from the second video alone (500 frames,
   15,000 steps), to see the auditorium hours before the full run reports.
 - The owner pasted the machine's root password into the chat twice and asked for it to be used. Not used: the job logs in with keys.
+
+### 16 Dec, 05:45 to 06:00 IST: hall rebuild done, first look at the venue, venue camera solve two thirds through
+- **Hall rebuild (rent.yml 49623611301, GridShare RTX 4000 Ada at Rs 28/h): tour `anasrazy1/namma-tour-3`, folder
+  `20261215-1911-385b3a80661cd9bf97a0`.** Same video and recipe as the first build (`20261215-1344-…`), sized for the space.
+  | | first build | rebuild |
+  |---|---|---|
+  | frames used / placed | 999 / 996 | 1,500 / 1,499, one model, 1.18 px |
+  | splats | 734,445 (after clean-up) | 2,500,000 |
+  | held-out picture, plain / colour-matched | 22.33 / 25.94 dB | 26.3 / 29.0 dB (SSIM 0.908, LPIPS 0.207) |
+  | machine | free Kaggle | 286 min, Rs 133 (camera mapping alone 122 min on 4 cores) |
+  The dry run found only 63,609 of 101,024 steps fit the 2 h training budget (schedules shortened, not cut); the snapshot is step 56,421.
+  The trainer warned 14% of splats were re-placed at the last refresh (cap high for these frames). Object layer skipped (time).
+  Looked at in the browser: corridor start view sharp; turning round in the hall from the counter (a direction the spots do not show)
+  is clean: desk, fire cabinet, lifts, staircase door, counters, laptop; all six spots clean. Still weak: the ceiling is dark and
+  soft, a streak at the glass edge by the stairs (spot 3), and the view out of the windows / from outside the hall is smear.
+- **Quick venue look (fast.yml 49659134112, free Kaggle, second video only, 500 frames, 15,000 steps): folder
+  `20261215-2206-f445ae396e5bc631f7be`.** 482 of 500 frames placed, 0.96 px: the rows of identical seats did not break the camera
+  solve. 20.75 dB, SSIM 0.748: a rough preview only (one frame per 2.2 s of video). By eye: seats, wall panels, doors, curtains and
+  stage speakers are recognisable and in place; the stage floor is streaky and near seats are smeared. Old colour handling.
+- **Full venue run on the AIC machine (rent.yml 49665060121):** frames for both videos, the 4K HDR conversion (2,196 full-size frames)
+  and matching took 55 min (04:09 to 05:04); camera mapping at 05:50 had placed 1,467 of 2,196 frames in 46 min, one model so far.
+  AIC wallet Rs 917, billed Rs 141.59 per started hour: paid up to about 11:45.
