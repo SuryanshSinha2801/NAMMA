@@ -277,6 +277,8 @@ if REUSE:
                 shutil.copy(f'{_o}/dpvo_report.json', f'{O}/dpvo_report_v{_i + 1}.json'); _pp.append(f'{_o}/path_k{_k}.npz')
             sh(f"{sys.executable} {F}/dpvo_to_prior.py {R0}/pick.json {R0}/images {W}/prior {','.join(str(x) for x in _cnt)} {' '.join(_pp)}", check=True)
             _pri = f"{W}/prior/prior_v{os.environ.get('DPVO_VIDEO', '1')}.npz"; shutil.copy(f'{W}/prior/prior_split.json', f'{O}/prior_split.json'); HOW = 'prior'
+            os.makedirs(f'{O}/dpvo', exist_ok=True)                 # the paths and every video's rough poses come back with the results (small): the other video is solved from them later
+            for _f in glob.glob(f'{W}/prior/prior_v*.npz') + _pp: shutil.copy(_f, f"{O}/dpvo/{os.path.basename(os.path.dirname(_f)) + '_' if _f in _pp else ''}{os.path.basename(_f)}")
         if HOW == 'prior':                                   # poses given (final/vggt_prior.py or an odometry run): refined, not solved from the matches
             assert _pri, 'RESOLVE_HOW=prior needs the rough poses (settings: "prior": "<name>")'
             _cmd = f'{F}/sfm_prior.py {R0}/images {W}/reso {_pri} {R0}/sparse/0 {os.environ.get("SEQ_N", "25")} {os.environ.get("SEQ_NEAR", "12")}'
