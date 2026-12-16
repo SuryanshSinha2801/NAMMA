@@ -249,14 +249,20 @@ def test_square_up_keeps_a_round_wall_round():
 
 
 def test_a_straightened_wall_never_stands_on_the_walk():
-    sq = np.array([[0, 0], [6, 0], [6, 4], [0, 4.]]); walk = np.array([[x, 1.35, 3.8] for x in np.arange(1, 5, 0.1)])   # walked 20 cm from the top wall
-    P, crossed = make_tour.clear_of_walk(sq, walk); assert crossed == 0
-    over = np.r_[walk, [[x, 1.35, 4.2] for x in np.arange(2, 3, 0.1)]]                      # and once 20 cm past where the wall was put
-    P2, c2 = make_tour.clear_of_walk(sq, over); assert c2 == 0 and np.allclose(P2[[2, 3], 1], 4.2 + 0.42, atol=1e-6)
-    far = np.r_[walk, [[x, 1.35, 4.9] for x in np.arange(2, 3, 0.1)]]                       # a walk in the next aisle, 0.9 m beyond: not this wall's
-    P3, _ = make_tour.clear_of_walk(sq, far); assert np.allclose(P3[[2, 3], 1], 3.8 + 0.42, atol=1e-6)
-    assert np.allclose(P[[2, 3], 1], 3.8 + 0.42, atol=1e-6) and np.allclose(P[[0, 1]], sq[[0, 1]])       # that wall moved out to 42 cm; the others stay
-    assert np.allclose(P[:, 0], sq[:, 0])                                                 # and the corners stay square
+    walk = np.array([[x, 1.35, 3.8] for x in np.arange(1, 5, 0.1)])                        # walked 20 cm from the top wall
+    for sq in (np.array([[0, 0], [6, 0], [6, 4], [0, 4.]]), np.array([[0, 0], [0, 4], [6, 4], [6, 0.]])):   # the outline either way round
+        P, left = make_tour.clear_of_walk(sq, walk); assert left == 0
+        top = np.isclose(sq[:, 1], 4); assert np.allclose(P[top, 1], 3.8 + 0.42, atol=1e-6) and np.allclose(P[~top], sq[~top])   # that wall out to 42 cm; the rest stay
+        over = np.r_[walk, [[x, 1.35, 4.2] for x in np.arange(2, 3, 0.1)]]                  # and once 20 cm past where the wall was put
+        P2, l2 = make_tour.clear_of_walk(sq, over); assert l2 == 0 and np.allclose(P2[top, 1], 4.2 + 0.42, atol=1e-6)
+    # a stepped outline with the walk tight in the corner of the step: every point ends up clear, nothing folds over
+    st = np.array([[0, 0], [8, 0], [8, 3], [5, 3], [5, 3.3], [0, 3.3]], float); wk = np.array([[x, 1.35, 2.9] for x in np.arange(0.6, 7.6, 0.1)] + [[x, 1.35, 3.15] for x in np.arange(0.6, 4.9, 0.1)])
+    P4, l4 = make_tour.clear_of_walk(st, wk); g, _, room = make_tour.walk_gap(P4, wk[:, [0, 2]])
+    assert l4 == 0 and room and g.min() >= 0.42 - 1e-6 and make_tour._inside(P4, wk[:, [0, 2]]).all()
+    area = lambda Q: 0.5 * abs(np.sum(Q[:, 0] * np.roll(Q[:, 1], -1) - np.roll(Q[:, 0], -1) * Q[:, 1])); assert area(st) < area(P4) < area(st) + 6
+    # a column the walk goes round: its sides move inwards, away from the walk
+    col = np.array([[2, 2], [3, 2], [3, 3], [2, 3.]]); rnd = np.array([[1.8, 1.35, z] for z in np.arange(1.5, 3.5, 0.1)])
+    P5, l5 = make_tour.clear_of_walk(col, rnd); assert l5 == 0 and abs(P5[:, 0].min() - 2.22) < 1e-6 and np.allclose(P5[:, 0].max(), 3)
     zig = np.array([[0, 0], [10, 0], [10, 6], [6.5, 6], [5.6, 4.9], [4.4, 6.1], [3.3, 5.0], [2.2, 6.0], [0, 6.]])   # a frayed top edge, 5 m of zigzag
     out = make_tour.square_up(zig); d = np.roll(out, -1, 0) - out; ang = np.degrees(np.arctan2(d[:, 1], d[:, 0])) % 90
     assert np.all(np.minimum(ang, 90 - ang) < 0.5), out                                   # steps, not one false slanted wall

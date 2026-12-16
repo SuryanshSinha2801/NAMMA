@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -q huggingface_hub numpy scipy pillow plyfile trimesh opencv-python-headless pytest && python -m pytest -q --confcutdir=tests/v3 tests/v3/test_walls.py -p no:cacheprovider
+      - run: pip install -q huggingface_hub numpy scipy pillow plyfile trimesh fast-simplification opencv-python-headless pytest && python -m pytest -q --confcutdir=tests/v3 tests/v3/test_walls.py -p no:cacheprovider
       - name: Walls
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
@@ -42,7 +42,7 @@ jobs:
           run, frm = os.environ['RUN'], os.environ.get('FROM') or 'tour'
           assert re.fullmatch(r'[0-9A-Za-z._\-/]{1,60}', run) and re.fullmatch(r'[0-9A-Za-z._\-]{1,40}', frm)
           tok = os.environ['HF_TOKEN']; api = HfApi(token=tok); repo = f"{api.whoami()['name']}/namma-v3-out"
-          pats = [f'{run}/{frm}/{x}' for x in ('*.json', '*.png')] + [f'{run}/full/{x}' for x in ('model.ply', 'level.json', 'nav.json')] + [f'{run}/sparse/*', f'{run}/sparse/**']
+          pats = [f'{run}/{frm}/{x}' for x in ('*.json', '*.png', '*.glb')] + [f'{run}/full/{x}' for x in ('model.ply', 'level.json', 'nav.json')] + [f'{run}/sparse/*', f'{run}/sparse/**', f'{run}/mesh/*']
           d = snapshot_download(repo, repo_type='dataset', allow_patterns=pats, local_dir='pub', token=tok)
           R, tour = os.path.join(d, run), os.path.join(d, run, frm); os.makedirs('out', exist_ok=True)
           brief = lambda w: dict(walls=len(w.get('walls', [])), open=len(w.get('open', [])), corners=len(w.get('outline', [])), shapes=len(w.get('shapes', [])), source=w.get('source'), metres=round(float(sum(np.hypot(s[2] - s[0], s[3] - s[1]) for s in w.get('walls', []))), 1))
@@ -64,8 +64,20 @@ jobs:
               if len(wk): dr.line([P(p[0], p[2]) for p in wk], fill=(60, 230, 230), width=1)
           except Exception as e: print('walk not drawn', e)
           im.save('out/after_walls.jpg', quality=88); json.dump(new, open('out/walls.json', 'w')); shutil.copy(f'{tour}/floorplan.png', 'out/after_floorplan.png')
-          sizes = sorted((round(float(np.ptp(np.array(sh), 0).max()), 2) for sh in new.get('shapes', [])), reverse=True)
-          print('shape sizes (longest side, m):', sizes[:40], flush=True)
+          # the collision on these walls, our walk test, and how much floor a body can reach outside the outline
+          import collide, trimesh
+          from scipy import ndimage
+          make_tour.collision(R, tour); print('navgrid:', make_tour.navgrid(tour), flush=True)
+          chk = collide.check(tour, lambda *a: print(*a, flush=True)); print('WALK TEST', {k: v for k, v in chk.items() if k != 'snags'}, flush=True)
+          print('snags', [(s_['x'], s_['z'], s_['grade'][0], s_['on'][:5]) for s_ in chk.get('snags', [])][:30], flush=True)
+          tri = np.asarray(trimesh.load(f'{tour}/collision.glb', force='mesh').triangles, float); lo3, hi3 = np.array(new['box'][:3]), np.array(new['box'][3:])
+          occ, o, cell = collide.occupancy(tri, lo3, hi3); y0, y1 = int((0.3 - o[1]) / cell), int((1.6 - o[1]) / cell)
+          free = ndimage.binary_erosion(~occ[:, :, y0:y1].any(2), iterations=4)             # a body of 0.2 m radius, standing
+          wk = navgrid.camera_path(tour); lab, _ = ndimage.label(free); ids = np.unique(lab[((wk[:, 2] - o[2]) / cell).astype(int), ((wk[:, 0] - o[0]) / cell).astype(int)]); ids = ids[ids > 0]
+          reach = np.isin(lab, ids); zz, xx = np.nonzero(reach); pts = np.c_[o[0] + (xx + 0.5) * cell, o[2] + (zz + 0.5) * cell]
+          ins = make_tour._inside(np.array(new['outline'], float), pts) if len(new.get('outline', [])) > 2 else np.ones(len(pts), bool)
+          print('REACH m2', round(len(pts) * cell * cell, 1), '| outside the outline m2', round(float((~ins).sum()) * cell * cell, 1), '| outline area m2', new.get('area_m2'), flush=True)
+          shutil.copy(f'{tour}/collision_map.jpg', 'out/after_collision_map.jpg')
           PY
       - uses: actions/upload-artifact@v4
         if: always()

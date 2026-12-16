@@ -976,30 +976,45 @@ def square_up(L, th=0.0, tol=25.0, eps=0.18, join=0.3, short=1.0, long=2.0):
     return (out[keep] if keep.sum() >= 3 else out) @ Rm
 
 
-def clear_of_walk(Pm, walk, clear=0.42, beyond=0.35):
+def _inside(P, pts):
+    """Which points (m, 2) lie inside the closed outline P (n, 2): even-odd."""
+    P = np.asarray(P, float); pts = np.asarray(pts, float).reshape(-1, 2); a_, b_ = P, np.roll(P, -1, 0)
+    x, z = pts[:, 0][:, None], pts[:, 1][:, None]
+    with np.errstate(divide='ignore', invalid='ignore'):
+        cross = ((a_[:, 1] > z) != (b_[:, 1] > z)) & (x < (b_[:, 0] - a_[:, 0]) * (z - a_[:, 1]) / (b_[:, 1] - a_[:, 1]) + a_[:, 0])
+    return cross.sum(1) % 2 == 1
+
+
+def walk_gap(P, W):
+    """For walk points W (m, 2) and a closed outline P: (distance to the nearest side, positive on the walk's own side of the
+    outline and negative across it; index of that side; whether the walk belongs inside this outline: True for the border of the
+    visitor's area, False for a column the walk goes round)."""
+    P = np.asarray(P, float); W = np.asarray(W, float).reshape(-1, 2); a_, b_ = P, np.roll(P, -1, 0); d = b_ - a_; L = np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9); u = d / L[:, None]
+    t = np.clip(((W[:, None, :] - a_[None]) * u[None]).sum(-1), 0, L[None]); dist = np.linalg.norm(W[:, None, :] - (a_[None] + t[..., None] * u[None]), axis=-1)
+    k = dist.argmin(1); ins = _inside(P, W); room = bool(ins.mean() > 0.5)
+    return np.where(ins == room, 1.0, -1.0) * dist[np.arange(len(W)), k], k, room
+
+
+def clear_of_walk(Pm, walk, clear=0.42, most=0.8):
     """A straightened outline moved off the walk. Straightening puts a wall at the mean of the bumps it removes, so it can land
-    on, or up to `join` m beyond, where someone walked. Each side is pushed outwards along its own normal until every walk point
-    beside it is `clear` m inside (`clear` = half the border's thickness in the collision + the walker's radius + 5 cm). The
-    visitor's area is on the left of each side as the outline runs (make_tour._loops), for the outer border and for a column's
-    alike. Walk points more than `beyond` m on the far side of a side belong to another aisle, not to this wall.
-    -> (outline, number of sides that still have the walk within `clear`)."""
-    P = np.array(Pm, float); n = len(P); W = np.asarray(walk, float).reshape(-1, 3)[:, [0, 2]]; left = 0
-    if not len(W): return P, 0
-    def need(k):
-        a_, b_ = P[k], P[(k + 1) % n]; d = b_ - a_; L = float(np.hypot(*d))
-        if L < 1e-6: return None
-        u = d / L; nr = np.array([-u[1], u[0]]); rel = W - a_; t_ = rel @ u; s_ = rel @ nr          # s_: how far inside the area a walk point is
-        m = (t_ > -clear) & (t_ < L + clear) & (s_ < clear) & (s_ > -beyond)
-        return (float(s_[m].min()) - clear, nr) if m.any() else None
-    for it in range(4):
-        moved = False
-        for k in range(n):
-            q = need(k)
-            if q and q[0] < -1e-6: P[k] = P[k] + q[0] * q[1]; P[(k + 1) % n] = P[(k + 1) % n] + q[0] * q[1]; moved = True
-        if not moved: break
-    for k in range(n):
-        q = need(k); left += bool(q and q[0] < -0.02)
-    return P, left
+    on, or a little beyond, where someone walked. Every walk point is measured against the side nearest to it; a side with a
+    point nearer than `clear` m (or across it) is moved along its own normal, away from the walk, by what is missing (at most
+    `most` m a round), and its two corners with it. `clear` = half the border's thickness in the collision + the walker's radius
+    + 5 cm. Nothing here assumes which way round the outline runs (16 Dec: an earlier version did, and where that was wrong it
+    pushed walls onto the walk: 84 blocked points in a published copy).
+    -> (outline, number of walk points still nearer than `clear`)."""
+    P = np.array(Pm, float); W = np.asarray(walk, float).reshape(-1, 3)[:, [0, 2]]
+    if not len(W) or len(P) < 3: return P, 0
+    for it in range(5):
+        g, k, room = walk_gap(P, W); bad = g < clear
+        if not bad.any(): break
+        a_, b_ = P, np.roll(P, -1, 0); d = b_ - a_; u = d / np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9)[:, None]; nr = np.stack([-u[:, 1], u[:, 0]], 1)
+        own = _inside(P, (a_ + b_) / 2 + 0.02 * nr) == room                               # does this normal point to the walk's side?
+        away = np.where(own[:, None], -nr, nr); sh = np.zeros(len(P))
+        for kk in np.unique(k[bad]): sh[kk] = min(clear - float(g[bad & (k == kk)].min()), most)
+        mv = sh[:, None] * away; P = P + mv + np.roll(mv, 1, 0)                            # a corner moves with both of its sides
+    g, _, _ = walk_gap(P, W)
+    return P, int((g < clear - 0.03).sum())
 
 
 def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
@@ -1145,7 +1160,7 @@ def floorplan(run, tour, M=None):
         wc.update(walls=[sg for sg, f in sides if f], open=[sg for sg, f in sides if not f], bound=[sg for sg, _ in sides], shapes=[],
                   outline=[[round(float(x), 3), round(float(z), 3)] for x, z in big], source='area', area_m2=area['area_m2'])
         wc['own'] = len(wc['walls'])
-        if area.get('crossed'): print(f"floor plan: WARNING {area['crossed']} sides of the border still stand within 42 cm of the walk (the walk test will show where)", flush=True)
+        if area.get('crossed'): print(f"floor plan: WARNING {area['crossed']} points of the walk are still within 42 cm of the border (the walk test will show where)", flush=True)
         print(f"floor plan: the visitor's area {area['area_m2']} m2, border of {len(sides)} straight sides in {len(area['polys'])} loops: "
               f"{sum(np.hypot(sg[2] - sg[0], sg[3] - sg[1]) for sg, f in sides if f):.1f} m wall, {sum(np.hypot(sg[2] - sg[0], sg[3] - sg[1]) for sg, f in sides if not f):.1f} m where the filmed floor ends", flush=True)
     else:
