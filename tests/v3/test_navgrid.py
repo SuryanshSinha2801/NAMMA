@@ -185,14 +185,17 @@ def test_make_tour_navgrid_writes_and_degrades(tmp_path, capsys):
 
 def test_overlay_carries_the_places_code_and_is_valid_js(tmp_path):
     import make_tour
-    o = make_tour.OVERLAY; a = o.index('<script type="module">') + len('<script type="module">'); b = o.rindex('</script>'); js = o[a:b]
+    full = make_tour.OVERLAY; o, skin = full.split('<!--nm2-->')          # the overlay, then the interface v2 block (final/ui_skin.*)
+    assert skin.count('</script>') == 1 and skin.endswith('<!--/nm2-->') and 'nammaButtonFx' in skin, 'one interface block, with the Button animations switch'
+    a = o.index('<script type="module">') + len('<script type="module">'); b = o.rindex('</script>'); js = o[a:b]
     assert '/*NM_POI*/' not in o and 'class SpatialIndex' in js and 'window.nammaPoi' in js and 'You have reached your destination' in js
     assert not [ln for ln in js.splitlines() if ln.startswith('export ')], 'export words must be dropped inside the page script'
     assert o.count('</script>') == 1 and o.count('id="nm-plan"') == 1
     html = '<html><head></head><body><div id="app"></div></body></html>'; once = make_tour.overlay(html); assert make_tour.overlay(once) == once, 'putting it in twice changes nothing'
     node = shutil.which('node')
     if not node: pytest.skip('node is not installed')
-    f = tmp_path / 'overlay.mjs'; f.write_text(js); r = subprocess.run([node, '--check', str(f)], capture_output=True, text=True); assert r.returncode == 0, r.stderr[-800:]
+    for name, code in (('overlay.mjs', js), ('skin.js', skin[skin.index('<script>') + len('<script>'):skin.rindex('</script>')])):
+        f = tmp_path / name; f.write_text(code, encoding='utf-8'); r = subprocess.run([node, '--check', str(f)], capture_output=True, text=True, encoding='utf-8'); assert r.returncode == 0, r.stderr[-800:]
 
 
 def test_publish_keeps_live_places(tmp_path):

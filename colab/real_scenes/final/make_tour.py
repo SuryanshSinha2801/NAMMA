@@ -547,6 +547,17 @@ def _places_js():
 OVERLAY = OVERLAY.replace('/*NM_POI*/', _places_js())
 
 
+def _skin():
+    """Interface v2 (14 Dec 2026, docs/UI_V2.md): ui_skin.css + ui_skin.js, last in the page so they win; ?ui=1 shows the old look.
+    The same block scripts/tour_skin.py puts into pages that are already published."""
+    d = os.path.dirname(os.path.abspath(__file__)); rd = lambda f: open(os.path.join(d, f), encoding='utf-8').read()
+    try: return f'\n<!--nm2--><style id="nm2-css">\n{rd("ui_skin.css")}</style>\n<script>\n{rd("ui_skin.js")}</script><!--/nm2-->'
+    except OSError: return ''
+
+
+OVERLAY = OVERLAY + _skin()
+
+
 def ar_page():
     """The on-site AR page (ar.html beside index.html): ar_page.html with ar_core.js (joining the phone's AR world to the scan)
     and poi_core.js (route, arrows) pasted in, and ar_geo.js (the shape lock) as the text of its Web Worker, their `export` words

@@ -243,7 +243,7 @@ const hitOf = new Map(), catName = (p) => p.category.charAt(0).toUpperCase() + p
 // admin has not placed anything yet (the first published places tour: no search box at all, 16 Nov)
 const spotHits = (o.spots || []).map((sp, i) => ({ spot: i, label: esc(sp.title), size: 'Filmed spot', words: (sp.title + ' spot view').toLowerCase(), thumb: sp.thumb }));
 extra = () => pois.map((p) => [p, distOf(p)]).sort((a, b) => (a[1] ?? 1e9) - (b[1] ?? 1e9)).map(([p, d]) => { let h = hitOf.get(p);
-  const size = catName(p) + (d != null ? ` · <em>${d.toFixed(1)} m</em>` : '') + (p.note ? ' · ' + esc(p.note).slice(0, 60) : '') + (p.source === 'ai' ? ' · found by AI' : '');
+  const size = catName(p) + (d != null ? ` · <em>${d.toFixed(1)} m</em>` : '') + (p.note ? ' · ' + esc(p.note).slice(0, 60) : '') + (p.source === 'ai' && !/found by AI/.test(p.note || '') ? ' · found by AI' : '');
   if (!h || h.label !== esc(p.name) || h.size !== size) { h = { poi: p, label: esc(p.name), size, words: poiWords(p), thumb: p.thumb }; hitOf.set(p, h); } return h; }).concat(spotHits);
 pick = (x) => { if (x.ai) aiFind(x.ai); else if (x.poi) { if (x.poi.category === 'help') openCard(x.poi); else pickPlace(x.poi); } else if (x.spot != null) go(x.spot); else go(x.i); };   // a help point: its card; a place: route; a spot or a thing: show it (27 Nov: it used to start a route, so the view asked for never came up)
 const searchOn = () => { find.style.display = 'block'; q.placeholder = aiMeta ? 'Search, or ask for anything ...' : obs.length ? 'Search places and things ...' : 'Search places and spots ...'; };
@@ -858,10 +858,11 @@ drawPins(); drawDots();
 // The engine's own depth of field (CameraFrame.dof, PlayCanvas 2.23), on the viewer's post-effect frame, which
 // make_tour.patch_js exposes as window.nammaCF; the splats write depth (scene.gsplat.sceneDepthWrite) so the blur knows how far
 // each pixel is. The focus distance follows the solid surface under the screen centre (collision mesh ray), eased so it does
-// not jump. Off by default (Settings > Cinematic focus, or ?focus=1). The post-effect frame exists only when the picture
-// quality is Balanced or High (hpr=1), so on Low the switch says so. Off while the overview shows.
-{ const KEY = 'nammaFocus', q = new URLSearchParams(location.search), coarse = matchMedia('(pointer: coarse)').matches;
-  let on = q.get('focus') === '1'; try { if (!q.has('focus')) on = localStorage.getItem(KEY) === '1'; } catch (e) {}
+// not jump. Off by default: only the visitor's own Settings > Cinematic focus turns it on (14 Dec, owner: off by default; a
+// link's ?focus=1 used to turn it on and save "on" in the browser, so new key). ?focus=0 still turns it off. The post-effect frame
+// exists only when the picture quality is Balanced or High (hpr=1), so on Low the switch says so. Off while the overview shows.
+{ const KEY = 'nammaFocus2', q = new URLSearchParams(location.search), coarse = matchMedia('(pointer: coarse)').matches;
+  let on = false; try { on = q.get('focus') !== '0' && localStorage.getItem(KEY) === '1'; } catch (e) {}
   let cur = 2.5, tm = 0;
   const wb = await getJson('./walls.json'), box = wb && Array.isArray(wb.box) && wb.box.length === 6 ? wb.box : null;
   const boxHit = (r) => { if (!box) return null; let t = Infinity;                               // no collision attached (fly mode): the room box's wall ahead

@@ -170,7 +170,4 @@ API at `http://127.0.0.1:8000/docs`, viewer at `http://127.0.0.1:8000/viewer/`. 
 
 ## License and use
 
-**Proprietary. All rights reserved.** See [LICENSE](LICENSE). Nobody may use, copy or redistribute any part of this work.
-Using it with AI is forbidden: no training, no indexing, no scraping, and no AI assistants reading or extracting its code,
-settings or scores. Only the Techfest 2026-27 Namma Space organisers and judges may view, run and evaluate it, and only to
-judge the competition. Third-party tools and models keep their own licences, listed in [CREDITS.md](CREDITS.md).
+Copyright (c) 2026 Team Tron. **All rights reserved.** This is proprietary software, not open source. No one may use, copy, modify, distribute or build on any part of it without written permission from all of its authors, and that includes copying, scraping or replicating it with AI tools, bots or web scrapers. Using it with AI is forbidden: no training, no indexing, no scraping, and no AI assistants reading or extracting its code, settings or scores. Only the Techfest 2026-27 Namma Space organisers and judges may view, run and evaluate it, and only to judge the competition. See [LICENSE](LICENSE) for the full terms. Third-party tools and models keep their own licences, listed in [CREDITS.md](CREDITS.md).
