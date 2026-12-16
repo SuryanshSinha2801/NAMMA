@@ -284,6 +284,9 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
         if cfg.get('prep'):
             e, k = prep_entry(res_repo, cfg['prep'], tok); f.append(e); info['prep'] = f"{cfg['prep']} ({k} shards)"
         if have_w: f.append(dict(dir='namma-weights', files=[[os.path.basename(WP), hf_links(res_repo, [WP], tok)[0]]]))
+        if cfg.get('video_too'):                                      # the videos as well as a prep (run.py RESOLVE_HOW=dpvo tracks the dense video)
+            vtok = os.environ.get(str(cfg.get('video_token') or '')) or tok; repo_, path_ = str(cfg['video_too'])[3:].split(':', 1)
+            e, vi = video_entry(repo_, path_, vtok, probe=False); f.append(e); info['videos'] = vi
         if cfg.get('prior'):                                          # rough camera positions for the solve's loop pairs (final/vggt_prior.py; run.py RESOLVE)
             f.append(dict(dir='namma-prior', files=[['prior.npz', hf_links(res_repo, [f"priors/{cfg['prior']}/prior.npz"], tok)[0]]])); info['prior'] = cfg['prior']
         return f, info

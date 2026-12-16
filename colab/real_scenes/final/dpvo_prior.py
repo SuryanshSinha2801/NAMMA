@@ -20,7 +20,7 @@ def sh(c, **k): return subprocess.run(c, shell=True, executable='/bin/bash', **k
 os.makedirs(W, exist_ok=True); os.makedirs(OUT, exist_ok=True); D = f'{W}/DPVO'
 import torch
 if not os.path.exists(f'{D}/dpvo.pth'):
-    tv = torch.__version__.split('+'); whl = f"https://data.pyg.org/whl/torch-{tv[0]}+{tv[1] if len(tv) > 1 else 'cpu'}.html"
+    tv = torch.__version__.split('+'); whl = f"https://data.pyg.org/whl/torch-{tv[0].rsplit('.', 1)[0]}.0+{tv[1] if len(tv) > 1 else 'cpu'}.html"      # their wheels are named by the .0 release
     r = sh(f'cd {W} && rm -rf DPVO && git clone -q --recursive https://github.com/princeton-vl/DPVO && cd DPVO && '
            'wget -q https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.zip && unzip -q eigen-3.4.0.zip -d thirdparty && '
            f'pip -q install numba einops pypose kornia plyfile yacs 2>&1 | tail -1; (pip -q install torch-scatter -f {whl} 2>&1 | tail -2); python -c "import torch_scatter; print(\'torch_scatter\', torch_scatter.__version__)"; '
@@ -50,6 +50,7 @@ from dpvo.stream import image_stream
 def track(stride):
     cfg.merge_from_file('config/default.yaml')
     if CFG.get('loop'): cfg.merge_from_list(['LOOP_CLOSURE', True])
+    if CFG.get('buffer'): cfg.merge_from_list(['BUFFER_SIZE', int(CFG['buffer'])])      # keyframes kept: a long video needs more than the 4,096 it starts with
     q = Queue(maxsize=8); rd = Process(target=image_stream, args=(q, fr, f'{W}/calib.txt', stride, 0)); rd.start(); slam = None
     while 1:
         (t, image, intr) = q.get()

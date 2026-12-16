@@ -265,6 +265,17 @@ if REUSE:
         lim_ = float(os.environ.get('SFM_LIMIT_MIN') or 240)
         if os.path.exists(f'{INP}/namma-prior/prior.npz'): os.environ['SEQ_PRIOR'] = f'{INP}/namma-prior/prior.npz'; say('rough positions given for the loop pairs (namma-prior)')
         HOW = os.environ.get('RESOLVE_HOW', 'seq'); _pri = os.environ.get('SEQ_PRIOR')
+        if HOW == 'dpvo':                                    # 16 Dec: the camera path from the DENSE video (final/dpvo_prior.py), then refined (sfm_prior.py)
+            _v = sorted(glob.glob(f'{INP}/namma-in-video/*')); assert _v and os.path.exists(f'{R0}/pick.json'), 'RESOLVE_HOW=dpvo needs the videos ("video_too") and the prep\'s pick.json'
+            _lens = next(iter(__import__('thin_model').read_model(f'{R0}/sparse/0')[0].values()))[3]; _cnt = []; _pp = []
+            for _i, _vid in enumerate(_v):
+                _cnt.append(int(frames.count(_vid)[0])); _o = f'{W}/dpvo_out/v{_i + 1}'; os.makedirs(_o, exist_ok=True); _k = int(os.environ.get('DPVO_EVERY', '6'))
+                _c = dict(video=_vid, clip=None, every=[_k], size=[672, 384], lens=[float(_lens[0]), float(_lens[1]), float(_lens[2])], loop=os.environ.get('DPVO_LOOP') == '1', buffer=int(os.environ.get('DPVO_BUFFER', '16384')))
+                say(f'video {_i + 1}: {_cnt[-1]} frames; tracking every {_k}th with DPVO')
+                assert sh(f"DPVO='{json.dumps(_c)}' DPVO_OUT={_o} DPVO_WORK={W}/dpvo {sys.executable} {F}/dpvo_prior.py 2>&1 | grep --line-buffered -v -E 'it/s|s/it'") == 0 and os.path.exists(f'{_o}/path_k{_k}.npz'), f'DPVO gave no path for video {_i + 1}'
+                shutil.copy(f'{_o}/dpvo_report.json', f'{O}/dpvo_report_v{_i + 1}.json'); _pp.append(f'{_o}/path_k{_k}.npz')
+            sh(f"{sys.executable} {F}/dpvo_to_prior.py {R0}/pick.json {R0}/images {W}/prior {','.join(str(x) for x in _cnt)} {' '.join(_pp)}", check=True)
+            _pri = f"{W}/prior/prior_v{os.environ.get('DPVO_VIDEO', '1')}.npz"; shutil.copy(f'{W}/prior/prior_split.json', f'{O}/prior_split.json'); HOW = 'prior'
         if HOW == 'prior':                                   # poses given (final/vggt_prior.py or an odometry run): refined, not solved from the matches
             assert _pri, 'RESOLVE_HOW=prior needs the rough poses (settings: "prior": "<name>")'
             _cmd = f'{F}/sfm_prior.py {R0}/images {W}/reso {_pri} {R0}/sparse/0 {os.environ.get("SEQ_N", "25")} {os.environ.get("SEQ_NEAR", "12")}'
