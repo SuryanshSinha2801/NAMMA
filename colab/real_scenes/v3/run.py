@@ -285,6 +285,7 @@ if REUSE:
             for _t in 'ab':
                 os.makedirs(f'{W}/join_in/{_t}', exist_ok=True)
                 for _b in ('cameras.bin', 'images.bin', 'points3D.bin'): shutil.copy(f'{_j}/{_t}_{_b}', f'{W}/join_in/{_t}/{_b}')
+            if os.path.exists(f'{_j}/join_loc.npz'): os.environ['JOIN_LOC'] = f'{_j}/join_loc.npz'; say('located frames of an earlier join run are used: no matching again')
             sh(f'cd {W} && PYTHONUNBUFFERED=1 {E} {F}/sfm_join.py {R0}/images {W}/join {W}/join_in/a {W}/join_in/b 2>&1 | grep --line-buffered -v -E "it/s|s/it"')
             for _f in ('join_report.json', 'join_loc.npz'):
                 if os.path.exists(f'{W}/join/{_f}'): shutil.copy(f'{W}/join/{_f}', f'{O}/{_f}')

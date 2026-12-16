@@ -52,66 +52,72 @@ stepA = float(np.median(np.linalg.norm(np.diff(CA, axis=0), axis=1))) or 1e-9; s
 subA = nA[::EVERY]; qs = [nB[int(i)] for i in sorted(set(np.linspace(0, len(nB) - 1, min(MQ, len(nB))).round().astype(int)))]
 print(f'solve A: {len(nA)} frames, step {stepA:.4f} | solve B: {len(nB)} frames, step {stepB:.4f} | {len(qs)} frames of B against {len(subA)} of A = {len(qs) * len(subA)} pairs', flush=True)
 
-# 1. features and matches: each query frame of B with each frame of the A subset
-from hloc import extract_features, match_features
-from hloc.utils.io import get_keypoints, get_matches
-fc, mc = extract_features.confs['aliked-n16'], match_features.confs['aliked+lightglue']
-if os.environ.get('SFM_MP', '1') != '0': mc = dict(mc, model=dict(mc['model'], mp=True))
-feats, matches, pfile = out / 'feats.h5', out / 'matches.h5', out / 'pairs.txt'
-pfile.write_text('\n'.join(f'{q} {a}' for q in qs for a in subA))
-extract_features.main(fc, frames, image_list=sorted(set(qs) | set(subA)), feature_path=feats); t_f = time.time()
-match_features.main(mc, pfile, feats, matches=matches); t_m = time.time()
+LOCF = os.environ.get('JOIN_LOC')                      # 17 Dec: the located frames of an earlier run of this script (join_loc.npz): no matching again
+t_f = t_m = time.time()
+if not LOCF:
+    # 1. features and matches: each query frame of B with each frame of the A subset
+    from hloc import extract_features, match_features
+    from hloc.utils.io import get_keypoints, get_matches
+    fc, mc = extract_features.confs['aliked-n16'], match_features.confs['aliked+lightglue']
+    if os.environ.get('SFM_MP', '1') != '0': mc = dict(mc, model=dict(mc['model'], mp=True))
+    feats, matches, pfile = out / 'feats.h5', out / 'matches.h5', out / 'pairs.txt'
+    pfile.write_text('\n'.join(f'{q} {a}' for q in qs for a in subA))
+    extract_features.main(fc, frames, image_list=sorted(set(qs) | set(subA)), feature_path=feats); t_f = time.time()
+    match_features.main(mc, pfile, feats, matches=matches); t_m = time.time()
 
 
-# 2. each query located in A: its keypoints -> A's 3D points through the matches of its best A frames, then pose from 2D-3D pairs
-def undist(xy):
-    x = (xy - [cx_, cy_]) / f_; u = x.copy()
-    for _ in range(8): u = x / (1 + k_ * (u ** 2).sum(1, keepdims=True))
-    return u
+    # 2. each query located in A: its keypoints -> A's 3D points through the matches of its best A frames, then pose from 2D-3D pairs
+    def undist(xy):
+        x = (xy - [cx_, cy_]) / f_; u = x.copy()
+        for _ in range(8): u = x / (1 + k_ * (u ** 2).sum(1, keepdims=True))
+        return u
 
 
-def pnp(p2, p3):
-    """-> (camera-to-world rotation, centre, inliers) or None. pycolmap's estimator; OpenCV's if that call is not there."""
-    try:
-        import pycolmap
-        c = pycolmap.Camera(model='SIMPLE_RADIAL', width=W_, height=H_, params=[f_, cx_, cy_, k_])
-        try: a = pycolmap.estimate_and_refine_absolute_pose(p2, p3, c, dict(ransac=dict(max_error=8.0)), {})
-        except Exception: a = pycolmap.estimate_and_refine_absolute_pose(p2, p3, c)
-        if a is None: return None
-        cfw = a['cam_from_world']; M = np.asarray(cfw.matrix())[:3]; n = int(a.get('num_inliers') or np.sum(a.get('inlier_mask', a.get('inliers', []))))
-        return M[:, :3].T, -M[:, :3].T @ M[:, 3], n
-    except Exception as e:
-        if not pnp.said: print('pycolmap absolute pose not usable (', str(e)[:120], '): OpenCV', flush=True); pnp.said = True
-        import cv2
-        ok, rv, tv, inl = cv2.solvePnPRansac(p3.astype(np.float64), undist(p2).astype(np.float64), np.eye(3), None, reprojectionError=8.0 / f_, iterationsCount=2000, confidence=0.999)
-        if not ok or inl is None: return None
-        Rw = cv2.Rodrigues(rv)[0]; return Rw.T, -Rw.T @ tv[:, 0], len(inl)
+    def pnp(p2, p3):
+        """-> (camera-to-world rotation, centre, inliers) or None. pycolmap's estimator; OpenCV's if that call is not there."""
+        try:
+            import pycolmap
+            c = pycolmap.Camera(model='SIMPLE_RADIAL', width=W_, height=H_, params=[f_, cx_, cy_, k_])
+            try: a = pycolmap.estimate_and_refine_absolute_pose(p2, p3, c, dict(ransac=dict(max_error=8.0)), {})
+            except Exception: a = pycolmap.estimate_and_refine_absolute_pose(p2, p3, c)
+            if a is None: return None
+            cfw = a['cam_from_world']; M = np.asarray(cfw.matrix())[:3]; n = int(a.get('num_inliers') or np.sum(a.get('inlier_mask', a.get('inliers', []))))
+            return M[:, :3].T, -M[:, :3].T @ M[:, 3], n
+        except Exception as e:
+            if not pnp.said: print('pycolmap absolute pose not usable (', str(e)[:120], '): OpenCV', flush=True); pnp.said = True
+            import cv2
+            ok, rv, tv, inl = cv2.solvePnPRansac(p3.astype(np.float64), undist(p2).astype(np.float64), np.eye(3), None, reprojectionError=8.0 / f_, iterationsCount=2000, confidence=0.999)
+            if not ok or inl is None: return None
+            Rw = cv2.Rodrigues(rv)[0]; return Rw.T, -Rw.T @ tv[:, 0], len(inl)
 
 
-pnp.said = False
-from scipy.spatial import cKDTree
-trees = {}; kp = {}; loc = []
-for q in qs:
-    cnt = []
-    for a in subA:
-        try: m = get_matches(matches, q, a)[0]
-        except Exception: m = np.zeros((0, 2), int)
-        cnt.append(len(m))
-    best = [subA[i] for i in np.argsort(cnt)[::-1][:TOP] if cnt[i] >= 20]; p2 = []; p3 = []
-    if q not in kp: kp[q] = get_keypoints(feats, q) + 0.5                 # COLMAP's pixel origin (hloc adds the same 0.5 when it fills a database)
-    for a in best:
-        xy, xyz = OBS.get(a, (np.zeros((0, 2)), np.zeros((0, 3))))
-        if len(xy) < 10: continue
-        if a not in trees: trees[a] = cKDTree(xy); kp[a] = get_keypoints(feats, a) + 0.5
-        m = get_matches(matches, q, a)[0]; d, j = trees[a].query(kp[a][m[:, 1]]); ok = d < 2.0
-        p2.append(kp[q][m[ok, 0]]); p3.append(xyz[j[ok]])
-    n23 = int(sum(len(x) for x in p2)); r = pnp(np.concatenate(p2), np.concatenate(p3)) if n23 >= MIN_INL else None
-    if r is not None and r[2] >= MIN_INL and np.all(np.isfinite(r[1])): loc.append((q, r[0], r[1], r[2]))
-print(f'located in A: {len(loc)} of {len(qs)} query frames (2D-3D inliers: median {int(np.median([l[3] for l in loc])) if loc else 0})', flush=True)
-assert len(loc) >= 4, f'only {len(loc)} frames of B could be located in A: the two solves cannot be joined from this'
+    pnp.said = False
+    from scipy.spatial import cKDTree
+    trees = {}; kp = {}; loc = []
+    for q in qs:
+        cnt = []
+        for a in subA:
+            try: m = get_matches(matches, q, a)[0]
+            except Exception: m = np.zeros((0, 2), int)
+            cnt.append(len(m))
+        best = [subA[i] for i in np.argsort(cnt)[::-1][:TOP] if cnt[i] >= 20]; p2 = []; p3 = []
+        if q not in kp: kp[q] = get_keypoints(feats, q) + 0.5                 # COLMAP's pixel origin (hloc adds the same 0.5 when it fills a database)
+        for a in best:
+            xy, xyz = OBS.get(a, (np.zeros((0, 2)), np.zeros((0, 3))))
+            if len(xy) < 10: continue
+            if a not in trees: trees[a] = cKDTree(xy); kp[a] = get_keypoints(feats, a) + 0.5
+            m = get_matches(matches, q, a)[0]; d, j = trees[a].query(kp[a][m[:, 1]]); ok = d < 2.0
+            p2.append(kp[q][m[ok, 0]]); p3.append(xyz[j[ok]])
+        n23 = int(sum(len(x) for x in p2)); r = pnp(np.concatenate(p2), np.concatenate(p3)) if n23 >= MIN_INL else None
+        if r is not None and r[2] >= MIN_INL and np.all(np.isfinite(r[1])): loc.append((q, r[0], r[1], r[2]))
+    print(f'located in A: {len(loc)} of {len(qs)} query frames (2D-3D inliers: median {int(np.median([l[3] for l in loc])) if loc else 0})', flush=True)
+    assert len(loc) >= 4, f'only {len(loc)} frames of B could be located in A: the two solves cannot be joined from this'
 
 # 3. the similarity most located frames agree with
-iB = {n: i for i, n in enumerate(nB)}; loc.sort(key=lambda l: iB[l[0]])                    # in walk order
+iB = {n: i for i, n in enumerate(nB)}
+if LOCF:
+    z_ = np.load(LOCF, allow_pickle=True); loc = [(str(n), z_['ra'][k], z_['ca'][k], int(z_['inliers'][k])) for k, n in enumerate(z_['names']) if str(n) in iB]; print(f'located frames taken from an earlier run: {len(loc)}', flush=True)
+loc.sort(key=lambda l: iB[l[0]])                    # in walk order
 qi = np.array([iB[l[0]] for l in loc]); cb = CB[qi]; rb = RB[qi]; ca = np.array([l[2] for l in loc]); ra = np.array([l[1] for l in loc]); thr = THR * stepA
 np.savez(out / 'join_loc.npz', names=np.array([l[0] for l in loc]), index=qi, cb=cb, rb=rb, ca=ca, ra=ra, inliers=np.array([l[3] for l in loc]))   # (kept: a later fit needs no matching)
 ang = lambda Ra_, Rb_: np.degrees(np.arccos(np.clip((np.einsum('nij,nij->n', Ra_, Rb_) - 1) / 2, -1, 1)))
@@ -149,7 +155,12 @@ other = next((h for h in hyp if np.linalg.norm(h[1] * CB.mean(0) @ h[2].T + h[3]
 lab = ''.join('1' if m[k] else ('2' if other is not None and other[4][k] else '.') for k in range(L))    # in walk order: which placement each located frame agrees with
 print('located frames in walk order, 1 = the best placement, 2 = the best other, . = neither:', lab, flush=True)
 need = max(int(os.environ.get('JOIN_MIN', '8')), int(np.ceil(0.4 * L))); whole = int(m.sum()) >= need and int(m.sum()) >= 1.5 * (int(other[0]) if other else 0)
-rep = dict(frames_a=len(nA), frames_b=len(nB), queries=len(qs), a_frames_matched=len(subA), located=L, agree=int(m.sum()), best_other=int(other[0]) if other else 0, in_walk_order=lab,
+FORCE = os.environ.get('JOIN_FORCE')                   # '1' or '2': take the best placement, or the best other, as it is (the two are then compared by what the joint solve keeps between the videos)
+if FORCE in ('1', '2'):
+    if FORCE == '2':
+        assert other is not None, 'there is no second placement'; k2 = allk[other[4]]; s, Rs, t = fit(k2) if len(k2) >= 3 else other[1:4]; m = agree(s, Rs, t)
+    whole = True; print(f'placement {FORCE} taken as it is: {int(m.sum())} of {L} located frames agree with it', flush=True)
+rep = dict(forced=FORCE, frames_a=len(nA), frames_b=len(nB), queries=len(qs), a_frames_matched=len(subA), located=L, agree=int(m.sum()), best_other=int(other[0]) if other else 0, in_walk_order=lab,
            scale_b_to_a=round(s, 5), scale_other=round(float(other[1]), 5) if other else None, step_a=round(stepA, 4), step_b_after=round(stepB * s, 4), rule=f'agree = within {THR:g} steps of A and 15 degrees')
 if whole:                                                                                  # one similarity for the whole second video
     CBn = s * CB @ Rs.T + t; RBn = np.einsum('ij,njk->nik', Rs, RB); res = np.linalg.norm(s * cb @ Rs.T + t - ca, axis=1) / stepA

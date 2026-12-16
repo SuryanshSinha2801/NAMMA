@@ -139,6 +139,7 @@ def verify(ids, reference, dbo, max_error):
     from hloc.utils.parsers import parse_retrieval
     from hloc.utils.geometry import compute_epipolar_errors
     kind = pycolmap.TwoViewGeometryConfiguration.CALIBRATED; done = set(); kp = {}; kept_ = {False: [], True: []}
+    gi = dict(zip(names, G0)); cross_ = []
 
     def keys(n):
         if n not in kp:
@@ -156,7 +157,8 @@ def verify(ids, reference, dbo, max_error):
                 e0, e1 = compute_epipolar_errors(c1 * c0.inverse(), k0[m[:, 0]], k1[m[:, 1]])
                 g.inlier_matches = m[(e0 <= cam0.cam_from_img_threshold(s0 * max_error)) & (e1 <= cam1.cam_from_img_threshold(s1 * max_error))]; g.config = kind
             dbo.write_two_view_geometry(id0, id1, g); kept_[(n0, n1) in loops or (n1, n0) in loops].append(len(g.inlier_matches))
-    return kept_
+            if gi[n0] != gi[n1]: cross_.append((len(m), len(g.inlier_matches)))
+    kept_['cross'] = cross_; return kept_
 
 
 # 2. rounds: keep the matches that agree with the poses, triangulate, adjust
@@ -167,8 +169,11 @@ for k, E in enumerate(ROUNDS):
     with pycolmap.Database.open(db) as dbo:
         triangulation.import_features(ids, dbo, feats); triangulation.import_matches(ids, dbo, pfile, matches, None, False)
         kept = verify(ids, ref, dbo, E)
+    cross = kept.pop('cross', [])
     say_kept = {('loop' if t else 'walk'): f"{sum(1 for x in v if x >= 15)} of {len(v)} pairs keep 15+ matches (median {int(np.median(v)) if v else 0})" for t, v in kept.items()}
     print(f'  round {k}, limit {E:g} px:', say_kept, flush=True)
+    xv = dict(pairs=len(cross), keep_15=int(sum(1 for a_, b_ in cross if b_ >= 15)), keep_50=int(sum(1 for a_, b_ in cross if b_ >= 50)), matches=int(sum(a_ for a_, b_ in cross)), kept_matches=int(sum(b_ for a_, b_ in cross))) if cross else None
+    if xv: print(f'  round {k}, BETWEEN the two videos:', json.dumps(xv), flush=True)
     lim = max(4.0, E * 0.6)
     opt = dict(triangulation=dict(create_max_angle_error=max(2.0, E / 6), continue_max_angle_error=max(2.0, E / 6), merge_max_reproj_error=lim, complete_max_reproj_error=lim),
                mapper=dict(filter_max_reproj_error=lim))
@@ -199,7 +204,7 @@ for k, E in enumerate(ROUNDS):
     except Exception: pass
     npts = lambda im: im.num_points3D() if callable(im.num_points3D) else im.num_points3D
     with_pts = int(sum(npts(im) > 0 for im in rec.images.values()))
-    rounds.append(dict(limit_px=E, triangulated=n_tri, points=len(rec.points3D), reproj_px=err, frames_with_points=with_pts, adjust=ba, minutes=round((time.time() - t1) / 60, 1)))
+    rounds.append(dict(between_videos=xv, limit_px=E, triangulated=n_tri, points=len(rec.points3D), reproj_px=err, frames_with_points=with_pts, adjust=ba, minutes=round((time.time() - t1) / 60, 1)))
     print('ROUND', json.dumps(rounds[-1]), flush=True)
     rec.write(str(d / 'tri')); ref = rec                                   # the next round verifies against the adjusted poses
     if k < len(ROUNDS) - 1 and os.environ.get('REPAIR', '1') != '0':       # places walked past again, far apart in time: the rough path may have drifted there by

@@ -1,0 +1,33 @@
+{
+ "n": 1,
+ "backend": "kaggle",
+ "source": "prep",
+ "prep": "venue-full",
+ "join": [
+  "venue-dpvo",
+  "venue-dpvo-v2"
+ ],
+ "kernel": "namma-venue-join1",
+ "only_if_idle": true,
+ "places": "off",
+ "prep_name": "venue-joint-h1",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "PREP_STOP": "1",
+  "LONG": "1440",
+  "RESOLVE": "1",
+  "RESOLVE_HOW": "join",
+  "JOIN_A_EVERY": "5",
+  "SEQ_N": "8",
+  "SEQ_NEAR": "8",
+  "SFM_LIMIT_MIN": "300",
+  "JOIN_FORCE": "1"
+ },
+ "scene": "VENUE, the two videos in one camera solve, placement 1 of the two that the located frames split between (17 Dec: 62 agree with placement 1, 47 with placement 2, mixed along the walk: frames of video 2 located one seat row off). Each placement is solved jointly; the one that keeps more matches BETWEEN the videos (seats and everything else) is the true one. Prep 'venue-joint-h1'.",
+ "how": "Sound only if most located frames agree on one placement (JOIN line), the walks have no jumps, and many pairs between the two videos keep their matches at 4 px.",
+ "join_loc": "20261216-1845/join_loc.npz"
+}

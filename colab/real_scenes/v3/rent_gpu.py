@@ -292,6 +292,7 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
         if cfg.get('join'):                                           # two videos' own camera solves, to be laid onto each other (final/sfm_join.py; run.py RESOLVE_HOW=join).
             f.append(dict(dir='namma-join', files=[[f'{t_}_{b_}', hf_links(res_repo, [f'priors/{nm_}/sparse/{b_}'], tok)[0]]   # The models are put there by the prep-model workflow
                                                    for t_, nm_ in zip('ab', cfg['join']) for b_ in ('cameras.bin', 'images.bin', 'points3D.bin')])); info['join'] = cfg['join']
+        if cfg.get('join_loc'): f.append(dict(dir='namma-join', files=[['join_loc.npz', hf_links(res_repo, [str(cfg['join_loc'])], tok)[0]]]))   # the located frames of an earlier join run
         return f, info
     seen_once = False; fetch, info = links(); seen_once = True; say('inputs the machine fetches itself:', info); assert fetch, 'nothing to fetch: name a video (source hf:...) or a prep run'
 
