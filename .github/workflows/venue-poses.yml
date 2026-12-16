@@ -70,6 +70,7 @@ jobs:
           C = np.array([-rot(v['qt'][:4]).T @ np.array(v['qt'][4:7]) for v in rows]) * M; Fw = np.array([rot(v['qt'][:4]).T @ np.array([0, 0, 1.0]) for v in rows])
           npt = np.array([int((v['p2']['p'] >= 0).sum()) for v in rows]); names = [os.path.basename(v['name']) for v in rows]
           print('first and last frame names:', names[:3], names[-3:])
+          np.savez_compressed('shots/poses.npz', names=np.array(names), C=C / M, q=np.array([v['qt'] for v in rows]), npt=npt)   # positions in model units, for working out a filter
           dstep = np.linalg.norm(np.diff(C, axis=0), axis=1); ang = np.degrees(np.arccos(np.clip((Fw[1:] * Fw[:-1]).sum(1), -1, 1)))
           q = lambda a, p: float(np.percentile(a, p)); med = q(dstep, 50)
           print(f'STEP between one frame and the next (m): median {med:.2f}  p90 {q(dstep, 90):.2f}  p99 {q(dstep, 99):.2f}  max {dstep.max():.2f}')
