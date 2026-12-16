@@ -3236,3 +3236,20 @@ Tour (preview, one stretch only): https://anasrazy1-namma-tour-3.static.hf.space
   with it and upload on the website.
 - **Checked:** 31 node tests (two new: this very case, and a take in two files); both pages in Chrome at 1440 and 390 px; the storage question asked from the
   live address. **Not tested:** a signed-in upload (it needs Anas's account), a real take of the app through the website.
+
+### 16 Dec, 21:58-22:25 IST: two more set-up faults on the rented machine; third start running; video 1 on Kaggle too
+
+- **21:59, my fault:** `dpvo_prior.py` unpacked Eigen and the weights with `unzip`; Kaggle has it (where it was tested), the rented
+  CUDA image does not. The `&&` chain then skipped the small pip packages and the build failed at `Eigen/Core`. Seen in the 21:58
+  look; an on-machine fix (`aic_hotfix.sh`, run through `aic-debug.yml -f script=`) landed about a minute after the build had
+  failed. Fixed in the script: Python's zipfile, packages always installed. Run 49839004997 force-cancelled, machine freed.
+- **22:04-22:14:** restart (run 49847334776) failed in the copy again: the tar stream stalled, and the short-pieces fallback also
+  failed on this host (9 minutes). Fix: the bundle is uploaded to the private results dataset (`handoff/`, removed after), and the
+  machine downloads it by signed link with one short command.
+- **22:19:** third start (run 49850976915): bundle on the machine, job running since 22:23:28 (seen on the machine at 22:25,
+  fetching inputs). The rented step now tracks **video 1 only** (`video_too` IMG_5305.MOV): video 2 is solved on Kaggle.
+- Paid time lost to the three faults: about 70 minutes (about Rs 95). Wallet pays the machine to about 00:10; the step should end
+  about 23:40 (estimate).
+- **Insurance:** video 1's camera solve also on free Kaggle, third account (run 49850846595, `KAGGLE_VENUE_V1.json`, kernel
+  `namma-venue-v1`, prep `venue-dpvo-k`).
+
