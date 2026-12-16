@@ -2850,3 +2850,45 @@ desk and boxes are rectangles. Tests: `tests/v3` 207 passed (14 new today in tes
   stops is used; collision.json says so (`fallback`). On the preview it fell back (4 blocked / 27 tight, as before today).
 - **Next for the venue:** more than one floor level (the floor under each part of the walk, not y = 0 everywhere), then the same
   dry run on the real venue model (2,180 cameras).
+
+### 16 Dec, 14:00-14:20 IST: the sweep never ran on its schedule; phone speed of the tour page; smaller avatar
+Owner: "optimise for phone view its lagging on phone even in fast + low quality + low splats"; "allow me to decrease height(size) of
+the avtar more"; "is there any way without gpu always on to be able to relocalise the ar without two taps and without qr?"
+
+**Sweep.** `gpu-sweep.yml` has `cron: */20` and is on `main`, yet GitHub started it 0 times in 12 hours (every run in the list is
+`workflow_dispatch`). So nothing swept between my manual runs, and what I told the owner at 11:10 ("a 20-minute sweep") was not
+true. Now: `-f chain=yes` makes a run sleep 17 minutes and start the next one itself for as long as a `namma-` machine exists at
+AIC (job limit 30 min, one chain at a time). Started 14:05 (run 49754878155). The cron line stays.
+
+**Venue at 14:06** (aic-debug on both machines):
+- 1,440 px (`namma-long-venue`, RTX 4090): training done in 163.5 min, 4,000,000 splats, 6.0 GB. Held-out: **PSNR 16.12 dB plain,
+  20.26 dB colour-matched**, SSIM 0.716, LPIPS 0.516; warning "30 % of the splats were re-placed at the last refresh". That is far
+  below the hall (22.3 / 25.9) and the switch room (27-30). Mesh step running since 13:50, still at "cameras 100 of 2180" at 14:13
+  with the GPU at 0 % (30-minute limit). Tour not out yet: not looked at.
+- 4K (`namma-long-venue4k`, RTX PRO 5000): FIT 0.1309 s/step = 5.3 h; 51 % at 14:06, about 3 h 35 min left (training ends about
+  17:45).
+- AIC wallet Rs 730.83 at 14:02 (owner topped up about Rs 500); burn Rs 217.39/h.
+
+**Phone speed: measured on the hall copy `...171a64bc...` at 375x812, fast level, in the Browser pane** (laptop CPU and GPU, so
+only the page's own thread is comparable to a phone; a phone's is several times slower). Method: every requestAnimationFrame
+callback and every engine update/render listener timed over 8 s (480 frames).
+- The viewer on a phone at the fast level: WebGPU, half resolution (short side about 540 px), streamed model with a budget of
+  1,000,000 splats (viewer's ladder: phone 1/2/4/8 M, desktop 2/4/8/16 M). So a phone never draws the whole model.
+- `poi_overlay.js frame()` (place pins): **3.0 ms a frame** while the camera moves by itself, 3.6 ms in walk mode. The engine's
+  whole tick: 0.7 ms. Cause: `placePins` read each pin's `offsetWidth` right after moving the pin before it, so the browser laid
+  the page out again per pin, per frame; it also ran while nothing moved.
+- `avatar_overlay.js sampleRoom()` (third-person on): 1.09 ms a frame on average, **13-17 ms each time it ran** (every 12th
+  frame): `drawImage(the 3D canvas)` + `getImageData`, a read-back from the graphics card on the page's thread.
+- The "Loading full detail" pill: 96-97 % from 20 s on and still in the middle of the screen at 30 s, because the viewer keeps
+  asking for pieces while the view moves.
+
+Changed (commit of 14:14, hall copy `tour_v13` = `tour_v12` + page code, publish run 49756394322):
+- pins: size measured once per look and kept 2 s; nothing done while camera, screen and choice are unchanged (never skipped in
+  admin); writes only on change. Floor marks: no work when nothing is marked.
+- avatar colour: at most every 1.5 s (3 s on touch), only after the view moved, read by a background worker (OffscreenCanvas);
+  the old way at the new pace where a browser has no such worker.
+- pill: leaves after 3 s at 95 % or more, at the latest after 40 s.
+- person height: 0.60-2.00 m (was 1.40-2.00 on the slider, 1.30 the floor in code).
+Not done: the graphics-card side. It cannot be measured here. `?budget=0.5` on any tour link halves the splats the phone draws
+(checked: budget 500,000) and tells whether the card is the limit.
+
