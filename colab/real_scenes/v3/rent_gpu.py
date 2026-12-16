@@ -408,7 +408,7 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             os.remove(f'{Wd}/code/run.py')                                                         # it holds the links
             subprocess.run(ssh + ['nohup bash /root/w/code/kagglebox.sh > /dev/null 2>&1 &'], check=True); say('job started on the machine')
             if R.get('carry'):
-                state_save(hf, res_repo, name, key, dict(provider='manual' if MAN else PROV, ssh=ssh, t_run=t_run, iid=iid, kid=kid, rate=locals().get('rate') or 0, label=label, adopt_id=AD)); say('this run may outlast one GitHub job: its hand-over note is stored')
+                state_save(hf, res_repo, name, key, dict(provider='manual' if MAN else PROV, ssh=ssh, t_run=t_run, iid=iid, kid=kid, rate=locals().get('rate') or 0, label=label, adopt_id=AD, cfg=os.path.basename(os.environ.get('RUN_JSON') or ''))); say('this run may outlast one GitHub job: its hand-over note is stored')
         # watch: the job's own log (progress bars left out), and whether the machine is working at all (GPU, CPU, growing logs)
         seen, last_bytes, idle, tick, gone_for = 0, -1, 0, 0, 0
         while True:

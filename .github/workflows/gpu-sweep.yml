@@ -8,16 +8,17 @@ on:
     - cron: "*/20 * * * *"
   workflow_dispatch:
 permissions:
-  actions: read
+  actions: write        # reads the rented runs; starts a new watcher for a job that lost its own
 jobs:
   sweep:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
-      - env: { GPU_API: "${{ secrets.GPU_API }}", AIC: "${{ secrets.AICLOUD_GPU_API }}", GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}" }
+      - env: { GPU_API: "${{ secrets.GPU_API }}", AIC: "${{ secrets.AICLOUD_GPU_API }}", GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.ref_name }}", CAN_START: "1", HF_TOKEN: "${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}" }
         run: |
+          pip -q install huggingface_hub
           python3 - <<'PY'
-          import json, os, urllib.request, urllib.error, datetime
+          import json, os, re, urllib.request, urllib.error, datetime
           def api(m, p):
               r = urllib.request.Request('https://gridshare.in' + p, method=m, headers={'Authorization': 'Bearer ' + os.environ['GPU_API'], 'User-Agent': 'namma-sweep'})
               try:
@@ -50,14 +51,47 @@ jobs:
                   print('rented jobs: idle for', None if idle is None else round(idle), 'min')
               except Exception as e: print('rented jobs: could not be read', type(e).__name__)
               d = aic('GET', '/api/v1/cloud-gpu')
+              # 16 Dec (owner: "continuously check, if fails then before each 1hr of billing we have to stop"). AIC charges each
+              # machine a whole hour in advance. Which machine has a job on it is read from the hand-over notes the jobs keep in
+              # the private results dataset (keys/run-<name>.json: machine id, settings name).
+              notes = {}
+              try:
+                  from huggingface_hub import HfApi, hf_hub_download
+                  hf = HfApi(); repo = f"{hf.whoami()['name']}/namma-v3-out"
+                  for f in hf.list_repo_files(repo, repo_type='dataset'):
+                      if re.fullmatch(r'keys/run-[^/]+\.json', f): notes[f[9:-5]] = json.load(open(hf_hub_download(repo, f, repo_type='dataset', local_dir='s', force_download=True)))
+              except Exception as e: notes = None; print('hand-over notes: could not be read', type(e).__name__)
+              fresh = any((now - datetime.datetime.fromisoformat(r['created_at'].replace('Z', '+00:00'))).total_seconds() < 12 * 60 and r.get('status') != 'completed' for r in (runs if 'runs' in dir() else []))
               for m in (d.get('instances') or []):
-                  nm = str(m.get('display_name', '')); t0 = str(m.get('created_at') or '')
+                  nm = str(m.get('display_name', '')); t0 = str(m.get('created_at') or ''); tb = str(m.get('billing_started_at') or t0)
                   try: age = (now - datetime.datetime.fromisoformat(t0.replace('Z', '+00:00'))).total_seconds() / 60
                   except Exception: age = -1
-                  print('AIC machine', str(m.get('id'))[:8], m.get('status'), 'ours' if nm.startswith('namma-') else 'not ours', f'age {age:.0f} min', 'Rs/h', (m.get('hourly_price_paise') or 0) / 100)
+                  try: to_charge = 60 - ((now - datetime.datetime.fromisoformat(tb.replace('Z', '+00:00'))).total_seconds() / 60) % 60
+                  except Exception: to_charge = 999
+                  on_it = None if notes is None else [k for k, v in notes.items() if str(m.get('id')) in (str(v.get('adopt_id')), str(v.get('iid')))]
+                  print('AIC machine', str(m.get('id'))[:8], nm, m.get('status'), f'age {age:.0f} min', f'next hour charged in {to_charge:.0f} min', 'Rs/h', (m.get('total_hourly_paise') or m.get('hourly_price_paise') or 0) / 100, '| job on it:', on_it)
+                  if not nm.startswith('namma-'): continue
                   lim = 1000 if nm.startswith('namma-long-') else LIMIT
-                  if nm.startswith('namma-') and age > lim: print('  older than any job of ours can be: DESTROYING', aic('DELETE', f"/api/v1/cloud-gpu/{m['id']}"))
-                  elif nm.startswith('namma-') and age > 45 and idle is not None and idle > 45:   # a machine kept for the next step, and no step came
+                  if age > lim: print('  older than any job of ours can be: DESTROYING', aic('DELETE', f"/api/v1/cloud-gpu/{m['id']}"))
+                  elif m.get('status') != 'running' and age > 30 and not on_it:                 # stuck in "starting" (both venue machines, 16 Dec 08:49) with nothing on it
+                      print(f"  not running ({m.get('status')}) for a machine {age:.0f} min old, no job on it: DESTROYING", aic('DELETE', f"/api/v1/cloud-gpu/{m['id']}"))
+                  elif on_it == [] and age > 25 and not fresh and to_charge <= 25:              # a job failed or never came: do not pay the next hour
+                      print(f'  no job is on it and its next hour would be charged in {to_charge:.0f} min: DESTROYING', aic('DELETE', f"/api/v1/cloud-gpu/{m['id']}"))
+                  elif age > 45 and idle is not None and idle > 45:                             # a machine kept for the next step, and no step came
                       print(f'  no rented job has run for {idle:.0f} min: DESTROYING', aic('DELETE', f"/api/v1/cloud-gpu/{m['id']}"))
-              print('AIC wallet Rs', (d.get('wallet_balance_paise') or 0) / 100, '| spending Rs/h', (d.get('total_burn_paise_per_hour') or 0) / 100)
+              # a job whose watcher died (GitHub lost the runner, as on the Kaggle job of 16 Dec 09:01): the training goes on with nobody
+              # to collect it. No rented run active for 6 min and a note still there: a new watcher takes the job over.
+              if notes and idle is not None and idle > 6 and os.environ.get('CAN_START') == '1':
+                  for k, v in notes.items():
+                      if not v.get('cfg'):                                                  # jobs started before the note carried it: by the machine's name
+                          nm_ = next((str(x.get('display_name')) for x in (d.get('instances') or []) if str(x.get('id')) == str(v.get('adopt_id'))), '')
+                          v['cfg'] = {'namma-long-venue': 'RENT_VENUE_1440_AIC.json', 'namma-long-venue4k': 'RENT_VENUE_4K_AIC2.json'}.get(nm_)
+                      if not v.get('cfg'): print('  run', k, 'has no watcher and its note names no settings file: CHECK BY HAND'); continue
+                      q = urllib.request.Request(f"https://api.github.com/repos/{os.environ['REPO']}/actions/workflows/rent.yml/dispatches", method='POST', data=json.dumps(dict(ref=os.environ['REF'], inputs=dict(cfg=v['cfg'], attach=k))).encode(),
+                                                 headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'})
+                      try: print('  run', k, 'has no watcher: a new one is started', urllib.request.urlopen(q, timeout=60).status)
+                      except Exception as e: print('  run', k, 'has no watcher and a new one could not be started:', type(e).__name__)
+              bal, burn = (d.get('wallet_balance_paise') or 0) / 100, (d.get('total_burn_paise_per_hour') or 0) / 100
+              print('AIC wallet Rs', bal, '| spending Rs/h', burn, '| hours left', round(bal / burn, 1) if burn else '-')
+              if burn and bal < 1.5 * burn: print('WALLET LOW: under 1.5 hours of both machines left; AIC stops and destroys machines when it is empty')
           PY
