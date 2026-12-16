@@ -206,7 +206,7 @@ def write(tour):
     else: rb = json.load(open(f'{tour}/tour.json'))['room_box']; box = list(rb[0]) + list(rb[1])     # a published tour (no plan.json)
     try: body = float(json.load(open(f'{tour}/walls.json')).get('body') or RADIUS)          # a hall of tiers: the thinner walker (make_tour.TIER_BODY)
     except (OSError, ValueError, TypeError): body = RADIUS
-    m = trimesh.load(f'{tour}/collision.glb', force='mesh'); nav = build(np.asarray(m.triangles, float), box, camera_path(tour), radius=body)
+    m = trimesh.load(f'{tour}/collision.glb', force='mesh'); nav = build(np.asarray(m.triangles, float), box, camera_path(tour), radius=body if body >= RADIUS else max(body, 0.15))   # routes keep 15 cm from things at least
     if not nav['grid'].any(): return None
     json.dump(encode(nav), open(out, 'w'))
     return dict(cells=[nav['w'], nav['h']], walkable_m2=round(float(nav['grid'].sum()) * nav['cell'] ** 2, 1), walked_cells=nav['walked'],
