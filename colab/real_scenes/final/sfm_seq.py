@@ -5,8 +5,8 @@ in one direction, between frames 1.4 s apart) and the model trained on it came o
 look alike. It closes loops only between frames that a first, walk-order-only solve already puts close together:
 
   1. features (ALIKED); every frame matched with its next SEQ frames in walk order (LightGlue).
-  2. breaks: where no pair of frames across a point of the walk has matches, another video starts there. The longest piece is
-     solved; the others are reported and left out (joining them would need look-alike matching again).
+  2. breaks: where no matched pair of the whole walk-order window spans a point of the walk, another video starts there (a
+     fast turn is spanned by the frames before and after it). The longest piece is solved; the others are reported and left out (joining them would need look-alike matching again).
   3. coarse solve: every CO-th frame of that piece, walk-order pairs only: roughly where the camera was, with nothing to confuse it.
   4. loop pairs: frames more than SEQ apart in time whose coarse positions are within RAD typical steps of each other and that
      look the same way (within 60 degrees): the NEAR nearest of each frame.
@@ -21,7 +21,6 @@ import json, os, sys, time
 from pathlib import Path
 import numpy as np, pycolmap
 from hloc import extract_features, match_features, reconstruction
-from hloc.utils.io import get_matches
 
 frames, out = Path(sys.argv[1]), Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
 SEQ = int(sys.argv[3]) if len(sys.argv) > 3 else 12; NEAR = int(sys.argv[4]) if len(sys.argv) > 4 else 12
@@ -36,11 +35,6 @@ T = {'start': time.time()}; feats, matches = out / 'feats.h5', out / 'matches.h5
 
 
 def write_pairs(path, pairs): path.write_text('\n'.join(f'{a} {b}' for a, b in sorted(pairs))); return path
-
-
-def count(a, b):
-    try: return len(get_matches(matches, a, b)[0])
-    except Exception: return 0
 
 
 def centres(rec):
@@ -64,11 +58,17 @@ seq = {(names[i], names[j]) for i in range(N) for j in range(i + 1, min(N, i + S
 match_features.main(mc, write_pairs(out / 'pairs_seq.txt', seq), feats, matches=matches); T['matching'] = time.time()
 print('frames', N, '| walk-order pairs', len(seq), flush=True)
 
-# 2. breaks: no matches in any pair spanning the point (pairs up to 3 frames apart)
-cuts = []
-for g in range(N - 1):
-    span = [(a, b) for a in range(max(0, g - 2), g + 1) for b in range(g + 1, min(N, g + 4)) if b - a <= 3]
-    if max(count(names[a], names[b]) for a, b in span) < MINM: cuts.append(g)
+# 2. breaks: a point of the walk that no matched pair of the whole walk-order window spans. (First version, 16 Dec 16:17: only pairs up
+# to 3 frames apart were asked, so every fast turn counted as a break: 30 pieces, the longest 323 of 2,196 frames.)
+import h5py
+from hloc.utils.io import find_pair
+covered = np.zeros(max(N - 1, 1), bool); pos = {n: i for i, n in enumerate(names)}
+with h5py.File(str(matches), 'r') as hf:
+    for a, b in seq:
+        try: pair, _ = find_pair(hf, a, b); k = int((hf[pair]['matches0'][()] > -1).sum())
+        except Exception: k = 0
+        if k >= MINM: i, j = sorted((pos[a], pos[b])); covered[i:j] = True
+cuts = [g for g in range(N - 1) if not covered[g]]
 edges = [0] + [g + 1 for g in cuts] + [N]; pieces = [(a, b) for a, b in zip(edges, edges[1:]) if b > a]
 a0, b0 = max(pieces, key=lambda p: p[1] - p[0]); use = names[a0:b0]; U = len(use); inuse = set(use)
 print('pieces of the walk (frames):', [b - a for a, b in pieces], '| solving the longest:', U, 'frames,', use[0], 'to', use[-1], flush=True)

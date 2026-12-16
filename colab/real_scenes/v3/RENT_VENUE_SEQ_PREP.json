@@ -35,7 +35,7 @@
   "LONG": "1440",
   "SFM_LIMIT_MIN": "240",
   "DEADLINE_H": "11.0",
-  "SEQ_N": "12",
+  "SEQ_N": "25",
   "SEQ_NEAR": "12",
   "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
  },
