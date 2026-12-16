@@ -125,3 +125,48 @@ def test_collision_uses_the_outline(tmp_path):
     os.environ['TOUR_COLLISION'] = 'plan'                                                   # the old way is still there
     try: make_tour.collision(str(tmp_path), str(tour)); assert len(trimesh.load(tour / 'collision.glb', force='mesh').faces) == 12 * 5
     finally: del os.environ['TOUR_COLLISION']
+
+
+# ---- walls of any shape (16 Dec, the hall: a column, a curved wall, a straight one, and things that are not walls) ----
+def _column(pts, x0, z0, x1, z1, top, step=0.03):
+    for y in np.arange(0.05, top, 0.1):
+        for x in np.arange(x0, x1 + 1e-9, step):
+            for z in np.arange(z0, z1 + 1e-9, step): pts.append((x, y, z))
+
+
+def test_walls_of_any_shape():
+    pts = []
+    _column(pts, 2.0, 2.0, 2.5, 2.5, 3.0)                                                  # a square column, floor to ceiling
+    for t in np.radians(np.arange(0, 181, 0.5)):                                           # half a round wall, radius 2 m, 10 cm thick
+        for rr in (1.95, 2.0, 2.05):
+            for y in np.arange(0.05, 3.0, 0.1): pts.append((6 + rr * np.cos(t), y, 5 + rr * np.sin(t)))
+    _column(pts, 0.5, 8.0, 5.0, 8.1, 3.0)                                                  # a straight wall
+    _column(pts, 8.0, 1.0, 9.0, 1.4, 0.9)                                                  # a low cupboard: not a wall
+    _column(pts, 9.5, 9.5, 9.6, 9.6, 3.0)                                                  # a 10 cm post: not a wall
+    for x in np.arange(0, 10, 0.05):
+        for z in np.arange(0, 10, 0.05): pts.append((x, 0.0, z))                           # the floor
+    Q = np.array(pts); a = np.ones(len(Q)); lo, hi = np.array([0, 0, 0.]), np.array([10, 3.15, 10.])
+    sh = make_tour.wall_shapes(Q, a, lo, hi, 3.0)
+    ctr = [np.mean(s, 0) for s in sh]; ext = [np.ptp(np.array(s), 0) for s in sh]
+    has = lambda x, z, tol=0.4: any(abs(c[0] - x) < tol and abs(c[1] - z) < tol for c in ctr)
+    assert has(2.25, 2.25) and has(2.75, 8.05, 0.5), ctr                                   # the column and the straight wall
+    assert any(e[0] > 3.5 and e[1] > 1.6 for e in ext), ext                                # the round wall: 4 m wide, 2 m deep, one piece
+    assert not has(8.5, 1.2) and not has(9.55, 9.55), ctr                                  # the cupboard and the post are left out
+    assert all(len(s) >= 3 for s in sh) and len(sh) <= 5
+    arc = max(sh, key=lambda s: np.ptp(np.array(s), 0).sum()); assert len(arc) > 12        # a curve keeps its bends
+    # where people walked is never a wall; a wall that is already drawn is not drawn twice
+    walk = np.array([[2.25, 1.4, z] for z in np.arange(1.0, 4.0, 0.1)])
+    assert not any(abs(np.mean(s, 0)[0] - 2.25) < 0.2 and abs(np.mean(s, 0)[1] - 2.25) < 0.2 and np.ptp(np.array(s), 0).min() > 0.4 for s in make_tour.wall_shapes(Q, a, lo, hi, 3.0, walk))
+    again = make_tour.wall_shapes(Q, a, lo, hi, 3.0, known=[[0.5, 8.05, 5.0, 8.05]])
+    assert not any(abs(np.mean(s, 0)[1] - 8.05) < 0.3 and np.ptp(np.array(s), 0)[0] > 3 for s in again)
+
+
+def test_large_splats_count_over_their_extent():
+    n = 4; v = np.zeros(n, dtype=[(k, 'f8') for k in ('x', 'y', 'z', 'opacity', 'scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3')])
+    v['rot_0'] = 1; v['opacity'] = 3.0; v['scale_0'] = np.log(0.3); v['scale_1'] = np.log(0.3); v['scale_2'] = np.log(0.005)   # flat discs, 30 cm sigma
+    v['x'] = [0, 5, 10, 15]; v['opacity'][3] = -3.0                                          # the last one is nearly invisible
+    Q, a = make_tour.splat_cloud(v, np.eye(4), 1.0)
+    assert len(Q) == n + 3 * 12 and len(a) == len(Q)
+    near0 = Q[np.abs(Q[:, 0]) < 1]; assert np.ptp(near0[:, 0]) > 0.85 and np.ptp(near0[:, 1]) > 0.85 and np.ptp(near0[:, 2]) < 1e-6   # across the disc, not through it
+    v2 = v.copy(); v2['scale_0'] = v2['scale_1'] = np.log(0.01)
+    assert len(make_tour.splat_cloud(v2, np.eye(4), 1.0)[0]) == n                          # small splats: centres only

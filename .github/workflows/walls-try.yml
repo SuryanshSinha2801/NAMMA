@@ -1,0 +1,71 @@
+# Dry run of the floor plan's walls on a stored tour (16 Dec: walls of any shape, final/make_tour.wall_shapes): nothing is
+# published and nothing stored is changed. Redraws the floor plan and walls.json from the run's model with the code of this
+# branch, prints what was found before and after, and keeps a picture of the plan with the walls drawn on it as an artifact.
+name: walls-try
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: run in the results dataset
+        required: true
+        default: "20261215-1911"
+      from:
+        description: tour folder of that run
+        required: false
+        default: tour
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/v3
+            colab/real_scenes/final
+            tests/v3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q huggingface_hub numpy scipy pillow plyfile trimesh pytest && python -m pytest -q --confcutdir=tests/v3 tests/v3/test_walls.py -p no:cacheprovider
+      - name: Walls
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          RUN: ${{ inputs.run }}
+          FROM: ${{ inputs.from }}
+        run: |
+          python - <<'PY'
+          import json, os, re, shutil, sys, time
+          import numpy as np
+          from huggingface_hub import HfApi, snapshot_download
+          from PIL import Image, ImageDraw
+          run, frm = os.environ['RUN'], os.environ.get('FROM') or 'tour'
+          assert re.fullmatch(r'[0-9A-Za-z._\-/]{1,60}', run) and re.fullmatch(r'[0-9A-Za-z._\-]{1,40}', frm)
+          tok = os.environ['HF_TOKEN']; api = HfApi(token=tok); repo = f"{api.whoami()['name']}/namma-v3-out"
+          pats = [f'{run}/{frm}/{x}' for x in ('*.json', '*.png')] + [f'{run}/full/{x}' for x in ('model.ply', 'level.json', 'nav.json')]
+          d = snapshot_download(repo, repo_type='dataset', allow_patterns=pats, local_dir='pub', token=tok)
+          R, tour = os.path.join(d, run), os.path.join(d, run, frm); os.makedirs('out', exist_ok=True)
+          brief = lambda w: dict(walls=len(w.get('walls', [])), open=len(w.get('open', [])), corners=len(w.get('outline', [])), shapes=len(w.get('shapes', [])), source=w.get('source'), metres=round(float(sum(np.hypot(s[2] - s[0], s[3] - s[1]) for s in w.get('walls', []))), 1))
+          old = json.load(open(f'{tour}/walls.json')); print('BEFORE', brief(old), flush=True); shutil.copy(f'{tour}/floorplan.png', 'out/before_floorplan.png')
+          sys.path.insert(0, 'colab/real_scenes/final'); import make_tour
+          t0 = time.time(); W, H, px = make_tour.floorplan(R, tour); new = json.load(open(f'{tour}/walls.json')); print('AFTER', brief(new), 'in', round(time.time() - t0), 's', flush=True)
+          lo = new['box'][:3]; im = Image.open(f'{tour}/floorplan.png').convert('RGB'); k = 2; im = im.resize((im.width * k, im.height * k)); dr = ImageDraw.Draw(im)
+          P = lambda x, z: ((x - lo[0]) * px * k, (z - lo[2]) * px * k)
+          for s in new.get('open', []): dr.line([P(s[0], s[1]), P(s[2], s[3])], fill=(90, 160, 255), width=2)
+          for sh in new.get('shapes', []): dr.polygon([P(x, z) for x, z in sh], outline=(255, 70, 70))
+          own = [s for s in new.get('walls', [])][:max(0, len(new.get('walls', [])) - sum(len(sh) for sh in new.get('shapes', [])))]
+          for s in own: dr.line([P(s[0], s[1]), P(s[2], s[3])], fill=(255, 220, 60), width=4)
+          try:
+              st = json.load(open(f'{tour}/settings.json')); pts = [np.array(tr['keyframes']['values']['position'], float).reshape(-1, 3) for tr in st.get('animTracks', [])]
+              if pts: dr.line([P(p[0], p[2]) for p in np.concatenate(pts)], fill=(60, 230, 230), width=1)
+          except Exception as e: print('walk not drawn', e)
+          im.save('out/after_walls.jpg', quality=88); json.dump(new, open('out/walls.json', 'w')); shutil.copy(f'{tour}/floorplan.png', 'out/after_floorplan.png')
+          sizes = sorted((round(float(np.ptp(np.array(sh), 0).max()), 2) for sh in new.get('shapes', [])), reverse=True)
+          print('shape sizes (longest side, m):', sizes[:40], flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walls-try
+          path: out
+          retention-days: 3

@@ -771,6 +771,100 @@ def walls_cells(Q, a, lo, hi, h, path=None, res=0.05):
                 grid=dict(th=th, c0=c0, u0=u0, res=res, fine=fine))
 
 
+def splat_cloud(v, M, s, min_size=0.04, a_min=0.2, most=0.6):
+    """Points over the extent of the splats, room metres: every centre, and for each opaque splat larger than `min_size` twelve
+    points across its two long axes (out to 1.5 sigma, a sigma never taken longer than `most` metres). A plain wall is drawn by a
+    few large flat splats: their centres alone leave most 5 cm cells of the wall empty, the same wall counted over the splats'
+    extent is filled (16 Dec, the hall: 2.5 M splats over 460 m2 and not one wall found). -> (points (n, 3), opacity (n,))."""
+    xyz = np.stack([v['x'], v['y'], v['z']], 1).astype(np.float64); A = np.asarray(M, float)[:3, :3]; t = np.asarray(M, float)[:3, 3]
+    Q = (xyz @ A.T + t) * s; a = 1 / (1 + np.exp(-v['opacity'].astype(np.float64)))
+    S = np.exp(np.stack([v['scale_0'], v['scale_1'], v['scale_2']], 1).astype(np.float64)) * s
+    big = (a > a_min) & (S.max(1) > min_size)
+    if not big.any(): return Q, a
+    q = np.stack([v['rot_0'], v['rot_1'], v['rot_2'], v['rot_3']], 1).astype(np.float64)[big]; q /= np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-12)
+    w, x, y, z = q.T
+    R = np.stack([np.stack([1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)], 1),
+                  np.stack([2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)], 1),
+                  np.stack([2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)], 1)], 1)          # (n, 3, 3), columns = the splat's axes
+    Sb = np.minimum(S[big], most); o = np.argsort(-Sb, 1)[:, :2]; n = len(Sb); ar = np.arange(n)
+    U = np.linalg.norm(A, axis=0).mean()                                                   # the level matrix may carry a scale
+    e = [(R[ar, :, o[:, k]] @ A.T) / max(U, 1e-12) * Sb[ar, o[:, k]][:, None] for k in range(2)]     # the two long axes, room metres
+    offs = [(0.75, 0), (-0.75, 0), (0, 0.75), (0, -0.75), (1.5, 0), (-1.5, 0), (0, 1.5), (0, -1.5), (1.06, 1.06), (1.06, -1.06), (-1.06, 1.06), (-1.06, -1.06)]
+    extra = np.concatenate([Q[big] + i * e[0] + j * e[1] for i, j in offs]); return np.concatenate([Q, extra]), np.concatenate([a, np.tile(a[big], len(offs))])
+
+
+def _simplify(P, eps):
+    """Douglas-Peucker on an open line of points (n, 2) -> the kept points."""
+    P = np.asarray(P, float)
+    if len(P) < 3: return P
+    keep = np.zeros(len(P), bool); keep[[0, -1]] = True; todo = [(0, len(P) - 1)]
+    while todo:
+        i, j = todo.pop()
+        if j - i < 2: continue
+        d = P[j] - P[i]; L = np.hypot(*d); q = P[i + 1:j] - P[i]
+        dist = np.abs(d[0] * q[:, 1] - d[1] * q[:, 0]) / L if L > 1e-9 else np.hypot(q[:, 0], q[:, 1])
+        k = int(np.argmax(dist))
+        if dist[k] > eps: keep[i + 1 + k] = True; todo += [(i, i + 1 + k), (i + 1 + k, j)]
+    return P[keep]
+
+
+def wall_shapes(Q, a, lo, hi, h, path=None, res=0.05, known=None, eps=0.04):
+    """Walls of any shape (16 Dec, owner: "wall means something that comes from ceiling to floor and doesn't let us pass ... it
+    may be circular, rectangular, a line"). walls_cells finds one right-angled outline and reports walls only along it: a hall
+    with columns, a curved counter wall and corridors got none. Here a wall is every patch of floor plan whose height is filled
+    from knee to above head (the same measure: at least 5 of 8 slices from 0.3 m up, the top ones among them), whatever its
+    shape: the patch's own border is traced and returned as a closed polygon.
+    Not walls: where people walked (within 0.25 m of the filmed walk), patches under 0.4 m across (posts, plants, noise), and
+    patches that lie along a wall already in `known` ([[x0, z0, x1, z1]]: walls_cells' own), so a room is not drawn twice.
+    -> list of closed polygons [[x, z], ...] in room metres (a hole in a patch, such as the inside of a ring, is its own polygon)."""
+    from scipy import ndimage
+    Q, a, lo, hi = np.asarray(Q, float), np.asarray(a, float), np.asarray(lo, float), np.asarray(hi, float)
+    ok = (a > 0.2) & np.all((Q[:, [0, 2]] >= lo[[0, 2]]) & (Q[:, [0, 2]] <= hi[[0, 2]]), 1); P = Q[ok]
+    if len(P) < 200: return []
+    ys = np.linspace(0.3, min(0.9 * h, 2.6), 9); u0 = lo[[0, 2]] - res; shape = tuple(((hi[[0, 2]] - lo[[0, 2]]) / res).astype(int) + 3)
+    ij = ((P[:, [0, 2]] - u0) / res).astype(int); inb = np.all((ij >= 0) & (ij < shape), 1); ij = ij[inb]; y = P[inb, 1]
+    occ = lambda m: np.bincount(ij[m, 0] * shape[1] + ij[m, 1], minlength=shape[0] * shape[1]).reshape(shape) > 0
+    sl = [ndimage.binary_dilation(occ((y > y0) & (y < y1))) for y0, y1 in zip(ys[:-1], ys[1:])]
+    wall = (np.sum(sl, 0) >= 5) & (sl[-1] | sl[-2])
+    r = lambda m: max(1, int(round(m / res)))
+    path = np.zeros((0, 3)) if path is None else np.asarray(path, float).reshape(-1, 3)
+    if len(path):
+        pj = ((path[:, [0, 2]] - u0) / res).astype(int); pj = pj[np.all((pj >= 0) & (pj < shape), 1)]; pc = np.zeros(shape, bool); pc[pj[:, 0], pj[:, 1]] = True
+        wall &= ~ndimage.binary_dilation(pc, iterations=r(0.25))
+    wall = ndimage.binary_closing(np.pad(wall, 2), np.ones((3, 3), bool))[2:-2, 2:-2]
+    if known:                                                                              # cells along a wall that is already drawn
+        near = np.zeros(shape, bool)
+        for sg in known:
+            p0, p1 = (np.array(sg[:2], float) - u0) / res, (np.array(sg[2:], float) - u0) / res; n = int(np.hypot(*(p1 - p0))) + 2
+            pts = np.round(p0 + np.linspace(0, 1, n)[:, None] * (p1 - p0)).astype(int); pts = pts[np.all((pts >= 0) & (pts < shape), 1)]; near[pts[:, 0], pts[:, 1]] = True
+        near = ndimage.binary_dilation(near, iterations=r(0.3))
+    lab, n = ndimage.label(wall, np.ones((3, 3), int)); keep = np.zeros(shape, bool)
+    for k, sl_ in enumerate(ndimage.find_objects(lab), 1):
+        m = lab[sl_] == k; ext = max(m.shape) * res
+        if ext < 0.4 or m.sum() * res * res < 0.04: continue
+        if known and near[sl_][m].mean() > 0.6: continue
+        keep[sl_] |= m
+    if not keep.any(): return []
+    # the border of the kept patches: unit edges between a wall cell and a free one, the wall on the left, chained into loops
+    pad = np.pad(keep, 1); nxt = {}
+    for i, j in zip(*np.nonzero(keep)):
+        for (di, dj), e in (((-1, 0), ((i, j + 1), (i, j))), ((1, 0), ((i + 1, j), (i + 1, j + 1))), ((0, -1), ((i, j), (i + 1, j))), ((0, 1), ((i + 1, j + 1), (i, j + 1)))):
+            if not pad[i + 1 + di, j + 1 + dj]: nxt.setdefault(e[0], []).append(e[1])
+    out = []
+    while nxt:
+        p0 = next(iter(nxt)); loop, p = [p0], p0
+        while True:
+            q = nxt[p].pop()
+            if not nxt[p]: nxt.pop(p)
+            p = q
+            if p == p0 or p not in nxt: break
+            loop.append(p)
+        if len(loop) < 8: continue                                                         # under 0.4 m of border
+        L = np.array(loop + [loop[0]], float) * res + u0; S = _simplify(L, eps)[:-1]
+        if len(S) >= 3: out.append([[round(float(x), 3), round(float(z), 3)] for x, z in S])
+    return out
+
+
 def _walk(tour):
     """The filmed walk in room metres, (n, 3), from the tour's settings.json (navgrid.camera_path); empty when there is none."""
     try:
@@ -832,6 +926,16 @@ def floorplan(run, tour, M=None):
     else:
         b4 = [[lo[0], lo[2]], [hi[0], lo[2]], [hi[0], hi[2]], [lo[0], hi[2]]]
         wc = dict(walls=[[round(float(v), 3) for v in b4[k] + b4[(k + 1) % 4]] for k in range(4)], open=[], outline=[[round(float(v), 3) for v in q] for q in b4], yaw=0.0, source='box')
+    # walls of any shape (wall_shapes), counted over the splats' extent; each polygon's edges are walls for the plans, the collision
+    # and the routes, which all read `walls` as line pieces
+    try:
+        Qx, ax = splat_cloud(v, M, s); own = [list(w_) for w_ in wc['walls']] if wc.get('source') != 'box' else []
+        shapes = wall_shapes(Qx, ax, lo, hi, h, _walk(tour), known=own); del Qx, ax
+        if wc.get('source') == 'box' and shapes: wc.update(walls=[], open=wc['walls'], source='box+shapes')   # a box drawn for want of walls: its sides are not walls
+        edges = [[p[0], p[1], q[0], q[1]] for sh in shapes for p, q in zip(sh, sh[1:] + sh[:1]) if np.hypot(q[0] - p[0], q[1] - p[1]) >= 0.08]
+        wc['shapes'] = shapes; wc['walls'] = list(wc['walls']) + edges
+        print(f"floor plan: {len(shapes)} walls of free shape, {sum(np.hypot(e[2] - e[0], e[3] - e[1]) for e in edges):.1f} m of border in {len(edges)} pieces", flush=True)
+    except Exception as e: print('walls of free shape skipped:', type(e).__name__, str(e)[:160], flush=True)
     img = img[ii, jj] * fill[..., None]
     # walls: opacity-weighted density between knee and head height (vertical surfaces stack up there)
     w = inside & (Q[:, 1] > 0.15 * h) & (Q[:, 1] < 0.85 * h) & (a > 0.3)
