@@ -1,5 +1,5 @@
 {
- "n": 2,
+ "n": 3,
  "backend": "rent",
  "source": "prep",
  "prep": "venue-dpvo",
@@ -21,7 +21,7 @@
   "destroy_on_fail": true,
   "destroy_after": true,
   "lost_min": 10,
-  "need_inr": 230
+  "need_inr": 150
  },
  "env": {
   "NAMMA_REF": "round3/finale",
@@ -32,11 +32,12 @@
   "FAST_SPV": "77",
   "FIT_H": "6.0",
   "DEADLINE_H": "11.5",
-  "VARIANTS": "[[\"full\", 28000, 4000000, \"fbg+dense+prior\"]]",
+  "VARIANTS": "[[\"full\", 28000, 4000000, \"fbg+res0.5_0.6+dense\"]]",
   "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128",
   "MESH_CAMS": "40",
-  "MESH_VOXELS": "256"
+  "MESH_VOXELS": "256",
+  "DROP_NO_POINTS": "1"
  },
- "scene": "VENUE on the new camera positions (prep 'venue-dpvo', 16 Dec): the owner's recipe (run 7: 1,440 px, colour grid on, dense start, room prior, 77 steps per training view), up to 4 M splats. Then mesh, object layer, tour.",
+ "scene": "VENUE on the new camera positions (prep 'venue-dpvo', 16 Dec): the owner's recipe (run 7: 1,440 px, colour grid on, dense start, room prior, 77 steps per training view), up to 4 M splats. Then mesh, object layer, tour. [17 Dec 00:15: run 7's recipe with the room prior and full size from step 0 lost its splats on these cameras (99 % relocated by step 8,148, then out of memory); now the recipe of the fast test that worked on them (25.8 dB): colour grid, dense start, half size for the first 60 % of the steps, depth loss (9 frames without points left out), no room prior; 77 steps per view, up to 4 M splats.]",
  "how": "Judge by the tour itself: the six spots against their filmed pictures, then held-out PSNR / LPIPS against the first venue model (16.1 dB)."
 }
