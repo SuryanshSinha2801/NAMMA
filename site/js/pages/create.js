@@ -1,6 +1,6 @@
 // Create (#/create, needs sign-in): "From a video" (upload, then start the user's Kaggle job) and "I already have a splat file".
 import { h, replace, icon, extLink, notice, progressBar, toast, errText, fmtBytes, fmtDuration, session as tabStore } from '../ui.js';
-import { appButton } from '../app-link.js';
+import { appButton, appSteps } from '../app-link.js';
 
 const VIDEO_EXT = /\.(mp4|mov)$/i;
 const SPLAT_EXT = /\.(compressed\.ply|ply|sog|splat)$/i;
@@ -328,6 +328,7 @@ export function render(ctx) {
     h('h2', { id: 'app-title', class: 'tips__title' }, icon('phone', 20), 'Film with our Android app'),
     h('p', null, 'It locks the picture, talks you through every lap and checks the video at the end.'),
     appButton(),
+    h('ol', { class: 'app-steps' }, (appSteps() || []).map((t) => h('li', null, t))),
     h('p', { class: 'app-card__small' }, 'Your video is then on the phone in Movies/NAMMA. A long take is saved in parts: choose all of them here together.'));
   const side = h('div', { class: 'create__side' }, app, tips);
   const buttons = tabs.map((t) => h('button', { type: 'button', class: 'tab', role: 'tab', id: `tab-${t.id}`, 'aria-controls': 'create-panel' }, icon(t.icon, 18), t.label));
