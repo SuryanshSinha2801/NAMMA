@@ -127,7 +127,7 @@ def verify(ids, reference, dbo, max_error):
     from hloc.utils.io import get_keypoints, get_matches
     from hloc.utils.parsers import parse_retrieval
     from hloc.utils.geometry import compute_epipolar_errors
-    kind = pycolmap.TwoViewGeometryConfiguration.CALIBRATED; done = set(); kp = {}
+    kind = pycolmap.TwoViewGeometryConfiguration.CALIBRATED; done = set(); kp = {}; kept_ = {False: [], True: []}
 
     def keys(n):
         if n not in kp:
@@ -144,7 +144,8 @@ def verify(ids, reference, dbo, max_error):
                 c0, c1 = im0.cam_from_world, im1.cam_from_world; c0 = c0() if callable(c0) else c0; c1 = c1() if callable(c1) else c1
                 e0, e1 = compute_epipolar_errors(c1 * c0.inverse(), k0[m[:, 0]], k1[m[:, 1]])
                 g.inlier_matches = m[(e0 <= cam0.cam_from_img_threshold(s0 * max_error)) & (e1 <= cam1.cam_from_img_threshold(s1 * max_error))]; g.config = kind
-            dbo.write_two_view_geometry(id0, id1, g)
+            dbo.write_two_view_geometry(id0, id1, g); kept_[(n0, n1) in loops or (n1, n0) in loops].append(len(g.inlier_matches))
+    return kept_
 
 
 # 2. rounds: keep the matches that agree with the poses, triangulate, adjust
@@ -154,9 +155,9 @@ for k, E in enumerate(ROUNDS):
     ids = triangulation.create_db_from_model(ref, db)
     with pycolmap.Database.open(db) as dbo:
         triangulation.import_features(ids, dbo, feats); triangulation.import_matches(ids, dbo, pfile, matches, None, False)
-        verify(ids, ref, dbo, E)
-        try: tv = dbo.read_two_view_geometries(); kept = [len(g.inlier_matches) for g in (tv[1] if isinstance(tv, tuple) else tv)]; print(f'  round {k}, limit {E:g} px: {sum(1 for x in kept if x >= 15)} of {len(kept)} pairs keep 15+ matches (median {int(np.median(kept)) if kept else 0})', flush=True)
-        except Exception as e: print('  (pairs kept: not readable:', str(e)[:80], ')', flush=True)
+        kept = verify(ids, ref, dbo, E)
+    say_kept = {('loop' if t else 'walk'): f"{sum(1 for x in v if x >= 15)} of {len(v)} pairs keep 15+ matches (median {int(np.median(v)) if v else 0})" for t, v in kept.items()}
+    print(f'  round {k}, limit {E:g} px:', say_kept, flush=True)
     lim = max(4.0, E * 0.6)
     opt = dict(triangulation=dict(create_max_angle_error=max(2.0, E / 6), continue_max_angle_error=max(2.0, E / 6), merge_max_reproj_error=lim, complete_max_reproj_error=lim),
                mapper=dict(filter_max_reproj_error=lim))
@@ -190,6 +191,17 @@ for k, E in enumerate(ROUNDS):
     rounds.append(dict(limit_px=E, triangulated=n_tri, points=len(rec.points3D), reproj_px=err, frames_with_points=with_pts, adjust=ba, minutes=round((time.time() - t1) / 60, 1)))
     print('ROUND', json.dumps(rounds[-1]), flush=True)
     rec.write(str(d / 'tri')); ref = rec                                   # the next round verifies against the adjusted poses
+    if k < len(ROUNDS) - 1 and os.environ.get('REPAIR', '1') != '0':       # places walked past again, far apart in time: the rough path may have drifted there by
+        Pk = centres(rec); Ck = np.array([Pk[n][0] for n in names]); Fk = np.array([Pk[n][1][:, 2] for n in names])   # more than the radius; the adjusted poses, tied row to row, are closer
+        sk = float(np.mean(np.clip(np.linalg.norm(np.diff(Ck, axis=0), axis=1), 0, np.percentile(np.linalg.norm(np.diff(Ck, axis=0), axis=1), 95)))) or 1e-6
+        Dk = np.linalg.norm(Ck[:, None] - Ck[None], axis=2); okk = (Dk < RAD * sk) & (Fk @ Fk.T > 0.5) & (np.abs(np.arange(N)[:, None] - np.arange(N)[None]) > SEQ); new = set()
+        for i in range(N):
+            js = np.where(okk[i])[0]
+            for j in js[np.argsort(Dk[i, js])[:NEAR]]: new.add(tuple(sorted((names[i], names[int(j)]))))
+        new -= pairs
+        if new:
+            match_features.main(mc, write_pairs(out / f'pairs_more{k}.txt', new), feats, matches=matches); loops |= new; pairs |= new; write_pairs(pfile, pairs)
+        print(f'  after round {k}: {len(new)} more loop pairs from the adjusted poses (now {len(loops)})', flush=True)
 T['rounds'] = time.time(); assert rec is not None and len(rec.points3D) > 100, 'no points could be triangulated from the rough poses'
 shutil.rmtree(out / 'sfm', ignore_errors=True); (out / 'sfm').mkdir(parents=True); rec.write(str(out / 'sfm'))
 
