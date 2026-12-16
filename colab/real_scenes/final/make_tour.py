@@ -1425,6 +1425,9 @@ STAGE_WORDS = {'frames': 'Frames picked from the video', 'cameras': 'Camera posi
                'speed checks': 'Speed checks', 'plan': 'Training plan chosen', 'mesh': 'Solid mesh for walking', 'objects': 'Objects and search index'}
 
 
+FREE_WHERE = 'Free cloud GPUs (Kaggle, 2 x T4), started from GitHub Actions; hosted free on Hugging Face'
+
+
 def build_facts(info, budget=None, metrics=None, now=None):
     """What the tour says about how it was made (build.json, shown under "This twin" in the page): each stage's minutes from the
     run's budget.json, the size of the place, the quality score, the cost. Only what was measured: a missing source leaves its
@@ -1449,7 +1452,7 @@ def build_facts(info, budget=None, metrics=None, now=None):
     if isinstance(p, (int, float)): out['psnr_db'] = round(float(p), 2)
     if isinstance(metrics.get('heldout_ssim_exposure_fair') or metrics.get('heldout_ssim'), (int, float)): out['ssim'] = round(float(metrics.get('heldout_ssim_exposure_fair') or metrics['heldout_ssim']), 3)
     if isinstance(metrics.get('splats'), (int, float)): out['splats'] = int(metrics['splats'])
-    out.update(cost_inr=round(float(os.environ.get('BUILD_COST_INR') or 0)), where=os.environ.get('BUILD_WHERE') or 'Free cloud GPUs (Kaggle, 2 x T4), started from GitHub Actions; hosted free on Hugging Face',
+    out.update(cost_inr=round(float(os.environ.get('BUILD_COST_INR') or 0)), where=os.environ.get('BUILD_WHERE') or FREE_WHERE,
                published=(now or datetime.datetime.now(datetime.timezone.utc)).strftime('%Y-%m-%dT%H:%M:%SZ'))
     return out
 
@@ -1462,6 +1465,10 @@ def write_build_log(tour, budget=None, metrics=None):
     try: old = json.load(open(f'{tour}/build.json'))
     except (OSError, ValueError): old = {}
     new = build_facts(info, budget, metrics); out = dict({k: v for k, v in old.items() if k not in new}, **new)
+    # cost and where it was built are said by the job that built it (BUILD_COST_INR, BUILD_WHERE). A later re-page has neither and
+    # must not overwrite them (16 Dec: a copy of the hall rebuild, Rs 133 on a rented GPU, came out as "Rs 0, free Kaggle GPUs").
+    if old.get('where') and not (os.environ.get('BUILD_COST_INR') or os.environ.get('BUILD_WHERE')):
+        out.update(cost_inr=old.get('cost_inr', 0), where=old['where'])
     json.dump(out, open(f'{tour}/build.json', 'w'), indent=1); return out
 
 

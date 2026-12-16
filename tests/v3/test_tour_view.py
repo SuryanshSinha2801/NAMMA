@@ -193,3 +193,14 @@ def test_the_page_has_the_guided_walk_and_the_assistants_tools():
     assert page.index('window.nammaGuide = ') < page.index("const AG = await getJson('./agent.json')")
     for tool in ('go_to_place', 'look_at', 'turn_view', 'distance', 'open_ruler', 'start_tour', 'show_spot', 'open_help', 'mark_point'):
         assert "name: '%s'" % tool in page
+
+
+def test_a_re_page_keeps_what_the_build_said_it_cost(tmp_path, monkeypatch):
+    import json
+    monkeypatch.delenv('BUILD_COST_INR', raising=False); monkeypatch.delenv('BUILD_WHERE', raising=False)
+    t = str(tmp_path); json.dump(dict(cost_inr=133, where='A rented GPU machine', psnr_db=29.0), open(f'{t}/build.json', 'w'))
+    out = make_tour.write_build_log(t)
+    assert out['cost_inr'] == 133 and out['where'] == 'A rented GPU machine' and out['psnr_db'] == 29.0
+    monkeypatch.setenv('BUILD_COST_INR', '50'); monkeypatch.setenv('BUILD_WHERE', 'Another machine')
+    out = make_tour.write_build_log(t)
+    assert out['cost_inr'] == 50 and out['where'] == 'Another machine'

@@ -1,7 +1,7 @@
 {
  "run": "20261215-1911",
- "dst": "tour_v2",
- "url_name": "tour_v2_url.txt",
+ "dst": "tour_v3",
+ "url_name": "tour_v3_url.txt",
  "check": true,
  "prune": false,
  "keep": [
@@ -18,11 +18,11 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 73,
+ "n": 74,
  "rebuild": false,
  "from": "tour",
  "how": "",
- "note": "16 Dec (owner: use Suryansh's new interface; the high-frame-rate button of the first tours; the assistant must know the whole place without moving the view): new copy of the hall rebuild with the current page code only (model and collision as they are): interface v2, a Fast button in the bar, every device starts on the fast level, the assistant's things_near / find_things / peek. Earlier copies not changed.",
+ "note": "16 Dec (owner: use Suryansh's new interface; the high-frame-rate button of the first tours; the assistant must know the whole place without moving the view): new copy of the hall rebuild with the current page code only (model and collision as they are): interface v2, a Fast button in the bar, every device starts on the fast level, the assistant's things_near / find_things / peek. tour_v3: as tour_v2 of an hour earlier, with the build facts kept (that copy said Rs 0 on free Kaggle GPUs; this run cost Rs 133 on a rented one). Earlier copies not changed.",
  "head": true,
  "collision": false,
  "format": "lod",
