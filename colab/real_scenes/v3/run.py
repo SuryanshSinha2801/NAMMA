@@ -272,7 +272,8 @@ if REUSE:
                 _cnt.append(int(frames.count(_vid)[0])); _o = f'{W}/dpvo_out/v{_i + 1}'; os.makedirs(_o, exist_ok=True); _k = int(os.environ.get('DPVO_EVERY', '6'))
                 _c = dict(video=_vid, clip=None, every=[_k], size=[672, 384], lens=[float(_lens[0]), float(_lens[1]), float(_lens[2])], loop=os.environ.get('DPVO_LOOP') == '1', buffer=int(os.environ.get('DPVO_BUFFER', '16384')))
                 say(f'video {_i + 1}: {_cnt[-1]} frames; tracking every {_k}th with DPVO')
-                assert sh(f"DPVO='{json.dumps(_c)}' DPVO_OUT={_o} DPVO_WORK={W}/dpvo {sys.executable} {F}/dpvo_prior.py 2>&1 | grep --line-buffered -v -E 'it/s|s/it'") == 0 and os.path.exists(f'{_o}/path_k{_k}.npz'), f'DPVO gave no path for video {_i + 1}'
+                sh(f"DPVO='{json.dumps(_c)}' DPVO_OUT={_o} DPVO_WORK={W}/dpvo {sys.executable} {F}/dpvo_prior.py 2>&1 | grep --line-buffered -v -E 'it/s|s/it'")
+                assert os.path.exists(f'{_o}/path_k{_k}.npz'), f'DPVO gave no path for video {_i + 1} (see its lines above)'
                 shutil.copy(f'{_o}/dpvo_report.json', f'{O}/dpvo_report_v{_i + 1}.json'); _pp.append(f'{_o}/path_k{_k}.npz')
             sh(f"{sys.executable} {F}/dpvo_to_prior.py {R0}/pick.json {R0}/images {W}/prior {','.join(str(x) for x in _cnt)} {' '.join(_pp)}", check=True)
             _pri = f"{W}/prior/prior_v{os.environ.get('DPVO_VIDEO', '1')}.npz"; shutil.copy(f'{W}/prior/prior_split.json', f'{O}/prior_split.json'); HOW = 'prior'
