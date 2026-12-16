@@ -1,0 +1,42 @@
+# Rough camera positions for a stored prep's frames from VGGT, on a free Kaggle T4 (16 Dec, the venue: feature matching is fooled by
+# its look-alike seat rows; see final/vggt_prior.py). Result: priors/<prep>-vggt/ in the private results dataset; the plot also as
+# a one-day artifact. Numbers only in this log.
+name: vggt-prior
+on:
+  workflow_dispatch:
+    inputs:
+      prep: { description: "prep name", default: "venue-full" }
+      chunk: { description: "frames per group", default: "56" }
+      overlap: { description: "frames shared with the group before", default: "20" }
+concurrency: { group: vggt-prior, cancel-in-progress: false }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/v3
+            colab/real_scenes/final
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q kaggle==2.2.5 six huggingface_hub pillow
+      - env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_TOKEN_BACKUP }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          PREP: ${{ inputs.prep }}
+          CHUNK: ${{ inputs.chunk }}
+          OVERLAP: ${{ inputs.overlap }}
+        run: python colab/real_scenes/v3/vggt_gh.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vggt-prior
+          path: |
+            out/prior.png
+            out/prior.npz
+            out/prior_report.json
+          retention-days: 1
+          if-no-files-found: ignore

@@ -62,6 +62,10 @@ def join(X, Y):
     return s, R, t, float(np.median(r) / (np.linalg.norm(Y - Y.mean(0), axis=1).mean() + 1e-9)), float(keep.mean())
 
 
+while True:                                                                                # the group size this card holds
+    try: run(list(range(CHUNK))); break
+    except torch.cuda.OutOfMemoryError:
+        torch.cuda.empty_cache(); CHUNK = int(CHUNK * 0.75); OVER = max(8, int(OVER * 0.75)); say('out of memory: group ->', CHUNK, 'overlap ->', OVER); assert CHUNK >= 16
 starts = list(range(0, N - CHUNK, CHUNK - OVER)) + [N - CHUNK]; starts = sorted(set(starts))
 G = np.zeros((N, 4, 4)); done = np.zeros(N, bool); chunk_of = np.zeros(N, int); prev = None; rep = []
 for k, a in enumerate(starts):
