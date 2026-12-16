@@ -1109,6 +1109,25 @@ def walk_track(cam, eye=1.35, win=31):
     return np.c_[cam[:, 0], fl + eye, cam[:, 2]]
 
 
+def ground_walk(walk, Q, a, eye=1.35, rad=0.35):
+    """Walk points that walk_track put above the ground floor, back on it where the ground floor itself was filmed under them.
+    walk_track reads the floor level from how high the camera was; someone filming over a counter holds the phone high for a
+    while, and that looked like 15 to 30 cm of raised floor (16 Dec, the hall: the room mesh was kept as "the surface of a
+    raised floor" all round the counter, 13 blocked points). On stairs or a stage the ground floor is not there to be seen.
+    A point stays raised unless at least five opaque splats lie within 12 cm of floor level inside `rad` m of it, and at least
+    as many as lie at the level it was thought to stand on. -> (walk, number of points put back)."""
+    w = np.array(walk, float).reshape(-1, 3); up = np.flatnonzero(w[:, 1] > eye + 0.01)
+    if not len(up): return w, 0
+    from scipy.spatial import cKDTree
+    Q, a = np.asarray(Q, float), np.asarray(a, float); low = (a > 0.2) & (Q[:, 1] > -0.2) & (Q[:, 1] < 1.5); T = cKDTree(Q[low][:, [0, 2]]); yl = Q[low][:, 1]; n = 0
+    for i in up:
+        idx = T.query_ball_point(w[i, [0, 2]], rad)
+        if not len(idx): continue
+        yy = yl[idx]; fl = w[i, 1] - eye; ground = int((np.abs(yy) < 0.12).sum()); raised = int((np.abs(yy - fl) < 0.12).sum()) if fl >= 0.25 else 0
+        if ground >= 5 and ground >= raised: w[i, 1] = eye; n += 1
+    return w, n
+
+
 def _walk(tour):
     """The filmed walk in room metres, (n, 3), from the tour's settings.json (navgrid.camera_path); empty when there is none."""
     try:
@@ -1134,6 +1153,13 @@ def floorplan(run, tour, M=None):
     Q = (np.stack([v['x'], v['y'], v['z']], 1).astype(np.float64) @ M[:3, :3].T + M[:3, 3]) * s
     a = 1 / (1 + np.exp(-v['opacity'].astype(np.float64))); size = np.exp(np.stack([v['scale_0'], v['scale_1'], v['scale_2']], 1).max(1)) * s
     rgb = np.clip(0.5 + 0.28209479 * np.stack([v['f_dc_0'], v['f_dc_1'], v['f_dc_2']], 1), 0, 1)
+    wk = _walk(tour)                                                                       # the filmed walk; a phone held high is not a raised floor
+    try:
+        wk, nfix = ground_walk(wk, Q, a)
+        if nfix:
+            print(f'floor plan: {nfix} points of the walk put back on the ground floor (the floor was filmed under them: the phone was held high)', flush=True)
+            if pl.get('walk') and len(pl['walk']) == len(wk): pl['walk'] = np.round(wk, 3).tolist(); json.dump(pl, open(f'{tour}/plan.json', 'w'))
+    except Exception as e: print('walk heights not checked:', type(e).__name__, str(e)[:120], flush=True)
     inside = np.all((Q[:, [0, 2]] >= lo[[0, 2]]) & (Q[:, [0, 2]] <= hi[[0, 2]]), 1)
     span = hi[[0, 2]] - lo[[0, 2]]; px = 900 / span.max(); Wp, Hp = (span * px).astype(int) + 1
     out_px = px; px = min(px, 1 / max(float(np.median(size)), 1e-3)); Wp, Hp = (span * px).astype(int) + 1   # ~1 splat size per pixel
@@ -1161,7 +1187,7 @@ def floorplan(run, tour, M=None):
     dist, (ii, jj) = ndimage.distance_transform_edt(~has, return_indices=True)
     # outline and walls (walls_cells); the picture shows the room only: every gap inside the outline filled from the nearest
     # splat, everything further than 25 cm outside it black (floaters and things seen through a window are not the room)
-    wc = walls_cells(Q, a, lo, hi, h, _walk(tour)); room = np.ones((Hp, Wp), bool); fill = dist <= 4
+    wc = walls_cells(Q, a, lo, hi, h, wk); room = np.ones((Hp, Wp), bool); fill = dist <= 4
     if wc:
         g = wc.pop('grid'); rr, cc_ = np.mgrid[0:Hp, 0:Wp]; xz = np.stack([lo[0] + (cc_ + 0.5) / px, lo[2] + (rr + 0.5) / px], -1)
         k = (((xz - g['c0']) @ np.array([[np.cos(g['th']), -np.sin(g['th'])], [np.sin(g['th']), np.cos(g['th'])]]) - g['u0']) / g['res']).astype(int)
@@ -1175,7 +1201,7 @@ def floorplan(run, tour, M=None):
     area = None
     if os.environ.get('TOUR_WALLS', 'area') == 'area':
         try:
-            Qx, ax = splat_cloud(v, M, s); area = walk_area(Qx, ax, lo, hi, h, _walk(tour), yaw=float(wc.get('yaw', 0.0))); del Qx, ax
+            Qx, ax = splat_cloud(v, M, s); area = walk_area(Qx, ax, lo, hi, h, wk, yaw=float(wc.get('yaw', 0.0))); del Qx, ax
         except Exception as e: print('walk area skipped:', type(e).__name__, str(e)[:160], flush=True)
     if area:
         seg = lambda p_, q_: [round(float(p_[0]), 3), round(float(p_[1]), 3), round(float(q_[0]), 3), round(float(q_[1]), 3)]
@@ -1192,7 +1218,7 @@ def floorplan(run, tour, M=None):
     else:
       try:
         Qx, ax = splat_cloud(v, M, s); own = [list(w_) for w_ in wc['walls']] if wc.get('source') != 'box' else []
-        shapes = wall_shapes(Qx, ax, lo, hi, h, _walk(tour), known=own); del Qx, ax
+        shapes = wall_shapes(Qx, ax, lo, hi, h, wk, known=own); del Qx, ax
         if wc.get('source') == 'box' and shapes: wc.update(walls=[], open=wc['walls'], source='box+shapes')   # a box drawn for want of walls: its sides are not walls
         edges = [[p[0], p[1], q[0], q[1]] for sh in shapes for p, q in zip(sh, sh[1:] + sh[:1]) if np.hypot(q[0] - p[0], q[1] - p[1]) >= 0.08]
         wc['own'] = len(wc['walls']); wc['shapes'] = shapes; wc['walls'] = list(wc['walls']) + edges   # `own`: the first so many are the outline's own lines

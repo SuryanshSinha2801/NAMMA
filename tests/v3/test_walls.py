@@ -292,3 +292,13 @@ def test_prism_and_ear_clip():
     for P in (L, L[::-1]):
         T = collide.ear_clip(P); assert abs(sum(0.5 * abs(np.cross(P[b] - P[a], P[c] - P[a])) for a, b, c in T) - 12.0) < 1e-9
     m = collide.prism(L, 0.75); assert len(m.faces) == 16 and np.allclose(m.bounds, [[0, 0, 0], [4, 0.75, 4]])
+
+
+def test_a_phone_held_high_is_not_a_raised_floor():
+    fl = np.array([(x, 0.0, z) for x in np.arange(0, 6, 0.05) for z in np.arange(0, 3, 0.05)])           # ground floor, x 0..6
+    st = np.array([(x, 0.6, z) for x in np.arange(6, 9, 0.05) for z in np.arange(0, 3, 0.05)])           # a stage 0.6 m up, x 6..9 (no ground under it)
+    Q = np.r_[fl, st]; a = np.ones(len(Q))
+    walk = np.array([[x, 1.35, 1.5] for x in np.arange(0.5, 3, 0.1)] + [[x, 1.60, 1.5] for x in np.arange(3, 5.5, 0.1)] + [[x, 1.95, 1.5] for x in np.arange(6.5, 8.5, 0.1)])
+    w, n = make_tour.ground_walk(walk, Q, a)
+    assert n == 25 and np.allclose(w[:50, 1], 1.35)                                       # held high over the ground floor: back on it
+    assert np.allclose(w[50:, 1], 1.95)                                                    # on the stage: stays up
