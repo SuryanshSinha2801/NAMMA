@@ -13,6 +13,9 @@ jobs:
         with:
           sparse-checkout: |
             colab/real_scenes/final
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"       # as the camera solve's own Python on the machines (3.14's way of starting worker processes runs a script without a main guard twice)
       - env:
           HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
         run: |
