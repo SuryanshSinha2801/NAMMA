@@ -91,7 +91,8 @@ def run_tail(tmp, variants, train_s, mode='ok', dt=0.01, deadline_h=None, mesh_s
     pushed = []; T0 = time.time()
     clk = budget.Clock(T0, deadline_h=deadline_h or 11.25, path=f'{O}/budget.json')
     ns = dict(glob=glob, json=json, os=os, shutil=shutil, subprocess=subprocess, sys=sys, time=time, budget=budget, T0=T0, W=W, O=O, D=f'{W}/data',
-              EX=ex, F=fake, PP='', DEPTH='', SPS={}, NGPU=ngpu, VARIANTS=variants, FASTP=None, DFULL=f'{W}/data_full', CLK=clk, MESH=True, SOURCE='test', rep=dict(registered=8, frames=8),
+              EX=ex, F=fake, PP='', DEPTH='', SPS={}, NGPU=ngpu, VARIANTS=variants, CLK=clk, MESH=True, SOURCE='test', rep=dict(registered=8, frames=8),
+              FASTP=None, FAST=False, SPEED=False, FBG=False, DENSE_NPZ=None, BENCH_OUT={}, TIMES={}, DFULL=f'{W}/data_full', RUN='test', hf_token=lambda: None,   # run.py's own values with the fast options off
               TRAIN_END=time.time() + train_s, push=lambda p, name: pushed.append(name),
               say=lambda *a: print('[run]', *a, flush=True),
               sh=lambda c, check=False: subprocess.call(c, shell=True, executable='/bin/bash'))
@@ -110,7 +111,7 @@ def stage(r, name): return next(s for s in r['budget']['stages'] if s['stage'] =
 
 def test_normal_run_two_models_snapshots_and_mesh(tmp_path):
     r = run_tail(str(tmp_path), [['full', 300, 1500000], ['preview', 60, 1000000]], train_s=600, dt=0.01)
-    assert r['err'] is None and set(r['summary']['models']) == {'full', 'preview', 'mesh'}
+    assert r['err'] is None and set(r['summary']['models']) == {'full', 'preview', 'mesh', 'preview_won'} and r['summary']['models']['preview_won'] is False   # same score: full stays
     assert r['summary']['models']['full']['step'] == 300 and r['summary']['models']['full']['heldout_psnr_exposure_fair'] == 29.2
     for f in ('full/model.ply', 'full/train.log', 'preview/model.ply', 'mesh/mesh.json', 'sparse/0/images.bin', 'images/00000.jpg', 'budget.json'):
         assert os.path.exists(f"{r['O']}/{f}"), f
