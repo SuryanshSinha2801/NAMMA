@@ -2642,3 +2642,49 @@ the "fake room" behind the glass. So the picture is best left alone, and the rea
   marking tool takes its points from the collision mesh, so glass with no solid frame (the open railing) cannot be outlined by
   clicking yet. The hall's collision is being rebuilt on the new walls by the other session, so no hall copy was published here.
 - Not built: a true live reflection in the viewer (second camera, PlayCanvas). Possible, an experiment, no demo scene needs it.
+
+### 16 Dec, 09:45 to 10:45 IST (forked session): published copy checked with Gemini; walls of any shape; the collision tool timed out
+**Published copies of the hall rebuild** (run 20261215-1911, tour Space 3 of the new account; the first copy `…385b3a80…` is unchanged):
+| Folder | What |
+|---|---|
+| `20261215-1911-1c680c27f9e0d9619f1a` (tour_v2) | current page code only. **Its info card says Rs 0 on free Kaggle GPUs: wrong** (see below) |
+| `20261215-1911-231666a99e8a16bf15be` (tour_v3) | the same; the cost fix did not take (the stored tour folder has no build.json) |
+| `20261215-1911-4c26ef911c6c6d837237` (tour_v4) | **the one to use**: walls redrawn, collision rebuilt on them, current page code, build facts right (Rs 133, rented GPU) |
+
+**Checked on tour_v2 in the browser, with real answers from Gemini through the relay:** interface v2 on, Fast in the bar and on, floor
+plan and overview open. "What things are near Counter 1?" used `things_near` and answered with the laptop on the counter.
+"What is behind me, and what is on the ceiling above me?" took two hidden looks and answered "a curved blue counter with a dark
+top … recessed lights and exposed overhead pipes" (both right), in 12.6 s; the camera's position and angles were identical before
+and after. Not checked: a phone, frames per second, whether the half-second freeze is noticed.
+
+**Faults found**
+- A re-page overwrote the build facts with "Rs 0, free Kaggle GPUs". Two causes: `build_facts` took the defaults when the job's
+  environment was not there (fixed in `write_build_log`: an old `where` is kept), and gh_run uploads the tour folder to the dataset
+  before it writes build.json, so the stored folder never had the facts (fixed for re-pages: `tour_publish` reads them from the
+  first published copy through the private `tour_url.txt`). Still open: gh_run should store build.json with the tour.
+- The publish job's screenshot script (`scripts/site_look/look.py`) could not click six controls of interface v2 ("Floor plan",
+  "Overview", "3D", …): it looks for the old layout. The controls work by hand; the job's own check passed. Script not updated.
+- tour-publish.yml's push trigger still names the old branch; publishes are started by hand.
+
+**Walls (owner: "walls used to be there. why its not there in the 2d view 3d view map..? wall means something that comes from
+ceiling to floor and doesnt let us pass … it may be circular rectangular line etc")**
+- Cause: `walls_cells` fits one right-angled outline and reports walls only along it. On the hall the fit fell back to one rectangle
+  with all four sides "open": `walls: []`. The 2D and 3D plans draw what walls.json lists, so they drew none. A second cause: a
+  plain wall is a few large flat splats, and only their centres were counted (5 cm cells), so the wall looked mostly empty.
+- `make_tour.wall_shapes` (new): a wall is every patch of plan filled from knee to above head (the same 5-of-8-slices measure), of
+  any shape; its border is traced into a closed polygon. Left out: within 0.25 m of the filmed walk, patches under 0.4 m, patches
+  not standing at floor reachable from the walk (through-the-window things), anything deeper than 0.8 m behind that floor, and
+  patches along a wall `walls_cells` already gave. `splat_cloud` counts large opaque splats over their extent (12 points to one
+  sigma, sigma capped at 0.3 m). walls.json gains `shapes` and `own`; each polygon's edges go into `walls`, which the 3D plan, the
+  collision and the routes already read. The 2D plan fills the shapes (even-odd) and strokes only the outline's own lines.
+- Hall, dry run (`walls-try.yml`), three rounds: 26 shapes / 150 m (fat, and blobs outside the windows) -> 14 / 140 m (thinner,
+  reachable floor only) -> **13 shapes, 97.6 m of border, 328 pieces** (0.8 m deep at most). Seen on the plan picture: the left
+  wall, the wall with the doors, the right wall, the window piers. Edges are ragged, not architect's lines.
+- Published in tour_v4 and looked at: the 2D plan shows the walls filled, the 3D plan shows them standing.
+  Collision there: walls from the plan 328 pieces, 15.2 m boxed where the mesh had a hole, 42.8 m already in the mesh
+  (before: 0 and 0). **The walk test is unchanged: 27 blocked, 8 tight**: those are mesh noise on the walk, not walls.
+- tests/v3: 198 passed (three new: any shape, through-the-window, splat extent).
+
+**Collision by capsule carve: no result.** `carve-try` 49713299225: splat-transform's voxel step ran on the runner's software
+Vulkan (llvmpipe) and hit the 3,600 s limit on its first command; the build fell back to the room mesh as designed (27 -> 27).
+A coarser try (10 cm voxels, no cluster filter, 20 min limit) is running: 49722226176.
