@@ -3436,3 +3436,25 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
   Budget: the wallet pays to about 05:35; the run should end about 05:10 (estimate). Models are also written at 1/3 and 2/3.
 - The three Kaggle trainings keep their settings (quick: 2 M cap; full video 1 and joint: up to 4 M, a T4's dry run may lower it).
 
+### 17 Dec, 03:05-03:25 IST: the cause of the fading found, read live: the trainer's opacity regulariser
+
+- **Cap 2 M (rent run 49908472142), read at 03:04:** relocated 3.4 % at step 754, 4.2 % (1,066), 6 % (1,378), 11 % (1,690),
+  28 % (2,002), 44 % (2,314), 50 % (2,626), 60 % (3,250), 71 % (3,562), about 60 % around 4,470; loss 0.260. The same course as at
+  4 M, so the splat count is not the cause either: it builds with the number of steps. Stopped after 4 min of training.
+- **Without the opacity regulariser (`--opacity-reg 0.0` through the new `TRAIN_FLAGS`; rent run 49910819959), read at 03:22:**
+  relocated 2,338 of 2,000,000 at step 6,370, then 2,672, 2,221, 2,391 ... 1,908 at 10,426, 2,183 at 10,686: **0.1 % per
+  clean-up, steady over 4,300 steps past the point where every earlier run had 50 % or more.** Loss 0.113 at step 10,711
+  (the earlier runs: 0.15-0.26 at 4,500), depth loss 0.40 (earlier 2 and more), 34 steps/s, 2.8 GB.
+- **Cause, now shown by switching it off:** gsplat's MCMC preset adds `opacity_reg 0.01`. Under Adam a splat that gets no picture
+  gradient for a while is pushed towards transparent at a steady pace; with 1,289 frames of a large hall any one spot is drawn
+  rarely, so most splats crossed the dead limit between their visits (from about step 1,700 on) and were relocated as copies.
+  The fast test (189 frames), the hall and the switch room revisit every spot often and stayed healthy. This morning's venue
+  model (77 % faint) had the same illness. Not checked: whether a small non-zero value would do better than zero.
+- Wrong on the way, in this order (each ruled out by a run): room prior / size schedule / depth loss (00:10), the clean-up
+  interval (01:25, refuted at 02:51), the splat count (02:55, refuted at 03:04).
+- Recipe for the venue from now: `fbg+res0.5_0.6+dense`, depth loss, `--opacity-reg 0.0`, clean-up every 26 real steps,
+  77 steps per view. Rented run: cap 2 M (the dry run measures memory in the half-size stage only; 4 M at 1,440 px is not known to fit 24 GB).
+- Kaggle restarted with it: joint model on the third account (run 49914245669, cap 3 M), video 1 again on the second as a backup
+  of the rented run (49914253951, cap 2 M). `RENT_VENUE_JOINT_1440.json` written for a rented card (cap 3 M, `need_inr` 170).
+- Rented run: 86,856 steps, estimate 0.8 h; model also written at 1/3 and 2/3. Wallet pays the machine to about 05:35.
+
