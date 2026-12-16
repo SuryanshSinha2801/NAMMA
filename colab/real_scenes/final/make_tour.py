@@ -1538,8 +1538,23 @@ def collision(run, tour, faces=int(os.environ.get('TOUR_COLLISION_FACES', 80000)
         if wj: parts += [collide.wall_box(sg, float(wj.get('height', 2.5))) for sg in wj['walls'] + wj.get('open', []) if np.hypot(sg[2] - sg[0], sg[3] - sg[1]) >= 0.3]
         if m is not None: parts.append(m)
     else:
-        parts, rep = collide.assemble(lo, hi, wj, m, ng.camera_path(tour), float((wj or {}).get('height', max(2.5, float(hi[1])))),
-                                      lambda *a: print(*a, flush=True), collide.mirrors_of(tour), bound=(wj or {}).get('bound'), objects=(wj or {}).get('objects'))
+        say_ = lambda *a: print(*a, flush=True); wk_ = ng.camera_path(tour); hh_ = float((wj or {}).get('height', max(2.5, float(hi[1])))); mir_ = collide.mirrors_of(tour)
+        parts, rep = collide.assemble(lo, hi, wj, m, wk_, hh_, say_, mir_, bound=(wj or {}).get('bound'), objects=(wj or {}).get('objects'))
+        # 16 Dec: the border-and-shapes collision is right for a place on one level (the hall: walk test 0 blocked) and wrong, so far,
+        # for one with a stage and stepped seating (the venue preview: 183 blocked). It is never allowed to be worse than what it
+        # replaces: when it stops the walker on the filmed walk more than five times, the room-mesh collision is built as well and
+        # the one with fewer stops is used.
+        if (wj or {}).get('bound') and os.environ.get('TOUR_COLLISION_FALLBACK', '1') == '1':
+            try:
+                tris_ = lambda ps: np.asarray(trimesh.util.concatenate(ps).triangles, float)
+                t1 = collide.walk_test(tris_(parts), lo, hi, wk_); rep['walk_blocked'] = t1['blocked']
+                if t1['blocked'] > 5:
+                    parts0, rep0 = collide.assemble(lo, hi, wj, m, wk_, hh_, say_, mir_); t0 = collide.walk_test(tris_(parts0), lo, hi, wk_)
+                    print(f"collision: border and shapes stop the walk {t1['blocked']} times, the room mesh {t0['blocked']} times", flush=True)
+                    if t0['blocked'] < t1['blocked']:
+                        parts, rep = parts0, dict(rep0, walk_blocked=t0['blocked'], fallback=dict(area_blocked=t1['blocked'], reason='the border and shapes stopped the filmed walk more often than the room mesh'))
+                        print('collision: FALLBACK to the room mesh for this place', flush=True)
+            except Exception as e: print('collision fallback not checked:', type(e).__name__, str(e)[:120], flush=True)
         if carved is not None: rep.update(source='carve' if carved.get('ok') else 'mesh', carve=carved)
         json.dump(rep, open(f'{tour}/collision.json', 'w'), indent=1)
     if parts:
