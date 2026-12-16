@@ -100,6 +100,22 @@ def posed(r):
 
 
 ref, how = rough_model(); c0 = centres(ref)
+
+
+def n_reg(r):
+    for a_ in ('num_reg_images', 'num_reg_frames'):
+        f_ = getattr(r, a_, None)
+        if f_ is not None:
+            try: return int(f_() if callable(f_) else f_)
+            except Exception: pass
+    return -1
+
+
+if n_reg(ref) == 0:                                    # a pose alone is not "registered": the triangulator only works on registered frames
+    for fid in list(ref.frames.keys()):
+        try: ref.register_frame(fid)
+        except Exception as e: print('register_frame:', str(e)[:120]); break
+print('registered frames in the rough model:', n_reg(ref), flush=True)
 print(f'rough model {how}: {len(ref.images)} frames, {posed(ref)} with a pose, rigs {len(getattr(ref, "rigs", {}))}, frames {len(getattr(ref, "frames", {}))}; '
       f'first centre off by {np.linalg.norm(c0[names[0]][0] - C0[0]):.2e}, last by {np.linalg.norm(c0[names[-1]][0] - C0[-1]):.2e}', flush=True)
 
@@ -120,6 +136,9 @@ for k, E in enumerate(ROUNDS):
     except Exception as e:
         print('  triangulation did not take the loosened limits (', str(e)[:140], '): default limits', flush=True); rec = triangulation.run_triangulation(d / 'tri', db, frames, ref, False, {})
     n_tri = len(rec.points3D)
+    if n_tri == 0:
+        try: print('  nothing triangulated; the model says:', rec.summary().replace('\n', ' | ')[:500], '| registered', n_reg(rec), flush=True)
+        except Exception as e: print('  nothing triangulated;', str(e)[:100], flush=True)
     try:
         bo = pycolmap.BundleAdjustmentOptions()
         for a, v in (('refine_focal_length', True), ('refine_extra_params', True), ('refine_principal_point', False)):
