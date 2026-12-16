@@ -364,6 +364,16 @@ if __name__ == '__main__':
         def _j(path):
             try: return json.load(open(hf_hub_download(repo, f'{run}/{path}', repo_type='dataset', token=tok, local_dir='buildlog')))
             except Exception: return None
+        # the stored tour folder was saved before the build wrote its facts (cost, where it was built): take them from the copy that
+        # was published then (its address is in the private <run>/tour_url.txt, never printed), or a re-page says "Rs 0, free GPUs"
+        try:
+            ob = json.load(open(f'{tour}/build.json')) if os.path.exists(f'{tour}/build.json') else {}
+            if not ob.get('where'):
+                import urllib.request
+                u = open(hf_hub_download(repo, f'{run}/tour_url.txt', repo_type='dataset', token=tok, local_dir='buildlog')).read().strip().split('?')[0]
+                lb = json.loads(urllib.request.urlopen(urllib.request.Request(u.rsplit('/', 1)[0] + '/build.json', headers={'User-Agent': 'namma-publish'}), timeout=40).read().decode())
+                if lb.get('where'): json.dump(dict(ob, cost_inr=lb.get('cost_inr', 0), where=lb['where']), open(f'{tour}/build.json', 'w')); print('build facts taken from the first published copy: Rs', lb.get('cost_inr'), flush=True)
+        except Exception as e: print('first copy\'s build facts not read:', type(e).__name__, flush=True)
         print('build log:', {k: v for k, v in _mt.write_build_log(tour, _j('budget.json'), _j('full/metrics.json')).items() if k != 'stages'}, flush=True)
     except Exception as e: print('build log skipped:', type(e).__name__, str(e)[:120], flush=True)
     publish(api, user, repo, run, tour, url_path=f"{run}/{os.environ.get('TOUR_URL_NAME', 'tour_url.txt')}")   # a new name keeps the old link

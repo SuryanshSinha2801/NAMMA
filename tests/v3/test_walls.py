@@ -147,7 +147,8 @@ def test_walls_of_any_shape():
         for z in np.arange(0, 10, 0.05): pts.append((x, 0.0, z))                           # the floor
     Q = np.array(pts); a = np.ones(len(Q)); lo, hi = np.array([0, 0, 0.]), np.array([10, 3.15, 10.])
     sh = make_tour.wall_shapes(Q, a, lo, hi, 3.0)
-    ctr = [np.mean(s, 0) for s in sh]; ext = [np.ptp(np.array(s), 0) for s in sh]
+    mid = lambda s_: (np.min(s_, 0) + np.max(s_, 0)) / 2                                    # the middle of its box (corners are few after simplifying)
+    ctr = [mid(np.array(s)) for s in sh]; ext = [np.ptp(np.array(s), 0) for s in sh]
     has = lambda x, z, tol=0.4: any(abs(c[0] - x) < tol and abs(c[1] - z) < tol for c in ctr)
     assert has(2.25, 2.25) and has(2.75, 8.05, 0.5), ctr                                   # the column and the straight wall
     assert any(e[0] > 3.5 and e[1] > 1.6 for e in ext), ext                                # the round wall: 4 m wide, 2 m deep, one piece
@@ -167,6 +168,19 @@ def test_large_splats_count_over_their_extent():
     v['x'] = [0, 5, 10, 15]; v['opacity'][3] = -3.0                                          # the last one is nearly invisible
     Q, a = make_tour.splat_cloud(v, np.eye(4), 1.0)
     assert len(Q) == n + 3 * 12 and len(a) == len(Q)
-    near0 = Q[np.abs(Q[:, 0]) < 1]; assert np.ptp(near0[:, 0]) > 0.85 and np.ptp(near0[:, 1]) > 0.85 and np.ptp(near0[:, 2]) < 1e-6   # across the disc, not through it
+    near0 = Q[np.abs(Q[:, 0]) < 1]; assert np.ptp(near0[:, 0]) > 0.55 and np.ptp(near0[:, 1]) > 0.55 and np.ptp(near0[:, 2]) < 1e-6   # across the disc, not through it
     v2 = v.copy(); v2['scale_0'] = v2['scale_1'] = np.log(0.01)
     assert len(make_tour.splat_cloud(v2, np.eye(4), 1.0)[0]) == n                          # small splats: centres only
+
+
+def test_what_is_seen_through_a_window_is_not_a_wall_of_the_place():
+    pts = []
+    _column(pts, 0.0, 4.0, 6.0, 4.1, 3.0)                                                  # a wall of the room
+    _column(pts, 2.0, 8.0, 4.0, 8.2, 3.0)                                                  # a tall thing outside, 4 m beyond, no floor between
+    for x in np.arange(0, 6, 0.05):
+        for z in np.arange(0, 4, 0.05): pts.append((x, 0.0, z))                            # the room's floor
+    Q = np.array(pts); a = np.ones(len(Q)); lo, hi = np.array([-1, 0, -1.]), np.array([7, 3.15, 10.])
+    walk = np.array([[x, 1.4, 2.0] for x in np.arange(1.0, 5.0, 0.1)])
+    sh = make_tour.wall_shapes(Q, a, lo, hi, 3.0, walk); zc = [(np.min(s, 0)[1] + np.max(s, 0)[1]) / 2 for s in sh]
+    assert any(abs(z - 4.05) < 0.3 for z in zc) and not any(z > 7 for z in zc), zc
+    assert any(np.max(s, 0)[1] > 7 for s in make_tour.wall_shapes(Q, a, lo, hi, 3.0))   # with no walk to go by, nothing is ruled out

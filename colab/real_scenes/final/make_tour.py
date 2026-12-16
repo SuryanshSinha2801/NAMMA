@@ -40,6 +40,7 @@ OVERLAY = """<style>
   .nm-svg{display:block;width:100%;height:auto;background:#141414}
   .nm-svg .wall{stroke:var(--nm-wall);stroke-linecap:square;fill:none}
   .nm-svg .wall.open{stroke-linecap:butt;opacity:.55}
+  .nm-svg .wall.fill{fill:var(--nm-wall);fill-rule:evenodd;stroke:var(--nm-wall);stroke-width:1.5;stroke-linejoin:round}
   .nm-svg .spot{fill:var(--nm-acc);stroke:#fff;stroke-width:2;cursor:pointer} .nm-svg .spot:hover{fill:#ffc58a}
   .nm-svg .lbl{fill:#fff;font:bold 13px Arial,sans-serif;paint-order:stroke;stroke:rgba(0,0,0,.7);stroke-width:3px}
   .nm-svg .me{fill:var(--nm-acc);stroke:#fff;stroke-width:2} .nm-svg .cone{fill:var(--nm-acc);opacity:.5}
@@ -239,7 +240,11 @@ OVERLAY = """<style>
   function plan2d(big) {
     const sv = el('svg', { viewBox: `0 0 ${f.w} ${f.h}`, class: 'nm-svg', preserveAspectRatio: 'xMidYMid meet' });
     { const im = el('image', { x: 0, y: 0, width: f.w, height: f.h, opacity: 0.42 }, sv); whenShown(() => im.setAttribute('href', './floorplan.png')); }
-    walls.forEach(w => { const [a, b] = P(w[0], w[1]), [c, d] = P(w[2], w[3]); el('line', { x1: a, y1: b, x2: c, y2: d, class: 'wall', 'stroke-width': Math.max(4, 0.13 * f.px) }, sv); });
+    // walls of any shape (walls.json `shapes`, 16 Dec): each a closed footprint, filled; a ring's inside stays open (even-odd).
+    // Their edges are also in `walls` for the 3D plan and the routes: here only the outline's own lines (the first `own`) are stroked.
+    const shp = (wj && Array.isArray(wj.shapes)) ? wj.shapes : [], own = (wj && Number.isInteger(wj.own)) ? wj.own : walls.length;
+    if (shp.length) el('path', { d: shp.map(s => 'M' + s.map(p => P(p[0], p[1]).map(v => v.toFixed(1)).join(' ')).join('L') + 'Z').join(''), class: 'wall fill' }, sv);
+    walls.slice(0, own).forEach(w => { const [a, b] = P(w[0], w[1]), [c, d] = P(w[2], w[3]); el('line', { x1: a, y1: b, x2: c, y2: d, class: 'wall', 'stroke-width': Math.max(4, 0.13 * f.px) }, sv); });
     openW.forEach(w => { const [a, b] = P(w[0], w[1]), [c, d] = P(w[2], w[3]), t = Math.max(2, 0.05 * f.px);   // not filmed: a thin dashed side, never a solid wall
       el('line', { x1: a, y1: b, x2: c, y2: d, class: 'wall open', 'stroke-width': t, 'stroke-dasharray': `${3 * t} ${3 * t}` }, sv); });
     const r = Math.max(7, 0.16 * f.px) * (big ? 1 : 1.25);
@@ -771,9 +776,9 @@ def walls_cells(Q, a, lo, hi, h, path=None, res=0.05):
                 grid=dict(th=th, c0=c0, u0=u0, res=res, fine=fine))
 
 
-def splat_cloud(v, M, s, min_size=0.04, a_min=0.2, most=0.6):
+def splat_cloud(v, M, s, min_size=0.04, a_min=0.2, most=0.3):
     """Points over the extent of the splats, room metres: every centre, and for each opaque splat larger than `min_size` twelve
-    points across its two long axes (out to 1.5 sigma, a sigma never taken longer than `most` metres). A plain wall is drawn by a
+    points across its two long axes (out to one sigma, a sigma never taken longer than `most` metres). A plain wall is drawn by a
     few large flat splats: their centres alone leave most 5 cm cells of the wall empty, the same wall counted over the splats'
     extent is filled (16 Dec, the hall: 2.5 M splats over 460 m2 and not one wall found). -> (points (n, 3), opacity (n,))."""
     xyz = np.stack([v['x'], v['y'], v['z']], 1).astype(np.float64); A = np.asarray(M, float)[:3, :3]; t = np.asarray(M, float)[:3, 3]
@@ -789,7 +794,7 @@ def splat_cloud(v, M, s, min_size=0.04, a_min=0.2, most=0.6):
     Sb = np.minimum(S[big], most); o = np.argsort(-Sb, 1)[:, :2]; n = len(Sb); ar = np.arange(n)
     U = np.linalg.norm(A, axis=0).mean()                                                   # the level matrix may carry a scale
     e = [(R[ar, :, o[:, k]] @ A.T) / max(U, 1e-12) * Sb[ar, o[:, k]][:, None] for k in range(2)]     # the two long axes, room metres
-    offs = [(0.75, 0), (-0.75, 0), (0, 0.75), (0, -0.75), (1.5, 0), (-1.5, 0), (0, 1.5), (0, -1.5), (1.06, 1.06), (1.06, -1.06), (-1.06, 1.06), (-1.06, -1.06)]
+    offs = [(0.5, 0), (-0.5, 0), (0, 0.5), (0, -0.5), (1, 0), (-1, 0), (0, 1), (0, -1), (0.7, 0.7), (0.7, -0.7), (-0.7, 0.7), (-0.7, -0.7)]
     extra = np.concatenate([Q[big] + i * e[0] + j * e[1] for i, j in offs]); return np.concatenate([Q, extra]), np.concatenate([a, np.tile(a[big], len(offs))])
 
 
@@ -808,13 +813,14 @@ def _simplify(P, eps):
     return P[keep]
 
 
-def wall_shapes(Q, a, lo, hi, h, path=None, res=0.05, known=None, eps=0.04):
+def wall_shapes(Q, a, lo, hi, h, path=None, res=0.05, known=None, eps=0.06):
     """Walls of any shape (16 Dec, owner: "wall means something that comes from ceiling to floor and doesn't let us pass ... it
     may be circular, rectangular, a line"). walls_cells finds one right-angled outline and reports walls only along it: a hall
     with columns, a curved counter wall and corridors got none. Here a wall is every patch of floor plan whose height is filled
     from knee to above head (the same measure: at least 5 of 8 slices from 0.3 m up, the top ones among them), whatever its
     shape: the patch's own border is traced and returned as a closed polygon.
-    Not walls: where people walked (within 0.25 m of the filmed walk), patches under 0.4 m across (posts, plants, noise), and
+    Not walls: where people walked (within 0.25 m of the filmed walk), patches under 0.4 m across (posts, plants, noise),
+    patches that do not stand at floor one can reach from the walk (what is seen through a window, floaters outside), and
     patches that lie along a wall already in `known` ([[x0, z0, x1, z1]]: walls_cells' own), so a room is not drawn twice.
     -> list of closed polygons [[x, z], ...] in room metres (a hole in a patch, such as the inside of a ring, is its own polygon)."""
     from scipy import ndimage
@@ -825,13 +831,20 @@ def wall_shapes(Q, a, lo, hi, h, path=None, res=0.05, known=None, eps=0.04):
     ij = ((P[:, [0, 2]] - u0) / res).astype(int); inb = np.all((ij >= 0) & (ij < shape), 1); ij = ij[inb]; y = P[inb, 1]
     occ = lambda m: np.bincount(ij[m, 0] * shape[1] + ij[m, 1], minlength=shape[0] * shape[1]).reshape(shape) > 0
     sl = [ndimage.binary_dilation(occ((y > y0) & (y < y1))) for y0, y1 in zip(ys[:-1], ys[1:])]
-    wall = (np.sum(sl, 0) >= 5) & (sl[-1] | sl[-2])
-    r = lambda m: max(1, int(round(m / res)))
+    # the slices are grown by a cell so that a wall leaning a few centimetres still stacks up; the footprint itself is then cut
+    # back to where splats really are between knee and head, or every wall would come out 10 cm thicker
+    foot = ndimage.binary_closing(np.pad(occ((y > ys[0]) & (y < ys[-1])), 2), np.ones((3, 3), bool))[2:-2, 2:-2]
+    wall = (np.sum(sl, 0) >= 5) & (sl[-1] | sl[-2]) & foot
+    r = lambda m: max(1, int(round(m / res))); reach = None
     path = np.zeros((0, 3)) if path is None else np.asarray(path, float).reshape(-1, 3)
     if len(path):
         pj = ((path[:, [0, 2]] - u0) / res).astype(int); pj = pj[np.all((pj >= 0) & (pj < shape), 1)]; pc = np.zeros(shape, bool); pc[pj[:, 0], pj[:, 1]] = True
         wall &= ~ndimage.binary_dilation(pc, iterations=r(0.25))
     wall = ndimage.binary_closing(np.pad(wall, 2), np.ones((3, 3), bool))[2:-2, 2:-2]
+    if len(path) and pc.any():                                                            # the place itself: the floor one can get to from the
+        free = (ndimage.binary_closing(occ(np.abs(y) < 0.2), iterations=r(0.15)) | ndimage.binary_dilation(pc, iterations=r(0.6))) & ~wall   # walk, not through walls
+        lf, _ = ndimage.label(free); ids = np.unique(lf[pc & free]); ids = ids[ids > 0]
+        if len(ids): reach = ndimage.binary_dilation(np.isin(lf, ids), iterations=r(0.35))   # a wall stands at that floor; what is seen through a window does not
     if known:                                                                              # cells along a wall that is already drawn
         near = np.zeros(shape, bool)
         for sg in known:
@@ -843,6 +856,7 @@ def wall_shapes(Q, a, lo, hi, h, path=None, res=0.05, known=None, eps=0.04):
         m = lab[sl_] == k; ext = max(m.shape) * res
         if ext < 0.4 or m.sum() * res * res < 0.04: continue
         if known and near[sl_][m].mean() > 0.6: continue
+        if reach is not None and not reach[sl_][m].any(): continue
         keep[sl_] |= m
     if not keep.any(): return []
     # the border of the kept patches: unit edges between a wall cell and a free one, the wall on the left, chained into loops
@@ -861,6 +875,7 @@ def wall_shapes(Q, a, lo, hi, h, path=None, res=0.05, known=None, eps=0.04):
             loop.append(p)
         if len(loop) < 8: continue                                                         # under 0.4 m of border
         L = np.array(loop + [loop[0]], float) * res + u0; S = _simplify(L, eps)[:-1]
+        if len(S) >= 3 and np.ptp(S, 0).max() < 0.3: continue                               # a pinhole in a wall, a crumb beside it
         if len(S) >= 3: out.append([[round(float(x), 3), round(float(z), 3)] for x, z in S])
     return out
 
@@ -933,7 +948,7 @@ def floorplan(run, tour, M=None):
         shapes = wall_shapes(Qx, ax, lo, hi, h, _walk(tour), known=own); del Qx, ax
         if wc.get('source') == 'box' and shapes: wc.update(walls=[], open=wc['walls'], source='box+shapes')   # a box drawn for want of walls: its sides are not walls
         edges = [[p[0], p[1], q[0], q[1]] for sh in shapes for p, q in zip(sh, sh[1:] + sh[:1]) if np.hypot(q[0] - p[0], q[1] - p[1]) >= 0.08]
-        wc['shapes'] = shapes; wc['walls'] = list(wc['walls']) + edges
+        wc['own'] = len(wc['walls']); wc['shapes'] = shapes; wc['walls'] = list(wc['walls']) + edges   # `own`: the first so many are the outline's own lines
         print(f"floor plan: {len(shapes)} walls of free shape, {sum(np.hypot(e[2] - e[0], e[3] - e[1]) for e in edges):.1f} m of border in {len(edges)} pieces", flush=True)
     except Exception as e: print('walls of free shape skipped:', type(e).__name__, str(e)[:160], flush=True)
     img = img[ii, jj] * fill[..., None]
