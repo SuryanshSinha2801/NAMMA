@@ -450,7 +450,9 @@ export const hf = {
    *  [] when the path does not exist. { recursive: true } lists everything below. */
   async listTree(type, repo, path = '', { recursive = false } = {}) {
     const out = [];
-    let next = `${apiPath(type, repo)}/tree/main/${encPath(path)}${recursive ? '?recursive=true' : ''}`;
+    // no slash at the end: the Hub answers tree/main/ with a redirect that has no CORS header, and the browser then blocks the call
+    const below = encPath(path);
+    let next = `${apiPath(type, repo)}/tree/main${below ? `/${below}` : ''}${recursive ? '?recursive=true' : ''}`;
     while (next) {
       const res = await hub('GET', next, { what: 'listing files', allow: [404] });
       if (res.status === 404) break;

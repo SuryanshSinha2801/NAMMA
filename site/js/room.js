@@ -87,6 +87,7 @@ export async function openRoom({ gl: canvas, top, base = 'media/', lite = false,
     read(at('room.json')).then((b) => JSON.parse(new TextDecoder().decode(b))),
     read(at(lite ? 'room-lite.bin' : 'room.bin')),
   ]);
+  if (gl.isContextLost()) return null;                  // the visitor left the page, or the graphics card gave up, while it loaded
   const count = Math.floor(buf.byteLength / 11);
   const program = gl.createProgram();
   for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
