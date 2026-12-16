@@ -1,12 +1,7 @@
-# 16 Dec 22:00: the CUDA image has no unzip; dpvo_prior.py's set-up line needs it for Eigen (before the build) and for the weights
-# (after it), and its "&&" chain skipped the small pip packages. Put right on the machine while the build's first part compiles.
-D=/kaggle/temp/v3/dpvo/DPVO; cd $D || { echo "no DPVO folder"; exit 0; }
-date -u +%H:%M:%S; ls thirdparty 2>/dev/null | tr '\n' ' '; echo
-if [ ! -d thirdparty/eigen-3.4.0/Eigen ]; then python3 -c "import zipfile; zipfile.ZipFile('eigen-3.4.0.zip').extractall('thirdparty')" && echo "Eigen unpacked: $(ls thirdparty/eigen-3.4.0 | wc -l) entries"; fi
-(apt-get install -y -qq unzip >/dev/null 2>&1; which unzip) &
-pip -q install numba einops pypose kornia plyfile yacs 2>&1 | tail -1
-wait; which unzip || echo "unzip still missing"
-python3 -c "import numba, einops, pypose, kornia, plyfile, yacs; print('small packages ok')" 2>&1 | tail -1
-echo "== build so far"; ls -la build.log 2>/dev/null; grep -c "" build.log 2>/dev/null; grep -n -i -E "building '|error|fatal|Eigen" build.log | grep -v -i "werror|error_|errors=|-Wno|-I" | cut -c1-200 | tail -12
-echo "== still building?"; ps -eo etimes,args | grep -E "pip install -v|cc1plus|nvcc" | grep -v grep | cut -c1-120 | head -5
-ls -la dpvo.pth 2>/dev/null; ls build/lib*/ 2>/dev/null | head; date -u +%H:%M:%S
+# 17 Dec 03:50: the QA script on the machine is replaced by the repository's (it now writes the model out FIRST), before the
+# running training ends. The script runs as a subprocess after training, so the new file is the one that runs.
+F=/kaggle/temp/v3/repo/colab/real_scenes/final/v3_qa.py; ls -la $F || { echo "no such file"; exit 0; }
+cp $F /root/v3_qa.before.py
+curl -fsSL --retry 5 "https://raw.githubusercontent.com/RazyAnas/NAMMA/round3/finale/colab/real_scenes/final/v3_qa.py?t=$(date +%s)" -o /root/v3_qa.new.py && python3 -c "import ast; ast.parse(open('/root/v3_qa.new.py').read())" && grep -c "model written first" /root/v3_qa.new.py && cp /root/v3_qa.new.py $F && echo "QA SCRIPT REPLACED"
+grep -c "model written first" $F
+tr '\r' '\n' < /kaggle/temp/v3/full.log | grep "loss=" | tail -1 | cut -c1-140; tr '\r' '\n' < /kaggle/temp/v3/full.log | grep -o "Step [0-9]*: Relocated [0-9]* GSs" | tail -2; ls -la /kaggle/temp/v3/full/ply/ 2>/dev/null | tail -4; nvidia-smi --query-gpu=memory.used --format=csv,noheader; df -h / | tail -1; free -g | sed -n 2p
