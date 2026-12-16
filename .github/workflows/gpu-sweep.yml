@@ -7,12 +7,15 @@ on:
   schedule:
     - cron: "*/20 * * * *"
   workflow_dispatch:
+    inputs:
+      chain: { description: "yes: this run starts the next one 17 minutes later, while a machine of ours exists", default: "no" }
 permissions:
   actions: write        # reads the rented runs; starts a new watcher for a job that lost its own
+concurrency: { group: "gpu-sweep-${{ inputs.chain || 'no' }}", cancel-in-progress: false }
 jobs:
   sweep:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 30
     steps:
       - env: { GPU_API: "${{ secrets.GPU_API }}", AIC: "${{ secrets.AICLOUD_GPU_API }}", GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", REF: "${{ github.ref_name }}", CAN_START: "1", HF_TOKEN: "${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}" }
         run: |
@@ -116,4 +119,12 @@ jobs:
               bal, burn = (d.get('wallet_balance_paise') or 0) / 100, (d.get('total_burn_paise_per_hour') or 0) / 100
               print('AIC wallet Rs', bal, '| spending Rs/h', burn, '| hours left', round(bal / burn, 1) if burn else '-')
               if burn and bal < 1.5 * burn: print('WALLET LOW: under 1.5 hours of both machines left; AIC stops and destroys machines when it is empty')
+              if any(str(m.get('display_name', '')).startswith('namma-') and m.get('status') != 'destroyed' for m in (d.get('instances') or [])): open('/tmp/ours', 'w').write('1')
           PY
+      # 16 Dec: the cron above did not fire once in twelve hours on this repo, so nothing was sweeping. A run started with chain=yes
+      # therefore starts the next one itself, for as long as a machine of ours exists at AIC; it ends when none is left.
+      - if: ${{ inputs.chain == 'yes' }}
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          if [ -f /tmp/ours ]; then sleep 1020; gh workflow run gpu-sweep.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f chain=yes && echo "next sweep started";
+          else echo "no machine of ours is left: the chain ends here"; fi
