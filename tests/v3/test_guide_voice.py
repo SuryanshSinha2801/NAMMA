@@ -22,7 +22,7 @@ def test_sentences_are_spoken_names_without_the_ai_remark(tmp_path):
     s = guide_voice.sentences(tour(tmp_path)); text = ' | '.join(s)
     assert 'found by' not in text.lower() and 'filmed views' not in text and 'Bin' not in text and 'Using this tour' not in text
     assert 'First, the emergency exit.' in s and 'And finally, door 1.' in s and 'First, floor 3.' in s
-    assert 'First, Panel PSMB. Main switch, floor 2.' in s and 'First, Old mark.' in s                 # a typed name is said as typed
+    assert 'First stop: Panel PSMB. Main switch, floor 2.' in s and 'Next: Old mark.' in s                 # a typed name is said as typed
     assert len(s) == 5 * 3
 
 
