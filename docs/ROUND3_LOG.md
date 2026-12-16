@@ -3334,3 +3334,22 @@ Tour (preview, one stretch only): https://anasrazy1-namma-tour-3.static.hf.space
 - **Same link:** `20261215-1911-4c26ef911c6c6d837237`, tour-publish 49871374092. The note about `"same": true` above also holds for `TOUR_SHAPES`.
 - **Not checked / limits:** a phone; a person walking it by hand; drone mode; stairs and corridors cannot be entered (never filmed from inside). Only this hall has measured
   shapes: another tour needs its own file. Tests: 83 Python, 26 page tests.
+
+### 17 Dec, 00:00-00:12 IST: the paid training lost its splats and ran out of memory at step 8,148; restarted with the fast test's recipe
+
+- Rent run 49868872188 (run 7's recipe: `fbg+dense+prior`, full size from step 0, 87,472 steps, up to 4 M splats; dry run fine at
+  7.4 GB): crashed after 5 min with CUDA out of memory in `isect_tiles` (22.6 of 24 GB at 2.9 M splats).
+- Its `train.log` (results `20261216-1814/full`, read with results-peek): the splats relocated at each clean-up went
+  226,063 of 950,456 at step 1,746 (24 %) -> 525,448 of 1.47 M at 4,074 -> 1.28 M of 1.79 M at 5,238 -> 2,757,567 of 2,780,310 at
+  8,148 (99 %). The fast test on the same cameras (`20261216-1422`, 25.8 dB) relocated 33, 207, 441 ... about 3,000 of 1 M (0.3 %).
+- The two trainer command lines differ in: room prior (crashed: on; fast: off), size schedule (crashed: full size from step 0;
+  fast: half size for the first 60 %), depth loss (crashed: off, because 9 frames have no points; fast: on), cap and length.
+  **Which of these causes it is not known** (the room prior does not touch opacity; I have no proof for any one). This morning's
+  run on the old cameras with the same crashed recipe ended with 77 % of its splats faint, which fits the same illness.
+- Decision (time and money allow one more paid attempt): the fast test's recipe at the owner's length. `RENT_VENUE_DPVO_1440.json`
+  and `KAGGLE_VENUE_TRAIN.json`: `fbg+res0.5_0.6+dense`, depth loss on (new `DROP_NO_POINTS=1` in `thin_model.py` leaves out the
+  9 frames without points), no room prior; 77 steps per view, up to 4 M splats. This departs from "run 7's recipe" (owner told).
+- Rent run 49874537506 started 00:09 on the same machine (wallet Rs 232 after the 00:10 charge; `need_inr` 150).
+  `aic_debug.sh` now prints the relocation counts; look at 00:24.
+- The Kaggle training on the second account (run 49869517490) still runs the crashed recipe (a T4's cap is lower; outcome open).
+
