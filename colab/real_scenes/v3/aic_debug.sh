@@ -9,3 +9,4 @@ echo "== run log"; cat /root/w/out/run.log 2>/dev/null | tr '\r' '\n' | grep -a 
 echo "== trainer"; ls -t /kaggle/temp/v3/*.log 2>/dev/null | head -3; for f in $(ls -t /kaggle/temp/v3/*.log 2>/dev/null | head -1); do tail -c 600 $f | tr '\r' '\n' | tail -n 2 | cut -c1-200; done
 echo "== network"; curl -s -o /dev/null -m 25 -w "download from a CDN: %{speed_download} bytes/s, %{time_total}s\n" https://speed.cloudflare.com/__down?bytes=30000000 || echo "download test failed"
 curl -s -o /dev/null -m 15 -w "huggingface.co reached in %{time_total}s (%{http_code})\n" https://huggingface.co/api/models/gpt2 || echo "huggingface not reached"
+echo "== camera solve (sfm_seq)"; for f in /kaggle/temp/v3/sfm.log; do [ -f $f ] || continue; tr '\r' '\n' < $f | grep -a -E "pieces of the walk|coarse solve:|loop pairs|registered [0-9]+ of|^SFM |frames [0-9]+ \|" | tail -n 8 | cut -c1-700; echo "progress: $(tr '\r' '\n' < $f | grep -a "Reconstruction" | tail -n 1 | cut -c1-110)"; done
