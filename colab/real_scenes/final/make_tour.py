@@ -844,7 +844,9 @@ def wall_shapes(Q, a, lo, hi, h, path=None, res=0.05, known=None, eps=0.06):
     if len(path) and pc.any():                                                            # the place itself: the floor one can get to from the
         free = (ndimage.binary_closing(occ(np.abs(y) < 0.2), iterations=r(0.15)) | ndimage.binary_dilation(pc, iterations=r(0.6))) & ~wall   # walk, not through walls
         lf, _ = ndimage.label(free); ids = np.unique(lf[pc & free]); ids = ids[ids > 0]
-        if len(ids): reach = ndimage.binary_dilation(np.isin(lf, ids), iterations=r(0.35))   # a wall stands at that floor; what is seen through a window does not
+        if len(ids):
+            ins = np.isin(lf, ids); reach = ndimage.binary_dilation(ins, iterations=r(0.35))   # a wall stands at that floor; what is seen through a window does not
+            wall &= ndimage.binary_dilation(ins, iterations=r(0.8))                         # and it is drawn 0.8 m deep at most: what lies behind it is not this place
     if known:                                                                              # cells along a wall that is already drawn
         near = np.zeros(shape, bool)
         for sg in known:
