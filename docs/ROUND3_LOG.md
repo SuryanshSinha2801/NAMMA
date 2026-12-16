@@ -2548,3 +2548,54 @@ Cause in both: a TSDF of rendered depth plus rules ("seen means solid"); nothing
 Found nowhere: a released method that gives correct glass or mirror planes from RGB (Matterport has the operator mark them by
 hand); any method with a published T4 time; a prompt-free mode in SAM 3; code for the per-splat label-index methods (DIGS, LightSplat).
 Our log of 10 Dec (item 4 of the proposals) already named splat-transform's collision; it was never built.
+
+### 16 Dec, 09:10 to 09:45 IST (forked session): interface v2 merged, Fast button, assistant's whole-place tools, capsule-carve collision
+Owner: "continue the order. use suryansh's new ui he added for us. and during early times we used to use some kind of button for
+turning on something kinda optimized mode it has very high fps."
+
+**1. Suryansh's interface is in this repo now.** `SuryanshSinha2801/NAMMA` `main` (244a3eb) merged into `round3/finale`: 13 files, no
+conflict (`ui_skin.css`, `ui_skin.js`, `scripts/tour_skin.py`, `docs/UI_V2.md`, 11 lines in `make_tour.py`, focus off by default,
+button feedback, admin pages). Every tour built or re-paged from here gets interface v2. `tests/v3`: 193 passed, 11 skipped.
+
+**2. The high-frame-rate button.** What the owner remembers is the viewer's own "Performance Mode" switch of the first tours (half
+resolution). On 27 Nov "Picture quality" in Settings replaced it and the switch was hidden; on 15 Dec `TOUR_START=fast` made it the
+start level. Now it is a button again: **Fast** in the bar (`ui_skin.js`, Lucide "zap"), backed by `window.nammaFast` in the page
+(`make_tour.py` OVERLAY): one tap, live, no reload; kept on the device as the Picture quality choice; after a tap the automatic
+governor leaves the level alone. Checked on a local copy of the hall page (page code of the checkout, model from the Space):
+| Check | Result |
+|---|---|
+| Canvas with Fast off / on | 2048 x 1536 / 1024 x 768 |
+| Viewer state, Settings row, stored choice, toast | all follow each tap (4 taps) |
+| Bar at 375 px with eight tools | Help ended at 399 px (off the screen); with the new rule (each an eighth of the bar, at most 44 px) the last button ends at 356 px, and at 341 px on a 360 px screen |
+Not checked: a real phone; frames per second (the pane was not on screen, so its timing is not a measurement).
+
+**3. The assistant knows the whole place and does not move the visitor's view** (`agent_overlay.js`). Before: one picture of the
+current view, the list of places, the spot photos; to see anything else it turned the visitor's view.
+- `things_near(of, radius_m)`: every place and object with a position within the radius, with distance, height ("on the floor",
+  "at 1.4 m", "at the ceiling") and where it is from the visitor. From the tour's data, no model call, nothing moves.
+- `find_things(query)`: names over places, AI-found places and the object layer; where the tour has the region index
+  (`regions.json`), the filmed views themselves (the existing "find anything" search), and the hit is pinned.
+- `peek(place | degrees, up)`: a hidden look. A still of the screen is laid over the 3D view, the walk (or drone) controller is
+  turned, or moved to the filmed walk beside a far place, for 0.55 s, the picture is taken, the controller put back exactly.
+  First built by turning the camera entity in `prerender`: the picture did not change at all, because the viewer redraws only when
+  its own controller moved (measured: difference 0 through five different hooks; 93.8 through the controller, 0 after restoring).
+- The first message also carries the top-down plan with how its pixels map to x, z; PLACES lines carry x, z and height; a SPACE
+  line gives the size of the place, the ceiling height, the walkable floor and the walls of the plan.
+- `look_at` / `turn_view` stay, for when the visitor asks to be turned.
+Checked on the local hall page through `window.nammaAgent` (the tools themselves, no model call): "around Counter 1, 5 m" gave Laptop
+0.3 m, Counter 2 2.2 m, Desk 4.8 m, Chair 4.9 m; "doors" gave Door 1-3; "fire extinguisher" gave both and the hose cabinet;
+"piano" gave nothing. Peek behind, up, right and at a far door returned four different, correct pictures in about 0.65 s each;
+camera position and angles identical before and after; no still left behind; in orbit it refuses with the reason.
+**Not checked: a real question through Gemini** (the relay answers only tour pages; that needs the published copy), a phone, and
+whether a visitor notices the half-second freeze.
+The hall tour has no object layer and no region index (skipped for time in its build), so there the tools know the 18 places only.
+
+**4. Collision by capsule carve** (`final/carve.py`, `TOUR_COLLISION=carve`, dry-run job `carve-try.yml`): splat-transform's voxel
+pipeline on the model in tour metres (cluster filter, 5 cm voxels, external fill 1.6 m, a 1.6 m x 0.2 m capsule flood-filled from a
+point of the filmed walk, collision mesh); the mesh replaces the room mesh in `make_tour.collision`, whose own rules still run
+(flat slab, fence, walk tunnel). The file frame (F = diag(-1,-1,1) x tour metres) against the documentation's unstated frame is
+handled by trying both and reading the mesh's box. Dry run on the hall started 09:20 (49713299225); result below when it ends.
+
+**5. Published for a look:** a new copy of the hall rebuild with the current page code only (`PUBLISH.json`: run 20261215-1911,
+`tour_v2`, head, `TOUR_START=fast`; tour-publish 49716070098). The workflow's push trigger still names the old branch, so it was
+started by hand.
