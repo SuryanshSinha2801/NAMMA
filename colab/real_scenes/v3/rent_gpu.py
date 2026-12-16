@@ -329,6 +329,8 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
                 time.sleep(15)
             if not (m and m.get('status') == 'running' and m.get('ssh_host')): LAST['retry'] = 'no machine launched yet'; raise AssertionError(f'no running machine named "{nm}" at AIC Cloud yet')
             AD = m['id']; rate = (m.get('hourly_price_paise') or 0) / 100; say('machine found:', aic_brief(m))
+            for v_ in (m.get('ssh_host'), m.get('ssh_port'), m.get('public_ipaddr')):         # 16 Dec: an ssh error line carried the address into a public job log
+                if v_ and os.environ.get('GITHUB_ACTIONS'): print(f'::add-mask::{v_}', flush=True)
             if m.get('ssh_private_key'):                    # the provider made its own login key for this machine (the dashboard offers it as a download):
                 k2 = key + '.theirs'; open(k2, 'w').write(str(m['ssh_private_key']).strip() + '\n'); os.chmod(k2, 0o600)   # it comes with the machine's record; used if ours was not put in. Never printed
             mk = lambda kf: ['ssh', '-i', kf, '-p', str(m['ssh_port']), '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'IdentitiesOnly=yes',
