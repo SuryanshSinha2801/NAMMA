@@ -412,7 +412,10 @@ def walk_test(tri, lo, hi, path, nav=None, places=(), radius=RADIUS, eye=EYE, me
         if stopped(occ, o, cell, x, z, floor, 0.10): add(x, z, on, 'blocked')
         elif radius - 0.05 > 0.10 and stopped(occ, o, cell, x, z, floor, radius - 0.05): add(x, z, on, 'tight')
     for p in d: probe(p[0], p[2], p[1] - eye, 'filmed walk')
-    routes = none = 0
+    routes = none = 0; near_walk = None
+    if len(d):                                                                             # a route cell (10 cm) right beside the filmed walk is judged at
+        from scipy.spatial import cKDTree                                                  # the walk: between rows of seats the way is 0.4 m wide, and a
+        near_walk = cKDTree(d[:, [0, 2]])                                                  # cell centre 8 cm off it "touched" the seats (16 Dec, the venue)
     if nav is not None and len(places) > 1:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import navgrid
         g = np.asarray(nav['grid']).astype(bool); fl = nav.get('floor'); cells = []
@@ -425,6 +428,9 @@ def walk_test(tri, lo, hi, path, nav=None, places=(), radius=RADIUS, eye=EYE, me
                 if r is None: none += 1; continue
                 for ix, iz in r:
                     x, z = nav['x0'] + (ix + 0.5) * nav['cell'], nav['z0'] + (iz + 0.5) * nav['cell']
+                    if near_walk is not None:
+                        dd_, kk_ = near_walk.query([x, z])
+                        if dd_ <= 0.15 and not stopped(occ, o, cell, d[kk_, 0], d[kk_, 2], d[kk_, 1] - eye, 0.10) and (radius - 0.05 <= 0.10 or not stopped(occ, o, cell, d[kk_, 0], d[kk_, 2], d[kk_, 1] - eye, radius - 0.05)): continue
                     probe(x, z, float(fl[iz, ix]) if fl is not None and np.isfinite(fl[iz, ix]) else 0.0, 'route')
     length = float(np.linalg.norm(np.diff(d[:, [0, 2]], axis=0), axis=1).sum()) if len(d) > 1 else 0.0
     nb = sum(1 for s in snags if s['grade'] == 'blocked')

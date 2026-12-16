@@ -1141,7 +1141,7 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0, floor=None):
         if k in edge or sl_ is None: continue
         m = out_[sl_] == k; tall = wall[sl_][m].sum()
         if m.sum() * res * res < 0.06 or tall < 0.25 * m.sum(): S[sl_] |= m                  # a pinhole, or furniture: not a wall
-    tallnear = ndimage.binary_dilation(wall, iterations=r(0.45)); th = np.radians(yaw); polys, solid = [], []; crossed = 0
+    tallnear = ndimage.binary_dilation(wall, iterations=r(0.45)); th = np.radians(yaw); polys, solid = [], []; crossed = 0; cols = []
     for loop in _loops(S):
         if len(loop) < 16: continue                                                        # under 0.8 m of border
         Pm = square_up(np.array(loop, float) * res + u0, th)
@@ -1155,8 +1155,9 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0, floor=None):
             cm_ &= ~ndimage.binary_dilation(pcd, iterations=r(0.3)); lb_, nb_ = ndimage.label(cm_)
             if not nb_: continue
             cm_ = lb_ == 1 + int(np.argmax(ndimage.sum(cm_, lb_, range(1, nb_ + 1)))); lp_ = max(_loops(cm_), key=len)
-            Pm = _simplify(np.array(lp_ + [lp_[0]], float) * res + u0, 0.03)[:-1]; cr = 0
-            if len(Pm) < 3: continue
+            Pm = _simplify(np.array(lp_ + [lp_[0]], float) * res + u0, 0.03)[:-1]
+            if len(Pm) >= 3: cols.append(dict(poly=Pm, base=round(float(Fg[cm_].min()), 2), top=round(float(Fg[cm_].max() + h), 2)))   # a thing of its own shape, floor
+            continue                                                                       # to ceiling: not sides of the border (those are boxes 24 cm thick)
         crossed += cr
         flags = []
         for p_, q_ in zip(Pm, np.roll(Pm, -1, 0)):
@@ -1214,6 +1215,7 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0, floor=None):
             objects.append(dict(poly=Po, top=round(float(hg.max()), 2), base=round(base, 2),
                                 cells=dict(x0=round(float(u0[0] + sl_[0].start * res), 4), z0=round(float(u0[1] + sl_[1].start * res), 4), res=res, h=np.round(hg, 2).tolist())))
     except Exception as e: print('things inside the area skipped:', type(e).__name__, str(e)[:160], flush=True)
+    objects += cols
     out = dict(polys=polys, solid=solid, area_m2=round(float(W.sum() * res * res), 1), crossed=crossed, objects=objects, walk=path, moved=moved)
     if floor is not None:                                                                  # the floor to walk on, 10 cm cells, 0 away from the area
         gi_, gj_ = np.mgrid[0:shape[0], 0:shape[1]]; big_ = max(polys, key=lambda Pm_: float(np.ptp(Pm_, 0).prod()))   # the area and all inside its straightened border

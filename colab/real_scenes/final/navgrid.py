@@ -101,9 +101,13 @@ def build(tri, box, path, cell=CELL, radius=RADIUS, y_lo=Y_LO, y_hi=Y_HI, dy=DY,
     sb, b = int(round(y_lo / dy)), int(round(y_hi / dy))                                      # step / top of the band, in bins
     cs = np.concatenate([np.zeros((h, w, 1), np.int32), np.cumsum(occ, 2, dtype=np.int32)], 2)
     k = np.arange(ny); band = (cs[:, :, np.minimum(k + b + 1, ny)] - cs[:, :, np.minimum(k + sb + 1, ny)]) > 0   # something in the way
-    r = int(np.ceil(radius / cell)); yy, xx = np.mgrid[-r:r + 1, -r:r + 1]; disc = (np.hypot(xx, yy) * cell <= radius)[:, :, None]
+    r = int(np.ceil(radius / cell)); yy, xx = np.mgrid[-r:r + 1, -r:r + 1]; disc = (np.hypot(xx, yy) * cell <= radius + (0.5 * cell if radius < RADIUS else 0.0))[:, :, None]   # a thin walker (0.15 m on a 10 cm grid): the slant too
     stand = occ & ~ndimage.binary_dilation(band, structure=disc)                             # body radius: nothing in the way near
     for s_ in range(1, sb + 1): stand[:, :, :-s_] &= ~stand[:, :, s_:]                        # a thick slab: its top face only
+    # a thin walker (a hall of tiers, 16 Dec): a cell beside the walk is freed with it only when nothing stands within 10 cm of
+    # it (the ways between rows of seats are 0.4 m wide: a route along their edge ran into the seats, 42 such points)
+    r1 = int(np.ceil(0.10 / cell)); y1_, x1_ = np.mgrid[-r1:r1 + 1, -r1:r1 + 1]
+    near_ = ndimage.binary_dilation(band, structure=(np.hypot(x1_, y1_) * cell <= 0.10)[:, :, None]) if radius < RADIUS else None
     # filmed cells are walkable whatever the mesh says (the 1 Nov house mesh has blobs right on the walk). Their floor level,
     # from two clues: the level of the cell before (a walk goes up and down smoothly) and the camera height, which is eye
     # height above the floor give or take how the phone was held (median over 2 m of walk; +-0.3 m). In this order:
@@ -130,7 +134,7 @@ def build(tri, box, path, cell=CELL, radius=RADIUS, y_lo=Y_LO, y_hi=Y_HI, dy=DY,
             last = int(lev[cz, cx])
             for ex, ez in ((1, 0), (-1, 0), (0, 1), (0, -1)):                                 # + 4 neighbours: one 4-connected chain
                 jx, jz = cx + ex, cz + ez
-                if 0 <= jx < w and 0 <= jz < h and not forced[jz, jx]: lev[jz, jx] = last; forced[jz, jx] = True; q.append((jx, jz))
+                if 0 <= jx < w and 0 <= jz < h and not forced[jz, jx] and (near_ is None or not near_[jz, jx, min(max(last, 0), ny - 1)]): lev[jz, jx] = last; forced[jz, jx] = True; q.append((jx, jz))
     else:                                                    # no walk known (never in a built tour): the biggest floor level
         top = np.where(stand.any(2), stand.argmax(2), -1); vals = top[top >= 0]
         if len(vals):
@@ -200,7 +204,9 @@ def write(tour):
     import trimesh
     if os.path.exists(f'{tour}/plan.json'): box = json.load(open(f'{tour}/plan.json'))['box']
     else: rb = json.load(open(f'{tour}/tour.json'))['room_box']; box = list(rb[0]) + list(rb[1])     # a published tour (no plan.json)
-    m = trimesh.load(f'{tour}/collision.glb', force='mesh'); nav = build(np.asarray(m.triangles, float), box, camera_path(tour))
+    try: body = float(json.load(open(f'{tour}/walls.json')).get('body') or RADIUS)          # a hall of tiers: the thinner walker (make_tour.TIER_BODY)
+    except (OSError, ValueError, TypeError): body = RADIUS
+    m = trimesh.load(f'{tour}/collision.glb', force='mesh'); nav = build(np.asarray(m.triangles, float), box, camera_path(tour), radius=body)
     if not nav['grid'].any(): return None
     json.dump(encode(nav), open(out, 'w'))
     return dict(cells=[nav['w'], nav['h']], walkable_m2=round(float(nav['grid'].sum()) * nav['cell'] ** 2, 1), walked_cells=nav['walked'],
