@@ -3117,3 +3117,13 @@ more details maybe that is causing the problem".
   4.7 m) says the scale is right. If it is too small the ruler, room size and eye height are off with it.
 - **For the 4K venue tour:** its job builds with older code; a re-page with `floorplan`, `collision`, `head` (as PUBLISH.json
   now does for `tour_c4`) gives it these walls and this collision as a new copy.
+
+### 16 Dec, 18:10 IST (forked session): collision work stopped on the owner's word ("stop working on collision")
+- **Where it stands.** Code on `round3/finale`: tiers take the walker of `TIER_BODY` = 0.10 m radius and seats 0.20 m off the walk.
+- **Venue copies after the 17:40 entry** (run 20261216-0458; all pass the build's walk test, 0 blocked, 0 tight, 15 routes):
+  - tour_c4 `...39dc32009e182e6a5b5e`: walker 0.24 m wide, seats 0.22 m off the walk. In the viewer: 52.6 m2 reachable, 0 outside,
+    0 inside things; only three long rows of seats are left.
+  - tour_c5 (walker 0.2 m, the rows of tour_c3): the first publish failed on a Hugging Face 502 during upload (run 49797109293);
+    a second (49797674384) was running when the work stopped. **Not looked at: neither its result nor the copy in the viewer.**
+- **Not done:** a walk along a row by hand (the keyboard test was unreliable on tour_c4), a phone, the switch room and house with
+  the new code, the 4K venue tour (needs a re-page: see the 17:40 entry).
