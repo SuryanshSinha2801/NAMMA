@@ -284,6 +284,8 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
         if cfg.get('prep'):
             e, k = prep_entry(res_repo, cfg['prep'], tok); f.append(e); info['prep'] = f"{cfg['prep']} ({k} shards)"
         if have_w: f.append(dict(dir='namma-weights', files=[[os.path.basename(WP), hf_links(res_repo, [WP], tok)[0]]]))
+        if cfg.get('prior'):                                          # rough camera positions for the solve's loop pairs (final/vggt_prior.py; run.py RESOLVE)
+            f.append(dict(dir='namma-prior', files=[['prior.npz', hf_links(res_repo, [f"priors/{cfg['prior']}/prior.npz"], tok)[0]]])); info['prior'] = cfg['prior']
         return f, info
     seen_once = False; fetch, info = links(); seen_once = True; say('inputs the machine fetches itself:', info); assert fetch, 'nothing to fetch: name a video (source hf:...) or a prep run'
 

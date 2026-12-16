@@ -16,7 +16,7 @@
   "hard_min": 900,
   "stall_min": 30,
   "streams": 16,
-  "adopt": "namma-long-venue4k",
+  "adopt": "namma-long-venue",
   "adopt_wait_min": 20,
   "destroy_on_fail": true,
   "destroy_after": true,

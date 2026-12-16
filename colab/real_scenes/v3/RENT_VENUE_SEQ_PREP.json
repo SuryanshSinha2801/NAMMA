@@ -16,7 +16,7 @@
   "hard_min": 900,
   "stall_min": 30,
   "streams": 16,
-  "adopt": "namma-long-venue4k",
+  "adopt": "namma-long-venue",
   "adopt_wait_min": 20,
   "destroy_on_fail": false,
   "destroy_after": false,
@@ -39,11 +39,12 @@
   "SEQ_NEAR": "12",
   "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
  },
- "scene": "VENUE, cameras again (16 Dec): the frames of prep 'venue-full', solved with final/sfm_seq.py (walk order, loops only between frames a first solve puts close together, no look-alike matching), checked for jumps, stored as prep 'venue-seq'. The longest piece of the walk only (one of the two videos).",
+ "scene": "VENUE, cameras again (16 Dec): the frames of prep 'venue-full', solved with final/sfm_seq.py (walk-order pairs plus loop pairs only between frames that the VGGT position prior puts close together; no look-alike matching), checked for jumps, stored as prep 'venue-seq'. The longest piece of the walk only (one of the two videos).",
  "how": "Sound only if the walk has no jumps (sfm_report: jumps <= 6) and at least 80 % of the frames are placed; else nothing is trained.",
  "prep_name": "venue-seq",
  "places": "off",
  "then": [
   "RENT_VENUE_SEQ_1440.json"
- ]
+ ],
+ "prior": "venue-full-vggt"
 }

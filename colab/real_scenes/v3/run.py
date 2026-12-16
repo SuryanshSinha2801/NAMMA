@@ -261,6 +261,7 @@ if REUSE:
         else: sh(SFM_SETUP)
         sh(f'{E} -c "import hloc, lightglue, pycolmap; print(\'hloc ok, pycolmap\', pycolmap.__version__)"', check=True)
         lim_ = float(os.environ.get('SFM_LIMIT_MIN') or 240)
+        if os.path.exists(f'{INP}/namma-prior/prior.npz'): os.environ['SEQ_PRIOR'] = f'{INP}/namma-prior/prior.npz'; say('rough positions given for the loop pairs (namma-prior)')
         sh(f'cd {W} && PYTHONUNBUFFERED=1 timeout -k 30 {int(lim_ * 60)} {E} {F}/sfm_seq.py {R0}/images {W}/reso {os.environ.get("SEQ_N", "12")} {os.environ.get("SEQ_NEAR", "12")} SIMPLE_RADIAL 2>&1 '
            f'| tee -a {W}/sfm.log | grep --line-buffered -v -E "it/s|s/it" | while IFS= read -r l; do echo "[$(date -u +%H:%M:%S)] $l"; done')
         assert os.path.exists(f'{W}/reso/sfm/images.bin') and os.path.exists(f'{W}/reso/sfm_report.json'), 'the new camera solve gave no model (see its log above)'
