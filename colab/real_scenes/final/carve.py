@@ -85,7 +85,8 @@ def carve(run, tour, say=print):
                 p = sd if frame == 'tour' else sd * F
                 for g in list(gpus):
                     for f in glob.glob(f'{W}/c.*'): os.remove(f)
-                    cmd = (f'{st} -w {g} {W}/t.ply --filter-cluster --seed-pos {p[0]:.3f},{p[1]:.3f},{p[2]:.3f} {W}/c.voxel.json '
+                    fc = '' if os.environ.get('TOUR_CARVE_CLUSTER') == '0' else '--filter-cluster '
+                    cmd = (f'{st} -w {g} {W}/t.ply {fc}--seed-pos {p[0]:.3f},{p[1]:.3f},{p[2]:.3f} {W}/c.voxel.json '
                            f'--voxel-size {vox} --voxel-external-fill {fill} --voxel-carve {hr} --collision-mesh {kind}')
                     t1 = time.time(); r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=int(os.environ.get('TOUR_CARVE_TIMEOUT', 3600)))
                     tail = '\n'.join((r.stdout + r.stderr).strip().splitlines()[-14:])

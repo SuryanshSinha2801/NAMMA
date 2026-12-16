@@ -1,5 +1,5 @@
 {
- "n": 1,
+ "n": 2,
  "backend": "rent",
  "source": "prep",
  "prep": "venue-full",
@@ -18,8 +18,9 @@
   "streams": 16,
   "adopt": "namma-long-venue",
   "adopt_wait_min": 20,
-  "destroy_on_fail": false,
-  "destroy_after": false
+  "destroy_on_fail": true,
+  "destroy_after": true,
+  "lost_min": 10
  },
  "env": {
   "NAMMA_REF": "round3/finale",
@@ -34,9 +35,5 @@
   "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
  },
  "scene": "VENUE, step 2a (rented machine): the owner's recipe (run 7: 1,440 px, colour grid on, dense start, room prior, 77 steps per training view) on the venue's frames and cameras (prep 'venue'), up to 4 M splats (checked against the card's memory by a dry run). Then mesh, object layer, tour. At AIC Cloud, with no 6-hour limit (the run is handed on between GitHub jobs), so the full 77 steps per view are trained.",
- "how": "The safe model. Judge by the tour itself off the filmed path, then held-out PSNR / LPIPS.",
- "then": [
-  "RENT_VENUE_4K_AIC.json"
- ],
- "then_always": true
+ "how": "The safe model. Judge by the tour itself off the filmed path, then held-out PSNR / LPIPS."
 }

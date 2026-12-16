@@ -322,7 +322,8 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
                     if mine: aic_destroy(mine['id'], say)
                     LAST['yielded'] = True; return 'yielded'
             for k in range(max(1, int(R.get('adopt_wait_min', 20)) * 4)):
-                m = next((x for x in aic_list() if str(x.get('display_name')) == nm and x.get('status') not in ('destroyed', 'deleted', 'terminated')), None)
+                L1 = [x for x in aic_list() if str(x.get('display_name')) == nm and x.get('status') not in ('destroyed', 'deleted', 'terminated')]
+                m = next((x for x in L1 if x.get('status') == 'running'), None) or (L1[0] if L1 else None)   # an old one stuck in "starting" does not hide a new one
                 if m and m.get('status') == 'running' and m.get('ssh_host') and m.get('ssh_port'): break
                 if k % 20 == 0: say(f'waiting for a running machine named "{nm}" at AIC Cloud:', aic_brief(m) if m else 'none launched yet')
                 time.sleep(15)
@@ -407,7 +408,7 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             if R.get('carry'):
                 state_save(hf, res_repo, name, key, dict(provider='manual' if MAN else PROV, ssh=ssh, t_run=t_run, iid=iid, kid=kid, rate=locals().get('rate') or 0, label=label, adopt_id=AD)); say('this run may outlast one GitHub job: its hand-over note is stored')
         # watch: the job's own log (progress bars left out), and whether the machine is working at all (GPU, CPU, growing logs)
-        seen, last_bytes, idle, tick = 0, -1, 0, 0
+        seen, last_bytes, idle, tick, gone_for = 0, -1, 0, 0, 0
         while True:
             mins = (time.time() - t_run) / 60
             if R.get('carry') and runner_left() < 22 and mins < R['hard_min']:                   # the job goes on; the next GitHub job takes over the watching
@@ -421,7 +422,13 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
                     " echo __BYTES__ $(cat /root/w/out/*.log /kaggle/temp/v3/*.log 2>/dev/null | wc -c);"
                     " if test -f /root/w/out/DONE; then echo __DONE__; fi")
             r = subprocess.run(ssh + [look], capture_output=True, text=True)
-            if r.returncode: say('could not reach the machine:', r.stderr[-150:]); continue
+            if r.returncode:
+                gone_for += 1; say('could not reach the machine:', r.stderr[-150:])
+                if gone_for >= int(R.get('lost_min', 10)):                                       # 16 Dec: both venue machines went down at the provider (status "starting" for hours) and this loop waited on
+                    LAST['lost'] = True; LAST['retry'] = 'the machine was lost'
+                    raise AssertionError(f'the machine could not be reached for {gone_for} min in a row: it has stopped or its host is offline. Nothing can be collected from it; the step starts again on a machine with that name')
+                continue
+            gone_for = 0
             get = lambda tag: next((x[len(tag):].strip() for x in r.stdout.splitlines() if x.startswith(tag)), '')
             lines = [x for x in r.stdout.splitlines() if x.strip() and not x.startswith('__')]
             for x in lines: print('   machine', x[:300], flush=True)
@@ -483,11 +490,11 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
         if AD and PROV == 'aic':                    # a machine found by name: destroyed after the last step, or when a step fails that the rest needs
             LAST['cost_inr'] = round((time.time() - (t_run or time.time())) / 3600 * float(locals().get('rate') or 0)); say('this step on the machine: about Rs', LAST['cost_inr'])
             mins = (time.time() - (t_run or time.time())) / 60; bad = not str(result).startswith('complete')
-            quick = bad and t_run and mins < float(R.get('quick_fail_min', 20))    # died in set-up (16 Dec: a missing library, 3 min): a fault of
+            quick = bad and t_run and not LAST.get('lost') and mins < float(R.get('quick_fail_min', 20))    # died in set-up (16 Dec: a missing library, 3 min): a fault of
             if quick:                                                              # ours to correct, not a reason to go on or to lose the machine
                 LAST['quick_fail'] = True; say(f'this step failed after {mins:.0f} min, a set-up fault: the machine stays for a corrected run and the '
                                                'chain stops here (the sweeper destroys the machine if no job follows within 45 min)')
-            gone = not quick and (R.get('destroy_after') or (bad and R.get('destroy_on_fail', True)))
+            gone = LAST.get('lost') or (not quick and (R.get('destroy_after') or (bad and R.get('destroy_on_fail', True))))
             if gone: aic_destroy(AD, say)
             elif quick: pass
             else: say('the machine stays: the next step runs on it')

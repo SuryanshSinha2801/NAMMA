@@ -1,5 +1,5 @@
 {
- "n": 1,
+ "n": 2,
  "backend": "rent",
  "source": "prep",
  "prep": "venue-full",
@@ -19,7 +19,8 @@
   "adopt": "namma-long-venue4k",
   "adopt_wait_min": 20,
   "destroy_on_fail": true,
-  "destroy_after": true
+  "destroy_after": true,
+  "lost_min": 10
  },
  "env": {
   "NAMMA_REF": "round3/finale",
