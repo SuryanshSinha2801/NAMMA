@@ -4,7 +4,7 @@ One place for what we must achieve, what the product has, what is done and prove
 **Read section 0 first and update it with every piece of work.** Nothing counts as done without a line under "Proof".
 The dated entries under "Done" are the evidence; section 0 is the summary that must always be true.
 
-## 0. Master register (kept current; last updated 16 Dec, 01:30 IST)
+## 0. Master register (kept current; last updated 16 Dec, 13:30 IST: interface v2 row only; the plan table is of 01:30)
 
 ### 0.1 What we must achieve
 - **Win the final of Techfest IIT Bombay "Namma Space" (sponsor Juspay).** Scoring: field capture 20 %, reconstruction quality
@@ -65,7 +65,7 @@ room (run `20261127-1605`); "new copy" = `tour_r3team`, the copy built on `round
 | Automatic object labels in the scene | `final/objects_job.py` -> `settings.json` | removed on that tour | on (4 labels) |
 | **Guided tour**: walks from place to place on the real routes, faces each thing, shows and reads its note; captions in the assistant's language | `guide_overlay.js` (11 Dec) | no | on in `tour_r3guide` |
 | Assistant that acts: walks you there, turns and looks, measures distances, opens the ruler, starts the tour | `agent_overlay.js` (11 Dec) | older tools | on in `tour_r3guide` |
-| Interface v2: one labelled bar at the bottom, one icon set; button feedback with an off switch (Settings > Button animations) | `final/ui_skin.css`, `final/ui_skin.js` (Suryansh, 14-15 Dec; **not in this repo yet**: on `SuryanshSinha2801/NAMMA` main, see the entry "interface v2, button feedback") | no | on in the cinematic-focus copy `tour_r3fx` only |
+| Interface v2: one labelled bar at the bottom, one icon set; button feedback with an off switch (Settings > Button animations) | `final/ui_skin.css`, `final/ui_skin.js` (Suryansh, 14-15 Dec; in this repo since 16 Dec 09:12, ddf8b37; see the entry "interface v2, button feedback") | no | on in the cinematic-focus copy `tour_r3fx` only |
 
 Outside the tour page, in the repo and not touched in round 3: the website (public works, library, create, sign in with
 Hugging Face, own keys), the Android capture app, the phone studio, the inbox pipeline, panorama-to-3D, generated worlds.
@@ -2736,3 +2736,36 @@ A coarser try (10 cm voxels, no cluster filter, 20 min limit) is running: 497222
   little fat; not looked into further. Looked at in the browser: 2D plan with straight outline walls and the filled shapes, 3D plan
   with standing walls, Fast and the assistant present. Not walked by hand; no phone.
 - The earlier copies stay; `…4c26ef91…` (tour_v4) is superseded by this one.
+
+## 16 Dec, 12:55-13:30 IST: team repo main brought up to this branch, tested on Linux, two faults fixed there (Suryansh)
+
+**Asked:** check this repo, put what belongs on `SuryanshSinha2801/NAMMA` main, test it, keep this log.
+
+**Done**
+- Team main was 87 commits behind `round3/finale` and had nothing this branch lacks. All 87 merged, up to 0b58436 (hall tour_v11): the
+  hall's border, clean shapes and real walk, the rented-machine and venue jobs, the Fast button, the assistant's whole-place tools.
+  Team main is now 24af542. No other branch here had work to take (`claude/wonderful-cori-i3fn41` has three "GitHub API test" commits,
+  left out).
+- `gpu-sweep.yml` runs every 20 min on a default branch, so the merge would have started a second sweeper on the team repo. It now has
+  `if: github.repository == 'RazyAnas/NAMMA'` there. On this repo that line changes nothing.
+- **Fault found, older than this merge:** the 11 tests of `run.py`'s training part (`tests/v3/test_run_tail.py`) stopped at a
+  `NameError` on this branch too: their stand-in lacked names that `run.py` uses (`FASTP` since 864db33, 15 Dec, then `DFULL`, `TIMES` and
+  others). They need torch: a run without it skips them, so nobody saw it. Fixed on team main; one expectation was also old (`preview_won`, written since
+  b0223a3, 11 Dec). `run.py` itself was not changed and the tests found no fault in it.
+
+**Proof**
+- Ubuntu (WSL), Python 3.14, CPU torch, ffmpeg, Node 24, on exactly the pushed tree: `pytest tests/v3` 228 passed, 1 skipped (needs the
+  gsplat trainer). Before the test fix: 11 failed, 217 passed; team main before the merge: the same number failed, 201 passed.
+- Browser tests (Node): 84 passed (agent worker 7, quick model 3, site API 32, AR core 17, places and routes 25).
+- Backend tests (Windows): 148 passed, 6 skipped.
+- All 87 commits were searched for keys, tokens and private keys: none found. The push to team main started no job.
+
+**Not tested:** `studio_e2e.mjs` and `record_e2e.mjs` (no Playwright on this machine); no tour was opened or walked, no phone; no
+rented-machine, Kaggle or publish job was run. On Windows 4 tests of `tests/v3` fail (symlink rights, path slashes, no `kaggle` command);
+they failed before the merge too and pass on Linux.
+
+**Open**
+- The test fix and the sweeper line are on team main only: merge `SuryanshSinha2801/NAMMA` main here to have them.
+- tour_v6 to tour_v11 of the hall have no entry in this log yet; what is known of them here is only their commit messages.
+
+**To undo:** on team main, `git revert -m 1` of the merge commits efd3aa2 and then 0e015d0.
