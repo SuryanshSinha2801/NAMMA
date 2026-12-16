@@ -882,6 +882,20 @@ def wall_shapes(Q, a, lo, hi, h, path=None, res=0.05, known=None, eps=0.06):
     return out
 
 
+def walk_track(cam, eye=1.35, win=31):
+    """Every filmed camera position as the walk of the tour, room metres (n, 3), for plan.json `walk`. x and z are the cameras' own;
+    the height is `eye` above the floor the person stood on, read from the camera heights over about 30 frames (their median, so a
+    phone held low or raised for a moment does not move the floor), never below the ground floor, and exactly on it when within
+    12 cm of it. 16 Dec, the hall: the tour kept only the 120 keyframes of its fly-through as "the filmed walk"; on a 274 m walk
+    they are 2.3 m apart, and the straight lines between them ran through a counter and two columns. The walk test called 17
+    such points blocked, the collision build cut a body-sized tunnel through real things along them."""
+    from scipy import ndimage
+    cam = np.asarray(cam, float).reshape(-1, 3)
+    if not len(cam): return cam
+    fl = np.maximum(ndimage.median_filter(cam[:, 1], size=min(win, max(1, len(cam) // 2 * 2 - 1)), mode='nearest') - eye, 0.0); fl[fl < 0.12] = 0.0
+    return np.c_[cam[:, 0], fl + eye, cam[:, 2]]
+
+
 def _walk(tour):
     """The filmed walk in room metres, (n, 3), from the tour's settings.json (navgrid.camera_path); empty when there is none."""
     try:
@@ -1052,6 +1066,8 @@ def respot(run, tour, examples):
     r0, err = min(((q, float(np.abs(smooth(cam, q)[keys] - old).max())) for q in ([pl['smooth']] if pl.get('smooth') else [max(2, n // 60), max(2, min(6, n // 60))])), key=lambda e: e[1])
     assert err < 0.01, f'cameras do not match the tour (max {err:.3f} m): not changed'
     look = 0.25 * float(np.linalg.norm(hi[[0, 2]] - lo[[0, 2]])); r = max(2, min(6, n // 60))
+    if not pl.get('walk'):                                                                # a tour built before 16 Dec: every filmed position, now that
+        pl['walk'] = np.round(walk_track(cam), 3).tolist(); json.dump(pl, open(f'{tour}/plan.json', 'w'))   # the cameras are proven to be this tour's
     cs = smooth(cam, r); fs = smooth(fwd, r); fs /= np.linalg.norm(fs, axis=1, keepdims=True)
     P = lambda a, b, i, d=None: dict(position=[round(float(x), 4) for x in a[i]], target=[round(float(x), 4) for x in a[i] + (d or look) * b[i]], fov=round(fov, 1))
     tr['keyframes']['values']['position'] = [float(x) for k in keys for x in P(cs, fs, k)['position']]
@@ -1109,7 +1125,8 @@ def plan(examples, data, run, tour):
     E = euler_xyz(R @ F)                                                                   # file' = F E F p + F t  ->  E = R F
     spots = spot_frames(p.image_paths)                                                     # evenly spaced, none facing a bare wall
     r = max(2, min(6, len(cam) // 60))                                                     # walk smoothing, <= 6: see respot
-    json.dump(dict(rotate=E.tolist(), translate=t.tolist(), scale=s, box=lo.tolist() + hi.tolist(), spots=spots, smooth=r), open(f'{tour}/plan.json', 'w'))
+    json.dump(dict(rotate=E.tolist(), translate=t.tolist(), scale=s, box=lo.tolist() + hi.tolist(), spots=spots, smooth=r,
+                   walk=np.round(walk_track(cam), 3).tolist()), open(f'{tour}/plan.json', 'w'))            # every filmed position (navgrid.camera_path)
     room_collision(pts, h, f'{tour}/room_collision.glb')
     # cameras in room coordinates, in walk order (Parser sorts the frame names = video order)
     K = p.Ks_dict[p.camera_ids[0]]; Wd, Hd = p.imsize_dict[p.camera_ids[0]]
