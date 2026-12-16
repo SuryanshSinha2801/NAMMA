@@ -1,0 +1,24 @@
+# Free check (16 Dec): the trainer's two pinned GitHub packages install by the job's own lines (v3/run.py FORKS) on the rented
+# machines' system (Ubuntu 22.04, Python 3.10), by git and by archive, and the trainer's camera reader imports.
+name: forks-check
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m venv v && . v/bin/activate && pip -q install numpy
+          python - <<'PY'
+          import subprocess, sys
+          s = open('colab/real_scenes/v3/run.py').read(); a = s.index('FORKS = ('); ns = {}; exec(s[a:s.index('deps = (', a)], ns)
+          for label, cmd in (('by git', ns['FORKS']), ('by archive only', ns['FORKS'].replace('pip install -q --no-deps "git+https://github.com/$1@$2" && return 0; ', ''))):
+              subprocess.run('pip uninstall -y -q pycolmap nerfview', shell=True)
+              r = subprocess.run(cmd, shell=True, executable='/bin/sh', capture_output=True, text=True); print(label, 'exit', r.returncode, (r.stdout + r.stderr)[-300:])
+              ok = subprocess.run(ns['FORK_OK'], shell=True).returncode; print(label, 'fork check', ok)
+              imp = subprocess.run([sys.executable, '-c', 'from pycolmap import SceneManager; import nerfview; print("SceneManager and nerfview import")'], capture_output=True, text=True); print(label, imp.stdout.strip() or imp.stderr[-300:])
+              assert ok == 0 and imp.returncode == 0, label
+          print('FORKS CHECK PASSED')
+          PY

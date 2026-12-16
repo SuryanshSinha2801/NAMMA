@@ -7,12 +7,14 @@ on:
   schedule:
     - cron: "*/20 * * * *"
   workflow_dispatch:
+permissions:
+  actions: read
 jobs:
   sweep:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - env: { GPU_API: "${{ secrets.GPU_API }}", AIC: "${{ secrets.AICLOUD_GPU_API }}" }
+      - env: { GPU_API: "${{ secrets.GPU_API }}", AIC: "${{ secrets.AICLOUD_GPU_API }}", GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}" }
         run: |
           python3 - <<'PY'
           import json, os, urllib.request, urllib.error, datetime
@@ -39,6 +41,14 @@ jobs:
                   try:
                       t = urllib.request.urlopen(r, timeout=60).read().decode(); return json.loads(t) if t.strip() else {}
                   except urllib.error.HTTPError as e: return {'http': e.code}
+              idle = None                                                                         # minutes since the last rented job ended (0 while one runs)
+              try:
+                  q = urllib.request.Request(f"https://api.github.com/repos/{os.environ['REPO']}/actions/workflows/rent.yml/runs?per_page=20", headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'})
+                  runs = json.loads(urllib.request.urlopen(q, timeout=60).read().decode()).get('workflow_runs', [])
+                  if any(r.get('status') != 'completed' for r in runs): idle = 0
+                  elif runs: idle = (now - max(datetime.datetime.fromisoformat(r['updated_at'].replace('Z', '+00:00')) for r in runs)).total_seconds() / 60
+                  print('rented jobs: idle for', None if idle is None else round(idle), 'min')
+              except Exception as e: print('rented jobs: could not be read', type(e).__name__)
               d = aic('GET', '/api/v1/cloud-gpu')
               for m in (d.get('instances') or []):
                   nm = str(m.get('display_name', '')); t0 = str(m.get('created_at') or '')
@@ -47,5 +57,7 @@ jobs:
                   print('AIC machine', str(m.get('id'))[:8], m.get('status'), 'ours' if nm.startswith('namma-') else 'not ours', f'age {age:.0f} min', 'Rs/h', (m.get('hourly_price_paise') or 0) / 100)
                   lim = 1000 if nm.startswith('namma-long-') else LIMIT
                   if nm.startswith('namma-') and age > lim: print('  older than any job of ours can be: DESTROYING', aic('DELETE', f"/api/v1/cloud-gpu/{m['id']}"))
+                  elif nm.startswith('namma-') and age > 45 and idle is not None and idle > 45:   # a machine kept for the next step, and no step came
+                      print(f'  no rented job has run for {idle:.0f} min: DESTROYING', aic('DELETE', f"/api/v1/cloud-gpu/{m['id']}"))
               print('AIC wallet Rs', (d.get('wallet_balance_paise') or 0) / 100, '| spending Rs/h', (d.get('total_burn_paise_per_hour') or 0) / 100)
           PY

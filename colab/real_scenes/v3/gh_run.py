@@ -439,6 +439,7 @@ elif cfg.get('env', {}).get('SPEED') == '1':                                    
 elif ok and not os.path.exists(f'{OUT}/full/metrics.json'): ok, s = False, 'complete, but no full model (metrics.json missing)'
 if not ok: stage('failed', reason=f'the GPU job ended with: {s[-200:]}')
 elif os.environ.get('INBOX_JOB') and not os.path.exists('tour_url.txt'): stage('failed', reason='no tour was published (see the GitHub log)')
-if (ok or cfg.get('then_always')) and BACKEND == 'rent' and cfg.get('then') and os.environ.get('GITHUB_OUTPUT'):   # this step is done and stored (or the next does not depend on it): the workflow starts the next ones itself
+QUICK = bool(getattr(sys.modules.get('rent_gpu'), 'LAST', {}).get('quick_fail'))       # died in set-up: the next step would die the same way
+if (ok or (cfg.get('then_always') and not QUICK)) and BACKEND == 'rent' and cfg.get('then') and os.environ.get('GITHUB_OUTPUT'):   # this step is done and stored (or the next does not depend on it): the workflow starts the next ones itself
     open(os.environ['GITHUB_OUTPUT'], 'a').write('then=' + ','.join(str(x) for x in cfg['then']) + '\n')
 sys.exit(0 if ok else f'the GPU job ended with: {s[-200:]}')

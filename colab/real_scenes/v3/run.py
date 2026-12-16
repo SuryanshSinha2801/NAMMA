@@ -102,16 +102,23 @@ EX = f'{W}/gsplat/examples'
 ARCH = os.environ.get('CUDA_ARCH') or '7.5'     # the CUDA kernels compiled here are built for this GPU: 7.5 = Kaggle's T4; a rented
                                                 # card sets its own (v3/modal_app.py: 8.0 for an A100, 8.9 for an L40S, 9.0 for an H100)
 PKGS = 'ninja gsplat==1.5.3 viser tyro "torchmetrics[image]" tensorboard tensorly scikit-learn "imageio[ffmpeg]" pyyaml matplotlib splines plyfile scikit-image trimesh'
+# the two pinned GitHub packages, each on its own and tried three times, by git and then as a plain archive (16 Dec: on the venue's
+# machine one pip line for both failed once, simple_trainer then had no pycolmap, PyPI's unrelated one was installed in its place, the
+# step died in 3 minutes and the chain went on and destroyed the machine). The fork predates numpy 2: np.uint64(-1) overflows there
+# (the file is located without importing it, since the import itself is what overflows).
+FORKS = ('fork(){ for i in 1 2 3; do pip install -q --no-deps "git+https://github.com/$1@$2" && return 0; '
+         'pip install -q --no-deps "https://github.com/$1/archive/$2.zip" && return 0; sleep 20; done; echo "COULD NOT INSTALL $1"; return 1; }; '
+         'fork nerfstudio-project/nerfview 4538024fe0d15fd1a0e4d760f3695fc44ca72787; '
+         'fork rmbrualla/pycolmap cc7ea4b7301720ac29287dbe450952511b32125e; '
+         'sed -i "s/np.uint64(-1)/np.uint64(np.iinfo(np.uint64).max)/" $(python -c "import importlib.util as u; print(u.find_spec(\'pycolmap\').submodule_search_locations[0])")/scene_manager.py; ')
+FORK_OK = ('python -c "import importlib.util as u, os, sys; s = u.find_spec(\'pycolmap\'); '
+           'sys.exit(0 if s and s.submodule_search_locations and os.path.exists(s.submodule_search_locations[0] + \'/scene_manager.py\') else 1)"')
 deps = (f'git clone -q --depth 1 -b v1.5.3 https://github.com/nerfstudio-project/gsplat {W}/gsplat; '
         # a regular package, else Kaggle's preinstalled Hugging Face `datasets` hides examples/datasets (run 1 died on this)
         f'touch {W}/gsplat/examples/datasets/__init__.py; '
         f'echo "torch==$(python -c "import torch; print(torch.__version__)")" > {W}/pin.txt; '
         f'pip install -q -c {W}/pin.txt {PKGS} || pip install -q {PKGS}; '
-        'pip install -q --no-deps "git+https://github.com/nerfstudio-project/nerfview@4538024fe0d15fd1a0e4d760f3695fc44ca72787" '
-        '"git+https://github.com/rmbrualla/pycolmap@cc7ea4b7301720ac29287dbe450952511b32125e"; '
-        # the fork predates numpy 2: np.uint64(-1) overflows there
-        # (located without importing it, since the import itself is what overflows)
-        'sed -i "s/np.uint64(-1)/np.uint64(np.iinfo(np.uint64).max)/" $(python -c "import importlib.util as u; print(u.find_spec(\'pycolmap\').submodule_search_locations[0])")/scene_manager.py; '
+        + FORKS +
         f'TORCH_CUDA_ARCH_LIST={ARCH} pip install -q --no-build-isolation "git+https://github.com/rahul-goel/fused-ssim@328dc9836f513d00c4b5bc38fe30478b4435cbb5" '
         '|| echo "fused-ssim did not build"')
 if os.environ.get('FAST_DEPS') == '1':      # fast recipe (26 Nov): the fused colour grid (MIT; the plain grid's maths in one CUDA kernel)
@@ -402,6 +409,9 @@ if PREP_STOP:
 
 # 3 splats: wait for the dependencies, reuse namma-prep's compiled gsplat if it matches (else it compiles, ~5 min)
 dep_proc.wait(); sh(f'grep -v "^\\s*$" {W}/deps.log | tail -8')
+if sh(FORK_OK) != 0:                                                                      # the trainer cannot read cameras without it: once more, then stop here
+    say("the trainer's pycolmap fork is not installed: installing it again"); sh('pip uninstall -y -q pycolmap 2>/dev/null; ' + FORKS)
+    sh(FORK_OK, check=True)
 tgz = glob.glob(f'{INP}/**/gsplat_ext.tgz', recursive=True)
 if tgz:
     sh(f'mkdir -p ~/.cache && tar xzf {tgz[0]} -C ~/.cache')
@@ -416,7 +426,7 @@ for _ in range(6):                                                              
     print(r.stderr[-1500:], flush=True); import re; m = re.search(r"No module named '([\w.]+)'", r.stderr)
     if not m: break
     pkg = {'cv2': 'opencv-python-headless', 'sklearn': 'scikit-learn', 'yaml': 'pyyaml', 'PIL': 'pillow'}.get(m.group(1).split('.')[0], m.group(1).split('.')[0])
-    if pkg in tried: break                                                                  # installing it did not help
+    if pkg in tried or pkg == 'pycolmap': break                                             # installing it did not help; PyPI's pycolmap is not the trainer's
     tried.add(pkg); sh(f'pip -q install {pkg} 2>&1 | tail -1')
 import room_prior                                                                       # floor/ceiling + needle prior (kind 'prior')
 say('room prior patched in:', room_prior.patch(f'{EX}/simple_trainer.py'))

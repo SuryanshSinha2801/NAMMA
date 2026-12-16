@@ -475,8 +475,14 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
         if ATT or R.get('carry'): state_clear(hf, res_repo, name)
         if AD and PROV == 'aic':                    # a machine found by name: destroyed after the last step, or when a step fails that the rest needs
             LAST['cost_inr'] = round((time.time() - (t_run or time.time())) / 3600 * float(locals().get('rate') or 0)); say('this step on the machine: about Rs', LAST['cost_inr'])
-            gone = R.get('destroy_after') or (not str(result).startswith('complete') and R.get('destroy_on_fail', True))
+            mins = (time.time() - (t_run or time.time())) / 60; bad = not str(result).startswith('complete')
+            quick = bad and t_run and mins < float(R.get('quick_fail_min', 20))    # died in set-up (16 Dec: a missing library, 3 min): a fault of
+            if quick:                                                              # ours to correct, not a reason to go on or to lose the machine
+                LAST['quick_fail'] = True; say(f'this step failed after {mins:.0f} min, a set-up fault: the machine stays for a corrected run and the '
+                                               'chain stops here (the sweeper destroys the machine if no job follows within 45 min)')
+            gone = not quick and (R.get('destroy_after') or (bad and R.get('destroy_on_fail', True)))
             if gone: aic_destroy(AD, say)
+            elif quick: pass
             else: say('the machine stays: the next step runs on it')
         if iid and PROV == 'aic':
             LAST['cost_inr'] = round(max((time.time() - (t_run or time.time())) / 3600, 1.0) * float(locals().get('rate') or 0)); say('cost of this machine: about Rs', LAST['cost_inr'], '(first hour charged in full)')
