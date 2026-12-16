@@ -1,0 +1,55 @@
+# Destroy a machine of ours at AIC Cloud that has stopped working (16 Dec: both venue machines went down at the provider and
+# sat in "starting" for hours, billing storage and blocking their names). Only machines whose name starts with "namma-" and
+# equals the input, and only when they are NOT running (a running machine is left alone unless force = yes).
+# Also removes the hand-over notes of runs that were on it. Prints no address and no key.
+name: aic-destroy
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: the machine's exact name (must start with namma-)
+        required: true
+      force:
+        description: yes = also when it is running
+        required: false
+        default: "no"
+jobs:
+  destroy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - env:
+          K: "${{ secrets.AICLOUD_GPU_API }}"
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          NAME: ${{ inputs.name }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          pip -q install huggingface_hub
+          python3 - <<'PY'
+          import json, os, re, time, urllib.request, urllib.error
+          k = os.environ['K'].strip(); nm = os.environ['NAME'].strip(); assert nm.startswith('namma-'), 'not a machine of ours'
+          def aic(m, p):
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request('https://api.aiccloud.in' + p, method=m, headers={'Authorization': 'Bearer ' + k, 'User-Agent': 'namma-destroy', 'Accept': 'application/json'}), timeout=60)
+                  t = r.read().decode(); return r.status, (json.loads(t) if t.strip() else {})
+              except urllib.error.HTTPError as e: return e.code, {'body': e.read().decode(errors='replace')[:200]}
+          DEAD = ('destroyed', 'deleted', 'terminated')
+          ms = [m for m in (aic('GET', '/api/v1/cloud-gpu')[1].get('instances') or []) if str(m.get('display_name')) == nm and m.get('status') not in DEAD]
+          print('machines named', nm, ':', [(str(m['id'])[:8], m.get('status')) for m in ms]); ids = []
+          for m in ms:
+              if m.get('status') == 'running' and os.environ.get('FORCE') != 'yes': print(' ', str(m['id'])[:8], 'is running: left alone'); continue
+              st, _ = aic('DELETE', f"/api/v1/cloud-gpu/{m['id']}"); print(' ', str(m['id'])[:8], m.get('status'), '-> destroy asked:', st); ids.append(str(m['id']))
+          time.sleep(20)
+          left = [(str(m['id'])[:8], m.get('status')) for m in (aic('GET', '/api/v1/cloud-gpu')[1].get('instances') or []) if str(m.get('id')) in ids and m.get('status') not in DEAD]
+          print('MACHINES DESTROYED' if ids and not left else 'nothing destroyed' if not ids else f'still listed: {left}')
+          d = aic('GET', '/api/v1/cloud-gpu')[1]; print('AIC wallet Rs', (d.get('wallet_balance_paise') or 0) / 100, '| spending Rs/h', (d.get('total_burn_paise_per_hour') or 0) / 100)
+          from huggingface_hub import HfApi, hf_hub_download
+          api = HfApi(); repo = f"{api.whoami()['name']}/namma-v3-out"
+          for f in sorted(x for x in api.list_repo_files(repo, repo_type='dataset') if re.fullmatch(r'keys/run-[^/]+\.json', x)):
+              st = json.load(open(hf_hub_download(repo, f, repo_type='dataset', local_dir='s', force_download=True)))
+              if str(st.get('adopt_id')) in ids or str(st.get('iid')) in ids:
+                  for g in (f, f[:-5] + '.key'):
+                      try: api.delete_file(g, repo_id=repo, repo_type='dataset', commit_message='run ended: its machine was destroyed')
+                      except Exception as e: print('  note not removed:', type(e).__name__)
+                  print('hand-over note removed:', f[9:-5])
+          PY

@@ -1,24 +1,28 @@
 {
  "n": 1,
  "backend": "rent",
- "source": "hf:anasrazy/namma-inbox:venue-20261215/video.json",
- "prep": "venue",
+ "source": "prep",
+ "prep": "venue-full",
  "kernel": "namma-rent",
  "runner_env": {
   "TOUR_FORMAT": "lod"
  },
  "rent": {
+  "min_vram_gb": 30,
+  "max_rate": 160,
   "disk_gb": 160,
   "hard_min": 330,
   "stall_min": 25,
-  "wait_min": 90
+  "wait_min": 20,
+  "min_balance": 0,
+  "streams": 16,
+  "need_min": 270
  },
  "env": {
   "NAMMA_REF": "round3/finale",
   "FAST": "1",
   "FAST_DEPS": "1",
   "LONG": "1440",
-  "FULL_FROM_VIDEO": "1",
   "FAST_SPV": "77",
   "FIT_H": "2.9",
   "DEADLINE_H": "5.1",
@@ -26,5 +30,7 @@
   "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
  },
  "scene": "VENUE, step 2b (rented machine): the same recipe trained on the WHOLE 4K frames (3,840 px, read again from the videos by the frame numbers the prep noted), same cameras, up to 4 M splats; splat count and steps fitted to the card by a dry run so every schedule runs to its end (15 Dec lesson: a cut 4K run lost 4 dB).",
- "how": "Ships only if it looks better than step 2a in the tour (walls, floaters, off-path) and is not worse on the same held-out photos at 1,440 px; full-size detail score reported beside it."
+ "how": "Ships only if it looks better than step 2a in the tour (walls, floaters, off-path) and is not worse on the same held-out photos at 1,440 px; full-size detail score reported beside it.",
+ "fallback": "RENT_VENUE_4K_SMALL.json",
+ "fallback_after": 4
 }

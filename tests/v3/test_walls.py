@@ -125,3 +125,190 @@ def test_collision_uses_the_outline(tmp_path):
     os.environ['TOUR_COLLISION'] = 'plan'                                                   # the old way is still there
     try: make_tour.collision(str(tmp_path), str(tour)); assert len(trimesh.load(tour / 'collision.glb', force='mesh').faces) == 12 * 5
     finally: del os.environ['TOUR_COLLISION']
+
+
+# ---- walls of any shape (16 Dec, the hall: a column, a curved wall, a straight one, and things that are not walls) ----
+def _column(pts, x0, z0, x1, z1, top, step=0.03):
+    for y in np.arange(0.05, top, 0.1):
+        for x in np.arange(x0, x1 + 1e-9, step):
+            for z in np.arange(z0, z1 + 1e-9, step): pts.append((x, y, z))
+
+
+def test_walls_of_any_shape():
+    pts = []
+    _column(pts, 2.0, 2.0, 2.5, 2.5, 3.0)                                                  # a square column, floor to ceiling
+    for t in np.radians(np.arange(0, 181, 0.5)):                                           # half a round wall, radius 2 m, 10 cm thick
+        for rr in (1.95, 2.0, 2.05):
+            for y in np.arange(0.05, 3.0, 0.1): pts.append((6 + rr * np.cos(t), y, 5 + rr * np.sin(t)))
+    _column(pts, 0.5, 8.0, 5.0, 8.1, 3.0)                                                  # a straight wall
+    _column(pts, 8.0, 1.0, 9.0, 1.4, 0.9)                                                  # a low cupboard: not a wall
+    _column(pts, 9.5, 9.5, 9.6, 9.6, 3.0)                                                  # a 10 cm post: not a wall
+    for x in np.arange(0, 10, 0.05):
+        for z in np.arange(0, 10, 0.05): pts.append((x, 0.0, z))                           # the floor
+    Q = np.array(pts); a = np.ones(len(Q)); lo, hi = np.array([0, 0, 0.]), np.array([10, 3.15, 10.])
+    sh = make_tour.wall_shapes(Q, a, lo, hi, 3.0)
+    mid = lambda s_: (np.min(s_, 0) + np.max(s_, 0)) / 2                                    # the middle of its box (corners are few after simplifying)
+    ctr = [mid(np.array(s)) for s in sh]; ext = [np.ptp(np.array(s), 0) for s in sh]
+    has = lambda x, z, tol=0.4: any(abs(c[0] - x) < tol and abs(c[1] - z) < tol for c in ctr)
+    assert has(2.25, 2.25) and has(2.75, 8.05, 0.5), ctr                                   # the column and the straight wall
+    assert any(e[0] > 3.5 and e[1] > 1.6 for e in ext), ext                                # the round wall: 4 m wide, 2 m deep, one piece
+    assert not has(8.5, 1.2) and not has(9.55, 9.55), ctr                                  # the cupboard and the post are left out
+    assert all(len(s) >= 3 for s in sh) and len(sh) <= 5
+    arc = max(sh, key=lambda s: np.ptp(np.array(s), 0).sum()); assert len(arc) > 12        # a curve keeps its bends
+    # where people walked is never a wall; a wall that is already drawn is not drawn twice
+    walk = np.array([[2.25, 1.4, z] for z in np.arange(1.0, 4.0, 0.1)])
+    assert not any(abs(np.mean(s, 0)[0] - 2.25) < 0.2 and abs(np.mean(s, 0)[1] - 2.25) < 0.2 and np.ptp(np.array(s), 0).min() > 0.4 for s in make_tour.wall_shapes(Q, a, lo, hi, 3.0, walk))
+    again = make_tour.wall_shapes(Q, a, lo, hi, 3.0, known=[[0.5, 8.05, 5.0, 8.05]])
+    assert not any(abs(np.mean(s, 0)[1] - 8.05) < 0.3 and np.ptp(np.array(s), 0)[0] > 3 for s in again)
+
+
+def test_large_splats_count_over_their_extent():
+    n = 4; v = np.zeros(n, dtype=[(k, 'f8') for k in ('x', 'y', 'z', 'opacity', 'scale_0', 'scale_1', 'scale_2', 'rot_0', 'rot_1', 'rot_2', 'rot_3')])
+    v['rot_0'] = 1; v['opacity'] = 3.0; v['scale_0'] = np.log(0.3); v['scale_1'] = np.log(0.3); v['scale_2'] = np.log(0.005)   # flat discs, 30 cm sigma
+    v['x'] = [0, 5, 10, 15]; v['opacity'][3] = -3.0                                          # the last one is nearly invisible
+    Q, a = make_tour.splat_cloud(v, np.eye(4), 1.0)
+    assert len(Q) == n + 3 * 12 and len(a) == len(Q)
+    near0 = Q[np.abs(Q[:, 0]) < 1]; assert np.ptp(near0[:, 0]) > 0.55 and np.ptp(near0[:, 1]) > 0.55 and np.ptp(near0[:, 2]) < 1e-6   # across the disc, not through it
+    v2 = v.copy(); v2['scale_0'] = v2['scale_1'] = np.log(0.01)
+    assert len(make_tour.splat_cloud(v2, np.eye(4), 1.0)[0]) == n                          # small splats: centres only
+
+
+def test_what_is_seen_through_a_window_is_not_a_wall_of_the_place():
+    pts = []
+    _column(pts, 0.0, 4.0, 6.0, 4.1, 3.0)                                                  # a wall of the room
+    _column(pts, 2.0, 8.0, 4.0, 8.2, 3.0)                                                  # a tall thing outside, 4 m beyond, no floor between
+    for x in np.arange(0, 6, 0.05):
+        for z in np.arange(0, 4, 0.05): pts.append((x, 0.0, z))                            # the room's floor
+    Q = np.array(pts); a = np.ones(len(Q)); lo, hi = np.array([-1, 0, -1.]), np.array([7, 3.15, 10.])
+    walk = np.array([[x, 1.4, 2.0] for x in np.arange(1.0, 5.0, 0.1)])
+    sh = make_tour.wall_shapes(Q, a, lo, hi, 3.0, walk); zc = [(np.min(s, 0)[1] + np.max(s, 0)[1]) / 2 for s in sh]
+    assert any(abs(z - 4.05) < 0.3 for z in zc) and not any(z > 7 for z in zc), zc
+    assert any(np.max(s, 0)[1] > 7 for s in make_tour.wall_shapes(Q, a, lo, hi, 3.0))   # with no walk to go by, nothing is ruled out
+
+
+# ---- the border of where a visitor can be (16 Dec: closed by how it is made, and straight) ----
+def _l_room():
+    """An L of floor: 8 x 4 m with a 4 x 4 m arm, turned by 7 degrees; walls on every side but one (the arm's far end is not
+    filmed: the floor just stops), a column in the middle, a low table. -> (Q, a, lo, hi, walk, turn)"""
+    pts = []
+    for x in np.arange(0, 8, 0.04):
+        for z in np.arange(0, 4, 0.04): pts.append((x, 0.0, z))
+    for x in np.arange(4, 8, 0.04):
+        for z in np.arange(4, 8, 0.04): pts.append((x, 0.0, z))
+    def wall(x0, z0, x1, z1):
+        n = int(np.hypot(x1 - x0, z1 - z0) / 0.03) + 1
+        for t in np.linspace(0, 1, n):
+            for y in np.arange(0.05, 3.0, 0.1):
+                for d in (-0.03, 0.03): pts.append((x0 + t * (x1 - x0) + d * (z1 - z0 != 0), y, z0 + t * (z1 - z0) + d * (x1 - x0 != 0)))
+    wall(0, 0, 8, 0); wall(0, 0, 0, 4); wall(0, 4, 4, 4); wall(4, 4, 4, 8); wall(8, 0, 8, 8)     # z = 8, x 4..8: open
+    _column(pts, 2.0, 1.8, 2.4, 2.2, 3.0); _column(pts, 5.5, 1.5, 6.5, 2.1, 0.75)           # a column; a table
+    Q = np.array(pts); th = np.radians(7.0); R = np.array([[np.cos(th), -np.sin(th)], [np.sin(th), np.cos(th)]])
+    walk = np.array([[x, 1.35, 1.0] for x in np.arange(0.8, 7.0, 0.1)] + [[7.0, 1.35, z] for z in np.arange(1.0, 7.0, 0.1)])
+    for A in (Q, walk): A[:, [0, 2]] = A[:, [0, 2]] @ R.T
+    lo = np.r_[Q[:, 0].min() - 1, 0, Q[:, 2].min() - 1]; hi = np.r_[Q[:, 0].max() + 1, 3.15, Q[:, 2].max() + 1]
+    return Q, np.ones(len(Q)), lo, hi, walk, 7.0
+
+
+def test_the_border_of_the_visitors_area_is_closed_and_straight():
+    Q, a, lo, hi, walk, yaw = _l_room()
+    A = make_tour.walk_area(Q, a, lo, hi, 3.0, walk, yaw=yaw)
+    assert A and 44 < A['area_m2'] < 49, A and A['area_m2']                               # 48 m2 of floor less the column and the table
+    outer = max(A['polys'], key=lambda P: np.ptp(P, 0).prod()); fl = A['solid'][[id(P) for P in A['polys']].index(id(outer))]
+    assert 6 <= len(outer) <= 12, len(outer)                                               # an L has six corners (a small step at a worn corner is fine)
+    d = np.roll(outer, -1, 0) - outer; ang = (np.degrees(np.arctan2(d[:, 1], d[:, 0])) - yaw) % 90
+    assert np.all(np.minimum(ang, 90 - ang) < 0.5), ang                                    # every side runs along the walls' two directions
+    L = np.hypot(d[:, 0], d[:, 1]); assert 30 < L.sum() < 34                               # 32 m round the L
+    openL = L[~np.array(fl)].sum(); assert 3.0 < openL < 5.0, (openL, fl)                  # only the unfilmed end, 4 m, is "open"
+    assert any(0.2 < np.ptp(P, 0).max() < 0.9 for P in A['polys'] if P is not outer)       # the column is a wall of its own
+    assert len(A['polys']) == 2                                                            # the table is furniture, not a wall
+
+
+def test_nobody_gets_out_through_the_collision():
+    import collide
+    from scipy import ndimage
+    Q, a, lo, hi, walk, yaw = _l_room(); A = make_tour.walk_area(Q, a, lo, hi, 3.0, walk, yaw=yaw)
+    bound = [[*p, *q] for P in A['polys'] for p, q in zip(P.tolist(), np.roll(P, -1, 0).tolist())]
+    parts, rep = collide.assemble(lo, hi, None, None, walk, 3.0, lambda *x: None, bound=bound)
+    assert rep['rule'] == 'area' and 30 < rep['bound_m'] < 36
+    import trimesh
+    occ, o, cell = collide.occupancy(np.asarray(trimesh.util.concatenate(parts).triangles, float), lo, hi)
+    y0, y1 = int((0.3 - o[1]) / cell), int((1.6 - o[1]) / cell); free = ~occ[:, :, y0:y1].any(2)   # [nz, nx]: nothing at body height
+    free = ndimage.binary_erosion(free, iterations=2)                                      # a body 10 cm thin
+    lab, _ = ndimage.label(free); s = lab[int((walk[0, 2] - o[2]) / cell), int((walk[0, 0] - o[0]) / cell)]; assert s > 0
+    reach = (lab == s).sum() * cell * cell
+    assert 35 < reach < 49, reach                                                          # the room, and nothing but the room
+    assert not (lab == s)[0].any() and not (lab == s)[:, 0].any() and not (lab == s)[-1].any() and not (lab == s)[:, -1].any()
+    assert collide.walk_test(np.asarray(trimesh.util.concatenate(parts).triangles, float), lo, hi, walk)['blocked'] == 0   # and the walk itself is free
+
+
+def test_square_up_keeps_a_round_wall_round():
+    t = np.radians(np.arange(0, 360, 5)); ring = np.c_[3 + 2 * np.cos(t), 3 + 2 * np.sin(t)]
+    out = make_tour.square_up(ring); assert len(out) >= 7 and np.abs(np.hypot(*(out - 3).T) - 2).max() < 0.3   # still a ring, not a square
+    box = np.array([[0, 0], [2, 0.03], [4, 0], [4.02, 3], [0, 3.02]])                      # a wobbly rectangle
+    sq = make_tour.square_up(box); assert len(sq) == 4 and np.allclose(np.sort(np.round(sq, 1), 0), [[0, 0], [0, 0], [4, 3], [4, 3]], atol=0.06)
+
+
+def test_a_straightened_wall_never_stands_on_the_walk():
+    walk = np.array([[x, 1.35, 3.8] for x in np.arange(1, 5, 0.1)])                        # walked 20 cm from the top wall
+    for sq in (np.array([[0, 0], [6, 0], [6, 4], [0, 4.]]), np.array([[0, 0], [0, 4], [6, 4], [6, 0.]])):   # the outline either way round
+        P, left = make_tour.clear_of_walk(sq, walk); assert left == 0
+        top = np.isclose(sq[:, 1], 4); assert np.allclose(P[top, 1], 3.8 + 0.42, atol=1e-6) and np.allclose(P[~top], sq[~top])   # that wall out to 42 cm; the rest stay
+        over = np.r_[walk, [[x, 1.35, 4.2] for x in np.arange(2, 3, 0.1)]]                  # and once 20 cm past where the wall was put
+        P2, l2 = make_tour.clear_of_walk(sq, over); assert l2 == 0 and np.allclose(P2[top, 1], 4.2 + 0.42, atol=1e-6)
+    # a stepped outline with the walk tight in the corner of the step: every point ends up clear, nothing folds over
+    st = np.array([[0, 0], [8, 0], [8, 3], [5, 3], [5, 3.3], [0, 3.3]], float); wk = np.array([[x, 1.35, 2.9] for x in np.arange(0.6, 7.6, 0.1)] + [[x, 1.35, 3.15] for x in np.arange(0.6, 4.9, 0.1)])
+    P4, l4 = make_tour.clear_of_walk(st, wk); g, _, room = make_tour.walk_gap(P4, wk[:, [0, 2]])
+    assert l4 == 0 and room and g.min() >= 0.42 - 1e-6 and make_tour._inside(P4, wk[:, [0, 2]]).all()
+    area = lambda Q: 0.5 * abs(np.sum(Q[:, 0] * np.roll(Q[:, 1], -1) - np.roll(Q[:, 0], -1) * Q[:, 1])); assert area(st) < area(P4) < area(st) + 6
+    # a column the walk goes round: its sides move inwards, away from the walk
+    col = np.array([[2, 2], [3, 2], [3, 3], [2, 3.]]); rnd = np.array([[1.8, 1.35, z] for z in np.arange(1.5, 3.5, 0.1)])
+    P5, l5 = make_tour.clear_of_walk(col, rnd); assert l5 == 0 and abs(P5[:, 0].min() - 2.22) < 1e-6 and np.allclose(P5[:, 0].max(), 3)
+    zig = np.array([[0, 0], [10, 0], [10, 6], [6.5, 6], [5.6, 4.9], [4.4, 6.1], [3.3, 5.0], [2.2, 6.0], [0, 6.]])   # a frayed top edge, 5 m of zigzag
+    out = make_tour.square_up(zig); d = np.roll(out, -1, 0) - out; ang = np.degrees(np.arctan2(d[:, 1], d[:, 0])) % 90
+    assert np.all(np.minimum(ang, 90 - ang) < 0.5), out                                   # steps, not one false slanted wall
+
+
+def test_things_inside_are_their_own_straight_shapes():
+    import collide, trimesh
+    from scipy import ndimage
+    Q, a, lo, hi, walk, yaw = _l_room(); A = make_tour.walk_area(Q, a, lo, hi, 3.0, walk, yaw=yaw)
+    assert len(A['objects']) == 1, [o['top'] for o in A['objects']]                       # the table; the column is a wall, not a thing
+    o = A['objects'][0]; th = np.radians(yaw); R = np.array([[np.cos(th), np.sin(th)], [-np.sin(th), np.cos(th)]]); P = o['poly'] @ R.T   # back in the room's own frame
+    assert 0.6 <= o['top'] <= 0.85                                                         # it stops at the table top (its splats end at 0.65 m), not at the ceiling
+    assert np.allclose(P.min(0), [5.5, 1.5], atol=0.12) and np.allclose(P.max(0), [6.5, 2.1], atol=0.12), P   # its own size: nothing bulges
+    assert len(P) == 4
+    bound = [[*p, *q] for Pm in A['polys'] for p, q in zip(Pm.tolist(), np.roll(Pm, -1, 0).tolist())]
+    parts, rep = collide.assemble(lo, hi, None, None, walk, 3.0, lambda *x: None, bound=bound, objects=A['objects'])
+    assert rep['objects'] == 1 and rep['mesh_faces'] == 0
+    tri = np.asarray(trimesh.util.concatenate(parts).triangles, float); assert collide.walk_test(tri, lo, hi, walk)['blocked'] == 0
+    occ, org, cell = collide.occupancy(tri, lo, hi); mid = np.array([6.0, 1.8]) @ R        # the middle of the table, in the turned room
+    assert collide.stopped(occ, org, cell, mid[0], mid[1], 0.0, 0.10)                       # a body cannot stand in the table
+    beside = np.array([6.0, 2.7]) @ R; assert not collide.stopped(occ, org, cell, beside[0], beside[1], 0.0, 0.25)   # but 60 cm beside it is free
+
+
+def test_prism_and_ear_clip():
+    import collide
+    L = np.array([[0, 0], [4, 0], [4, 2], [2, 2], [2, 4], [0, 4.]])
+    for P in (L, L[::-1]):
+        T = collide.ear_clip(P); assert abs(sum(0.5 * abs(np.cross(P[b] - P[a], P[c] - P[a])) for a, b, c in T) - 12.0) < 1e-9
+    m = collide.prism(L, 0.75); assert len(m.faces) == 16 and np.allclose(m.bounds, [[0, 0, 0], [4, 0.75, 4]])
+
+
+def test_a_phone_held_high_is_not_a_raised_floor():
+    fl = np.array([(x, 0.0, z) for x in np.arange(0, 6, 0.05) for z in np.arange(0, 3, 0.05)])           # ground floor, x 0..6
+    st = np.array([(x, 0.6, z) for x in np.arange(6, 9, 0.05) for z in np.arange(0, 3, 0.05)])           # a stage 0.6 m up, x 6..9 (no ground under it)
+    Q = np.r_[fl, st]; a = np.ones(len(Q))
+    walk = np.array([[x, 1.35, 1.5] for x in np.arange(0.5, 3, 0.1)] + [[x, 1.60, 1.5] for x in np.arange(3, 5.5, 0.1)] + [[x, 1.95, 1.5] for x in np.arange(6.5, 8.5, 0.1)])
+    w, n = make_tour.ground_walk(walk, Q, a)
+    assert n == 25 and np.allclose(w[:50, 1], 1.35)                                       # held high over the ground floor: back on it
+    assert np.allclose(w[50:, 1], 1.95)                                                    # on the stage: stays up
+
+
+def test_the_phone_held_over_a_counter_does_not_cut_it():
+    Q, a, lo, hi, walk, yaw = _l_room(); th = np.radians(yaw); R = np.array([[np.cos(th), -np.sin(th)], [np.sin(th), np.cos(th)]])
+    reach = np.array([[x, 1.35, 1.8] for x in np.arange(5.0, 7.0, 0.1)]); reach[:, [0, 2]] = reach[:, [0, 2]] @ R.T   # the phone goes right over the table
+    A = make_tour.walk_area(Q, a, lo, hi, 3.0, np.r_[walk, reach], yaw=yaw)
+    assert A['moved'] >= 8 and len(A['objects']) == 1
+    P = A['objects'][0]['poly'] @ R                                                        # back in the room's own frame
+    assert np.allclose(P.min(0), [5.5, 1.5], atol=0.12) and np.allclose(P.max(0), [6.5, 2.1], atol=0.12), P   # the table is whole
+    g, _, room = make_tour.walk_gap(A['objects'][0]['poly'], A['walk'][:, [0, 2]]); assert not room and g.min() >= 0.25   # and the feet are beside it

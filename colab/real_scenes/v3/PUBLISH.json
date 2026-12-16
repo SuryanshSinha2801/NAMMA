@@ -1,7 +1,7 @@
 {
- "run": "20261211-1840",
- "dst": "tour_best",
- "url_name": "tour_best_url.txt",
+ "run": "20261215-1911",
+ "dst": "tour_v10",
+ "url_name": "tour_v10_url.txt",
  "check": true,
  "prune": false,
  "keep": [
@@ -18,15 +18,16 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 72,
- "rebuild": true,
+ "n": 81,
+ "rebuild": false,
  "from": "tour",
  "how": "",
- "note": "15 Dec (owner: latest UI + best model, fast by default as early on): new copy of run 7's switch room: streamed in chunks (first picture 6.5-8.5 s on a throttled phone, against > 60 s for the single file), current page code (flat walking floor, avatar, overview, mark a mirror), every device starts on the fast level; Settings > Picture quality goes up to High. Earlier copies not changed.",
- "head": false,
- "collision": false,
+ "note": "16 Dec (owner: the collision \"has to be very precise and smart and not be bulging out here and there\"): new copy of the hall rebuild. Collision = the closed, straight border of where a visitor can be + each thing inside as its own straight-sided shape with a lid (read from the splats at body height) + the flat floor; the lumpy room mesh is no longer in it (kept only as the surface of raised floors). Dry run: 0 m2 reachable outside the outline (213 m2 in the copy the owner tried), walk test 1 blocked / 6 tight (6 / 3 with the mesh). Earlier copies not changed.",
+ "head": true,
+ "collision": true,
  "format": "lod",
  "env": {
   "TOUR_START": "fast"
- }
+ },
+ "floorplan": true
 }

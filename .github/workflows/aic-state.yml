@@ -1,0 +1,37 @@
+# Read-only: the state AIC Cloud reports for our machines (status, times, billing), three readings a minute apart.
+# Never prints an address, port, password or key: those fields are dropped by name and the host is masked.
+name: aic-state
+on:
+  workflow_dispatch:
+jobs:
+  state:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - env: { K: "${{ secrets.AICLOUD_GPU_API }}" }
+        run: |
+          python3 - <<'PY'
+          import json, os, re, time, urllib.request, urllib.error
+          k = os.environ['K'].strip()
+          def get(p):
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request('https://api.aiccloud.in' + p, headers={'Authorization': 'Bearer ' + k, 'User-Agent': 'namma-state', 'Accept': 'application/json'}), timeout=40)
+                  return json.loads(r.read().decode())
+              except urllib.error.HTTPError as e: return {'http': e.code, 'body': e.read().decode(errors='replace')[:200]}
+              except Exception as e: return {'err': type(e).__name__}
+          HIDE = re.compile(r'ssh|host|port|ip|pass|key|secret|token|user|email|addr|url|command|cmd', re.I)
+          for n in range(3):
+              d = get('/api/v1/cloud-gpu'); ms = [m for m in (d.get('instances') or []) if str(m.get('display_name', '')).startswith('namma-')]
+              print(f'--- reading {n + 1}:', time.strftime('%H:%M:%S', time.gmtime()), 'UTC | wallet Rs', (d.get('wallet_balance_paise') or 0) / 100, '| spending Rs/h', (d.get('total_burn_paise_per_hour') or 0) / 100, '| machines', len(ms))
+              for m in ms:
+                  for f in ('ssh_host', 'ip', 'public_ip'):
+                      if m.get(f): print(f'::add-mask::{m[f]}')
+                  safe = {x: v for x, v in m.items() if not HIDE.search(x) and not isinstance(v, (dict, list))}
+                  print(' ', json.dumps(safe, default=str)[:900])
+                  if n == 0:
+                      print('  hidden fields:', sorted(x for x in m if HIDE.search(x)), '| nested:', sorted(x for x, v in m.items() if isinstance(v, (dict, list))))
+                      one = get(f"/api/v1/cloud-gpu/{m['id']}"); o = one.get('instance') if isinstance(one.get('instance'), dict) else one
+                      extra = {x: v for x, v in o.items() if x not in m and not HIDE.search(x) and not isinstance(v, (dict, list))}
+                      print('  more from its own record:', json.dumps(extra, default=str)[:600], '| nested:', sorted(x for x, v in o.items() if isinstance(v, (dict, list)))[:12])
+              if n < 2: time.sleep(60)
+          PY

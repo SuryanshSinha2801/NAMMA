@@ -1,0 +1,38 @@
+{
+ "n": 2,
+ "backend": "rent",
+ "source": "prep",
+ "prep": "venue-full",
+ "kernel": "namma-rent",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "rent": {
+  "provider": "aic",
+  "min_vram_gb": 40,
+  "max_rate": 200,
+  "disk_gb": 150,
+  "carry": true,
+  "hard_min": 900,
+  "stall_min": 30,
+  "streams": 16,
+  "adopt": "namma-long-venue4k",
+  "adopt_wait_min": 20,
+  "destroy_on_fail": true,
+  "destroy_after": true,
+  "lost_min": 10
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "LONG": "1440",
+  "FAST_SPV": "77",
+  "FIT_H": "9.5",
+  "DEADLINE_H": "11.5",
+  "VARIANTS": "[[\"full\", 28000, 4000000, \"fbg+dense+prior+full\"]]",
+  "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
+ },
+ "scene": "VENUE, step 2b (rented machine): the same recipe trained on the WHOLE 4K frames (3,840 px, read again from the videos by the frame numbers the prep noted), same cameras, up to 4 M splats; splat count and steps fitted to the card by a dry run so every schedule runs to its end (15 Dec lesson: a cut 4K run lost 4 dB). At AIC Cloud, with no 6-hour limit (the run is handed on between GitHub jobs), so the full 77 steps per view are trained. SECOND MACHINE (16 Dec 08:00): the same step on a machine named namma-long-venue4k, beside the 1,440 px training, so the 4K tour is ready hours earlier.",
+ "how": "Ships only if it looks better than step 2a in the tour (walls, floaters, off-path) and is not worse on the same held-out photos at 1,440 px; full-size detail score reported beside it."
+}

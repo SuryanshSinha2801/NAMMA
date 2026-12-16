@@ -281,6 +281,7 @@ if __name__ == '__main__':
     rs = rs or ((hd or rb) and 'norespot' not in sys.argv[2:])      # every page update repairs spots + field of view itself (checked, safe)
     extra = ([f'{run}/full/{x}' for x in ('model.ply', 'level.json', 'nav.json')] if fp or rb else []) + ([f'{run}/mesh/{x}' for x in ('mesh.glb', 'mesh.json', 'mesh-edited.glb')] if co or rb or hd else [])
     if rb and os.environ.get('TOUR_MODEL'): extra.append(f"{run}/{os.environ['TOUR_MODEL']}")
+    if co and os.environ.get('TOUR_COLLISION') == 'carve': extra.append(f"{run}/{os.environ.get('TOUR_MODEL', 'full/model.ply')}")   # the carve reads the model
     if rs: extra += [f'{run}/sparse/**', f'{run}/full/level.json']
     if rb and os.environ.get('TOUR_MODEL'):                                               # model still being made by another job: wait (max 90 min)
         import time; t0 = time.time()
@@ -363,6 +364,16 @@ if __name__ == '__main__':
         def _j(path):
             try: return json.load(open(hf_hub_download(repo, f'{run}/{path}', repo_type='dataset', token=tok, local_dir='buildlog')))
             except Exception: return None
+        # the stored tour folder was saved before the build wrote its facts (cost, where it was built): take them from the copy that
+        # was published then (its address is in the private <run>/tour_url.txt, never printed), or a re-page says "Rs 0, free GPUs"
+        try:
+            ob = json.load(open(f'{tour}/build.json')) if os.path.exists(f'{tour}/build.json') else {}
+            if not ob.get('where'):
+                import urllib.request
+                u = open(hf_hub_download(repo, f'{run}/tour_url.txt', repo_type='dataset', token=tok, local_dir='buildlog')).read().strip().split('?')[0]
+                lb = json.loads(urllib.request.urlopen(urllib.request.Request(u.rsplit('/', 1)[0] + '/build.json', headers={'User-Agent': 'namma-publish'}), timeout=40).read().decode())
+                if lb.get('where'): json.dump(dict(ob, cost_inr=lb.get('cost_inr', 0), where=lb['where']), open(f'{tour}/build.json', 'w')); print('build facts taken from the first published copy: Rs', lb.get('cost_inr'), flush=True)
+        except Exception as e: print('first copy\'s build facts not read:', type(e).__name__, flush=True)
         print('build log:', {k: v for k, v in _mt.write_build_log(tour, _j('budget.json'), _j('full/metrics.json')).items() if k != 'stages'}, flush=True)
     except Exception as e: print('build log skipped:', type(e).__name__, str(e)[:120], flush=True)
     publish(api, user, repo, run, tour, url_path=f"{run}/{os.environ.get('TOUR_URL_NAME', 'tour_url.txt')}")   # a new name keeps the old link

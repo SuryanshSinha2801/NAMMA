@@ -63,6 +63,10 @@ if globals().get('NAMMA_FETCH'):
             import hashlib
             for _f in _x['cat']:
                 _dst = f"{_d}/{_f['name']}"; os.makedirs(os.path.dirname(_dst), exist_ok=True); _h = hashlib.sha256()
+                if len(_f['urls']) == 1 and not _f.get('sha256'):                # one whole file (the venue's 15 GB videos): straight to
+                    _get(_f['urls'][0], _dst)                                    # its place, no second copy on the disk
+                    assert os.path.getsize(_dst) == (_f.get('size') or os.path.getsize(_dst)), f"{_f['name']}: not the size the source gave"
+                    _n += 1; continue
                 with open(_dst, 'wb') as _o:
                     for _k, _u in enumerate(_f['urls']):
                         _get(_u, f'{_dst}.piece')
@@ -98,16 +102,25 @@ EX = f'{W}/gsplat/examples'
 ARCH = os.environ.get('CUDA_ARCH') or '7.5'     # the CUDA kernels compiled here are built for this GPU: 7.5 = Kaggle's T4; a rented
                                                 # card sets its own (v3/modal_app.py: 8.0 for an A100, 8.9 for an L40S, 9.0 for an H100)
 PKGS = 'ninja gsplat==1.5.3 viser tyro "torchmetrics[image]" tensorboard tensorly scikit-learn "imageio[ffmpeg]" pyyaml matplotlib splines plyfile scikit-image trimesh'
+# the two pinned GitHub packages, each on its own and tried three times, by git and then as a plain archive (16 Dec: on the venue's
+# machine one pip line for both failed once, simple_trainer then had no pycolmap, PyPI's unrelated one was installed in its place, the
+# step died in 3 minutes and the chain went on and destroyed the machine). The fork predates numpy 2: np.uint64(-1) overflows there
+# (the file is located without importing it, since the import itself is what overflows).
+# Second fault, same morning: Ubuntu 22.04's own pip (22.0.2) prepares the fork's metadata and then installs nothing, with exit 0;
+# pip is brought up to date first, and called as `python -m pip` so it is this interpreter's.
+FORKS = ('python -m pip install -q -U pip setuptools wheel 2>&1 | tail -1; fork(){ for i in 1 2 3; do python -m pip install -q --no-deps "git+https://github.com/$1@$2" && return 0; '
+         'python -m pip install -q --no-deps "https://github.com/$1/archive/$2.zip" && return 0; sleep 20; done; echo "COULD NOT INSTALL $1"; return 1; }; '
+         'fork nerfstudio-project/nerfview 4538024fe0d15fd1a0e4d760f3695fc44ca72787; '
+         'fork rmbrualla/pycolmap cc7ea4b7301720ac29287dbe450952511b32125e; '
+         'sed -i "s/np.uint64(-1)/np.uint64(np.iinfo(np.uint64).max)/" $(python -c "import importlib.util as u; print(u.find_spec(\'pycolmap\').submodule_search_locations[0])")/scene_manager.py; ')
+FORK_OK = ('python -c "import importlib.util as u, os, sys; s = u.find_spec(\'pycolmap\'); '
+           'sys.exit(0 if s and s.submodule_search_locations and os.path.exists(s.submodule_search_locations[0] + \'/scene_manager.py\') else 1)"')
 deps = (f'git clone -q --depth 1 -b v1.5.3 https://github.com/nerfstudio-project/gsplat {W}/gsplat; '
         # a regular package, else Kaggle's preinstalled Hugging Face `datasets` hides examples/datasets (run 1 died on this)
         f'touch {W}/gsplat/examples/datasets/__init__.py; '
         f'echo "torch==$(python -c "import torch; print(torch.__version__)")" > {W}/pin.txt; '
         f'pip install -q -c {W}/pin.txt {PKGS} || pip install -q {PKGS}; '
-        'pip install -q --no-deps "git+https://github.com/nerfstudio-project/nerfview@4538024fe0d15fd1a0e4d760f3695fc44ca72787" '
-        '"git+https://github.com/rmbrualla/pycolmap@cc7ea4b7301720ac29287dbe450952511b32125e"; '
-        # the fork predates numpy 2: np.uint64(-1) overflows there
-        # (located without importing it, since the import itself is what overflows)
-        'sed -i "s/np.uint64(-1)/np.uint64(np.iinfo(np.uint64).max)/" $(python -c "import importlib.util as u; print(u.find_spec(\'pycolmap\').submodule_search_locations[0])")/scene_manager.py; '
+        + FORKS +
         f'TORCH_CUDA_ARCH_LIST={ARCH} pip install -q --no-build-isolation "git+https://github.com/rahul-goel/fused-ssim@328dc9836f513d00c4b5bc38fe30478b4435cbb5" '
         '|| echo "fused-ssim did not build"')
 if os.environ.get('FAST_DEPS') == '1':      # fast recipe (26 Nov): the fused colour grid (MIT; the plain grid's maths in one CUDA kernel)
@@ -275,7 +288,7 @@ else:
         if NF.startswith('auto') and VTOT > 0: NFRAMES = budget.frame_count(VTOT / fps, CAP_N)
         say('video frames', VTOT, '-> frames to extract', NFRAMES, f'(camera solve: at most {CAP_N} frames)')
 
-    t_fr = time.time(); FPS = 30.0; CAP_N = NFRAMES; PICK = None; CAND = f'{W}/cand'
+    t_fr = time.time(); FPS = 30.0; CAP_N = NFRAMES; PICK = None; CAND = f'{W}/cand'; FRAME_NOTE = {}
     SMART = NF.startswith('auto') and os.environ.get('FRAME_PICK', 'smart') == 'smart'
     if not os.path.isdir(src): plan_frames(src)
     if not os.path.isdir(src) and os.environ.get('FIX_BANDS') != '0':                          # a squeezed picture with smeared edges
@@ -302,6 +315,33 @@ else:
     t_sfm = time.time(); frames_min = round((t_sfm - t_fr) / 60, 1)
     CLK.mark('frames', t_fr, frames=n, video_frames=VTOT, pick={k: v for k, v in (PICK or dict(mode='time')).items() if k != 'kept'}, bands=frames.BANDS)
 
+    count = lambda: len(glob.glob(f'{D}/images/*.jpg'))
+    FULL_FIRST = os.environ.get('FULL_FIRST') == '1'   # 16 Dec, the venue: full-size frames (and HDR -> normal colour) BEFORE the camera solve, so the solve, the
+                                                        # training and the tour all use the same converted frames; the solve then adds no frames afterwards
+    def full_frames():
+        """The kept frames again at the video's own size (and, FRAME_EXACT=1, a phone's HDR turned into normal colour)."""
+        global FRAME_NOTE
+        if not (os.environ.get('FULL_RES') == '1' and PICK and not os.path.isdir(src)): return
+        t_fs = time.time(); k = fw = fh = 0                                                  # (fast_patch NM_CROP; 11 Dec), before the
+        try:                                                                                 # candidates' frame numbers are deleted
+            if os.environ.get('FRAME_EXACT') == '1':                                          # 16 Dec, the venue: frames chosen inside ffmpeg by number,
+                HDRK = frames.hdr_kind(src) if os.environ.get('HDR_FIX', 'auto') != 'off' else ''  # and a phone's 10-bit HDR turned into normal colour first
+                conv = bool(HDRK) and frames.can_convert_hdr(); FRAME_NOTE.update(exact=True, hdr=HDRK or None, hdr_converted=conv, hdr_curve=os.environ.get('HDR_CURVE', 'hable') if conv else None)
+                if HDRK and not conv: say(f'the video is HDR ({HDRK}) but this ffmpeg cannot convert it (no zscale): frames stay as decoded')
+                k, fw, fh = frames.full_size_exact(src, CAND, f'{D}/images', f'{DFULL}/images', hdr=conv, curve=os.environ.get('HDR_CURVE', 'hable'))
+                assert k == count(), f'only {k} of {count()} full-size frames came out'
+                if conv: say(f'HDR ({HDRK}) converted to normal colour on the full-size frames; training-size frames written again from them:', frames.downsize_from(f'{DFULL}/images', f'{D}/images', LONG))
+            else: k, fw, fh = frames.full_size(src, CAND, f'{D}/images', f'{DFULL}/images')
+            if max(fw, fh) <= LONG * 1.1: say(f'the video is {fw}x{fh}: no larger than the training frames, no full-size frames'); shutil.rmtree(DFULL, ignore_errors=True)
+            else: os.symlink(f'{D}/sparse', f'{DFULL}/sparse'); say(f'full-size frames for crop training: {k} at {fw}x{fh} in {(time.time() - t_fs) / 60:.1f} min')
+        except Exception as e:
+            say('full-size frames failed, crops are off:', str(e)[:200]); shutil.rmtree(DFULL, ignore_errors=True)
+            if os.environ.get('FULL_STRICT') == '1': raise SystemExit('FULL_STRICT: this run is for the full-size frames; stopping instead of going on without them')
+        CLK.mark('full-size frames', t_fs, frames=k, size=f'{fw}x{fh}', **FRAME_NOTE)
+        if os.environ.get('KEEP_FULL') == '1' and os.path.isdir(f'{DFULL}/images'):         # for a later run that trains on them
+            shutil.copytree(f'{DFULL}/images', f'{O}/images_full', dirs_exist_ok=True); say('full-size frames kept in the output:', len(os.listdir(f'{O}/images_full')))
+    if FULL_FIRST: full_frames()
+
     # 2 cameras (same hloc venv that solved 574/578 frames of the 22 Oct video)
     if SFM_ENV is not None: say('camera-solve environment, installed while the frames were read: exit', SFM_ENV.wait()); sh(f'tail -3 {W}/sfm_env.log')
     else: sh(SFM_SETUP)
@@ -317,7 +357,6 @@ else:
            f'| tee -a {W}/sfm.log | grep --line-buffered -v -E "it/s|s/it" | while IFS= read -r l; do echo "[$(date -u +%H:%M:%S)] $l"; done')
         return os.path.exists(f'{W}/sfm/sfm/images.bin') and os.path.exists(f'{W}/sfm/sfm_report.json')
 
-    count = lambda: len(glob.glob(f'{D}/images/*.jpg'))
     LIM = float(os.environ.get('SFM_LIMIT_MIN') or 0)                                        # set by hand for a big solve
     lim = min(LIM, max(20.0, CLK.left_h() * 60 - 20)) if LIM else min(budget.sfm_timeout_min(n), max(30.0, CLK.left_h() * 60 * 0.4)); say(f'camera solve: {n} frames, predicted {budget.sfm_minutes(n):.0f} min, limit {lim:.0f} min')
     ok = solve(lim); sfm_tries = [dict(frames=n, ok=ok)]
@@ -326,7 +365,7 @@ else:
         say(f'camera solve gave no model in its time: again with {n} frames, limit {lim:.0f} min'); ok = solve(lim); sfm_tries.append(dict(frames=n, ok=ok))
     assert ok, 'camera solve failed: no COLMAP model (see the hloc log above)'
     r1 = json.load(open(f'{W}/sfm/sfm_report.json'))
-    if (PICK and budget.refill_needed(r1) and os.path.isdir(CAND)                               # (was: any split; 11 Dec)
+    if (PICK and not FULL_FIRST and budget.refill_needed(r1) and os.path.isdir(CAND)                               # (was: any split; 11 Dec)
             and budget.sfm_minutes(n * 1.3) * 2.2 < CLK.left_h() * 60 * 0.25):                   # broke apart, and there is time:
         import numpy as np                                                                       # more frames where it lost the video
         reg = set(str(x) for x in np.load(f'{W}/sfm/sfm.npz', allow_pickle=True)['names'])
@@ -345,16 +384,7 @@ else:
                 for x in ('sfm_report.json', 'sfm.npz'): shutil.copy(f'{W}/sfm_first_{x}', f'{W}/sfm/{x}')
                 for a in added: os.remove(f'{D}/images/{a}')
             n = count()
-    if os.environ.get('FULL_RES') == '1' and PICK and not os.path.isdir(src):              # full-size frames for crop training
-        t_fs = time.time(); k = fw = fh = 0                                                  # (fast_patch NM_CROP; 11 Dec), before the
-        try:                                                                                 # candidates' frame numbers are deleted
-            k, fw, fh = frames.full_size(src, CAND, f'{D}/images', f'{DFULL}/images')
-            if max(fw, fh) <= LONG * 1.1: say(f'the video is {fw}x{fh}: no larger than the training frames, no full-size frames'); shutil.rmtree(DFULL, ignore_errors=True)
-            else: os.symlink(f'{D}/sparse', f'{DFULL}/sparse'); say(f'full-size frames for crop training: {k} at {fw}x{fh} in {(time.time() - t_fs) / 60:.1f} min')
-        except Exception as e: say('full-size frames failed, crops are off:', str(e)[:200]); shutil.rmtree(DFULL, ignore_errors=True)
-        CLK.mark('full-size frames', t_fs, frames=k, size=f'{fw}x{fh}')
-        if os.environ.get('KEEP_FULL') == '1' and os.path.isdir(f'{DFULL}/images'):         # for a later run that trains on them
-            shutil.copytree(f'{DFULL}/images', f'{O}/images_full', dirs_exist_ok=True); say('full-size frames kept in the output:', len(os.listdir(f'{O}/images_full')))
+    if not FULL_FIRST: full_frames()
     if os.path.exists(f'{CAND}/pick.json'): shutil.copy(f'{CAND}/pick.json', f'{O}/pick.json')
     shutil.rmtree(CAND, ignore_errors=True)
     sfm_min = round((time.time() - t_sfm) / 60, 1); CLK.mark('cameras', t_sfm, tries=sfm_tries, predicted_min=round(budget.sfm_minutes(n), 1))
@@ -375,11 +405,15 @@ except Exception as e: say('could not keep frames + cameras early:', str(e)[:150
 if not REUSE: R0 = O                                                                       # take(k) thins from the full set
 if PREP_STOP:
     json.dump(dict(source=SOURCE, sfm=rep, frames=len(os.listdir(f'{O}/images')), full_size=len(os.listdir(f'{O}/images_full')) if os.path.isdir(f'{O}/images_full') else 0,
-                   minutes=round((time.time() - T0) / 60), frames_min=frames_min, sfm_min=sfm_min), open(f'{O}/prep.json', 'w'), indent=1)
+                   minutes=round((time.time() - T0) / 60), frames_min=frames_min, sfm_min=sfm_min, frame_note=globals().get('FRAME_NOTE') or {},
+                   pick={k: v for k, v in (PICK or {}).items() if k != 'kept'} if not REUSE else None), open(f'{O}/prep.json', 'w'), indent=1)
     CLK.note(done=True, minutes=round((time.time() - T0) / 60)); say('PREP DONE', open(f'{O}/prep.json').read()); raise SystemExit(0)
 
 # 3 splats: wait for the dependencies, reuse namma-prep's compiled gsplat if it matches (else it compiles, ~5 min)
 dep_proc.wait(); sh(f'grep -v "^\\s*$" {W}/deps.log | tail -8')
+if sh(FORK_OK) != 0:                                                                      # the trainer cannot read cameras without it: once more, then stop here
+    say("the trainer's pycolmap fork is not installed: installing it again"); sh('pip uninstall -y -q pycolmap 2>/dev/null; ' + FORKS)
+    sh(FORK_OK, check=True)
 tgz = glob.glob(f'{INP}/**/gsplat_ext.tgz', recursive=True)
 if tgz:
     sh(f'mkdir -p ~/.cache && tar xzf {tgz[0]} -C ~/.cache')
@@ -394,7 +428,7 @@ for _ in range(6):                                                              
     print(r.stderr[-1500:], flush=True); import re; m = re.search(r"No module named '([\w.]+)'", r.stderr)
     if not m: break
     pkg = {'cv2': 'opencv-python-headless', 'sklearn': 'scikit-learn', 'yaml': 'pyyaml', 'PIL': 'pillow'}.get(m.group(1).split('.')[0], m.group(1).split('.')[0])
-    if pkg in tried: break                                                                  # installing it did not help
+    if pkg in tried or pkg == 'pycolmap': break                                             # installing it did not help; PyPI's pycolmap is not the trainer's
     tried.add(pkg); sh(f'pip -q install {pkg} 2>&1 | tail -1')
 import room_prior                                                                       # floor/ceiling + needle prior (kind 'prior')
 say('room prior patched in:', room_prior.patch(f'{EX}/simple_trainer.py'))

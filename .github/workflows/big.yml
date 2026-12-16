@@ -17,6 +17,7 @@ env:
   KAGGLE_FROM_TOKEN: ${{ secrets.KAGGLE_API_TOKEN || secrets.KAGGLE_TOKEN }}   # the first account: patch runs fetch its run and clip (BIGRUN from_user)
   HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
   HF_SPACE_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}
+  HF_VENUE_DATA: ${{ secrets.HF_VENUE_DATA }}            # read access to the venue's own videos (a job's "video_token")
   GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}            # places named by Gemini (final/gemini_places.py); none: skipped
   MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
   MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}

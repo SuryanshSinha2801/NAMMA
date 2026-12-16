@@ -88,13 +88,70 @@ if (AG && AG.url) {
       const d = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(String(f.result).split(',')[1]); f.readAsDataURL(b); }); out.push({ inlineData: { mimeType: b.type || 'image/jpeg', data: d } }); } catch (e) {} }
     return (thumbsDone = out); };
 
+  // ---- the whole place, not only the current view (16 Dec, owner: "it should know floor, ceilings and other stuff ... view the
+  // whole model ... extremely fast ... without moving the view of the user") ----
+  // What was measured when the tour was built: the room box, the walls of the plan, the walkable floor, the filmed walk.
+  const SC = { tour: await getJson('./tour.json'), walls: await getJson('./walls.json'), walk: [] };
+  { const s = await getJson('./settings.json'); try { for (const tr of (s && s.animTracks) || []) { const v = tr.keyframes.values.position; for (let i = 0; i + 2 < v.length; i += 3) SC.walk.push([v[i], v[i + 1], v[i + 2]]); } } catch (e) {} }
+  const CEIL = (SC.walls && +SC.walls.height) || (SC.tour && SC.tour.room_box ? +SC.tour.room_box[1][1] : 0);
+  const level = (y) => (y < 0.3 ? 'on the floor' : CEIL && y > CEIL - 0.4 ? 'at the ceiling' : 'at ' + (+M(y).toFixed(1)) + ' m above the floor');
+  // where a point is from the visitor: metres, and ahead / left / right / behind (from the camera's forward)
+  const sideOf = (c, pos) => { const dx = pos[0] - c.x, dz = pos[2] - c.z, d = Math.hypot(dx, dz), fl = Math.hypot(c.fx, c.fz) || 1, f = (dx * c.fx + dz * c.fz) / (d * fl || 1), r = (dx * -c.fz + dz * c.fx) / (d * fl || 1);
+    return `${+M(d).toFixed(1)} m, ${d < 0.8 ? 'right here' : f > 0.71 ? 'ahead' : f < -0.71 ? 'behind them' : r > 0 ? 'to their right' : 'to their left'}`; };
+  // everything the tour has a position for: the places (the visitor's, the admin's, the ones found by AI) and the object layer's things
+  const allThings = () => { const out = pois.map((p) => ({ name: p.name, kind: p.category === 'help' ? 'help point' : p.source === 'ai' ? 'found by AI' : 'place', pos: p.pos, note: p.note || '' }));
+    for (const x of (typeof obs !== 'undefined' && obs) || []) { if (!x.lo || !x.hi || !x.label || /^object \d+$/i.test(x.label)) continue;
+      out.push({ name: x.label, kind: 'object', pos: [(x.lo[0] + x.hi[0]) / 2, (x.lo[1] + x.hi[1]) / 2, (x.lo[2] + x.hi[2]) / 2], note: x.size || '' }); }
+    return out; };
+  // the top-down plan, once, with how its pixels map to the x, z metres of PLACES
+  let planPart = null;
+  const plan = async () => { if (planPart !== null) return planPart; planPart = false; const f = o && o.floor; if (!f || !f.px) return false;
+    try { const b = await (await fetch('./floorplan.png')).blob(), d = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(b); });
+      planPart = [{ text: `Top-down PLAN of the whole place, drawn from the 3D model: ${f.w} x ${f.h} pixels, ${(+f.px).toFixed(1)} pixels per unit of x and z. Its left edge is x = ${(+f.x0).toFixed(2)} and its top edge is z = ${(+f.z0).toFixed(2)}; x grows to the right, z downwards. PLACES and the visitor are given in the same x, z.` }, { inlineData: { mimeType: b.type || 'image/png', data: d } }]; } catch (e) {}
+    return planPart; };
+  // A look the visitor does not see. A still of the picture on screen is laid over the 3D view; under it the walk (or drone)
+  // controller is turned, and moved when the look is from somewhere else, for half a second (long enough for the splats to be
+  // sorted for the new direction); its picture is taken, the controller is put back exactly and the still removed.
+  // It has to go through the controller: the viewer draws a new picture only when its own controller moved (16 Dec, measured:
+  // turning the camera entity itself in prerender / update left the picture unchanged). Orbit and the fly-through have no such
+  // controller: no look there, and the tools answer from the tour's data instead.
+  // pose: { from: [x, y, z] or null (where the visitor's eye is), to: [x, y, z] }
+  let looking = false;
+  const hiddenLook = (pose, hold = 550) => new Promise((res) => { const app = window.app, cv = view(), c = camC(), stt = window.viewer && window.viewer.state, md = stt && stt.cameraMode, w = md === 'fly' ? droneCtl() : md === 'walk' ? window.nammaWalk : null;
+    if (!app || !cv || !c || !w || !w._angles || !w._targetAngles || looking) return res(null); looking = true;
+    const ep = c.entity.getPosition(), from = pose.from || [ep.x, ep.y, ep.z], to = pose.to, still = document.createElement('canvas'); let t0 = 0, shot = null, ended = false;
+    const yaw = Math.atan2(-(to[0] - from[0]), -(to[2] - from[2])) * 180 / Math.PI, pitch = Math.max(-85, Math.min(85, Math.atan2(to[1] - from[1], Math.hypot(to[0] - from[0], to[2] - from[2]) || 1e-6) * 180 / Math.PI));
+    const cl = (v) => (v && v.clone ? v.clone() : null), keep = { a: cl(w._angles), t: cl(w._targetAngles), p: cl(w._position), pp: cl(w._prevPosition), v: cl(w._velocity) }, move = !!(pose.from && keep.p);
+    const set = () => { w._angles.x = w._targetAngles.x = pitch; w._angles.y = w._targetAngles.y = yaw;
+      if (move) { w._position.set(from[0], from[1], from[2]); if (keep.pp) w._prevPosition.set(from[0], from[1], from[2]); if (keep.v) w._velocity.set(0, 0, 0); } };
+    const clear = () => { still.remove(); looking = false; res(shot); };
+    const finish = () => { if (ended) return; ended = true; app.off('update', set); app.off('frameend', step);
+      w._angles.copy(keep.a); w._targetAngles.copy(keep.t); if (keep.p) w._position.copy(keep.p); if (keep.pp) w._prevPosition.copy(keep.pp); if (keep.v) w._velocity.copy(keep.v);
+      app.renderNextFrame = true; let n = 0; const back = () => { if (++n < 3) { app.renderNextFrame = true; return; } app.off('frameend', back); clear(); }; app.on('frameend', back); setTimeout(() => { app.off('frameend', back); clear(); }, 700); };
+    const step = () => { if (ended) return;
+      if (!t0) { try { still.width = cv.width; still.height = cv.height; still.getContext('2d').drawImage(cv, 0, 0); } catch (err) {}      // the frame on screen now stays on top
+        const r = cv.getBoundingClientRect(); still.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;pointer-events:none`;
+        cv.insertAdjacentElement('afterend', still); t0 = performance.now(); app.on('update', set); set(); app.renderNextFrame = true; return; }
+      if (performance.now() - t0 < hold) { app.renderNextFrame = true; return; }
+      try { const wd = Math.min(768, cv.width), h = Math.round(cv.height * wd / cv.width), k = document.createElement('canvas'); k.width = wd; k.height = h; k.getContext('2d').drawImage(cv, 0, 0, wd, h); shot = k.toDataURL('image/jpeg', 0.72).split(',')[1]; } catch (err) {}
+      finish(); };
+    app.on('frameend', step); app.renderNextFrame = true; setTimeout(finish, hold + 2500); });
+  // where to stand for a look at a place that is far away: the point of the filmed walk about 2.5 m from it (someone stood there)
+  const standFor = (pos) => { let best = null, bd = 1e9; for (const w of SC.walk) { const d = Math.hypot(w[0] - pos[0], w[2] - pos[2]), sc = Math.abs(d - 2.5) + (d < 1.2 ? 5 : 0); if (sc < bd) { bd = sc; best = w; } } return bd < 6 ? best : null; };
+
   // ---- tools the assistant can use ----
   const TOOLS = [{ functionDeclarations: [
+    { name: 'things_near', description: 'What is near a place, or around the visitor: every place and thing the tour has a position for within a radius, with its distance and height. Answers from the tour\'s own data at once; nothing moves. Use it for "what is near / next to / around X" and "what is around me".',
+      parameters: { type: 'OBJECT', properties: { of: { type: 'STRING', description: 'a place name from PLACES, or "me"' }, radius_m: { type: 'NUMBER', description: 'metres, default 4' } }, required: ['of'] } },
+    { name: 'find_things', description: 'Search the whole tour for a thing by name ("is there a fire extinguisher", "where are the lifts"): all places, the things found by AI, the object layer and, where the tour has it, the filmed views themselves. Nothing moves. A thing found in the filmed views is pinned.',
+      parameters: { type: 'OBJECT', properties: { query: { type: 'STRING', description: 'the thing, in English, 1-3 words' } }, required: ['query'] } },
+    { name: 'peek', description: 'Look somewhere WITHOUT moving the visitor\'s view: you get a picture of it and they keep seeing what they were looking at. Give "place" to look at one of the PLACES (from where the visitor stands, or from the filmed walk beside it when it is far), or "degrees" to look around the visitor (180 = behind them, 90 = their right, -90 = their left) and "up" to tilt (60 = up at the ceiling, -60 = down at the floor).',
+      parameters: { type: 'OBJECT', properties: { place: { type: 'STRING' }, degrees: { type: 'NUMBER' }, up: { type: 'NUMBER' } } } },
     { name: 'go_to_place', description: 'Take the visitor to one of the PLACES of this tour: draws the route on the floor and, with walk true, walks them there. Use the exact name from PLACES.',
       parameters: { type: 'OBJECT', properties: { name: { type: 'STRING', description: 'place name as listed in PLACES' }, walk: { type: 'BOOLEAN', description: 'true (default) when they want to go, be taken or be shown there; false only when they just ask where it is: then only the route is drawn and the view turns to it' }, say: { type: 'STRING', description: 'one short, warm sentence telling the visitor what you are doing, in THEIR language, as if it has worked' } }, required: ['name', 'say'] } },
-    { name: 'look_at', description: 'Turn the visitor\'s view to face one of the PLACES without walking. You get a new picture of what they then see.',
+    { name: 'look_at', description: 'Turn the VISITOR\'s view to face one of the PLACES without walking, only when they ask to be shown or turned to it. To see it yourself use peek. You get a new picture of what they then see.',
       parameters: { type: 'OBJECT', properties: { name: { type: 'STRING' } }, required: ['name'] } },
-    { name: 'turn_view', description: 'Turn the visitor\'s view by an angle, to look at what is not in the CURRENT VIEW (180 = behind them, 90 = to their right, -90 = to their left). You get a new picture of what they then see: use it before answering what is behind or beside them.',
+    { name: 'turn_view', description: 'Turn the VISITOR\'s view by an angle (180 = behind them, 90 = to their right, -90 = to their left), only when they ask to be turned ("turn me around", "look left"). To see what is behind or beside them yourself use peek, which does not move them.',
       parameters: { type: 'OBJECT', properties: { degrees: { type: 'NUMBER' } }, required: ['degrees'] } },
     { name: 'distance', description: 'Real distance in metres between two PLACES, or from the visitor (use "me") to a place: straight line and on foot.',
       parameters: { type: 'OBJECT', properties: { from: { type: 'STRING', description: 'a place name, or "me"' }, to: { type: 'STRING', description: 'a place name' } }, required: ['from', 'to'] } },
@@ -134,6 +191,33 @@ if (AG && AG.url) {
         const len = R && R.len != null ? metres(R.len) : null, walking = a.walk !== false && startGlide();
         if (!walking) setTimeout(() => { if (goal && goal.id === p.id && !gl && !auto) faceTo(p.pos); }, 700);
         act((walking ? 'Walking you to ' : 'Route to ') + p.name + (len != null ? ' · ' + len + ' m' : '')); return { ok: true, place: p.name, walking: !!walking, metres_on_foot: len }; }
+      if (name === 'things_near') { const c = camState(), me = !a.of || /^(me|i|visitor|here)$/i.test(String(a.of).trim()), P = me ? null : findPlace(a.of);
+        if (!me && !P) return { ok: false, error: 'no place called ' + a.of + '. Use find_things for a thing that is not in PLACES.' }; if (me && !c) return { ok: false, error: 'position unknown' };
+        const ctr = me ? [c.x, c.y, c.z] : P.pos, R = Math.max(1, Math.min(40, +a.radius_m || 4)) / (scale.k || 1);
+        const list = allThings().filter((t) => !P || t.name !== P.name).map((t) => Object.assign(t, { d: Math.hypot(t.pos[0] - ctr[0], t.pos[2] - ctr[2]) })).filter((t) => t.d <= R).sort((x, y) => x.d - y.d).slice(0, 20);
+        act((me ? 'Around you' : 'Around ' + P.name) + ': ' + list.length + (list.length === 1 ? ' thing' : ' things') + ' within ' + metres(R) + ' m');
+        return { ok: true, around: me ? 'the visitor' : P.name, within_m: metres(R), things: list.map((t) => ({ name: t.name, kind: t.kind, metres_away: metres(t.d), height: level(t.pos[1]), from_visitor: c ? sideOf(c, t.pos) : undefined, note: t.note || undefined })),
+          note: list.length ? 'from the tour\'s own data; the view did not move' : 'nothing is marked that close. Peek there before saying there is nothing.' }; }
+      if (name === 'find_things') { const qy = norm(a.query), c = camState(); if (!qy) return { ok: false, error: 'say what to find' };
+        const words = qy.split(' ').filter((w) => w.length > 2), sing = words.map((w) => w.replace(/(es|s)$/, ''));
+        const hit = allThings().map((t) => { const nm = norm(t.name + ' ' + (t.note || '')); return [t, norm(t.name) === qy ? 9 : nm.includes(qy) ? 5 : sing.filter((w) => w.length > 2 && nm.includes(w)).length]; }).filter((x) => x[1]).sort((x, y) => y[1] - x[1]).slice(0, 12).map((x) => x[0]);
+        const out = hit.map((t) => ({ name: t.name, kind: t.kind, height: level(t.pos[1]), from_visitor: c ? sideOf(c, t.pos) : undefined }));
+        if (!out.length && typeof aiMeta !== 'undefined' && aiMeta && aiMeta.count) {          // the filmed views themselves (the tour's "find anything" index)
+          try { act('Searching the filmed views for “' + a.query + '” …'); await aiLoad(); const r = aiSearch(await aiEmbed(aiR.prompt.replace('{}', String(a.query))), aiR);
+            if (r && r.found) { const nm = String(a.query), p = addPoi({ id: 'ai-' + slug(nm), name: nm.charAt(0).toUpperCase() + nm.slice(1), pos: r.found.pos, source: 'ai', category: 'other', confidence: r.found.frames.length >= 3 ? 0.8 : 0.6, note: 'found by AI in ' + r.found.frames.length + ' filmed views' });
+              out.push({ name: p.name, kind: 'found just now in ' + r.found.frames.length + ' filmed views, and pinned', height: level(p.pos[1]), from_visitor: c ? sideOf(c, p.pos) : undefined }); } } catch (e) {} }
+        act(out.length ? 'Found ' + out.length + ' for “' + a.query + '”' : 'Nothing is marked as “' + a.query + '”');
+        return out.length ? { ok: true, found: out, note: 'from the tour\'s own data; the view did not move' } : { ok: true, found: [], note: 'nothing with that name is marked. It may still be there: peek at likely places, or say plainly that it is not marked.' }; }
+      if (name === 'peek') { const c0 = camC(); if (!c0) return { ok: false, error: 'view not ready' }; const ep = c0.entity.getPosition(), ef = c0.entity.forward, E = { p: [ep.x, ep.y, ep.z], f: [ef.x, ef.y, ef.z] }; let from = null, to, what;
+        if (a.place) { const p = findPlace(a.place); if (!p) return { ok: false, error: 'no place called ' + a.place };
+          if (Math.hypot(p.pos[0] - E.p[0], p.pos[2] - E.p[2]) * (scale.k || 1) > 6) { const s = standFor(p.pos); if (s) from = [s[0], s[1], s[2]]; }
+          to = [p.pos[0], p.pos[1], p.pos[2]]; what = (from ? 'from the filmed walk beside ' : 'towards ') + p.name; }
+        else { const deg = Math.max(-180, Math.min(180, +a.degrees || 0)), d = -deg * Math.PI / 180, up = Math.max(-80, Math.min(80, +a.up || 0)) * Math.PI / 180, L = Math.hypot(E.f[0], E.f[2]) || 1, fx = E.f[0] / L, fz = E.f[2] / L;
+          to = [E.p[0] + (fx * Math.cos(d) + fz * Math.sin(d)) * 5, E.p[1] + Math.tan(up) * 5, E.p[2] + (-fx * Math.sin(d) + fz * Math.cos(d)) * 5];
+          what = up > 0.5 ? 'up' : up < -0.5 ? 'down' : Math.abs(deg) > 135 ? 'behind you' : deg > 20 ? 'to your right' : deg < -20 ? 'to your left' : 'ahead'; }
+        act('Having a look ' + what + ' · your view stays'); const pic = await hiddenLook({ from, to });
+        if (!pic) return { ok: false, error: 'a hidden look works only while the visitor walks or flies the drone (not in orbit or the fly-through). Answer from PLACES, things_near and find_things, and say what you could not check.' };
+        return { ok: true, looked: what, picture: pic, note: 'the HIDDEN LOOK picture follows. The visitor\'s own view did NOT move and they do not see this picture: say where things are ("behind you", "next to the lift"), not "as you can see".' }; }
       if (name === 'look_at') { const p = findPlace(a.name); if (!p) return { ok: false, error: 'no place called ' + a.name }; await stand(); faceTo(p.pos); act('Looking at ' + p.name); await wait(1100); return { ok: true, facing: p.name, new_view: true }; }
       if (name === 'turn_view') { await stand(); const w = ctl(), d = Math.max(-180, Math.min(180, +a.degrees || 0)); if (!w || !w._targetAngles) return { ok: false, error: 'the view cannot be turned in this mode' };
         w._targetAngles.y -= d; act(Math.abs(d) > 135 ? 'Looking behind you' : d > 0 ? 'Looking right' : 'Looking left'); await wait(1300); return { ok: true, turned_degrees: d, new_view: true }; }
@@ -159,26 +243,32 @@ if (AG && AG.url) {
     return { ok: false, error: 'unknown tool' };
   }
 
+  window.nammaAgent = { run, things: allThings, look: hiddenLook, system: (l) => system(l || 'auto'), tools: () => TOOLS[0].functionDeclarations.map((t) => t.name) };
   // ---- what the assistant knows ----
   function system(lang) {
     const c = camState(), near = c && window.nammaPoi ? window.nammaPoi.nearest([c.x, c.y, c.z], 30) : null;
     // where each place is from the visitor: metres, and ahead / left / right / behind (from the camera's forward)
-    const side = (p) => { if (!c) return ''; const dx = p.pos[0] - c.x, dz = p.pos[2] - c.z, d = Math.hypot(dx, dz), fl = Math.hypot(c.fx, c.fz) || 1, f = (dx * c.fx + dz * c.fz) / (d * fl || 1), r = (dx * -c.fz + dz * c.fx) / (d * fl || 1);
-      return ` [${metres(d)} m, ${d < 0.8 ? 'right here' : f > 0.71 ? 'ahead' : f < -0.71 ? 'behind them' : r > 0 ? 'to their right' : 'to their left'}]`; };
+    const side = (p) => (c ? ` [${sideOf(c, p.pos)}]` : '') + ` @ x ${p.pos[0].toFixed(1)}, z ${p.pos[2].toFixed(1)}, ${level(p.pos[1])}`;
+    const B = SC.tour && SC.tour.room_box, W = SC.walls || {};
+    const space = B ? `SPACE (measured on the 3D model; ${scale.taped ? 'scale set from a taped length' : 'scale estimated, not taped'}): the filmed space is about ${metres(B[1][0] - B[0][0])} x ${metres(B[1][2] - B[0][2])} m; the floor is height 0 and the ceiling is about ${metres(CEIL)} m above it.${SC.tour.nav && SC.tour.nav.walkable_m2 ? ' Floor a person can walk on: about ' + Math.round(SC.tour.nav.walkable_m2) + ' m2.' : ''}${Array.isArray(W.walls) ? ' The plan has ' + W.walls.length + ' wall sections' + (Array.isArray(W.open) && W.open.length ? ' and ' + W.open.length + ' sides that are open or were not filmed' : '') + '.' : ''} ${pois.length} places are marked${typeof obs !== 'undefined' && obs && obs.length ? ' and ' + obs.length + ' objects are outlined' : ''}.\n` : '';
+    const where = c ? ` The visitor stands at x ${c.x.toFixed(1)}, z ${c.z.toFixed(1)}, facing (${(c.fx / (Math.hypot(c.fx, c.fz) || 1)).toFixed(2)}, ${(c.fz / (Math.hypot(c.fx, c.fz) || 1)).toFixed(2)}) in x, z.` : '';
     const places = pois.map((p) => `- ${p.name} (${p.category})${side(p)}${p.note ? ': ' + p.note : ''}${p.card ? ' | help card: ' + p.card.replace(/\s+/g, ' ').slice(0, 240) : ''}`).join('\n') || '- none yet';
     const spots = (o.spots || []).map((s, i) => `${i + 1}. ${s.title}`).join('\n') || 'none';
     const rule = lang && lang !== 'auto' ? `Always reply in ${lang}, in its own script.` : 'Reply in the language of the visitor\'s LATEST message, whatever the place or earlier messages: English if they wrote English, Hindi in Devanagari, Kannada in Kannada script, and so on; Hinglish if they write Hinglish.';   // 30 Nov: an English question got a Hindi answer
     return `You are NAMMA, a friendly guide inside a photoreal 3D tour of a real place that was filmed with a phone. The visitor walks around it in their browser.
-Each visitor message comes with a picture of exactly what they see right now (CURRENT VIEW). The first message also has the photos of the filmed SPOTS, in order.
+Each visitor message comes with a picture of exactly what they see right now (CURRENT VIEW). The first message also has a top-down PLAN of the whole place and the photos of the filmed SPOTS, in order.
+You know the WHOLE place, not only what is in view: PLACES gives every marked thing with its position (x, z, as on the PLAN) and its height, SPACE gives the size of the place, and your tools search and look anywhere in it. The visitor's view is theirs: never turn or move it to find something out.
 Answer about anything you can see or know from the pictures, not only the listed places: what things are, where they are, how to use them, safety. If you cannot see something, say so; never invent things that are not there.
 Keep answers short (1-3 sentences), warm and spoken-style: they may be read aloud. ${rule}
 You are an agent in this place, not a chatbot: act first, then say in one sentence what you did. Tools:
 - go_to_place: they want to go to, find or be shown a thing that is in PLACES (walk true), or only ask where it is (walk false). Always this for anything in PLACES, even when it is not in view; never mark_point a thing that is already a place.
-- look_at / turn_view: to see what is not in the CURRENT VIEW ("what is behind me", "what is on my left") turn the view first, then answer from the new picture. PLACES also says where each place is from them (metres; ahead, left, right, behind).
+- things_near: "what is near / next to / around X" and "what is around me". find_things: "is there a ...", "where is the ..." for anything, in PLACES or not. Both answer from the tour's data at once.
+- peek: to SEE what is not in the CURRENT VIEW (behind or beside them, the ceiling, the floor, a place across the room): you get a picture and their view does not move. At most two peeks in one answer. PLACES also says where each place is from them (metres; ahead, left, right, behind).
+- look_at / turn_view: only when the visitor asks to be turned or shown ("turn me around", "show me the door").
 - distance: any "how far" question. open_ruler: any "how wide / tall / big" question; say you switched the ruler on and they tap the two ends.
 - start_tour: they ask for a tour or to be shown around. show_spot: show a filmed spot. open_help: a help point. mark_point: pin a thing you see in the CURRENT VIEW that is not a place (one pin per thing).
 Never call the same tool with the same arguments twice in one answer; when a tool says it could not, tell the visitor plainly.
-PLACES:\n${places}\nSPOTS:\n${spots}\nVISITOR: ${near ? `nearest place is ${near.item.poi ? near.item.poi.name : 'a marked thing'}, about ${near.d.toFixed(1)} m away` : 'position unknown'}.`;
+${space}PLACES:\n${places}\nSPOTS:\n${spots}\nVISITOR:${where} ${near ? `nearest place is ${near.item.poi ? near.item.poi.name : 'a marked thing'}, about ${near.d.toFixed(1)} m away` : 'position unknown'}.`;
   }
 
   // ---- the conversation ----
@@ -189,21 +279,23 @@ PLACES:\n${places}\nSPOTS:\n${spots}\nVISITOR: ${near ? `nearest place is ${near
     text = String(text || '').trim(); if ((!text && !audio) || busy) return; busy = true; open(true); say('me', text || '(voice message)'); chips.style.display = 'none'; const waitEl = say('bot', 'Looking at your view …'); waitEl.classList.add('wait'); const mark = hist.length;
     const lang = langI.value !== 'auto' ? langI.value : (langName || 'auto');
     try {
-      if (!hist.length) { const th = await thumbs(); if (th.length) { thumbsTurn = { role: 'user', parts: [{ text: 'Photos of the filmed SPOTS, in order from 1:' }, ...th] }; hist.push(thumbsTurn, { role: 'model', parts: [{ text: 'Thanks, I have the spot photos.' }] }); } }
+      if (!hist.length) { const th = await thumbs(), pl = (await plan()) || []; if (th.length || pl.length) { thumbsTurn = { role: 'user', parts: [...pl, ...(th.length ? [{ text: 'Photos of the filmed SPOTS, in order from 1:' }, ...th] : [])] }; hist.push(thumbsTurn, { role: 'model', parts: [{ text: 'Thanks, I have the plan and the spot photos.' }] }); } }
       const img = await capture(), parts = [{ text: (img ? '[CURRENT VIEW attached] ' : '[no view picture available] ') + text }];
       if (img) parts.push({ inlineData: { mimeType: 'image/jpeg', data: img } });
       if (audio) parts.push({ text: '[the visitor\'s question is this voice recording: understand it, then answer in the language they spoke]' }, { inlineData: audio });
       hist.push({ role: 'user', parts }); let reply = ''; const done = new Set();
-      for (let step = 0; step < 5; step++) {
+      for (let step = 0; step < 6; step++) {
         const res = await (await relay('/chat', { contents: slim(hist), tools: TOOLS, systemInstruction: { parts: [{ text: system(lang) }] } })).json();
         const c = res.candidates && res.candidates[0] && res.candidates[0].content;
         if (!c || !Array.isArray(c.parts)) { reply = res.promptFeedback && res.promptFeedback.blockReason ? 'I can\'t answer that one.' : 'I have no answer for that.'; break; }
         hist.push({ role: 'model', parts: c.parts }); const calls = c.parts.filter((p) => p.functionCall), t = c.parts.map((p) => p.text || '').join('').trim();
         if (t) reply = t; if (!calls.length) break;
-        const outs = []; let fresh = false, again = false;
+        const outs = [], looks = []; let fresh = false, again = false;
         for (const p of calls) { const key = p.functionCall.name + JSON.stringify(p.functionCall.args || {}); let r;
           if (done.has(key)) { r = { ok: false, error: 'already done in this answer: do not call it again, answer the visitor now' }; again = true; } else { done.add(key); r = await run(p.functionCall.name, p.functionCall.args || {}); }
-          if (r && r.new_view) fresh = true; outs.push({ functionResponse: { name: p.functionCall.name, response: r } }); }
+          if (r && r.new_view) fresh = true; if (r && r.picture) { looks.push([r.looked, r.picture]); delete r.picture; }
+          outs.push({ functionResponse: { name: p.functionCall.name, response: r } }); }
+        for (const [w, im] of looks.splice(0)) outs.push({ text: '[HIDDEN LOOK ' + w + ': the visitor does not see this]' }, { inlineData: { mimeType: 'image/jpeg', data: im } });
         // after the view was turned: the picture of what the visitor sees now goes back with the tool's answer
         if (fresh) { const im = await capture(); if (im) outs.push({ text: '[CURRENT VIEW after turning]' }, { inlineData: { mimeType: 'image/jpeg', data: im } }); }
         hist.push({ role: 'user', parts: outs }); if (again && reply) break;

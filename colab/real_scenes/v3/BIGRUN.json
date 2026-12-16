@@ -1,23 +1,25 @@
 {
- "n": 15,
+ "n": 22,
  "backend": "kaggle",
  "account": "third",
- "source": "hf:anasrazy/namma-inbox:20261116-132659-2f21/video.json",
- "kernel": "namma-bake",
+ "source": "prep",
+ "prep": "venue-full",
+ "kernel": "namma-venue-train",
  "only_if_idle": true,
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
  "env": {
   "NAMMA_REF": "round3/finale",
   "FAST": "1",
   "FAST_DEPS": "1",
-  "NFRAMES": "auto",
   "LONG": "1440",
   "OBJECTS": "1",
-  "FAST_FRAMES": "420",
   "FAST_SPV": "77",
-  "QA_COLOUR_BAKE": "1",
-  "VARIANTS": "[[\"full\", 28000, 1500000, \"fbg+dense+prior\"], [\"challenger\", 28000, 1500000, \"nobg+dense+prior\"]]"
+  "VARIANTS": "[[\"full\", 28000, 4000000, \"fbg+dense+prior\"]]"
  },
- "scene": "run 21 (owner 15 Dec, on run 19's tour: 'score maybe high but walls are weird now, colors are weird'): run 19 again on the switch room's own app upload (third Kaggle account), with the QA step's one-map colour correction (final/colour_bake.py: one affine colour map fitted on TRAINING views, baked into the splats, kept only if held-out plain PSNR rises >= 0.1 dB) and the view-dependent colour measure (view_colour_rms) for both models",
- "how": "Expect: full (grid) keeps clean walls and gains part of its 26.87 -> 29.98 gap from the bake; challenger (no grid) shows a much higher view_colour_rms (the sheen) and is refused by run.py's new rule (> 1.25x full's) even if its score is higher. Judge by: plain held-out PSNR, 1280 raw, LPIPS, view_colour_rms, and the tour's spot 5 wall by eye against run 7 and run 19.",
- "note": "run 21. Run 19 (same video): grid 26.87 plain / 29.98 fair, no grid 30.68 plain with sheen and blotches off the path."
+ "scene": "VENUE on FREE Kaggle (16 Dec 07:25, insurance: the rented machine was lost to a set-up fault): the owner's recipe (run 7: 1,440 px, colour grid on, dense start, room prior, 77 steps per view) on the stored prep 'venue-full' (2,180 frames of both videos, HDR converted, one camera map, 0.90 px). The job fetches the prep itself through signed links. A T4 cannot train all 146,916 steps in a session: the dry run shortens the schedules to what fits.",
+ "how": "A real venue tour by evening without anyone launching a machine. The rented run, when it happens, is the better model (full schedule).",
+ "collect": true,
+ "note": "16 Dec 09:10: the GitHub runner that started this job was lost after 1 h 41 min (\"hosted runner lost communication\"); the Kaggle kernel may still be running. Collect only: no new Kaggle version, wait for namma-venue-train and fetch its results."
 }

@@ -4,7 +4,7 @@ One place for what we must achieve, what the product has, what is done and prove
 **Read section 0 first and update it with every piece of work.** Nothing counts as done without a line under "Proof".
 The dated entries under "Done" are the evidence; section 0 is the summary that must always be true.
 
-## 0. Master register (kept current; last updated 15 Dec, 20:07 IST)
+## 0. Master register (kept current; last updated 16 Dec, 01:30 IST)
 
 ### 0.1 What we must achieve
 - **Win the final of Techfest IIT Bombay "Namma Space" (sponsor Juspay).** Scoring: field capture 20 %, reconstruction quality
@@ -97,6 +97,21 @@ than the assistant's 11, build-time place suggestions, capture-app changes, new 
 **Quality of the model itself (owner, 11 Dec):** PPISP built in as a training kind; first measured in run 5. Floater filter
 tried: 0.06 % removed, no visible change. Deblurring and generative repair: nothing usable on our GPUs and licences (table in
 the 11 Dec entry).
+
+**Where the plan stands, 16 Dec, 01:30 IST (38 h before the pitch; owner asked "what was planned, what is done, maybe I forgot")**
+| Planned | State |
+|---|---|
+| 1 Venue model (the thing the jury sees) | **NOT STARTED.** Two iPhone videos (4K 60 fps, about 30 + 15 min, 30 GB) are filmed and not uploaded. The upload tool, the staging job and the rented-machine jobs (`RENT_VENUE_*`) are built and tested on short clips only. The owner's Android take of the hall outside the auditorium is built (first tour bad; rebuild running on the cheap rented card) |
+| 4 AR the judge walks (10 % bonus) | never run on a phone. Needs a venue model first, then the location server for it, then a phone at the venue |
+| 5 Scale and accuracy sheet | no taped length from the venue is in the log: without one the venue tour has no checked scale |
+| 3 Places, help cards, routes on the venue tour | wait for the model; Gemini names places automatically, the rest is by hand in admin mode |
+| 0 Feature parity + interface v2 | interface v2 and button feedback are on the team repo and on ONE tour (`tour_r3fx`), put on in place; a new venue tour will not have them until `scripts/tour_skin.py` is run on it; `features.js` not run on the newest pages |
+| 7 / 7b Pitch | study guide PDF is of 13 Dec (numbers since then are not in it: rented GPU, 4K result, no-grid tests, hall); no slides in `docs/pitch/`; no rehearsal and no backup screen recording in the log; details form (13 Dec) not confirmed |
+| 3 First picture on a phone under 3 s | not met (7.2 s on throttled 4G); never timed on a real phone |
+| 10 Add a room | proven once; the gym was refused by its own check, fix waits for approval; the family room on its own failed (no "two separate models" to show) |
+| Checks the other finalists show and we do not (15 Dec sweep) | wrong-room AR rejection count, routes against the filmed walk, wall holes in m2, an off-path score: none built |
+| Known wrong on the page | the tour's info card shows the colour-matched score, not the score of the picture shown; cost line fixed for rented builds |
+| Parked or dropped by the owner | mirrors, AI hole fill, AI fixer, whole-4K as the default, no-grid recipe |
 
 ### 0.5 Waiting on the owner or the team
 See the newest "For your approval" and "For you to check" lists at the end of this file.
@@ -2298,3 +2313,426 @@ tests ask for 20 GB only; the venue jobs ask for 30 GB (RTX 5090 class). About R
   1,000 frames; whole-4K training at venue size (speed, memory, quality); availability of a 30 GB card when we ask.
 - Two throwaway test tours were published to the third tour Space (28 MB each).
 - The venue upload has not started: the iPhone has not been plugged in.
+
+### 16 Dec, 00:00 to 00:30 IST: the hall take of 15 Dec ("blue desk"), why it is bad (owner's question)
+Inbox job 20261215-121708-e9c3 (inbox.yml 49553925129, Kaggle 257 min, first run of the `final` preset on a long take). Tour:
+third tour Space, folder 20261215-1344-c123bb21da6e2bff7ef4. Read with the new read-only `inbox-peek.yml` (capture notes + results, no links).
+- **The capture, by the app's own check (meta.json): verdict "bad", score 0, uploaded anyway.** Live coverage, 1,920 x 1,080, 40 Mbit/s,
+  locked at 1/100 s ISO 353; 1,196 s in one take, 9 files. Blurry 336 s (28 %), aimed at the floor 26 % of the time, tracking lost
+  9 times, turned too fast 5 s, coverage 29 % (41,805 good of 143,166 seen voxels). The video holds 24,254 frames = 20.3 per second,
+  not 30 (the same shortfall as measured on 15 Dec at 21 per second).
+- **The job:** 999 frames (the cap of 1,000; 0.84 per second of video), 996 placed in one model, 1.15 px; hall 20.9 x 24.8 x 5.4 m,
+  462 m2 walkable. Full model 67,144 steps, 1.5 M splats: held-out 22.33 plain / 25.94 exposure-fair, LPIPS 0.289, colour swing with
+  viewing angle 0.075 (run 19's rejected no-grid model: 0.061). Floater filter removed 765,555 low-opacity splats (51 %): 734,445 left
+  for 462 m2 (the switch room: 1.5 M for 12 m2). The 7,000-step preview: 24.20 plain / 25.69 fair, LPIPS 0.322, swing 0.034; kept
+  out by the LPIPS rule.
+- **Looked at in the browser (default fast level):** start view, spots 5 and 6 (the blue reception desk, the stairs beside it) are
+  clean. Spot 2 (corridor by the railing), spot 3 and spot 4 (lift lobby, ceiling) are smeared: streaks, a purple-dark ceiling, ghost
+  surfaces. So the good part is where the camera dwelt; the rest is the blurry, fast, floor-aimed footage.
+- **Recipe faults this shows (not fixed):** (1) the `final` preset's sizes are a room's: 1,000 frames and 1.5 M splats whatever the
+  floor area (budget.cap_for would give 4 M here; the fast path does not use it); (2) with a locked exposure the colour grid costs
+  the shown picture 3.6 dB over a long training and raises the colour swing (same as runs 19-21); (3) the tour's "This twin" card
+  shows the exposure-fair 25.94 dB, not the 22.33 dB of the picture it shows.
+- The venue jobs (`RENT_VENUE_*`) already use 2,200 frames and up to 4 M splats. Not changed: the grid stays on (owner's decision of 15 Dec).
+
+### 16 Dec, 00:30 to 02:25 IST: hall on the cheap card; the venue's videos found, checked, and sent to a full-quality job
+**Owner:** "small hall, don't use the expensive GPU"; then, with a new secret `HF_VENUE_DATA`: "venue needs the most efficient GPU, cost does
+not matter, full quality, check the video formats, no compromise".
+- **Hall rebuild** (`RENT_HALL.json`, rent.yml 49623611301): the first try got the Rs 89/h machine; stopped after Rs 4 (gpu-stop by label), restarted
+  with a Rs 40/h limit: RTX 4000 Ada at Rs 28/h, one session, 1,500 frames, up to 2.5 M splats. At 02:05 it was 1 h into the camera solve
+  (CPU 80 %, GPU 0 %: the solve runs on the processor; not stuck). Result pending.
+- **The venue's videos** (read with the new read-only `venue-peek.yml` / `venue-facts.yml`): the secret is a token of another account; its
+  dataset `clasher777/Raj` is PUBLIC and holds `IMG_5305.MOV` (14.79 GB, 32.2 min) and `IMG_5306.MOV` (12.90 GB, 18.5 min). Both 3,840 x 2,160
+  HEVC, **10-bit HDR (HLG, wide colour): HDR was on**, and the first one has an uneven frame rate (90,924 frames = 47.1 a second on average
+  in a 60-a-second file). The place is an auditorium (seats, stage, curtains), filmed with the ultra-wide lens.
+- **What the pipeline did wrong with such files, and the fix** (frames.py, run.py):
+  1. A raw pipe from ffmpeg is forced to a constant frame rate, so about every fourth frame of the first video would have been a repeat.
+     `FRAME_EXACT=1`: every decoded frame once. Checked on the laptop with an uneven-frame-rate file: 510 frames in, last number 509.
+  2. HDR was read as if it were normal video: flat, pale colour (seen on real frames: the wooden stage nearly grey). Now the chosen frames are
+     taken at full 4K inside ffmpeg (`full_size_exact`: frames picked by number with a binary-search `select`; a plain sum of 2,200 tests is
+     refused by ffmpeg) and converted in linear light to BT.709 with a standard tone curve before they become 8 bits. Curve chosen by eye from
+     five real frames converted on the machine's own ffmpeg (4.4.2, has zscale): `hable` keeps the brightness (mean within 5 of 255 of the old
+     reading) with 0.0-0.2 % of pixels at white; `mobius` and `reinhard` came out brighter with 2-6 % at white.
+  3. `FULL_FIRST=1`: that step runs BEFORE the camera solve and the 1,440 px frames are written again from the converted 4K ones, so the solve,
+     both trainings and the tour's photos use the same frames. Laptop check: 226 of 226 full-size frames are the same picture as their small
+     frame (mean difference 2.5 of 255; the next frame instead: 7.4).
+- **Jobs started for the venue:** (a) free Kaggle, third account (big.yml 49642701471): 1,500 frames, old frame reading, as a fallback, stored as
+  prep `venue`; (b) rented machine, best offered (rent.yml 49644211662, `RENT_VENUE_PREP.json`): 2,200 frames with the fixes above, 4K frames kept,
+  stored as prep `venue-full`. Then `RENT_VENUE_1440.json` and `RENT_VENUE_4K.json` train from `venue-full`.
+- **Money:** GPU wallet Rs 201 at 02:05 (read by venue-peek). The venue job stops itself if the wallet falls under Rs 70 (the hall shares it).
+- **Not proven:** the new frame step on the real 28 GB files; a camera solve of 2,200 frames; everything after it.
+
+### 16 Dec, 02:25 to 02:50 IST: guards for the rented jobs; pre-flight of the frame step on the real venue videos (owner: "add a solution to whatever may occur")
+- **Found in my own setup:** a job that waited for a machine and then ran its full time would have been ended by GitHub (358 min) before it
+  stopped the machine. `rent_gpu.py` now counts the GitHub job's own minutes (`RUNNER_MIN` 340): no rent if under `need_min` + 25 are left,
+  and the machine is stopped 22 min before the limit whatever the job is doing. The unguarded venue job (49644211662) was cancelled: it had
+  asked 16 times in 16 min and got "no GPU free" each time; nothing was rented.
+- **`gpu-sweep.yml`**, every 20 minutes: stops any machine labelled `namma-` that is older than 372 min. First run: one machine (the hall's,
+  119 min, Rs 55), nothing stopped, wallet Rs 185.
+- **`rent.yml` looks after itself:** no machine (none free, or wallet too low) -> the same job again after 10 min, up to 30 tries; after
+  `fallback_after` tries (4) the settings' `fallback` file is started instead (venue: the cheap 20 GB card, 1,400 frames, same frame
+  handling); a job that passed starts the files named in `then` (venue prep -> `RENT_VENUE_1440.json` and `RENT_VENUE_4K.json`).
+  Not proven: the retry, the fallback and the chain have not fired yet.
+- **Pre-flight on the real videos (`venue-preflight.yml` 49648391835, free, Ubuntu 22.04's ffmpeg 4.4.2): PASSED.** 40 s of the first video
+  (from 10:00) and 20 s of the second, cut without re-encoding and read as one list: the first piece holds 1,165 frames = **29 a second** in
+  that stretch (the file's average is 47), the second 60 a second. 80 frames kept of 337 candidates, 33 from the second piece; last frame
+  number 2,358 of 2,378 (no repeats). Each full-size frame against its own small frame: mean difference **1.23 of 255** (worst 1.48); against
+  the next kept frame: 27.4. HDR converted on all 80 at 3,840 x 2,160: 0.84 s a frame on 4 cores. Looked at: before/after (the door from
+  pale to wood colour, the curtain from grey-blue to blue, nothing blown out) and a 4K crop (the carpet's weave is resolved).
+- Venue job restarted with the guards (rent.yml 49648249746); the free Kaggle fallback (49642701471) and the hall (49623611301) are running.
+
+### 16 Dec, 02:50 to 03:40 IST: no big GPU at the provider; a second way in (a machine started by hand)
+- GridShare has had no GPU of 30 GB or more since 02:20: attempt 1 of the guarded venue job (49648249746) asked for 20 min, failed, and the
+  workflow started attempt 2 by itself after 10 min (49655041301). **The automatic retry is proven.** The cheap-card fallback fires after try 4.
+- Owner asked about Google Cloud: not cheaper for the same speed (an L4 is about $0.71/h and several times slower than an RTX 5090; an A100
+  about $3.67/h), and a new account has a GPU allowance of zero that can take days to raise. Not used.
+- Owner sent AIC Cloud's GPU page (marketplace machines resold from a rupee wallet; no refunds; storage billed until destroyed). Machines
+  that fit the venue job as listed at 03:00: RTX PRO 5000 48 GB, 32 cores, 614 GB disk, Rs 109/h; RTX PRO 4000 24 GB, 96 cores, Rs 46/h.
+  Its public API (26 paths) has no GPU calls, so nothing can be rented or stopped from a job.
+- **Built: a machine started by hand** runs the same jobs. `rent.yml` takes `host`, `port` and `queue` (address read from the request and
+  masked in the log); `rent_gpu.py` skips the provider calls, logs in with a key whose private half is only in the private results dataset
+  (`machine-key.yml` made it and printed the public half), clears what an earlier job left on the machine, ends our job on the machine if it
+  has to stop, and never stops the machine (it cannot). Steps queue one after another on the same machine.
+  **Not proven:** no by-hand machine has been used yet.
+
+### 16 Dec, 03:20 to 03:35 IST: AIC Cloud as a second provider; no 6-hour limit (owner added `AICLOUD_GPU_API`; "faster, more efficient, no quality lost?")
+- Read with `aic-peek.yml` (GET only): the key works; **wallet Rs 0**; `/api/v1/cloud-gpu` answers with the account's machines, though the
+  documented API lists no GPU calls. The request format was read from the provider's own order page (offerId, displayName, image, diskGb,
+  sshKey; destroy by id). `rent_gpu.py` has `provider: "aic"`: offers picked per step by memory, disk, cores, price and country (not China),
+  one-time key, destroy at the end. The machine record can hold a password: records are never printed.
+- **No 6-hour limit:** with `carry`, a run still working at the GitHub job's limit is handed to the next job (hand-over note and key in the
+  private results dataset while it lasts; `rent.yml` job `carry`). So the whole-4K model can run its full 77 steps per view (`FIT_H` 9.5).
+- Settings: `RENT_VENUE_PREP_AIC.json` (48-core RTX PRO 4000 at Rs 45/h first: the solve is processor work) -> then, each on its own machine,
+  `RENT_VENUE_1440_AIC.json` (RTX 6000 Ada first) and `RENT_VENUE_4K_AIC.json` (RTX PRO 5000 48 GB first). Checked against the live offer
+  list from the laptop: each file finds 4-5 fitting offers.
+- Estimates given to the owner (not measured): prep 2.6-4 h, 1,440 px model about 2.5 h, whole-4K model 5-7 h; Rs 1,100-1,500 in all; asked
+  to add Rs 2,000 to the AIC wallet.
+- `gpu-sweep.yml` now also lists AIC machines and gives handed-on runs (`namma-long-`) 16.5 h. Run at 03:29: GridShare one machine (the
+  hall, 168 min, Rs 78), wallet Rs 162; AIC no machine, wallet Rs 0.
+- The first provider's venue retries were stopped (its wallet could not carry a venue job beside the hall); the AIC job was started and
+  retries by itself until the wallet has money. **Not proven: nothing has been launched at AIC yet.**
+
+### 16 Dec, 03:35 to 04:30 IST: the venue job is working on a machine (AIC Cloud, launched by hand, found by name)
+- AIC's key may list, stop and destroy GPU machines but not launch them (POST answers "Route not found"; found with ids that do not exist).
+  So: the owner launched one RTX PRO 5000 (48 GB, 32 cores, 94 GB RAM, 200 GB disk) named `namma-long-venue` at 03:47; the job finds it by
+  name (`"adopt"`), runs the three venue steps on it one after another and destroys it after the last. The provider's dashboard reports
+  Rs 141.59 an hour for it (listed: Rs 106.43); wallet Rs 1,058 after the first hour was charged (owner put in Rs 1,200).
+- Three tries, two faults of mine: (1) 49659542025: the machine did not accept our stored key (the provider installs its own): the job now
+  takes the machine's own key from its record (never printed). (2) 49663394526: logged in, then "an earlier step is still running": the
+  busy check (`pgrep -f`) found its own command line; and gh_run read the word "running" in that error text as Kaggle's status, so the job
+  ended as passed having done nothing. Both fixed (bracket pattern; rented runs are judged by exactly `complete`). About 20 min of machine
+  time (roughly Rs 50) went on this.
+- **Try 3 (rent.yml 49665060121, `RENT_VENUE_PREP_AIC_B.json`) is working.** Seen with the new read-only `rent-look.yml` (logs in with the
+  run's own hand-over key) at 04:27, 18 min in: both videos on the machine (14.8 + 12.9 GB), the first frame pass running with the GPU's
+  video decoder, 4,570 candidate frames so far, 145 GB of disk free. ffmpeg prints "non monotonically increasing dts" for the uneven first
+  video under exact frame counting: a warning of the raw output, the pre-flight on the same ffmpeg gave the right frames with it.
+- Also started (free, Kaggle first account, fast.yml 49659134112): a quick first look at the venue from the second video alone (500 frames,
+  15,000 steps), to see the auditorium hours before the full run reports.
+- The owner pasted the machine's root password into the chat twice and asked for it to be used. Not used: the job logs in with keys.
+
+### 16 Dec, 05:45 to 06:00 IST: hall rebuild done, first look at the venue, venue camera solve two thirds through
+- **Hall rebuild (rent.yml 49623611301, GridShare RTX 4000 Ada at Rs 28/h): tour `anasrazy1/namma-tour-3`, folder
+  `20261215-1911-385b3a80661cd9bf97a0`.** Same video and recipe as the first build (`20261215-1344-…`), sized for the space.
+  | | first build | rebuild |
+  |---|---|---|
+  | frames used / placed | 999 / 996 | 1,500 / 1,499, one model, 1.18 px |
+  | splats | 734,445 (after clean-up) | 2,500,000 |
+  | held-out picture, plain / colour-matched | 22.33 / 25.94 dB | 26.3 / 29.0 dB (SSIM 0.908, LPIPS 0.207) |
+  | machine | free Kaggle | 286 min, Rs 133 (camera mapping alone 122 min on 4 cores) |
+  The dry run found only 63,609 of 101,024 steps fit the 2 h training budget (schedules shortened, not cut); the snapshot is step 56,421.
+  The trainer warned 14% of splats were re-placed at the last refresh (cap high for these frames). Object layer skipped (time).
+  Looked at in the browser: corridor start view sharp; turning round in the hall from the counter (a direction the spots do not show)
+  is clean: desk, fire cabinet, lifts, staircase door, counters, laptop; all six spots clean. Still weak: the ceiling is dark and
+  soft, a streak at the glass edge by the stairs (spot 3), and the view out of the windows / from outside the hall is smear.
+- **Quick venue look (fast.yml 49659134112, free Kaggle, second video only, 500 frames, 15,000 steps): folder
+  `20261215-2206-f445ae396e5bc631f7be`.** 482 of 500 frames placed, 0.96 px: the rows of identical seats did not break the camera
+  solve. 20.75 dB, SSIM 0.748: a rough preview only (one frame per 2.2 s of video). By eye: seats, wall panels, doors, curtains and
+  stage speakers are recognisable and in place; the stage floor is streaky and near seats are smeared. Old colour handling.
+- **Full venue run on the AIC machine (rent.yml 49665060121):** frames for both videos, the 4K HDR conversion (2,196 full-size frames)
+  and matching took 55 min (04:09 to 05:04); camera mapping at 05:50 had placed 1,467 of 2,196 frames in 46 min, one model so far.
+  AIC wallet Rs 917, billed Rs 141.59 per started hour: paid up to about 11:45.
+
+### 16 Dec, 07:00 IST: venue camera positions done (one map from both videos); 1,440 px training started on the same machine
+- **Prep `venue-full` (rent.yml 49665060121, AIC RTX PRO 5000, 32 cores): 2,180 of 2,196 frames placed, 1 model, 0.904 px, 215,083 points.**
+  36,018 pairs; minutes: pairs 4.9, features 0.4, matching 4.5, mapping 116.5. Whole step 171 min (frames + 4K HDR conversion + matching
+  55 min, mapping 116 min). The second video (started elsewhere in the hall) joined the first; the seat rows did not split the map.
+  2,196 full-size frames at 3840x2160, HDR (HLG) converted, in 16.7 min; kept in the prep for the 4K step.
+- `next` job started `RENT_VENUE_1440_AIC.json` (rent.yml 49693539156) at 07:01; seen on the machine at 07:07: cameras reused (2,180),
+  full-size frames 2,180, inputs 5.79 GB fetched in 25 s.
+- Free Kaggle fallback prep (big.yml 49642701471, 1,500 frames, old colour handling) finished after 242 min and is stored as prep `venue`.
+- **Fault found:** the retry chain of the first AIC attempt (`RENT_VENUE_PREP_AIC.json`, started 03:48) was still alive at try 14, every
+  ~13 min: "busy" counts as a retry reason, so each try found the machine busy and queued the next. Harmless while a step ran, but in
+  the gap between two steps it would have started the prep again. Cancelled (49691893434) and the settings file removed from the branch
+  (the `_B` copy is the one that ran). To fix properly: a retry chain must end when its prep is already stored.
+
+### 16 Dec, 07:05 to 07:30 IST: venue step 2 died in 3 minutes and the chain destroyed the machine (my faults); fixed; free Kaggle training started
+- **What happened.** `RENT_VENUE_1440_AIC.json` (49693539156) started on the machine at 07:05 from the stored prep. The trainer's
+  pinned `pycolmap` fork (rmbrualla, read by gsplat's `datasets/colmap.py`) was not installed: the one pip line that installs it together
+  with nerfview failed on that machine (the reason scrolled out of the 8 log lines kept). run.py's "install what the import lacks" loop
+  then installed PyPI's unrelated `pycolmap` (no `SceneManager`), so the dense start and all five dry runs died, exit 1 after 3.8 min.
+  `then_always` sent the chain on to `RENT_VENUE_4K_AIC.json` (49694561756), which died the same way after 2.6 min and, being the last
+  step (`destroy_after`), destroyed the machine at about 07:11. Lost: about Rs 10 of machine time and the rest of the hour already
+  charged. Not lost: prep `venue-full` (37 parts, 5.79 GB: 2,180 frames, cameras, full-size frames) is in the private results dataset.
+- **Fixes (commit "Venue step 2 died in 3 min…").** (1) `run.py` `FORKS`: nerfview and the pycolmap fork are installed one by one,
+  three tries each, by git and then as a GitHub archive; after the install the fork is checked (`FORK_OK`), installed once more if
+  missing, and the job stops there if it still is; the import loop never installs PyPI's pycolmap. (2) `rent_gpu`: a step on a machine
+  found by name that fails in under 20 min (`quick_fail_min`) is a set-up fault: the machine stays and `then` is not followed.
+  (3) `gpu-sweep.yml`: a machine of ours older than 45 min is destroyed when no rent.yml run has been active for 45 min.
+  (4) The stale retry chain (see 07:00) had one more try alive (49693815074): cancelled.
+- **Free check `forks-check.yml`** (Ubuntu 22.04, Python 3.10): both install routes give a working fork (see the result line below).
+- **Queued:** `RENT_VENUE_1440_AIC.json` (49696084584) looks for a machine named `namma-long-venue` every 10 min (30 tries). The owner
+  has to launch it by hand (the AIC key cannot). AIC wallet Rs 634 at 07:19.
+- **Insurance, free:** `gh_run.py` can now give a Kaggle job a stored prep (`"source": "prep"`, signed links). big.yml 49696271889
+  (Kaggle third account, kernel `namma-venue-train`): run 7's recipe at 1,440 px on prep `venue-full`, up to 4 M splats, schedules
+  shortened by the dry run to what a T4 session holds.
+- forks-check result (49696465269): passed. By git and by archive alone, the fork is installed, passes the job's own check and imports `SceneManager`; nerfview installed.
+
+### 16 Dec, 07:30 to 07:52 IST: second machine; the real cause of the library fault found on the machine and fixed
+- The owner launched a new machine (`namma-long-venue`, RTX PRO 5000, 96 cores, 63 GB RAM, Czechia, dashboard burn Rs 138/h; wallet
+  Rs 495 after its first hour). The queued job (49696084584) attached at 07:33 and failed after 15 min at the new check `FORK_OK`:
+  the retried installs also left no fork. The quick-fail rule held: chain stopped, machine kept.
+- **Cause, seen on the machine (`aic-debug.yml`, key from the machine's record):** the image is Ubuntu 22.04 with its own pip 22.0.2 and
+  setuptools 59.6. For the fork's archive that pip prints "Preparing metadata … done" and then installs nothing, exit 0 (so `&& return 0`
+  believed it). GridShare's image and the GitHub check's venv have a current pip, which is why both passed. My first fix (retries, two
+  routes) did not touch this; the check I added is what caught it before any training time was spent.
+- **Fix, proven on that machine before the rerun:** `python -m pip install -U pip setuptools wheel` first (pip 26.3.1), then the forks by
+  `python -m pip`: nerfview 0.1.2 and pycolmap 0.0.1 installed, `from pycolmap import SceneManager` and `import simple_trainer` pass.
+  Same lines now in `run.py` `FORKS`.
+- 07:51: `RENT_VENUE_1440_AIC.json` started again (49700779545) on the kept machine. About Rs 45 of machine time went on the failed try
+  and the diagnosis.
+- Lesson for the checks: a free check must run on the same base as the machine (system Python and system pip of the provider's
+  image), not in a fresh venv.
+
+### 16 Dec, 08:00 IST: venue 1,440 px training is past the dry run (first measured speed on the venue)
+- rent.yml 49700779545 on `namma-long-venue` (RTX PRO 5000): cameras reused (2,180), fork check passed, `simple_trainer imports ok`,
+  fused colour grid installed, dense start loaded. **FIT: 4,000,000 splats, peak 6.45 GB of 48, 0.0619 s/step: all 146,916 steps
+  (77 x 1,908 views) in about 2.5 h, nothing shortened.** Training began at about 07:56.
+- For a second machine (owner asked for the settings): `RENT_VENUE_4K_AIC2.json` looks for a machine named `namma-long-venue4k`
+  (queued: 49701086785); the chained `RENT_VENUE_4K_AIC.json` has `"yield_to": "namma-long-venue4k"`: if that machine is running when the
+  1,440 px step ends, the first machine is destroyed instead of training 4K a second time.
+
+### 16 Dec, 08:17 IST: venue 4K training is past its dry run on a second machine (first measured 4K speed at venue size)
+- The owner launched `namma-long-venue4k` (RTX PRO 5000, 256 cores, Rs 113.50/h listed) at about 08:02 and topped up (wallet Rs 1,345,
+  both machines Rs 289/h). `RENT_VENUE_4K_AIC2.json` (49701086785) attached within a minute.
+- Cameras reused (2,180), full-size frames 2,180, trainer imports, colour grid, dense start loaded, held-out frames scored at 1,440 px.
+  **FIT: 4,000,000 splats, peak 9.9 GB of 48, 0.1419 s/step: all 146,916 steps in about 5.8 h, nothing shortened.**
+  Whole 4K frames cost 2.3x the time per step of 1,440 px frames (0.0619 s) and 1.5x the memory, at the same splat count.
+- This run will outlast its first GitHub job (limit 340 min, about 13:33): the first real use of the hand-over (`carry`). To watch then:
+  the sweeper's new idle rule destroys a machine after 45 min with no active rent.yml run, so a failed hand-over must be repaired within
+  that time.
+
+### 16 Dec, 08:45 to 09:30 IST (forked session): research on scene understanding, naming and collision (owner: "we have to use SOTA")
+Owner's three points: the assistant must know floor, ceiling and everything else, not only what Gemini marked; Gemini's naming is
+poor and incomplete; the collision maps are bad. Two research passes (agents, primary sources opened), then I re-opened the pages
+behind the picks marked "checked" below. Nothing is built or changed.
+
+**Our own evidence that collision is bad** (the tours' `collision_check.json`, `collision.json`, `collision_map.jpg`):
+| Tour | blocked points on the filmed walk | tight | what the map shows |
+|---|---|---|---|
+| Hall rebuild `20261215-1911` | 27 | 8 | walls 0 m by plan and 0 m by mesh: almost nothing bounds the hall |
+| Venue preview `20261215-2206` | 29 | 9 | solid over most of the stage floor and aisles, blobs outside the room; floor faces 0; 24,386 faces cut for the walk tunnel |
+Cause in both: a TSDF of rendered depth plus rules ("seen means solid"); nothing knows floor from wall from noise.
+
+**Picks (source pages checked by me unless marked)**
+| For | Pick | Evidence | Licence | Cost |
+|---|---|---|---|---|
+| Collision clean-up, no retraining | splat-transform's collision pipeline: 5 cm voxels, `--voxel-external-fill`, `--voxel-floor-fill`, `--voxel-carve 1.6,0.2` (capsule flood fill from `--seed-pos`), `--collision-mesh` | Documented by PlayCanvas (developer.playcanvas.com/user-manual/splat-transform/collision); free space = where a person-sized capsule can reach. We already ship splat-transform 3.13.1 | MIT | minutes, no GPU training |
+| Structure labels (floor, wall, ceiling, door, window, stairs…) | EoMT-L on DINOv3, ADE20K, labels voted onto splats | 59.5 mIoU at 512 px (model zoo) | MIT code; weights are deltas on gated DINOv3 | per-frame inference |
+| Lift labels/features onto the trained splats | splat-distiller (Splat Feature Solver) | reads a gsplat `.ckpt`; training-free | Apache-2.0 | agent: 2-3 min/scene on a 4090 (not on the repo page) |
+| Masks by name | SAM 3 (text prompts); SAM 2.1 automatic masks kept for unnamed things | agent: zero-shot LVIS mask AP 48.5 (repo table not readable by me); no prompt-free mode | SAM License, gated weights | T4 fit not known |
+| Better depth for collision geometry | Depth Anything 3 with our poses (`extrinsics`, `intrinsics` arguments), fused to TSDF | agent: DA3-Giant F1@5cm 79.3 on ScanNet++ (own paper) vs 2DGS 0.53-0.59 in other papers, not head-to-head | Giant/Large CC BY-NC; Base and metric Apache-2.0 | inference only; we already run DA3 for the dense start |
+| Clean planes for walls/floor | PlanarSplatting (`run_demo_colmap.py`) | agent: ScanNet++ F 47.0 (own paper): planes, not a full answer | Apache-2.0 | about 3 min/scene |
+| Naming (not checked by me) | a region captioner (GAR / Describe Anything) in place of a general VLM on a crop | agent: DLC-Bench 64.5-68.3 vs 47.5 for a general VLM of the same size (one paper's table) | DAM weights non-commercial; GAR-v2 weights licence not stated | |
+| Browser search embedding (not checked by me) | MobileCLIP2-S2 in place of CLIP ViT-B/32 | agent: COCO text-to-image R@1 48.8 vs 30.4, same text-tower size | Apple model terms | |
+| Best per-scene mesh if retraining (not checked by me) | GeoSVR with a depth prior | agent: ScanNet++ F@5cm 0.78-0.80 vs 2DGS 0.59, PGSR 0.66-0.69, two independent tables | NVIDIA non-commercial | 41-47 min on a 4090, from scratch |
+Found nowhere: a released method that gives correct glass or mirror planes from RGB (Matterport has the operator mark them by
+hand); any method with a published T4 time; a prompt-free mode in SAM 3; code for the per-splat label-index methods (DIGS, LightSplat).
+Our log of 10 Dec (item 4 of the proposals) already named splat-transform's collision; it was never built.
+
+### 16 Dec, 09:10 to 09:45 IST (forked session): interface v2 merged, Fast button, assistant's whole-place tools, capsule-carve collision
+Owner: "continue the order. use suryansh's new ui he added for us. and during early times we used to use some kind of button for
+turning on something kinda optimized mode it has very high fps."
+
+**1. Suryansh's interface is in this repo now.** `SuryanshSinha2801/NAMMA` `main` (244a3eb) merged into `round3/finale`: 13 files, no
+conflict (`ui_skin.css`, `ui_skin.js`, `scripts/tour_skin.py`, `docs/UI_V2.md`, 11 lines in `make_tour.py`, focus off by default,
+button feedback, admin pages). Every tour built or re-paged from here gets interface v2. `tests/v3`: 193 passed, 11 skipped.
+
+**2. The high-frame-rate button.** What the owner remembers is the viewer's own "Performance Mode" switch of the first tours (half
+resolution). On 27 Nov "Picture quality" in Settings replaced it and the switch was hidden; on 15 Dec `TOUR_START=fast` made it the
+start level. Now it is a button again: **Fast** in the bar (`ui_skin.js`, Lucide "zap"), backed by `window.nammaFast` in the page
+(`make_tour.py` OVERLAY): one tap, live, no reload; kept on the device as the Picture quality choice; after a tap the automatic
+governor leaves the level alone. Checked on a local copy of the hall page (page code of the checkout, model from the Space):
+| Check | Result |
+|---|---|
+| Canvas with Fast off / on | 2048 x 1536 / 1024 x 768 |
+| Viewer state, Settings row, stored choice, toast | all follow each tap (4 taps) |
+| Bar at 375 px with eight tools | Help ended at 399 px (off the screen); with the new rule (each an eighth of the bar, at most 44 px) the last button ends at 356 px, and at 341 px on a 360 px screen |
+Not checked: a real phone; frames per second (the pane was not on screen, so its timing is not a measurement).
+
+**3. The assistant knows the whole place and does not move the visitor's view** (`agent_overlay.js`). Before: one picture of the
+current view, the list of places, the spot photos; to see anything else it turned the visitor's view.
+- `things_near(of, radius_m)`: every place and object with a position within the radius, with distance, height ("on the floor",
+  "at 1.4 m", "at the ceiling") and where it is from the visitor. From the tour's data, no model call, nothing moves.
+- `find_things(query)`: names over places, AI-found places and the object layer; where the tour has the region index
+  (`regions.json`), the filmed views themselves (the existing "find anything" search), and the hit is pinned.
+- `peek(place | degrees, up)`: a hidden look. A still of the screen is laid over the 3D view, the walk (or drone) controller is
+  turned, or moved to the filmed walk beside a far place, for 0.55 s, the picture is taken, the controller put back exactly.
+  First built by turning the camera entity in `prerender`: the picture did not change at all, because the viewer redraws only when
+  its own controller moved (measured: difference 0 through five different hooks; 93.8 through the controller, 0 after restoring).
+- The first message also carries the top-down plan with how its pixels map to x, z; PLACES lines carry x, z and height; a SPACE
+  line gives the size of the place, the ceiling height, the walkable floor and the walls of the plan.
+- `look_at` / `turn_view` stay, for when the visitor asks to be turned.
+Checked on the local hall page through `window.nammaAgent` (the tools themselves, no model call): "around Counter 1, 5 m" gave Laptop
+0.3 m, Counter 2 2.2 m, Desk 4.8 m, Chair 4.9 m; "doors" gave Door 1-3; "fire extinguisher" gave both and the hose cabinet;
+"piano" gave nothing. Peek behind, up, right and at a far door returned four different, correct pictures in about 0.65 s each;
+camera position and angles identical before and after; no still left behind; in orbit it refuses with the reason.
+**Not checked: a real question through Gemini** (the relay answers only tour pages; that needs the published copy), a phone, and
+whether a visitor notices the half-second freeze.
+The hall tour has no object layer and no region index (skipped for time in its build), so there the tools know the 18 places only.
+
+**4. Collision by capsule carve** (`final/carve.py`, `TOUR_COLLISION=carve`, dry-run job `carve-try.yml`): splat-transform's voxel
+pipeline on the model in tour metres (cluster filter, 5 cm voxels, external fill 1.6 m, a 1.6 m x 0.2 m capsule flood-filled from a
+point of the filmed walk, collision mesh); the mesh replaces the room mesh in `make_tour.collision`, whose own rules still run
+(flat slab, fence, walk tunnel). The file frame (F = diag(-1,-1,1) x tour metres) against the documentation's unstated frame is
+handled by trying both and reading the mesh's box. Dry run on the hall started 09:20 (49713299225); result below when it ends.
+
+**5. Published for a look:** a new copy of the hall rebuild with the current page code only (`PUBLISH.json`: run 20261215-1911,
+`tour_v2`, head, `TOUR_START=fast`; tour-publish 49716070098). The workflow's push trigger still names the old branch, so it was
+started by hand.
+
+## 16 Dec, 10:15-10:40 IST: both venue machines lost at the provider; mirrors and glass made safe to mark
+
+**Owner:** "check rented gpus and lets work on mirror problem"; then pasted AIC's list of free machines: "i hope our checkpoints
+were maintained when gpus died?"
+
+**Both AIC machines went down at 08:49 IST, the same minute** (rent 49700779545, 1,440 px, 51 min into training, GPU 94 %;
+rent 49701086785, 4K, 40 min in, GPU 97 %, memory 13.8 GB and rising). ssh to AIC's own proxy answered "Connection refused"
+from then on; AIC's API showed both as `starting` for 95 min and charged storage only (wallet 1,344.79 -> 1,100.39 = one full
+hour of the first machine + three storage hours: 138.27 + 37.08 + 31.97 + 37.08). Cause not known; both were in Czechia, on
+different hosts, so it looks like the provider's side. Kaggle's free venue training lost only its GitHub runner (09:01) and is
+being collected (big 49711664560).
+- **My fault:** the watcher printed "could not reach the machine" once a minute and went on, so nothing told me for 85 min; the
+  owner's status request found it. Now 10 unreachable minutes in a row end the step (`lost_min`), mark it for retry ("the
+  machine was lost") and destroy the machine whatever the settings say (`rent_gpu.py`). A stuck old machine no longer hides a
+  new one of the same name (the running one is taken).
+- **Also my fault:** that ssh error line carried the machine's address and port into a public job log (masked only for by-hand
+  machines). Both machines are destroyed, so those addresses are dead. Machines found by name are masked now.
+- New read-only `aic-state.yml` (status, times, wallet; no address, key or password) and `aic-destroy.yml` (a named `namma-`
+  machine that is NOT running, plus its hand-over notes). Both dead machines destroyed (runs 49721919816, 49721923600): AIC
+  spending Rs 0/h, wallet Rs 1,100.39.
+- The two venue steps are unchained (each has its own machine): `RENT_VENUE_4K_AIC.json` removed (its `yield_to` could have
+  destroyed a new machine), `RENT_VENUE_1440_AIC.json` without `then`, machine destroyed at its end.
+- **Lost:** 40-51 min of training on each machine (checkpoints were on their disks; gsplat cannot continue a training from a
+  checkpoint anyway). **Safe:** prep `venue-full` (frames, cameras, 4K frames).
+- **Queued again:** rent 49722130543 (1,440 px, waits for `namma-long-venue`) and 49722134322 (4K, `namma-long-venue4k`); each
+  retries every 10 min until a running machine of that name exists. Owner told to launch RTX 4090 24 GB (British Columbia,
+  Rs 63.73/h) for 1,440 px (it used 7.6 GB) and RTX 6000 Ada 48 GB (California, Rs 97.07/h) for 4K. 10:36: none launched yet.
+
+**Mirrors and glass (owner un-parked it).** What the proof run of 15 Dec already says: the plain model scores 30.6 dB inside the
+mirror on held-out photos; swapping in the mirrored real room gave 15.7 dB. Reason (mine, not measured separately): a mirror
+shows the sides of things that face it, and the camera only ever saw those through the mirror, so that picture exists only in
+the "fake room" behind the glass. So the picture is best left alone, and the real fault is that people can walk into it.
+- `make_tour.build`: the swap is OFF unless `TOUR_MIRROR_BAKE=1`. A marked mirror, window or glass wall becomes solid in the
+  collision and nothing else changes. (Before this, saving a mark and republishing would have cut up to a quarter of a model.)
+- `mirror.seen_by` replaces the 70-degree cone in the collision cut: a mesh face goes only if a filmed camera position looks at
+  it through the glass outline, and never within 3 m of a camera position on its own side (next room, free-standing mirror).
+  Test: `test_a_marked_mirror_cuts_only_what_the_filmed_cameras_saw_through_the_glass`. tests/v3 collide + mirror: 19 pass.
+- Admin wording: section "Mirrors and glass"; says the next rebuild makes it solid and the picture is not changed.
+- **Not proven on a real tour:** no copy has a saved mark, and none of our tours has a mirror I know of. In the hall copy the
+  marking tool takes its points from the collision mesh, so glass with no solid frame (the open railing) cannot be outlined by
+  clicking yet. The hall's collision is being rebuilt on the new walls by the other session, so no hall copy was published here.
+- Not built: a true live reflection in the viewer (second camera, PlayCanvas). Possible, an experiment, no demo scene needs it.
+
+### 16 Dec, 09:45 to 10:45 IST (forked session): published copy checked with Gemini; walls of any shape; the collision tool timed out
+**Published copies of the hall rebuild** (run 20261215-1911, tour Space 3 of the new account; the first copy `…385b3a80…` is unchanged):
+| Folder | What |
+|---|---|
+| `20261215-1911-1c680c27f9e0d9619f1a` (tour_v2) | current page code only. **Its info card says Rs 0 on free Kaggle GPUs: wrong** (see below) |
+| `20261215-1911-231666a99e8a16bf15be` (tour_v3) | the same; the cost fix did not take (the stored tour folder has no build.json) |
+| `20261215-1911-4c26ef911c6c6d837237` (tour_v4) | **the one to use**: walls redrawn, collision rebuilt on them, current page code, build facts right (Rs 133, rented GPU) |
+
+**Checked on tour_v2 in the browser, with real answers from Gemini through the relay:** interface v2 on, Fast in the bar and on, floor
+plan and overview open. "What things are near Counter 1?" used `things_near` and answered with the laptop on the counter.
+"What is behind me, and what is on the ceiling above me?" took two hidden looks and answered "a curved blue counter with a dark
+top … recessed lights and exposed overhead pipes" (both right), in 12.6 s; the camera's position and angles were identical before
+and after. Not checked: a phone, frames per second, whether the half-second freeze is noticed.
+
+**Faults found**
+- A re-page overwrote the build facts with "Rs 0, free Kaggle GPUs". Two causes: `build_facts` took the defaults when the job's
+  environment was not there (fixed in `write_build_log`: an old `where` is kept), and gh_run uploads the tour folder to the dataset
+  before it writes build.json, so the stored folder never had the facts (fixed for re-pages: `tour_publish` reads them from the
+  first published copy through the private `tour_url.txt`). Still open: gh_run should store build.json with the tour.
+- The publish job's screenshot script (`scripts/site_look/look.py`) could not click six controls of interface v2 ("Floor plan",
+  "Overview", "3D", …): it looks for the old layout. The controls work by hand; the job's own check passed. Script not updated.
+- tour-publish.yml's push trigger still names the old branch; publishes are started by hand.
+
+**Walls (owner: "walls used to be there. why its not there in the 2d view 3d view map..? wall means something that comes from
+ceiling to floor and doesnt let us pass … it may be circular rectangular line etc")**
+- Cause: `walls_cells` fits one right-angled outline and reports walls only along it. On the hall the fit fell back to one rectangle
+  with all four sides "open": `walls: []`. The 2D and 3D plans draw what walls.json lists, so they drew none. A second cause: a
+  plain wall is a few large flat splats, and only their centres were counted (5 cm cells), so the wall looked mostly empty.
+- `make_tour.wall_shapes` (new): a wall is every patch of plan filled from knee to above head (the same 5-of-8-slices measure), of
+  any shape; its border is traced into a closed polygon. Left out: within 0.25 m of the filmed walk, patches under 0.4 m, patches
+  not standing at floor reachable from the walk (through-the-window things), anything deeper than 0.8 m behind that floor, and
+  patches along a wall `walls_cells` already gave. `splat_cloud` counts large opaque splats over their extent (12 points to one
+  sigma, sigma capped at 0.3 m). walls.json gains `shapes` and `own`; each polygon's edges go into `walls`, which the 3D plan, the
+  collision and the routes already read. The 2D plan fills the shapes (even-odd) and strokes only the outline's own lines.
+- Hall, dry run (`walls-try.yml`), three rounds: 26 shapes / 150 m (fat, and blobs outside the windows) -> 14 / 140 m (thinner,
+  reachable floor only) -> **13 shapes, 97.6 m of border, 328 pieces** (0.8 m deep at most). Seen on the plan picture: the left
+  wall, the wall with the doors, the right wall, the window piers. Edges are ragged, not architect's lines.
+- Published in tour_v4 and looked at: the 2D plan shows the walls filled, the 3D plan shows them standing.
+  Collision there: walls from the plan 328 pieces, 15.2 m boxed where the mesh had a hole, 42.8 m already in the mesh
+  (before: 0 and 0). **The walk test is unchanged: 27 blocked, 8 tight**: those are mesh noise on the walk, not walls.
+- tests/v3: 198 passed (three new: any shape, through-the-window, splat extent).
+
+**Collision by capsule carve: no result.** `carve-try` 49713299225: splat-transform's voxel step ran on the runner's software
+Vulkan (llvmpipe) and hit the 3,600 s limit on its first command; the build fell back to the room mesh as designed (27 -> 27).
+A coarser try (10 cm voxels, no cluster filter, 20 min limit) is running: 49722226176.
+
+## 16 Dec, 10:45-11:10 IST: venue trainings running again on two new machines; a failed machine is stopped before its next hour
+
+**Owner** launched `namma-long-venue` (RTX 4090 24 GB, Washington, Rs 75.10/h with storage) and `namma-long-venue4k` (RTX PRO
+5000 48 GB, Ohio, Rs 142.29/h): "continously check if fails thne before each 1hr of billing we have to stop". Wallet Rs 883.
+- **1,440 px (rent 49722130543):** on the machine since 10:46. `FIT: 4000000 splats, peak 7.13 GB of 24, 0.0647 s/step ->
+  146916 steps in about 2.6 h`; training from 11:01 (GPU 78 %, 31 steps/s at step 4,097). Expected: training ends about 13:40.
+- **4K (rent 49726846134):** its first try gave up 30 s before the machine appeared; a cancel does not stop the `again` job
+  (`if: always()`), so the restart waited in the concurrency group until 10:59. On the machine since 11:03, installing.
+- **Fault found (mine):** two runs started in one minute get one name (`RUN` = start minute): they share a results folder and a
+  hand-over note, and the failing 4K try cleared the note of the 1,440 px run. That run trains normally but has no note (so
+  `rent-look` cannot see it; `aic-debug` can). Chained steps are now started 75 s apart; a real fix (a claimed name) is open.
+- **Sweeper (`gpu-sweep.yml`, every 20 min), new rules:** a `namma-` AIC machine with no note, older than 25 min, within 25 min
+  of its next hourly charge: the sweeper logs in with the machine's own key and destroys it only if no job of ours runs there and
+  the last one ended more than 20 min ago (first written to trust the notes alone, which would have destroyed the working
+  1,440 px machine at about 11:20; corrected before any sweep ran). A machine not `running` after 30 min with no job goes too.
+  A note with no rented run active for 6 min gets a new watcher (`attach`). Wallet line with hours left, `WALLET LOW` under 1.5 h.
+- **Money:** both runs to their ends need about Rs 1,220 more (4 hourly blocks at Rs 75 + 8 at Rs 142, first hours paid); the
+  wallet has Rs 883. Without a top-up the 4K machine is stopped by AIC at about 15:50, two hours before its training ends.
+- A background watch in this session wakes me when either watcher job ends or a sweep reports a destroy, a missing machine or a
+  low wallet.
+
+### 16 Dec, 10:45 to 11:15 IST (forked session): the "filmed walk" was 120 keyframes joined by straight lines; hall walk test 27 -> 6
+- **The collision tool cannot run on the free runners.** Second `carve-try` (49722226176: 10 cm voxels, no cluster filter) hit its
+  1,200 s limit in the same voxel step on llvmpipe. `TOUR_COLLISION=carve` stays in the code for a machine with a real GPU; untested.
+- **Cause of most blocked points, found by reading the list.** `navgrid.camera_path` returned the 120 keyframes of the tour's
+  fly-through (every 12th camera of 1,499). On the hall's walk they are 2.3 m apart, and `collide.dense` joins them with straight
+  lines: 17 of the 27 blocked points lay evenly spaced (0.39 m) on two such lines through the counter and columns. Effects:
+  the walk test reported places nobody walked; `collide.tunnel` cut its body-sized tunnel through real things along those lines;
+  `walls_cells`' "inside" flood and `wall_shapes`' "walked" rule used them too. (The switch room: 48 m, keyframes 0.4 m apart: no harm.)
+- **Fix.** `make_tour.walk_track`: every filmed camera position, x and z as filmed, the height set to 1.35 m above the floor the
+  person stood on (median of the camera heights over 31 frames, never below 0, exactly 0 within 12 cm), stored as `walk` in the
+  tour's private plan.json by `plan()`, and by `respot()` for tours built before today (after it has proved the cameras are this
+  tour's). `navgrid.camera_path` returns it when present, the keyframes otherwise. Tests: 199 passed (one new).
+- **Hall, published as tour_v5, folder `20261215-1911-c45fe4b9dc7998262786`** (tour-publish 49725763582):
+  | | first copy | tour_v4 (walls, keyframe walk) | tour_v5 (walls, real walk) |
+  |---|---|---|---|
+  | walk length tested | 273.9 m | 273.9 m | 355.9 m |
+  | blocked / tight | 27 / 8 | 27 / 8 | **6 / 3** |
+  | outline | rectangle, 4 open sides | rectangle, 4 open | fitted ("cells"): 10 corners, 10 wall lines, 6 open sides |
+  | walls of free shape | none | 13 (97.6 m) | 11 (89.4 m) |
+  | collision: wall boxed / already in the mesh | 0 / 0 m | 15.2 / 42.8 m | 23.1 / 61.8 m |
+  | faces cut for the walk tunnel | 1,937 | 1,937 | 1,377 |
+  The outline fit itself works on the hall now: it also depended on the walk. All 9 remaining spots lie along the back edge of the
+  curved counter, where the walk passes close behind it (seen on collision_map.jpg): narrow in reality or the counter's mesh a
+  little fat; not looked into further. Looked at in the browser: 2D plan with straight outline walls and the filled shapes, 3D plan
+  with standing walls, Fast and the assistant present. Not walked by hand; no phone.
+- The earlier copies stay; `…4c26ef91…` (tour_v4) is superseded by this one.

@@ -1,0 +1,44 @@
+# Read-only live look at a rented machine while its job runs (16 Dec): the GitHub job's log only becomes readable when the job
+# ends, hours later. This logs in with the run's own hand-over key (kept in the private results dataset while the run lasts) and
+# prints the job's progress lines, the GPU and processor load and the disk. Changes nothing on the machine. No address, no key.
+name: rent-look
+on:
+  workflow_dispatch:
+    inputs:
+      lines:
+        description: how many of the newest progress lines
+        required: false
+        default: "45"
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          LINES: ${{ inputs.lines }}
+        run: |
+          pip -q install huggingface_hub
+          python3 - <<'PY'
+          import json, os, re, subprocess, time
+          from huggingface_hub import HfApi, hf_hub_download
+          api = HfApi(); repo = f"{api.whoami()['name']}/namma-v3-out"
+          runs = sorted(f for f in api.list_repo_files(repo, repo_type='dataset') if re.fullmatch(r'keys/run-[^/]+\.json', f))
+          if not runs: print('no run is in progress on a rented machine (no hand-over note)'); raise SystemExit(0)
+          for r in runs:
+              st = json.load(open(hf_hub_download(repo, r, repo_type='dataset', local_dir='s', force_download=True))); name = r[9:-5]
+              k = hf_hub_download(repo, r[:-5] + '.key', repo_type='dataset', local_dir='s', force_download=True); os.chmod(k, 0o600)
+              ssh = [x for x in st['ssh']]; ssh[ssh.index('-i') + 1] = k
+              for h in (ssh[-1].split('@')[-1],): print(f'::add-mask::{h}')
+              print(f"==== run {name}: {st.get('provider')}, machine in use for {(time.time() - st['t_run']) / 60:.0f} min, about Rs {(time.time() - st['t_run']) / 3600 * float(st.get('rate') or 0):.0f} at the listed rate", flush=True)
+              look = ("echo __GPU__ $(nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total --format=csv,noheader | head -1);"
+                      " echo __CPU__ load $(cut -d' ' -f1-3 /proc/loadavg) of $(nproc) cores;"
+                      " echo __DISK__ $(df -h / | tail -1 | awk '{print $3\" used, \"$4\" free\"}');"
+                      " echo __FILES__ videos: $(ls -la /kaggle/temp/input/namma-in-video 2>/dev/null | awk 'NR>1{printf \"%s %.1fGB  \", $9, $5/1e9}'); echo;"
+                      " echo __FRAMES__ candidates $(ls /kaggle/temp/v3/cand 2>/dev/null | wc -l), kept $(ls /kaggle/temp/v3/data/images 2>/dev/null | wc -l), full-size $(ls /kaggle/temp/v3/data_full/images 2>/dev/null | wc -l);"
+                      " echo __PROC__ $(ps -eo etimes,pcpu,args --sort=-pcpu | grep -E 'ffmpeg|sfm_hloc|simple_trainer|run.py|pip|apt|curl|v3_qa|mesh_tsdf|dense_init' | grep -v grep | head -4 | cut -c1-150 | tr '\\n' '|');"
+                      " echo __LOG__; cat /root/w/out/log.txt /root/w/out/run.log 2>/dev/null | tr '\\r' '\\n' | grep -a -v -E 'it/s|s/it|%\\||non monotonically increasing' | tail -n " + str(int(os.environ.get('LINES') or 45)) + ";"
+                      " echo __SFM__; tail -c 4000 /kaggle/temp/v3/sfm.log 2>/dev/null | tr '\\r' '\\n' | tail -n 3 | cut -c1-200; if test -f /root/w/out/DONE; then echo __DONE__; fi; true")
+              o = subprocess.run(ssh + [look], capture_output=True, text=True, timeout=120)
+              print(re.sub(r'https?://\S+', '<link hidden>', o.stdout)[-9000:] if o.stdout.strip() else f'could not reach the machine (exit {o.returncode}): {o.stderr[-200:]}', flush=True)
+          PY

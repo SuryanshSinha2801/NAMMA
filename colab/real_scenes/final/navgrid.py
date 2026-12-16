@@ -47,9 +47,13 @@ def sample_triangles(tri, step):
 
 
 def camera_path(tour):
-    """The filmed walk in room metres, (n, 3): the guided-walk keyframes of settings.json (the smoothed camera track) and the
-    start view. The camera height matters: it says which floor level the person stood on (a house with steps or stairs)."""
+    """The filmed walk in room metres, (n, 3): every filmed camera position where the tour's plan.json has them (`walk`), else
+    the guided-walk keyframes of settings.json (the smoothed camera track) and the start view. The camera height matters: it says which floor level the person stood on (a house with steps or stairs)."""
     pts = []
+    try:                                                                                  # 16 Dec: every filmed position (plan.json `walk`,
+        w = np.array(json.load(open(f'{tour}/plan.json')).get('walk') or [], float).reshape(-1, 3)   # make_tour.walk_track), where the tour has it:
+        if len(w) >= 2: return w                                                          # the 120 keyframes below are metres apart on a long walk
+    except (OSError, KeyError, ValueError): pass
     try:
         s = json.load(open(f'{tour}/settings.json'))
         for tr in s.get('animTracks', []): pts.append(np.array(tr['keyframes']['values']['position'], float).reshape(-1, 3))

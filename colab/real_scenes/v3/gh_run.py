@@ -55,6 +55,7 @@ def kg(*args, check=True):
 if not cfg.get('n'): say('RUN.json n = 0: nothing to do'); sys.exit(0)
 assert os.environ.get('KAGGLE_API_TOKEN'), 'add the repository secret KAGGLE_API_TOKEN (contents of ~/.kaggle/access_token)'
 src = cfg['source']; env = dict(cfg.get('env', {})); info = dict(source=src, github_run=RUN)
+EXTRA_FETCH = []                                  # inputs the job fetches by link besides its Kaggle datasets
 if cfg.get('collect'):                         # only wait for the version already on Kaggle and collect it (e.g. after a cancelled run)
     say('collect only: no new Kaggle version'); t_push = 0; s = 'complete'
     if BACKEND == 'modal': assert cfg.get('modal_run'), 'collect on Modal: name the run to fetch in "modal_run"'
@@ -64,6 +65,18 @@ else:
         datasets = []; info['rent'] = dict(prep=cfg.get('prep'))
         if src.startswith('hf:'): env['SOURCE'] = 'kaggle:namma-in-video'
         if cfg.get('prep'): env['REUSE'] = '1'
+    elif src == 'prep':                                                                      # 16 Dec: a Kaggle job trains from a prep stored in the
+        import rent_gpu; from huggingface_hub import HfApi                                   # private results dataset (frames + cameras of a rented or
+        assert cfg.get('prep'), '"source": "prep" needs "prep": "<name>"'                    # Kaggle prep run), fetched by the job through signed links
+        _t = os.environ['HF_TOKEN']; e_, k_ = rent_gpu.prep_entry(f"{HfApi(token=_t).whoami()['name']}/namma-v3-out", cfg['prep'], _t)
+        EXTRA_FETCH.append(e_); say(f"frames and cameras the job fetches itself: prep {cfg['prep']} ({k_} parts)")
+        datasets, env['REUSE'] = [], '1'; info['reuse'] = f"prep:{cfg['prep']}"
+    elif src.startswith('hflink:'):                                                          # 16 Dec, the venue's 28 GB of video: the Kaggle job
+        import rent_gpu                                                                      # fetches the files itself through signed links (about an
+        repo_, path_ = src[7:].split(':', 1)                                                 # hour's life: a job with nothing attached starts in under a
+        vtok = os.environ.get(str(cfg.get('video_token') or '')) or os.environ.get('HF_TOKEN')   # minute), nothing passes through this runner
+        e_, vi_ = rent_gpu.video_entry(repo_, path_, vtok); EXTRA_FETCH.append(e_); say('videos the job fetches itself:', vi_)
+        datasets, env['SOURCE'] = [], 'kaggle:namma-in-video'
     elif src.startswith('dl3dv:'):
         tok = os.environ.get('HF_TOKEN'); assert tok, 'add the repository secret HF_TOKEN (after clicking Agree on DL3DV/DL3DV-Benchmark)'
         import dl3dv
@@ -238,6 +251,12 @@ else:
         import rent_gpu
         t_push = time.time(); stage('training')
         s = rent_gpu.run(cfg, env, src, MRUN, kg, say, OUT, weights=WDS if WDS in datasets else None)
+        if s == 'carry':                               # the job on the machine is still working at this GitHub job's limit: the workflow's next job takes over
+            if os.environ.get('GITHUB_OUTPUT'): open(os.environ['GITHUB_OUTPUT'], 'a').write(f"carry={rent_gpu.LAST.get('carry')}\n")
+            say('handed on: the next job collects the results'); sys.exit(0)
+        if s == 'yielded': say('nothing to do here: the step runs on the other machine'); sys.exit(0)
+        if rent_gpu.LAST.get('retry') and os.environ.get('GITHUB_OUTPUT'):          # no machine was rented (none free, wallet low): the workflow starts this job again later
+            open(os.environ['GITHUB_OUTPUT'], 'a').write(f"retry={rent_gpu.LAST['retry']}\nfallback={cfg.get('fallback') or ''}\nfallback_after={int(cfg.get('fallback_after') or 99)}\n")
         os.environ['BUILD_WHERE'] = 'A rented GPU machine (GridShare), started from GitHub Actions; hosted free on Hugging Face'
         os.environ['BUILD_COST_INR'] = str(float(cfg.get('cost_before_inr') or 0) + float(rent_gpu.LAST.get('cost_inr') or 0))   # earlier sessions of this model + this one
     if BACKEND == 'modal':                     # the rented card: stage the same inputs, run, wait (the log streams here)
@@ -266,6 +285,7 @@ else:
         fetch = None
         if not cfg.get('attach'):                 # 12 Dec: attached inputs keep a GPU job queued for hours; the job fetches them
             fetch = kaggle_io.links(meta.get('dataset_sources') or [], meta.get('kernel_sources') or [], say, TOKENS)   # itself instead
+            fetch = list(fetch or []) + EXTRA_FETCH
             meta['dataset_sources'], meta['kernel_sources'] = [], []
         json.dump(meta, open('kern/kernel-metadata.json', 'w'))
         code = open(f'{V}/run.py').read(); first = 'import glob, json, os, shutil, subprocess, sys, time\n'; assert first in code
@@ -293,12 +313,12 @@ while BACKEND == 'kaggle' and time.time() - T0 < 345 * 60:   # other while fresh
     if 'running' in s or 'queued' in s: seen = True
     if 'error' in s or 'cancel' in s: break
     if 'complete' in s and (seen or time.time() - t_push > 900): break                    # (the previous version also reads 'complete')
-ok = 'complete' in s
+ok = (s == 'complete') if BACKEND == 'rent' else 'complete' in s      # a rented run answers with exactly 'complete'; its error texts are free words
 LATE = 240                                              # minutes; only in workflows with a follow-up job (they set COLLECT). Run 4 (10 Dec) came back after 308 min (115 of them in Kaggle's
 if ok and BACKEND == 'kaggle' and os.environ.get('COLLECT') == '' and os.environ.get('GITHUB_OUTPUT') and time.time() - T0 > LATE * 60:   # queue) and its tour build was cut
     say(f'finished on Kaggle after {(time.time() - T0) / 60:.0f} min: results and tour are left to the next job, which has a full 6 hours')
     open(os.environ['GITHUB_OUTPUT'], 'a').write(f'still_running=true\nkernel={KID}\n'); sys.exit(0)
-if 'running' in s or 'queued' in s:                     # longer than one GitHub job (6 h): the workflow's next job collects it
+if BACKEND == 'kaggle' and ('running' in s or 'queued' in s):   # longer than one GitHub job (6 h): the workflow's next job collects it (Kaggle's status words only: 16 Dec, a rented run's error text held the word 'running')
     say('still running on Kaggle after', round((time.time() - T0) / 60), 'min: the next job collects it'); stage('training', note='still training')
     if os.environ.get('GITHUB_OUTPUT'): open(os.environ['GITHUB_OUTPUT'], 'a').write(f'still_running=true\nkernel={KID}\n')
     sys.exit(0)
@@ -310,6 +330,13 @@ if BACKEND == 'modal':
 elif BACKEND == 'rent': pass                           # rent_gpu.run has already put the outputs in OUT
 else: kg('kernels', 'output', KID, '-p', OUT, '-o', '--page-size', '200', check=False)
 json.dump(info, open(f'{OUT}/github_run.json', 'w'))
+if BACKEND == 'kaggle' and cfg.get('env', {}).get('PREP_STOP') == '1' and cfg.get('prep_name') and os.path.exists(f'{OUT}/prep.json'):
+    try:                                                # frames + cameras of a Kaggle prep, stored for the training runs ("prep": name)
+        import rent_gpu
+        from huggingface_hub import HfApi
+        _h = HfApi(token=os.environ['HF_TOKEN']); rent_gpu.store_prep(OUT, str(cfg['prep_name']), _h, f"{_h.whoami()['name']}/namma-v3-out", say)
+    except Exception as e: say('PREP NOT STORED:', type(e).__name__, str(e)[:300]); ok = False; s = 'complete, but the prep could not be stored'
+
 for f in ['sfm_report.json', 'precheck.json', 'prep.json', 'fit.json', 'v3_summary.json', 'preview/metrics.json', 'full/metrics.json', 'budget.json', 'dense_report.json',
           'speed_bench.json', 'speed_report.json']:
     if os.path.exists(f'{OUT}/{f}'): print(f'==== {f}\n' + open(f'{OUT}/{f}').read(), flush=True)
@@ -419,4 +446,7 @@ elif cfg.get('env', {}).get('SPEED') == '1':                                    
 elif ok and not os.path.exists(f'{OUT}/full/metrics.json'): ok, s = False, 'complete, but no full model (metrics.json missing)'
 if not ok: stage('failed', reason=f'the GPU job ended with: {s[-200:]}')
 elif os.environ.get('INBOX_JOB') and not os.path.exists('tour_url.txt'): stage('failed', reason='no tour was published (see the GitHub log)')
+QUICK = bool(getattr(sys.modules.get('rent_gpu'), 'LAST', {}).get('quick_fail'))       # died in set-up: the next step would die the same way
+if (ok or (cfg.get('then_always') and not QUICK)) and BACKEND == 'rent' and cfg.get('then') and os.environ.get('GITHUB_OUTPUT'):   # this step is done and stored (or the next does not depend on it): the workflow starts the next ones itself
+    open(os.environ['GITHUB_OUTPUT'], 'a').write('then=' + ','.join(str(x) for x in cfg['then']) + '\n')
 sys.exit(0 if ok else f'the GPU job ended with: {s[-200:]}')

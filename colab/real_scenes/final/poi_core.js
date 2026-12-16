@@ -290,8 +290,8 @@ export function paintErase(f, p, b = f.b) { if (!okV3(p)) return 0; const n = f.
 export const isPaint = (f) => !!(f && Array.isArray(f.pts) && f.pts.length);
 // ---- mirrors (15 Dec, owner: "in 3dgs people get inside it and the 3dgs is bad there in mirror. marking with edit tool is fine").
 // The admin clicks the glass's corners (on its frame, which sits on the wall); kept in pois.json (key `mirrors`) with where the admin
-// stood (`inside`, the room side). The tour build (final/mirror.py) swaps the blurry room 3DGS learned behind the glass for the real
-// room mirrored across it, and makes the glass solid for walk mode. A corner clicked through the glass lands in that fake room,
+// stood (`inside`, the room side). The tour build makes the glass solid for walk mode (final/collide.py); since 16 Dec the picture is
+// left as filmed (the swap for a mirrored real room scored 15 dB lower on held-out photos; TOUR_MIRROR_BAKE=1 to use it). A corner clicked through the glass lands in that fake room,
 // behind the others: mirrorFit says how far the corners are off one plane, and more than MIRROR_FLAT asks for a new click.
 export const MIRROR_FLAT = 0.05;
 const planeOf = (pts) => { const n = pts.length, c = [0, 1, 2].map((k) => pts.reduce((a, q) => a + q[k], 0) / n);

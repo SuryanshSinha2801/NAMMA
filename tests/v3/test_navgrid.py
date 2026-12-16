@@ -221,3 +221,19 @@ def test_publish_keeps_live_places(tmp_path):
     t3 = tmp_path / 'tour3'; t3.mkdir()                     # live places, a rebuilt tour without any: they come along
     assert tour_publish.keep_pois(Api({'f1/pois.json': live}), 'me/namma-tour', 'f1', str(t3), fetch=lambda api, sp, path: api.files[path]) == 2
     assert json.loads((t3 / 'pois.json').read_text())['pois'][0]['id'] == 'a'
+
+
+def test_the_walk_is_every_filmed_position_when_the_tour_has_them(tmp_path):
+    import json
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'colab', 'real_scenes', 'final')); import navgrid as ng, make_tour
+    t = str(tmp_path); keys = [0, 1.35, 0, 3, 1.35, 0]                                     # two keyframes 3 m apart
+    json.dump(dict(animTracks=[dict(keyframes=dict(values=dict(position=keys)))], cameras=[]), open(f'{t}/settings.json', 'w'))
+    json.dump(dict(scale=1.0), open(f'{t}/plan.json', 'w'))
+    assert len(ng.camera_path(t)) == 2                                                     # an older tour: the keyframes
+    cam = np.c_[np.linspace(0, 3, 31), np.full(31, 1.35), 1.5 * np.sin(np.linspace(0, np.pi, 31))]   # the real walk went round something
+    cam[10, 1] = 0.95; cam[20, 1] = 1.7                                                    # the phone dipped and was raised for a frame
+    w = make_tour.walk_track(cam); json.dump(dict(scale=1.0, walk=np.round(w, 3).tolist()), open(f'{t}/plan.json', 'w'))
+    p = ng.camera_path(t); assert len(p) == 31 and abs(p[15, 2] - 1.5) < 0.01              # the bend is kept
+    assert np.allclose(p[:, 1], 1.35)                                                      # one floor: the height does not follow the hand
+    up = np.c_[np.linspace(0, 6, 61), np.r_[np.full(30, 1.35), np.full(31, 2.35)], np.zeros(61)]   # then a stage 1 m up
+    wu = make_tour.walk_track(up); assert abs(wu[5, 1] - 1.35) < 1e-6 and abs(wu[55, 1] - 2.35) < 1e-6

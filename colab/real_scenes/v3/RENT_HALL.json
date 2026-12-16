@@ -1,0 +1,35 @@
+{
+ "n": 1,
+ "backend": "rent",
+ "source": "hf:anasrazy/namma-inbox:20261215-121708-e9c3/video.json",
+ "kernel": "namma-rent",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "rent": {
+  "min_vram_gb": 20,
+  "max_rate": 40,
+  "disk_gb": 80,
+  "hard_min": 330,
+  "stall_min": 25,
+  "wait_min": 20,
+  "need_min": 240
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "NFRAMES": "auto",
+  "LONG": "1440",
+  "OBJECTS": "1",
+  "SFM_CAP": "1500",
+  "SFM_LIMIT_MIN": "150",
+  "DEADLINE_H": "5.1",
+  "FAST_SPV": "77",
+  "FIT_H": "2.0",
+  "VARIANTS": "[[\"full\", 28000, 2500000, \"fbg+dense+prior\"]]",
+  "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
+ },
+ "scene": "HALL outside the auditorium (owner's Android take of 15 Dec), rebuilt on the CHEAP rented card (owner 16 Dec: 'small hall, don't use the expensive GPU, cheap and fast'; refused above Rs 40/h): one session, run 7's recipe unchanged, 1,500 frames (the first build: 999) and up to 2.5 M splats (the first: 1.5 M, 734 k after clean-up); steps fitted to 2 h of training by a dry run.",
+ "how": "Against the first tour (20261215-1344): the views the owner sent (lift lobby, ceiling by the desk, corridor rail) by eye; held-out plain PSNR / LPIPS beside 22.33 / 0.289."
+}

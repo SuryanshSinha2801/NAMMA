@@ -29,6 +29,7 @@ TUBE = 0.35                   # half-width of the tunnel kept free along the fil
 DOOR = 0.90                   # width of the opening cut into a wall box where the walk crosses it
 EYE = 1.35                    # camera height above the floor (make_tour.plan's scale)
 THICK = 0.12                  # wall box thickness
+BOUND_THICK = 0.24            # the border of the visitor's area: thicker, it is the only thing between the walker and the outside
 
 
 # ---- pieces of a mesh
@@ -158,6 +159,35 @@ def wall_box(seg, height, thick=THICK):
     return trimesh.creation.box(extents=(L, height, thick), transform=T)
 
 
+def ear_clip(P):
+    """Triangles [[i, j, k], ...] over a simple closed outline (n, 2), by ear clipping (either way round)."""
+    P = np.asarray(P, float); n = len(P)
+    if n < 3: return []
+    idx = list(range(n)); area = 0.5 * np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])
+    if area < 0: idx.reverse()
+    cr = lambda a, b, c: (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); out = []; guard = 0
+    while len(idx) > 3 and guard < 10 * n:
+        guard += 1; done = False
+        for q in range(len(idx)):
+            i, j, k = idx[q - 1], idx[q], idx[(q + 1) % len(idx)]; a, b, c = P[i], P[j], P[k]
+            if cr(a, b, c) <= 1e-12: continue                                               # not a corner that sticks out
+            if any(cr(a, b, P[m]) >= -1e-12 and cr(b, c, P[m]) >= -1e-12 and cr(c, a, P[m]) >= -1e-12 for m in idx if m not in (i, j, k)): continue
+            out.append([i, j, k]); idx.pop(q); done = True; break
+        if not done: idx.pop(0)                                                            # a flat or folded bit: drop a corner and go on
+    if len(idx) == 3: out.append(idx)
+    return out
+
+
+def prism(poly, top, floor=0.0):
+    """A thing standing in the room as a closed shape: its outline (n, 2) in room metres from `floor` up to `top`, with a lid
+    (someone who jumps onto a table lands on it). Flat straight sides: nothing bulges."""
+    import trimesh
+    P = np.asarray(poly, float); n = len(P)
+    V = np.r_[np.c_[P[:, 0], np.full(n, floor), P[:, 1]], np.c_[P[:, 0], np.full(n, top), P[:, 1]]]
+    F = [[i, (i + 1) % n, n + (i + 1) % n] for i in range(n)] + [[i, n + (i + 1) % n, n + i] for i in range(n)] + [[n + a, n + b, n + c] for a, b, c in ear_clip(P)]
+    return trimesh.Trimesh(V, np.array(F, np.int64), process=False)
+
+
 def fence(lo, hi, height, pad=0.45):
     """Four sides at the edge of the room box (`pad` m outside it, still on the floor slab): where the scan ends."""
     a, b = np.asarray(lo, float)[[0, 2]] - pad, np.asarray(hi, float)[[0, 2]] + pad
@@ -178,7 +208,7 @@ def sample(mesh_tri, step=0.08):
 
 
 # ---- the collision of a tour
-def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None):
+def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None, bound=None, objects=None):
     """lo, hi: room box; walls: dict(walls=[[x0, z0, x1, z1]], open=[...], outline=...) or None; mesh: trimesh of the room
     (tour metres, cut to the box) or None; path: filmed camera positions (n, 3); mirrors: the admin's marked mirrors (pois.json
     `mirrors`: corners + inside, tour metres) or None: each one's glass is a solid box down to the floor and the room mesh seen only
@@ -190,11 +220,25 @@ def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None):
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import mirror
         mir = [mirror.frame(m['corners'], m['inside']) for m in mirrors]
     parts = [slab(lo, hi)] + fence(lo, hi, height); pts = None
+    if bound and objects is not None:
+        # 16 Dec: with the border and the things inside as clean shapes, the lumpy room mesh is no longer the collision. Only where
+        # the walk goes above the ground floor (stairs, a stage) is the mesh kept, as the surface to walk on.
+        P_ = dense(path) if len(np.asarray(path).reshape(-1, 3)) else np.zeros((0, 3)); up = P_[P_[:, 1] - EYE > 0.12] if len(P_) else P_
+        if mesh is not None and len(mesh.faces) and len(up):
+            from scipy.spatial import cKDTree
+            c_ = mesh.triangles_center; dd, kk = cKDTree(up[:, [0, 2]]).query(c_[:, [0, 2]], distance_upper_bound=1.0); ok_ = np.isfinite(dd)
+            ok_ &= np.abs(c_[:, 1] - (up[np.where(ok_, kk, 0), 1] - EYE)) < 0.35
+            mesh = mesh.copy(); mesh.update_faces(ok_); mesh.remove_unreferenced_vertices(); rep['raised_floor_faces'] = int(ok_.sum())
+            if len(mesh.faces): parts.append(mesh)
+        mesh = None
+        made = [prism(o['poly'], float(o['top'])) for o in objects if len(o.get('poly', [])) >= 3]
+        parts += made; rep.update(objects=len(made), object_faces=int(sum(len(m_.faces) for m_ in made)))
     if mesh is not None and len(mesh.faces):
         V, F = np.asarray(mesh.vertices, float), np.asarray(mesh.faces, np.int64)
         bad = specks(V, F); cut = tunnel(V, F, path) & ~bad; low = ground_clutter(V, F) & ~bad & ~cut
         for m in mir:                                                                      # the fake room behind each mirror
-            fake = mirror.seen_through(V[F].mean(1), m, MIRROR_DEPTH) & ~bad & ~cut & ~low; rep['mirror_faces'] += int(fake.sum()); low = low | fake
+            fake = mirror.seen_by(V[F].mean(1), m, path if path is not None else np.zeros((0, 3)), MIRROR_DEPTH) & ~bad & ~cut & ~low   # only what the filmed cameras saw through the glass (16 Dec)
+            rep['mirror_faces'] += int(fake.sum()); low = low | fake
         rep.update(specks_faces=int(bad.sum()), tunnel_faces=int(cut.sum()), floor_faces=int(low.sum())); cut = cut | low
         if (bad | cut).any():
             mesh = mesh.copy(); mesh.update_faces(~(bad | cut)); mesh.remove_unreferenced_vertices()
@@ -203,7 +247,11 @@ def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None):
     import trimesh
     for m in mir:                                                                          # the glass: solid, down to the floor
         gv, gf = mirror.glass_box(m, floor=float(min(lo[1], 0.0))); parts.append(trimesh.Trimesh(gv, gf, process=False)); rep['mirrors'] += 1
-    if walls:
+    if bound:                                                                              # 16 Dec: the border of where a visitor can be (make_tour.walk_area),
+        segs = [list(map(float, s)) for s in bound if np.hypot(s[2] - s[0], s[3] - s[1]) >= 0.05]   # every side solid, wall or end of the filmed floor: closed by
+        parts += [wall_box(s, height, BOUND_THICK) for s in segs]                               # how it is made, so no gap to walk out through
+        rep.update(rule='area', walls_plan=len(segs), bound_m=round(float(sum(np.hypot(s[2] - s[0], s[3] - s[1]) for s in segs)), 2))
+    elif walls:
         segs = [list(map(float, s)) for s in walls.get('walls', [])]; rep['walls_plan'] = len(segs)
         rep['open_freed_m'] = round(float(sum(np.hypot(s[2] - s[0], s[3] - s[1]) for s in walls.get('open', []))), 2)
         for s in segs:
@@ -215,7 +263,7 @@ def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None):
             k = float(sum(np.hypot(p[2] - p[0], p[3] - p[1]) for p in kept)); rep['walls_boxed_m'] += k; rep['walls_by_mesh_m'] += max(0.0, L - k)
             parts += [wall_box(p, height) for p in kept if np.hypot(p[2] - p[0], p[3] - p[1]) >= 0.05]
         rep['walls_boxed_m'], rep['walls_by_mesh_m'] = round(rep['walls_boxed_m'], 2), round(rep['walls_by_mesh_m'], 2)
-    say('collision (seen means solid):', json.dumps(rep))
+    say('collision (the border of the visitor\'s area is solid):' if bound else 'collision (seen means solid):', json.dumps(rep))
     return parts, rep
 
 

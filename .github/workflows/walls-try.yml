@@ -1,0 +1,89 @@
+# Dry run of the floor plan's walls on a stored tour (16 Dec: walls of any shape, final/make_tour.wall_shapes): nothing is
+# published and nothing stored is changed. Redraws the floor plan and walls.json from the run's model with the code of this
+# branch, prints what was found before and after, and keeps a picture of the plan with the walls drawn on it as an artifact.
+name: walls-try
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: run in the results dataset
+        required: true
+        default: "20261215-1911"
+      from:
+        description: tour folder of that run
+        required: false
+        default: tour
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/v3
+            colab/real_scenes/final
+            tests/v3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q huggingface_hub numpy scipy pillow plyfile trimesh fast-simplification opencv-python-headless pytest && python -m pytest -q --confcutdir=tests/v3 tests/v3/test_walls.py -p no:cacheprovider
+      - name: Walls
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          RUN: ${{ inputs.run }}
+          FROM: ${{ inputs.from }}
+        run: |
+          python - <<'PY'
+          import json, os, re, shutil, sys, time
+          import numpy as np
+          from huggingface_hub import HfApi, snapshot_download
+          from PIL import Image, ImageDraw
+          run, frm = os.environ['RUN'], os.environ.get('FROM') or 'tour'
+          assert re.fullmatch(r'[0-9A-Za-z._\-/]{1,60}', run) and re.fullmatch(r'[0-9A-Za-z._\-]{1,40}', frm)
+          tok = os.environ['HF_TOKEN']; api = HfApi(token=tok); repo = f"{api.whoami()['name']}/namma-v3-out"
+          pats = [f'{run}/{frm}/{x}' for x in ('*.json', '*.png', '*.glb')] + [f'{run}/full/{x}' for x in ('model.ply', 'level.json', 'nav.json')] + [f'{run}/sparse/*', f'{run}/sparse/**', f'{run}/mesh/*']
+          d = snapshot_download(repo, repo_type='dataset', allow_patterns=pats, local_dir='pub', token=tok)
+          R, tour = os.path.join(d, run), os.path.join(d, run, frm); os.makedirs('out', exist_ok=True)
+          brief = lambda w: dict(walls=len(w.get('walls', [])), open=len(w.get('open', [])), corners=len(w.get('outline', [])), shapes=len(w.get('shapes', [])), source=w.get('source'), metres=round(float(sum(np.hypot(s[2] - s[0], s[3] - s[1]) for s in w.get('walls', []))), 1))
+          old = json.load(open(f'{tour}/walls.json')); print('BEFORE', brief(old), flush=True); shutil.copy(f'{tour}/floorplan.png', 'out/before_floorplan.png')
+          sys.path.insert(0, 'colab/real_scenes/final'); import make_tour, subprocess
+          try:                                                              # the walk as a publish has it: every filmed camera position
+              subprocess.run('git clone -q --depth 1 -b v1.5.3 https://github.com/nerfstudio-project/gsplat gsplat', shell=True, check=True)
+              print('respot:', make_tour.respot(R, tour, os.path.abspath('gsplat/examples')), 'walk points:', len(json.load(open(f'{tour}/plan.json')).get('walk') or []), flush=True)
+          except Exception as e: print('walk not rebuilt (the keyframes are used):', type(e).__name__, str(e)[:160], flush=True)
+          t0 = time.time(); W, H, px = make_tour.floorplan(R, tour); new = json.load(open(f'{tour}/walls.json')); print('AFTER', brief(new), 'in', round(time.time() - t0), 's', flush=True)
+          lo = new['box'][:3]; im = Image.open(f'{tour}/floorplan.png').convert('RGB'); k = 2; im = im.resize((im.width * k, im.height * k)); dr = ImageDraw.Draw(im)
+          P = lambda x, z: ((x - lo[0]) * px * k, (z - lo[2]) * px * k)
+          for s in new.get('open', []): dr.line([P(s[0], s[1]), P(s[2], s[3])], fill=(90, 160, 255), width=2)
+          for sh in new.get('shapes', []): dr.polygon([P(x, z) for x, z in sh], outline=(255, 70, 70))
+          for ob in new.get('objects', []): dr.polygon([P(x, z) for x, z in ob['poly']], outline=(255, 140, 40))
+          print('things inside:', [(round(float(np.ptp(np.array(ob['poly']), 0).max()), 2), ob['top']) for ob in new.get('objects', [])], flush=True)
+          own = [s for s in new.get('walls', [])][:max(0, len(new.get('walls', [])) - sum(len(sh) for sh in new.get('shapes', [])))]
+          for s in own: dr.line([P(s[0], s[1]), P(s[2], s[3])], fill=(255, 220, 60), width=4)
+          try:
+              import navgrid; wk = navgrid.camera_path(tour)
+              if len(wk): dr.line([P(p[0], p[2]) for p in wk], fill=(60, 230, 230), width=1)
+          except Exception as e: print('walk not drawn', e)
+          im.save('out/after_walls.jpg', quality=88); json.dump(new, open('out/walls.json', 'w')); shutil.copy(f'{tour}/floorplan.png', 'out/after_floorplan.png')
+          # the collision on these walls, our walk test, and how much floor a body can reach outside the outline
+          import collide, trimesh
+          from scipy import ndimage
+          make_tour.collision(R, tour); print('navgrid:', make_tour.navgrid(tour), flush=True)
+          chk = collide.check(tour, lambda *a: print(*a, flush=True)); print('WALK TEST', {k: v for k, v in chk.items() if k != 'snags'}, flush=True)
+          print('snags', [(s_['x'], s_['z'], s_['grade'][0], s_['on'][:5]) for s_ in chk.get('snags', [])][:30], flush=True)
+          tri = np.asarray(trimesh.load(f'{tour}/collision.glb', force='mesh').triangles, float); lo3, hi3 = np.array(new['box'][:3]), np.array(new['box'][3:])
+          occ, o, cell = collide.occupancy(tri, lo3, hi3); y0, y1 = int((0.3 - o[1]) / cell), int((1.6 - o[1]) / cell)
+          free = ndimage.binary_erosion(~occ[:, :, y0:y1].any(2), iterations=4)             # a body of 0.2 m radius, standing
+          wk = navgrid.camera_path(tour); lab, _ = ndimage.label(free); ids = np.unique(lab[((wk[:, 2] - o[2]) / cell).astype(int), ((wk[:, 0] - o[0]) / cell).astype(int)]); ids = ids[ids > 0]
+          reach = np.isin(lab, ids); zz, xx = np.nonzero(reach); pts = np.c_[o[0] + (xx + 0.5) * cell, o[2] + (zz + 0.5) * cell]
+          ins = make_tour._inside(np.array(new['outline'], float), pts) if len(new.get('outline', [])) > 2 else np.ones(len(pts), bool)
+          print('REACH m2', round(len(pts) * cell * cell, 1), '| outside the outline m2', round(float((~ins).sum()) * cell * cell, 1), '| outline area m2', new.get('area_m2'), flush=True)
+          shutil.copy(f'{tour}/collision_map.jpg', 'out/after_collision_map.jpg')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walls-try
+          path: out
+          retention-days: 3

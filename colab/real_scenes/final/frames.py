@@ -286,7 +286,7 @@ def from_video_smart(video, out, cap=1000, long_side=1200, total=0, fps=30.0, ra
     hw = ['-hwaccel', 'cuda'] if subprocess.run(['ffmpeg', '-v', 'error', '-hwaccel', 'cuda', '-i', video, '-t', '1', '-f', 'null', '-'],
                                                  capture_output=True).returncode == 0 else []
     print(f'frames: motion-aware, {total} video frames, windows of {win}, ffmpeg decode on', 'GPU (NVDEC)' if hw else 'CPU (all cores)', flush=True)
-    p = subprocess.Popen(['ffmpeg', '-v', 'error', '-threads', '0', *hw, '-i', video, '-vf', vf, '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'],
+    p = subprocess.Popen(['ffmpeg', '-v', 'error', '-threads', '0', *hw, '-i', video, '-vf', vf, *exact_flags(), '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'],
                          stdout=subprocess.PIPE, bufsize=size * 4)
     S, M, A, best, bs, bi, mo, prev, i = [], [], [], None, -1.0, 0, 0.0, None, 0      # A: video frame number of each candidate
     th = max(8, round(64 * h / w))
@@ -311,8 +311,86 @@ def from_video_smart(video, out, cap=1000, long_side=1200, total=0, fps=30.0, ra
     rep = dict(mode='smart', video_frames=total, fps=round(fps, 2), seconds=round(dur, 1), active_seconds=round(dur * info['active'], 1),
                window=win, candidates=len(S), frames=len(kept), dropped_blurred=info['dropped_blurred'],
                too_fast_s=sec(info['fast'])[:40], blurry_s=sec(info['blurry'])[:40], kept=kept)
-    json.dump(dict(rep, sharp=[round(x, 1) for x in S], motion=[round(x, 3) for x in M], at=A, video=os.path.abspath(video)), open(f'{cand}/pick.json', 'w'))
+    json.dump(dict(rep, sharp=[round(x, 1) for x in S], motion=[round(x, 3) for x in M], at=A, video=os.path.abspath(video), exact=bool(exact_flags())), open(f'{cand}/pick.json', 'w'))
     return len(kept), rep
+
+
+_EXACT = None
+def exact_flags():
+    """FRAME_EXACT=1 (16 Dec, the venue's iPhone video: 47 frames a second on average in a 60-a-second file): every decoded frame
+    is passed on once, as it is. ffmpeg's default for a raw pipe is a constant frame rate, which here would repeat about every
+    fourth frame; frame numbers then also differ from the ones ffmpeg's own `select` counts. [] when off (the old behaviour)."""
+    global _EXACT
+    if os.environ.get('FRAME_EXACT') != '1': return []
+    if _EXACT is None:
+        import subprocess
+        ok = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=16x16:d=0.1', '-fps_mode', 'passthrough', '-f', 'null', '-'], capture_output=True).returncode == 0
+        _EXACT = ['-fps_mode', 'passthrough'] if ok else ['-vsync', '0']
+    return _EXACT
+
+
+HDR_TO_SDR = ('zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap={curve}:desat=0,zscale=t=bt709:m=bt709:r=full')
+
+
+def hdr_kind(video):
+    """'hlg', 'pq' or '' from the first video's own colour tag (a phone filming HDR: 10-bit, wide colour)."""
+    import json, subprocess
+    v = (listed(video) or [video])[0]
+    r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=color_transfer', '-of', 'json', v], capture_output=True, text=True)
+    try: t = json.loads(r.stdout)['streams'][0].get('color_transfer')
+    except Exception: return ''
+    return {'arib-std-b67': 'hlg', 'smpte2084': 'pq'}.get(t, '')
+
+
+def can_convert_hdr():
+    import subprocess
+    f = subprocess.run(['ffmpeg', '-hide_banner', '-filters'], capture_output=True, text=True).stdout
+    return ' zscale ' in f and ' tonemap ' in f
+
+
+def full_size_exact(video, cand, frames_dir, out, hdr=False, curve='hable', quality=95):
+    """The frames of `frames_dir` again at the video's own size, chosen INSIDE ffmpeg by their frame numbers (pick.json 'at',
+    written under FRAME_EXACT=1), so only those frames are converted and passed on: a 50-minute 4K video in one decode pass.
+    hdr=True: each chosen frame goes from the camera's 10-bit HDR signal to normal colour (linear light, BT.709 colours, a
+    standard tone curve) before it becomes 8 bits, so nothing is cut off or washed out. Returns (frames written, width, height)."""
+    import json, subprocess, tempfile, numpy as np
+    pk = json.load(open(f'{cand}/pick.json')); at = pk.get('at'); assert pk.get('exact'), 'these frames were not picked with exact frame numbers (FRAME_EXACT=1)'
+    want = {}
+    for nm in sorted(os.listdir(frames_dir)):
+        if nm.endswith('.jpg') and nm[:5].isdigit() and int(nm[:5]) < len(at): want[int(at[int(nm[:5])])] = nm
+    if not want: return 0, 0, 0
+    os.makedirs(out, exist_ok=True); order = sorted(want)
+    pre = 'crop={2}:{3}:{0}:{1},scale={4}:{5}:flags=area,'.format(*BANDS['crop'], *BANDS['out']) if BANDS else ''
+    def pick(ks):                                  # "is n one of these?" as a binary search: a plain sum of 2,000 tests is refused by
+        if len(ks) == 1: return f'eq(n,{ks[0]})'   # ffmpeg (too deeply nested), and would test every number for every frame
+        m = len(ks) // 2; return f'if(lt(n,{ks[m]}),{pick(ks[:m])},{pick(ks[m:])})'
+    chain = "select='" + pick(order) + "'," + pre + (HDR_TO_SDR.format(curve=curve) + ',' if hdr else '') + 'format=bgr24'
+    with tempfile.TemporaryDirectory() as td:
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', video, '-vf', (pre + 'format=bgr24') if pre else 'format=bgr24', '-frames:v', '1', f'{td}/f.png'], check=True)
+        h, w = cv2.imread(f'{td}/f.png').shape[:2]; size = w * h * 3
+        hw = ['-hwaccel', 'cuda'] if subprocess.run(['ffmpeg', '-v', 'error', '-hwaccel', 'cuda', '-i', video, '-t', '1', '-f', 'null', '-'], capture_output=True).returncode == 0 else []
+        assert len(chain) < 120000, 'too many frames for one filter line'            # one argument (Linux allows 128 KB): ffmpeg's script-file option changed name between versions
+        p = subprocess.Popen(['ffmpeg', '-v', 'error', '-threads', '0', *hw, '-i', video, '-vf', chain, *(exact_flags() or ['-vsync', '0']), '-f', 'rawvideo', '-pix_fmt', 'bgr24', '-'],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=size * 2)
+        k = 0
+        for fr in order:
+            buf = p.stdout.read(size)
+            if len(buf) < size: break
+            cv2.imwrite(f'{out}/{want[fr]}', np.frombuffer(buf, np.uint8).reshape(h, w, 3), [cv2.IMWRITE_JPEG_QUALITY, quality]); k += 1
+        err = p.stderr.read().decode(errors='ignore')[-300:] if k < len(order) else ''; p.stdout.close(); p.kill(); p.wait()
+    if k < len(order): print(f'full-size frames: ffmpeg gave {k} of {len(order)}: {err}', flush=True)
+    return k, w, h
+
+
+def downsize_from(full_dir, frames_dir, long_side, quality=95):
+    """Every frame of frames_dir written again from its full-size copy, at long_side px: the training-size frames then have the
+    same converted colours as the full-size ones (same names and size, so the solved cameras stay valid). Returns the count."""
+    n = 0
+    for nm in sorted(os.listdir(frames_dir)):
+        if not nm.endswith('.jpg') or not os.path.exists(f'{full_dir}/{nm}'): continue
+        old = cv2.imread(f'{frames_dir}/{nm}'); img = cv2.imread(f'{full_dir}/{nm}'); oh, ow = old.shape[:2]
+        cv2.imwrite(f'{frames_dir}/{nm}', cv2.resize(img, (ow, oh), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, quality]); n += 1
+    return n
 
 
 def full_size(video, cand, frames_dir, out, read=None, wh=None):

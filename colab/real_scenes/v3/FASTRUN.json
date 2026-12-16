@@ -1,22 +1,23 @@
 {
- "n": 20,
+ "n": 21,
  "backend": "kaggle",
- "source": "dl3dv-video:d961728dc5b54ceb70018b4d433041737a51957ebe9f90747097b777c0879f73",
- "kernel": "namma-nogrid2",
+ "source": "hflink:clasher777/Raj:IMG_5306.MOV",
+ "video_token": "HF_VENUE_DATA",
+ "kernel": "namma-venue-look",
  "only_if_idle": true,
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
  "env": {
   "NAMMA_REF": "round3/finale",
   "FAST": "1",
   "FAST_DEPS": "1",
+  "NFRAMES": "auto",
   "LONG": "1440",
-  "OBJECTS": "1",
-  "NFRAMES": "400",
-  "VIDEO_FROM": "640",
-  "VIDEO_TO": "790",
-  "FAST_SPV": "77",
-  "VARIANTS": "[[\"full\", 28000, 1500000, \"fbg+dense+prior\"], [\"challenger\", 28000, 1500000, \"nobg+dense+prior\"]]"
+  "SFM_CAP": "500",
+  "FAST_FRAMES": "500",
+  "VARIANTS": "[[\"full\", 15000, 1500000, \"fbg+res0.5_0.6+dense\"]]"
  },
- "scene": "recipe test, second scene (15 Dec): run 19 again (colour grid vs none, run 7's quality recipe, two models side by side) on the KITCHEN of the house test video (DL3DV, run 14's clip 640-790 s, 400 frames): another camera, not filmed with our app's exposure lock, where a colour grid should help most",
- "how": "Same as run 19: same frames, cameras and held-out views for both; judged on the tour's picture (plain held-out PSNR, LPIPS, heldout_psnr_1280_raw). The challenger ships only if plain >= full + 0.2 dB with LPIPS not worse.",
- "note": "run 20. Run 19 (switch room): no grid 30.68 plain / 30.41 at 1280 raw / LPIPS 0.105 vs grid 26.87 / 26.73 / 0.106."
+ "scene": "VENUE, a quick first look (16 Dec, owner: 'I don't have much time, what if the result is bad'): the SECOND video only (18.5 min, 60 frames a second), 500 frames, the fast recipe (15,000 steps, 1.5 M splats), free Kaggle, first account. Old colour reading (HDR not converted: colours flatter than the real job's). Purpose: to SEE within about three hours whether camera positions hold in the auditorium (rows of identical seats) and what the footage gives, long before the full-quality run reports.",
+ "how": "Read: frames placed of 500 and whether the model is in one piece; then the tour by eye. Not a deliverable."
 }
