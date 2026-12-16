@@ -976,27 +976,30 @@ def square_up(L, th=0.0, tol=25.0, eps=0.18, join=0.3, short=1.0, long=2.0):
     return (out[keep] if keep.sum() >= 3 else out) @ Rm
 
 
-def clear_of_walk(Pm, walk, clear=0.42):
-    """A straightened outline moved off the walk: a side that came within `clear` m of where someone walked (straightening moves
-    a wall by up to the size of the bumps it removes) is pushed back, along its own normal, until it is `clear` away. `clear` =
-    half the border's thickness in the collision + the walker's radius + 5 cm. A side with the walk on both sides of it is left
-    (the walk went through what was made a wall: reported). -> (outline, number of such sides)."""
-    P = np.array(Pm, float); n = len(P); W = np.asarray(walk, float).reshape(-1, 3)[:, [0, 2]]; crossed = 0
+def clear_of_walk(Pm, walk, clear=0.42, beyond=0.35):
+    """A straightened outline moved off the walk. Straightening puts a wall at the mean of the bumps it removes, so it can land
+    on, or up to `join` m beyond, where someone walked. Each side is pushed outwards along its own normal until every walk point
+    beside it is `clear` m inside (`clear` = half the border's thickness in the collision + the walker's radius + 5 cm). The
+    visitor's area is on the left of each side as the outline runs (make_tour._loops), for the outer border and for a column's
+    alike. Walk points more than `beyond` m on the far side of a side belong to another aisle, not to this wall.
+    -> (outline, number of sides that still have the walk within `clear`)."""
+    P = np.array(Pm, float); n = len(P); W = np.asarray(walk, float).reshape(-1, 3)[:, [0, 2]]; left = 0
     if not len(W): return P, 0
-    for it in range(3):
-        crossed = 0; moved = False
+    def need(k):
+        a_, b_ = P[k], P[(k + 1) % n]; d = b_ - a_; L = float(np.hypot(*d))
+        if L < 1e-6: return None
+        u = d / L; nr = np.array([-u[1], u[0]]); rel = W - a_; t_ = rel @ u; s_ = rel @ nr          # s_: how far inside the area a walk point is
+        m = (t_ > -clear) & (t_ < L + clear) & (s_ < clear) & (s_ > -beyond)
+        return (float(s_[m].min()) - clear, nr) if m.any() else None
+    for it in range(4):
+        moved = False
         for k in range(n):
-            a_, b_ = P[k], P[(k + 1) % n]; d = b_ - a_; L = float(np.hypot(*d))
-            if L < 1e-6: continue
-            u = d / L; nr = np.array([-u[1], u[0]]); rel = W - a_; t_ = rel @ u; s_ = rel @ nr
-            m = (t_ > -clear) & (t_ < L + clear) & (np.abs(s_) < clear)
-            if not m.any(): continue
-            pos, neg = s_[m][s_[m] >= 0], s_[m][s_[m] < 0]
-            if len(pos) and len(neg): crossed += 1; continue
-            sh = -(clear - float(pos.min())) if len(pos) else (clear + float(neg.max()))
-            P[k] = a_ + sh * nr; P[(k + 1) % n] = b_ + sh * nr; moved = True
+            q = need(k)
+            if q and q[0] < -1e-6: P[k] = P[k] + q[0] * q[1]; P[(k + 1) % n] = P[(k + 1) % n] + q[0] * q[1]; moved = True
         if not moved: break
-    return P, crossed
+    for k in range(n):
+        q = need(k); left += bool(q and q[0] < -0.02)
+    return P, left
 
 
 def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
@@ -1142,7 +1145,7 @@ def floorplan(run, tour, M=None):
         wc.update(walls=[sg for sg, f in sides if f], open=[sg for sg, f in sides if not f], bound=[sg for sg, _ in sides], shapes=[],
                   outline=[[round(float(x), 3), round(float(z), 3)] for x, z in big], source='area', area_m2=area['area_m2'])
         wc['own'] = len(wc['walls'])
-        if area.get('crossed'): print(f"floor plan: WARNING {area['crossed']} sides of the border have the walk on both sides (the walk test will show where)", flush=True)
+        if area.get('crossed'): print(f"floor plan: WARNING {area['crossed']} sides of the border still stand within 42 cm of the walk (the walk test will show where)", flush=True)
         print(f"floor plan: the visitor's area {area['area_m2']} m2, border of {len(sides)} straight sides in {len(area['polys'])} loops: "
               f"{sum(np.hypot(sg[2] - sg[0], sg[3] - sg[1]) for sg, f in sides if f):.1f} m wall, {sum(np.hypot(sg[2] - sg[0], sg[3] - sg[1]) for sg, f in sides if not f):.1f} m where the filmed floor ends", flush=True)
     else:

@@ -251,6 +251,10 @@ def test_square_up_keeps_a_round_wall_round():
 def test_a_straightened_wall_never_stands_on_the_walk():
     sq = np.array([[0, 0], [6, 0], [6, 4], [0, 4.]]); walk = np.array([[x, 1.35, 3.8] for x in np.arange(1, 5, 0.1)])   # walked 20 cm from the top wall
     P, crossed = make_tour.clear_of_walk(sq, walk); assert crossed == 0
+    over = np.r_[walk, [[x, 1.35, 4.2] for x in np.arange(2, 3, 0.1)]]                      # and once 20 cm past where the wall was put
+    P2, c2 = make_tour.clear_of_walk(sq, over); assert c2 == 0 and np.allclose(P2[[2, 3], 1], 4.2 + 0.42, atol=1e-6)
+    far = np.r_[walk, [[x, 1.35, 4.9] for x in np.arange(2, 3, 0.1)]]                       # a walk in the next aisle, 0.9 m beyond: not this wall's
+    P3, _ = make_tour.clear_of_walk(sq, far); assert np.allclose(P3[[2, 3], 1], 3.8 + 0.42, atol=1e-6)
     assert np.allclose(P[[2, 3], 1], 3.8 + 0.42, atol=1e-6) and np.allclose(P[[0, 1]], sq[[0, 1]])       # that wall moved out to 42 cm; the others stay
     assert np.allclose(P[:, 0], sq[:, 0])                                                 # and the corners stay square
     zig = np.array([[0, 0], [10, 0], [10, 6], [6.5, 6], [5.6, 4.9], [4.4, 6.1], [3.3, 5.0], [2.2, 6.0], [0, 6.]])   # a frayed top edge, 5 m of zigzag
