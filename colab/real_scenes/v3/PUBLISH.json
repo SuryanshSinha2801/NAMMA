@@ -1,7 +1,7 @@
 {
  "run": "20261215-1911",
- "dst": "tour_v10",
- "url_name": "tour_v10_url.txt",
+ "dst": "tour_v11",
+ "url_name": "tour_v11_url.txt",
  "check": true,
  "prune": false,
  "keep": [
@@ -18,11 +18,11 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 81,
+ "n": 82,
  "rebuild": false,
  "from": "tour",
  "how": "",
- "note": "16 Dec (owner: the collision \"has to be very precise and smart and not be bulging out here and there\"): new copy of the hall rebuild. Collision = the closed, straight border of where a visitor can be + each thing inside as its own straight-sided shape with a lid (read from the splats at body height) + the flat floor; the lumpy room mesh is no longer in it (kept only as the surface of raised floors). Dry run: 0 m2 reachable outside the outline (213 m2 in the copy the owner tried), walk test 1 blocked / 6 tight (6 / 3 with the mesh). Earlier copies not changed.",
+ "note": "16 Dec (owner: the collision \"has to be very precise and smart and not be bulging out here and there\"): new copy of the hall rebuild. Collision = the closed, straight border of where a visitor can be + each thing inside as its own straight-sided shape with a lid (read from the splats at body height) + the flat floor; the lumpy room mesh is no longer in it (kept only as the surface of raised floors). tour_v11 (a raised floor is two steps or more): dry run 0 m2 reachable outside the outline (213 m2 in the copy the owner tried), walk test 0 blocked / 0 tight (6 / 3 with the mesh, 27 / 8 in the first copy). Earlier copies not changed.",
  "head": true,
  "collision": true,
  "format": "lod",
