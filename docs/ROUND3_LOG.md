@@ -2826,3 +2826,27 @@ desk and boxes are rectangles. Tests: `tests/v3` 207 passed (14 new today in tes
 - `TOUR_COLLISION=carve` (splat-transform's voxel carve) stays in the code, untested: it needs a real GPU.
 - Stairs and stages: the rule (mesh kept under a walk 40 cm or more up) has only its unit test; the hall has no walked stairs.
 - The venue (auditorium, stepped seating) has not been built with this yet.
+
+### 16 Dec, 13:35 to 14:15 IST (forked session): things in their own shape, not boxes; the new collision is not universal yet (fallback added)
+- **tour_v11 `20261215-1911-171a64bc2ab4b076d4ea`** (squared shapes), checked in the viewer: 0 m2 reachable outside the outline, 0 m2
+  inside any thing; walk test 0 blocked / 0 tight; "run forward" held for 5 s in four directions: the walker stopped inside the
+  walls each time (e.g. at x = 7.10 with the wall line at 7.49).
+- **Owner: "this collision mapping is bad it doesnt define perfect shapes of the objects its making cuboidal shapes which is not
+  correct … it should depend on shape of the objects and where the camera went and walkable is ok. floor ceiling nice fine".**
+  Things are no longer squared: `walk_area` keeps each patch's own outline (Douglas-Peucker 3 cm, no `square_up`) and its own
+  height in every 5 cm cell (highest splat up to 2.2 m, 3 x 3 median, 5 cm steps; cells without splats take their neighbours');
+  `collide.shape` builds the sides from the outline, as high as the thing is there, the top from the cells, and the steps between
+  cells of different height. Heights go to `<tour>/shapes.json` (walls.json keeps outline and top only). Things keep 36 cm from the
+  walk. `prism` stays for a thing with no cells. Walls, floor and the visitor's area are unchanged. Tests: 208 passed.
+- **tour_v12 `20261215-1911-268157943a1db3b8bf17`: the hall with things in their own shape.** Build: 15 things, outlines of 9 to 89
+  corners, 10,058 faces, collision 0.4 MB (1.4 MB with the room mesh); filmed walk 0 blocked / 1 tight; routes 2 blocked / 3 tight,
+  all at the right end of the counter. In the viewer at 5 cm: 0 m2 reachable outside the outline, 0 m2 inside any thing's outline;
+  the counter is its own curved shape. The things along the left wall have ragged outlines (clutter, or noise: not looked into).
+- **Is it universal? No.** `walls-try` on the venue preview (run 20261215-2206: 500 frames, a stage, seat rows): the border and
+  shapes stopped the filmed walk 121 times (183 with squared shapes), the room mesh 3 times. Causes seen on its map: the stage is
+  a raised floor (its surface counts as a thing), seat rows are "things one reaches over" under most of the walk (370 of 482
+  points moved), and that preview's cameras are 0.6 m apart. **Safety net** (`make_tour.collision`, `TOUR_COLLISION_FALLBACK`):
+  when the new collision stops the filmed walk more than five times, the room-mesh collision is built too and the one with fewer
+  stops is used; collision.json says so (`fallback`). On the preview it fell back (4 blocked / 27 tight, as before today).
+- **Next for the venue:** more than one floor level (the floor under each part of the walk, not y = 0 everywhere), then the same
+  dry run on the real venue model (2,180 cameras).
