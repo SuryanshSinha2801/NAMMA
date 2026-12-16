@@ -15,7 +15,8 @@ look alike. It closes loops only between frames that a first, walk-order-only so
      says how many ("jumps"); the caller decides whether to train.
 
 Usage: python sfm_seq.py <frames_dir> <out_dir> [seq=12] [near=12] [camera model=SIMPLE_RADIAL]
-Env: SEQ_COARSE (2), SEQ_RADIUS (6), SEQ_JUMP (8), SEQ_FIRST / SEQ_LAST (frame names, inclusive), SEQ_MINMATCH (25).
+Env: SEQ_COARSE (2), SEQ_RADIUS (6), SEQ_JUMP (8), SEQ_FIRST / SEQ_LAST (frame names, inclusive), SEQ_MINMATCH (25),
+     SEQ_PRIOR (an .npz with names, C, F: rough positions from outside, used for the loop pairs in place of the coarse solve).
 Output as sfm_hloc.py: <out_dir>/sfm (COLMAP model), sfm_report.json, sfm.npz."""
 import json, os, sys, time
 from pathlib import Path
@@ -74,9 +75,30 @@ a0, b0 = max(pieces, key=lambda p: p[1] - p[0]); use = names[a0:b0]; U = len(use
 print('pieces of the walk (frames):', [b - a for a, b in pieces], '| solving the longest:', U, 'frames,', use[0], 'to', use[-1], flush=True)
 seq_u = {p for p in seq if p[0] in inuse and p[1] in inuse}
 
-# 3. coarse solve, walk order only
-loops, coarse = set(), dict(every=CO)
-if CO > 1 and U >= 60:
+# 3. rough positions. Either given from outside (SEQ_PRIOR: an .npz with names, C = camera centres, F = viewing directions, from
+#    something that follows the camera continuously and cannot be fooled by look-alike places), or a coarse solve in walk order.
+loops, coarse = set(), dict(every=CO); PRI = os.environ.get('SEQ_PRIOR')
+
+
+def loop_pairs(C, F, st):
+    """Frames more than SEQ apart in time that the rough positions put within RAD typical steps, looking the same way: NEAR nearest each."""
+    s = float(np.mean(np.clip(st, 0, np.percentile(st, 95)))) or 1e-6; got = set()
+    D = np.linalg.norm(C[:, None] - C[None], axis=2); ok = (D < RAD * s) & (F @ F.T > 0.5) & (np.abs(np.arange(U)[:, None] - np.arange(U)[None]) > SEQ)
+    for i in range(U):
+        js = np.where(ok[i])[0]
+        for j in js[np.argsort(D[i, js])[:NEAR]]: got.add(tuple(sorted((use[i], use[int(j)]))))
+    return got - seq_u, s
+
+
+if PRI:
+    z = np.load(PRI, allow_pickle=True); pn = {str(n): i for i, n in enumerate(z['names'])}; reg = [i for i, n in enumerate(use) if n in pn]
+    assert len(reg) >= 0.5 * U, f'the given positions cover only {len(reg)} of {U} frames'
+    Cp = np.asarray(z['C'], float)[[pn[use[i]] for i in reg]]; Fp = np.asarray(z['F'], float)[[pn[use[i]] for i in reg]]
+    C = np.stack([np.interp(np.arange(U), reg, Cp[:, k]) for k in range(3)], 1); near = np.abs(np.arange(U)[:, None] - np.array(reg)[None]).argmin(1); F = Fp[near]
+    st = np.linalg.norm(np.diff(Cp, axis=0), axis=1) / np.maximum(np.diff(reg), 1); loops, s = loop_pairs(C, F, st)
+    coarse = dict(source=os.path.basename(PRI), frames=len(reg), step=round(s, 4), radius=round(RAD * s, 4), jumps=int((st > JUMP * np.median(st)).sum()))
+    print(f'given positions for {len(reg)} of {U} frames; loop pairs: {len(loops)} (within {RAD:g} steps = {RAD * s:.3f} units, looking the same way, more than {SEQ} frames apart)', flush=True)
+elif CO > 1 and U >= 60:
     cn = use[::CO]; cset = set(cn)
     rec1 = reconstruction.main(out / 'coarse', frames, write_pairs(out / 'pairs_coarse.txt', {p for p in seq_u if p[0] in cset and p[1] in cset}), feats, matches,
                                camera_mode=pycolmap.CameraMode.SINGLE, image_options=dict(camera_model=CAM), image_list=cn)
@@ -84,15 +106,10 @@ if CO > 1 and U >= 60:
     coarse.update(frames=len(cn), registered=len(P1))
     print('coarse solve:', len(P1), 'of', len(cn), 'frames placed', flush=True)
     if len(P1) >= 0.5 * len(cn):
-        st, reg = walk_steps(P1, use); s = float(np.mean(np.clip(st, 0, np.percentile(st, 95)))) or 1e-6
+        st, reg = walk_steps(P1, use)
         C = np.stack([np.interp(np.arange(U), reg, [P1[use[i]][0][k] for i in reg]) for k in range(3)], 1)      # every frame: between its placed neighbours
         near = np.array(reg)[np.abs(np.arange(U)[:, None] - np.array(reg)[None]).argmin(1)]; F = np.stack([P1[use[i]][1] for i in near])
-        # 4. loop pairs from the coarse positions
-        D = np.linalg.norm(C[:, None] - C[None], axis=2); ok = (D < RAD * s) & (F @ F.T > 0.5) & (np.abs(np.arange(U)[:, None] - np.arange(U)[None]) > SEQ)
-        for i in range(U):
-            js = np.where(ok[i])[0]
-            for j in js[np.argsort(D[i, js])[:NEAR]]: loops.add(tuple(sorted((use[i], use[int(j)]))))
-        loops -= seq_u; coarse.update(step=round(s, 4), radius=round(RAD * s, 4), jumps=int((st > JUMP * np.median(st)).sum()))
+        loops, s = loop_pairs(C, F, st); coarse.update(step=round(s, 4), radius=round(RAD * s, 4), jumps=int((st > JUMP * np.median(st)).sum()))
         print(f'loop pairs: {len(loops)} (frames within {RAD:g} steps = {RAD * s:.3f} units, looking the same way, more than {SEQ} frames apart in time)', flush=True)
     else: print('the coarse solve placed under half of its frames: no loop pairs, walk order only', flush=True)
 
