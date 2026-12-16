@@ -1,7 +1,7 @@
 {
  "run": "20261215-1911",
- "dst": "tour_v9",
- "url_name": "tour_v9_url.txt",
+ "dst": "tour_v10",
+ "url_name": "tour_v10_url.txt",
  "check": true,
  "prune": false,
  "keep": [
@@ -18,11 +18,11 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 80,
+ "n": 81,
  "rebuild": false,
  "from": "tour",
  "how": "",
- "note": "16 Dec (owner: \"collision detection itself is bad ... i am going inside wall ... the wall in map is not straight even\"): new copy of the hall rebuild. The walls are the border of where a visitor can be (make_tour.walk_area): one closed outline, made straight, kept 42 cm off the walk, every side solid in the collision. Dry run: 0 m2 reachable outside the outline (213 m2 in the copy the owner tried), walk test 6 blocked / 3 tight (all at the counter). tour_v8 (\u2026bdbfa3bd\u2026) is faulty (walls pushed onto the walk, 84 blocked): never sent. Earlier copies not changed.",
+ "note": "16 Dec (owner: the collision \"has to be very precise and smart and not be bulging out here and there\"): new copy of the hall rebuild. Collision = the closed, straight border of where a visitor can be + each thing inside as its own straight-sided shape with a lid (read from the splats at body height) + the flat floor; the lumpy room mesh is no longer in it (kept only as the surface of raised floors). Dry run: 0 m2 reachable outside the outline (213 m2 in the copy the owner tried), walk test 1 blocked / 6 tight (6 / 3 with the mesh). Earlier copies not changed.",
  "head": true,
  "collision": true,
  "format": "lod",
