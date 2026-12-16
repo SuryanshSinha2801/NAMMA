@@ -2977,3 +2977,16 @@ Owner: "the modell trained is extremely badddddd....".
 - The 4K run and the free Kaggle training both use these same camera positions.
 - The frame sheets were removed from GitHub after viewing (artifacts deleted).
 
+## 16 Dec, 15:55 IST: website upload fixed (Suryansh)
+
+**Asked** (screenshot from the Create page): "The upload did not finish. Could not reach Hugging Face", console: blocked by CORS policy.
+
+- **Cause:** `hf.listTree` asked for `/api/datasets/<user>/namma-inbox/tree/main/`. Hugging Face answers an address with that last slash with a 302
+  that has no CORS header, so the browser blocks it. `tree/main` without the slash is fine. In the site since 27 Nov, not from the redesign; it stopped
+  every upload at its first step and also the list of running jobs in the Library.
+- **Fixed** in `site/js/api/hf.js` (5f86fcc). The fake Hub in `tests/browser/site_api.test.mjs` now refuses such an address: the old code fails 8 tests.
+- The yellow "[namma] room Error: shader" came from leaving the start page before its 3D room had loaded. Harmless; it no longer appears.
+- **Checked from the site's real address in Chrome, no account:** the listing now answers; every other Hugging Face and Kaggle call the upload uses is open
+  to the browser (refused only as "not signed in"). Live: `site` run 49774800859, `keep_gallery=true`, 15 tours as before.
+- **Not tested:** a full upload with a signed-in account (sending the video parts to storage, starting the Kaggle notebook, the tour it builds). The
+  notebook fetches its code from `claude/fast-train` (27 Nov), not from this branch.
