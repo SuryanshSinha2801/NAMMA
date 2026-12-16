@@ -1,7 +1,7 @@
 {
  "run": "20261215-1911",
- "dst": "tour_v12",
- "url_name": "tour_v12_url.txt",
+ "dst": "tour_v13",
+ "url_name": "tour_v13_url.txt",
  "check": true,
  "prune": false,
  "keep": [
@@ -20,14 +20,14 @@
  ],
  "n": 83,
  "rebuild": false,
- "from": "tour",
+ "from": "tour_v12",
  "how": "",
- "note": "16 Dec (owner: the collision \"is making cuboidal shapes which is not correct ... it should depend on shape of the objects and where the camera went\"): new copy of the hall rebuild. Collision = the closed straight border of where a visitor can be + each thing inside in its own shape (its own outline, its own height in every 5 cm cell) + the flat floor; no room mesh. If this stops the filmed walk more than the room mesh does, the room mesh is used (fallback). tour_v11 (\u2026171a64bc\u2026): the same with squared-off shapes. Earlier copies not changed.",
+ "note": "16 Dec (owner: \"optimise for phone view its lagging on phone even in fast + low quality + low splats\"; \"allow me to decrease height(size) of the avatar more\"): page code only, on a copy of tour_v12 (its model and collision unchanged). Place pins no longer lay the page out every frame; the third-person colour sample is read by a background worker at most every 1.5-3 s; the \"Loading full detail\" pill leaves while the visitor moves; person height down to 0.60 m. Earlier copies not changed.",
  "head": true,
- "collision": true,
+ "collision": false,
  "format": "lod",
  "env": {
   "TOUR_START": "fast"
  },
- "floorplan": true
+ "floorplan": false
 }

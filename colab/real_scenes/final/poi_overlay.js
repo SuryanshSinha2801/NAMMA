@@ -47,18 +47,31 @@ const rayAt = (sx, sy) => { const c = camC(); if (!c) return null; const a = c.e
   const d = [p.x - a.x, p.y - a.y, p.z - a.z], L = Math.hypot(d[0], d[1], d[2]) || 1; return { o: [a.x, a.y, a.z], d: [d[0] / L, d[1] / L, d[2] / L] }; };
 
 // ---- pins ----
-const pinsEl = $('nm-pins'), pinEl = new Map(); let goal = null, sel = null;
+const pinsEl = $('nm-pins'), pinEl = new Map(); let goal = null, sel = null; let pinSig = '', pinVer = 0;
 function drawPins() { const seen = new Set();
   pois.forEach((p) => { seen.add(p.id); let b = pinEl.get(p.id);
     if (!b) { b = document.createElement('button'); b.className = 'nm-pin'; b.innerHTML = '<span></span><i></i>'; pinsEl.appendChild(b); pinEl.set(p.id, b);
       b.onclick = (e) => { e.stopPropagation(); if (admin && panel) panel.edit(p.id); else if (p.category === 'help') openCard(p); else routeTo(p.id); }; }
     b.firstChild.textContent = p.name; b.title = p.category === 'help' ? (p.name + ' — tap for help') : (p.note || p.name); b.classList.toggle('ai', p.source === 'ai'); b.classList.toggle('help', p.category === 'help'); });
-  pinEl.forEach((b, id) => { if (!seen.has(id)) { b.remove(); pinEl.delete(id); } }); }
-function placePins() { pinEl.forEach((b, id) => { const p = byId(id); const s = p && project(p.pos[0], p.pos[1], p.pos[2]);
-    const isGoal = !!(goal && goal.id === id); b.classList.toggle('goal', isGoal || (arrived && arrived.id === id)); b.classList.toggle('sel', sel === id);
-    if (!s || (s[2] > 30 && !isGoal)) { b.style.transform = 'translate(-9999px,0)'; return; }
-    b.classList.toggle('far', s[2] > 9 && !isGoal && sel !== id); b.style.opacity = isGoal ? 1 : Math.max(0.45, Math.min(1, 1.25 - s[2] / 20));
-    b.style.transform = `translate(${Math.round(s[0] - b.offsetWidth / 2)}px,${Math.round(s[1] - b.offsetHeight)}px)`; }); }
+  pinEl.forEach((b, id) => { if (!seen.has(id)) { b.remove(); pinEl.delete(id); } }); pinFresh(); }
+// 16 Dec (owner: "its lagging on phone even in fast"): measured on the hall tour at phone size, this function took 3.0-3.6 ms of
+// every frame on a laptop, four times the 3D engine's own 0.7 ms: each pin's size was read (offsetWidth) right after the pin
+// before it had been moved, so the browser laid the page out again for every pin, every frame, also while nothing moved.
+// Now a pin's size is measured once per look (label shown / hidden) and kept for 2 s; nothing is done while the camera, the
+// screen and the choice are as they were (never skipped in admin, where a pin is dragged); a pin is only written when it changed.
+const pinBox = (b, far) => { const k = far ? '_f' : '_n'; if (!b[k]) b[k] = [b.offsetWidth, b.offsetHeight]; return b[k]; };
+const pinPut = (b, t, o) => { if (b._t !== t) { b._t = t; b.style.transform = t; } if (o !== undefined && b._o !== o) { b._o = o; b.style.opacity = o; } };
+function pinFresh() { pinEl.forEach((b) => { b._n = b._f = null; }); pinVer++; }
+addEventListener('resize', pinFresh); setInterval(pinFresh, 2000);          // a restyle (the interface skin, a font) is picked up within 2 s
+function placePins() { const c = camC(); if (!c) return; const e = c.entity, q = e.getPosition(), f = e.forward;
+  const sig = [q.x, q.y, q.z, f.x, f.y, f.z, c.fov, innerWidth, innerHeight, goal && goal.id, arrived && arrived.id, sel, pinEl.size, pinVer].join();
+  if (sig === pinSig && !admin) return; pinSig = sig; const todo = [];
+  pinEl.forEach((b, id) => { const p = byId(id); const s = p && project(p.pos[0], p.pos[1], p.pos[2]);
+    const isGoal = !!(goal && goal.id === id); b.classList.toggle('goal', isGoal || !!(arrived && arrived.id === id)); b.classList.toggle('sel', sel === id);
+    if (!s || (s[2] > 30 && !isGoal)) { pinPut(b, 'translate(-9999px,0)'); return; }
+    const far = s[2] > 9 && !isGoal && sel !== id; b.classList.toggle('far', far); todo.push([b, s, far, isGoal]); });
+  todo.forEach((t) => { t[4] = pinBox(t[0], t[2]); });                     // every size first (a layout only for a pin not measured yet), then every move
+  todo.forEach(([b, s, far, isGoal, box]) => pinPut(b, `translate(${Math.round(s[0] - box[0] / 2)}px,${Math.round(s[1] - box[1])}px)`, isGoal ? 1 : +Math.max(0.45, Math.min(1, 1.25 - s[2] / 20)).toFixed(2))); }
 
 // ---- what can be done at a place, or where it leads (poi.link, core.safeLink; 10 Dec) ----
 // One bar with one button, shown on arrival; the same button sits in the route bar, so nobody has to walk first. A link to
@@ -316,8 +329,10 @@ q.addEventListener('input', () => { if (!q.value.trim() && ring) setRing(null); 
 function discPath(x, z, r, n) { const y = (navJ && navJ.floor_base || 0) + 0.02; let d = '', pen = false;
   for (let k = 0; k <= n; k++) { const a = k / n * Math.PI * 2, t = project(x + r * Math.cos(a), y, z + r * Math.sin(a)); if (!t || t[2] > 40) { pen = false; continue; }
     d += (pen ? 'L' : 'M') + t[0].toFixed(1) + ' ' + t[1].toFixed(1); pen = true; } return d; }
-function drawFloorMarks() { const qr = pathEl.querySelector('.qr'), ob = pathEl.querySelector('.ob');
-  if (qr) qr.setAttribute('d', ring ? discPath(ring.x, ring.z, ring.r, 72) : ''); if (ob) ob.setAttribute('d', obstacles.map((b) => discPath(b.x, b.z, b.r, 32)).join('')); }
+function drawFloorMarks() { if (!ring && !obstacles.length && drawFloorMarks.clear) return;                    // nothing marked: nothing to do (was two lookups and two writes every frame)
+  const qr = pathEl.querySelector('.qr'), ob = pathEl.querySelector('.ob');
+  if (qr) qr.setAttribute('d', ring ? discPath(ring.x, ring.z, ring.r, 72) : ''); if (ob) ob.setAttribute('d', obstacles.map((b) => discPath(b.x, b.z, b.r, 32)).join(''));
+  drawFloorMarks.clear = !ring && !obstacles.length; }
 
 // ---- choosing a place: the route, then the camera turns to it (walk mode) and the distance is said ----
 function faceTo(pos) { const v = window.viewer, m = v && v.state.cameraMode, w = m === 'fly' ? droneCtl() : window.nammaWalk, c = camState(); if (!v || !w || !w._targetAngles || !c || (m !== 'walk' && m !== 'fly')) return;

@@ -1818,13 +1818,17 @@ def head(html, fmt, bud=4, levels=False, poster=None):
              'if(ld===null){ld=-1;g.on("frame:ready",function(c,y,r,n){ld=n;});}'          # pieces asked for and not yet shown
              'l=A.assets.list();for(i=0;i<l.length;i++){o=l[i].resource&&l[i].resource.octree;if(o&&o.assetLoader){o.assetLoader.maxConcurrentLoads=CONC;window.nammaConc=CONC;clearInterval(eng);}}'
              '}catch(e){}},50);setTimeout(function(){clearInterval(eng);},120000);'
-             'var sharp=function(d){if(!lodN)return;var s=document.createElement("div"),ts=Date.now(),pk=0,z=0,j,n0=lodN;s.id="nm-sharp";s.setAttribute("role","status");'
+             'var sharp=function(d){if(!lodN)return;var s=document.createElement("div"),ts=Date.now(),pk=0,z=0,hi=0,j,n0=lodN;s.id="nm-sharp";s.setAttribute("role","status");'
              's.innerHTML="<i></i><span>Loading full detail</span><b>0%</b>";d.appendChild(s);s.style.display="flex";window.nammaSharp={done:null,pct:0};'
              'var fin=function(){clearInterval(j);s.lastChild.textContent="100%";s.firstChild.style.setProperty("--p",100);window.nammaSharp.pct=100;'
              'window.nammaSharp.done=Date.now()-t0;setTimeout(function(){s.classList.add("ok");},500);setTimeout(function(){s.remove();},1100);};'
              'j=setInterval(function(){if(ld===null||ld<0){if(Date.now()-lodT>2500&&Date.now()-ts>4000)fin();return;}'   # no engine signal: the old rule
              'pk=Math.max(pk,ld);var p=pk?Math.round(100*(1-ld/pk)):0;if(F0)p=Math.max(p,Math.min(96,Math.round(100*(lodN-n0)/F0)));'
              'p=Math.max(window.nammaSharp.pct,Math.min(99,p));window.nammaSharp.pct=p;'
+             # 16 Dec: while the visitor moves, the viewer keeps asking for pieces for the new view, so "nothing left to load" never held
+             # for a second and the pill stayed in the middle of the screen (hall tour at phone size: 96-97 % from 20 s on, still there
+             # after 30 s). It now also leaves when it has stood at 95 % or more for 3 s, and at the latest 40 s after it appeared.
+             'if(p>=95&&!hi)hi=Date.now();if((hi&&Date.now()-hi>3000)||Date.now()-ts>40000){fin();return;}'
              's.lastChild.textContent=p+"%";s.firstChild.style.setProperty("--p",p);'
              'if(ld===0&&(pk>0||Date.now()-ts>3000)){if(++z>=4)fin();}else z=0;},250);};var k9=0,'
              'mk=function(d){L=document.createElement("div");L.id="nm-load";L.setAttribute("role","status");d.appendChild(L);'

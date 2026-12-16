@@ -47,7 +47,7 @@
       if (!AV.hooked) { AV.hooked = true; a.on('update', tick); a.on('frameend', sampleRoom); }   // after the viewer's own update: it has just placed the camera
       console.info('third-person ready', { clips: Object.keys(AV.clips).join(','), channels: (AV.clips.walk || { ch: [] }).ch.length }); });
   }
-  function setHeight(h) { AV.ht = Math.max(1.3, Math.min(2.1, h)); try { localStorage.setItem('nammaAvH', AV.ht.toFixed(2)); } catch (x) {}
+  function setHeight(h) { AV.ht = Math.max(0.6, Math.min(2.1, h)); try { localStorage.setItem('nammaAvH', AV.ht.toFixed(2)); } catch (x) {}
     if (!AV.inner) return; const s = AV.ht / AV.base[1]; AV.inner.setLocalScale(s, s, s); AV.inner.setLocalPosition(0, -AV.base[0] * s, 0); }
 
   // pose of clip c at time t into out[i] (4 numbers per channel)
@@ -135,22 +135,41 @@
     [w._position, w._prevPosition].forEach((v) => { if (v && 'x' in v) { v.x += dx * step; v.z += dz * step; } });
     AV.camD = 0.3; }
 
-  // the room's light: every 12th frame, the rendered picture (24 x 24) without the person's box, averaged
-  let nF = 0; const cv2 = document.createElement('canvas'); cv2.width = cv2.height = 24; let cx2 = null, noTint = false;
+  // the room's light: the rendered picture (24 x 24) without the person's box, averaged.
+  // 16 Dec (owner: "its lagging on phone even in fast"): this ran every 12th frame and read the 3D picture back from the graphics
+  // card on the page's own thread, which waits for the card to finish the frame: 13-17 ms each time on a laptop (measured on the
+  // hall tour, phone size), a hitch five times a second, longer on a phone. Now: at most every 1.5 s (3 s on a touch screen), only
+  // after the view moved, and the picture is handed to a background worker, which does the reading (the old way where a browser
+  // has no such worker, at the new slower pace).
+  const GAP = navigator.maxTouchPoints > 0 ? 3000 : 1500, cv2 = document.createElement('canvas'); cv2.width = cv2.height = 24;
+  let tS = 0, lastS = null, busy = false, cx2 = null, noTint = false, wk = null, wkBad = false;
+  function tintFrom(d, bx) { let r = 0, g = 0, b = 0, n = 0;
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) { if (x >= bx[0] && x <= bx[1] && y >= bx[2] && y <= bx[3]) continue; const i = (y * 24 + x) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+    if (n < 20) return; r /= n * 255; g /= n * 255; b /= n * 255;
+    const L = 0.2126 * r + 0.7152 * g + 0.0722 * b || 1e-3, lvl = Math.max(0.55, Math.min(1.15, L / 0.55)), mix = (c) => Math.max(0.82, Math.min(1.2, 1 + (c / L - 1) * 0.45));
+    const t = [lvl * mix(r), lvl * mix(g), lvl * mix(b)]; AV.tint = AV.tint.map((v, i) => v + (t[i] - v) * 0.6); applyTint(); const a = app(); if (a) a.renderNextFrame = true; }
+  function worker() { if (wk || wkBad) return wk;
+    try { if (!window.OffscreenCanvas || !window.createImageBitmap || !window.Worker) throw new Error('no worker canvas');
+      const src = 'var c=new OffscreenCanvas(24,24),x=c.getContext("2d",{willReadFrequently:true});onmessage=function(e){try{x.drawImage(e.data.bm,0,0,24,24);e.data.bm.close();'
+        + 'postMessage({d:x.getImageData(0,0,24,24).data,bx:e.data.bx});}catch(err){postMessage({err:String(err&&err.message||err)});}};';
+      wk = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      wk.onmessage = (e) => { busy = false; if (e.data.err) { wkBad = true; try { wk.terminate(); } catch (x) {} wk = null; return; } tintFrom(e.data.d, e.data.bx); };
+      wk.onerror = () => { busy = false; wkBad = true; wk = null; };
+    } catch (e) { wkBad = true; wk = null; } return wk; }
   function sampleRoom() {
-    if (noTint || !AV.on || !AV.ent || !AV.ent.enabled || (++nF % 12)) return;
+    if (noTint || busy || !AV.on || !AV.ent || !AV.ent.enabled) return; const now = performance.now(); if (now - tS < GAP) return;
     const a = app(), gc = a && a.graphicsDevice && a.graphicsDevice.canvas, cam = a && a.root.findComponents('camera')[0]; if (!gc || !cam) return;
+    const q = cam.entity.getPosition(), f = cam.entity.forward, k = [q.x, q.y, q.z, f.x, f.y, f.z];
+    if (lastS && Math.hypot(k[0] - lastS[0], k[1] - lastS[1], k[2] - lastS[2]) < 0.4 && k[3] * lastS[3] + k[4] * lastS[4] + k[5] * lastS[5] > 0.94) return;   // the view is as it was: so is its light
+    tS = now; lastS = k;
     try {
-      cx2 = cx2 || cv2.getContext('2d', { willReadFrequently: true }); cx2.drawImage(gc, 0, 0, 24, 24); const d = cx2.getImageData(0, 0, 24, 24).data;
       const pp = AV.ent.getPosition(), V = pp.constructor, s1 = new V(), s2 = new V();
       cam.worldToScreen(new V(pp.x, pp.y, pp.z), s1); cam.worldToScreen(new V(pp.x, pp.y + AV.ht, pp.z), s2);
-      const k = 24 / (gc.clientWidth || gc.width), hy = Math.abs(s1.y - s2.y) * k, x0 = Math.min(s1.x, s2.x) * k - hy * 0.3, x1 = Math.max(s1.x, s2.x) * k + hy * 0.3,
-        y0 = Math.min(s1.y, s2.y) * k, y1 = Math.max(s1.y, s2.y) * k;
-      let r = 0, g = 0, b = 0, n = 0;
-      for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) { if (x >= x0 && x <= x1 && y >= y0 && y <= y1) continue; const i = (y * 24 + x) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
-      if (n < 20) return; r /= n * 255; g /= n * 255; b /= n * 255;
-      const L = 0.2126 * r + 0.7152 * g + 0.0722 * b || 1e-3, lvl = Math.max(0.55, Math.min(1.15, L / 0.55)), mix = (c) => Math.max(0.82, Math.min(1.2, 1 + (c / L - 1) * 0.45));
-      const t = [lvl * mix(r), lvl * mix(g), lvl * mix(b)]; AV.tint = AV.tint.map((v, i) => v + (t[i] - v) * 0.35); applyTint();
+      const kk = 24 / (gc.clientWidth || gc.width), hy = Math.abs(s1.y - s2.y) * kk,
+        bx = [Math.min(s1.x, s2.x) * kk - hy * 0.3, Math.max(s1.x, s2.x) * kk + hy * 0.3, Math.min(s1.y, s2.y) * kk, Math.max(s1.y, s2.y) * kk];
+      const w = worker();
+      if (w) { busy = true; createImageBitmap(gc).then((bm) => { try { w.postMessage({ bm, bx }, [bm]); } catch (e) { busy = false; wkBad = true; } }, () => { busy = false; wkBad = true; }); return; }
+      cx2 = cx2 || cv2.getContext('2d', { willReadFrequently: true }); cx2.drawImage(gc, 0, 0, 24, 24); tintFrom(cx2.getImageData(0, 0, 24, 24).data, bx);
     } catch (e) { noTint = true; console.warn('third-person: room colour not readable here', e && e.message); }
   }
   function applyTint() { (AV.mats || []).forEach((m) => { if (m.emissive && m.emissive.set) { m.emissive.set(AV.tint[0], AV.tint[1], AV.tint[2]); m.update(); } }); }
@@ -190,7 +209,7 @@
       + '<input id="' + id + '" type="range" min="' + mn + '" max="' + mx + '" step="' + st + '" style="width:100%;accent-color:#e8a96b"></div>';
     g.innerHTML = '<div class="sse-settingsRow"><div style="cursor:default">Third-person view</div><div id="nm-avv" style="cursor:default;font-size:12px"></div></div>'
       + '<div class="sse-settingsRow nm-qrow"><button data-v="0" title="Your own eyes">Off</button><button data-v="1" title="See yourself as a person in the room; drag to look around them, wheel to zoom">On</button></div>'
-      + slider('nm-avh', 'Person height', 1.4, 2.0, 0.01) + slider('nm-avd', 'Camera distance', 1.2, 6, 0.1);
+      + slider('nm-avh', 'Person height', 0.6, 2.0, 0.01) + slider('nm-avd', 'Camera distance', 1.2, 6, 0.1);
     const q = document.getElementById('nm-qgrp'); q && q.nextSibling ? sp.insertBefore(g, q.nextSibling) : sp.appendChild(g);
     g.querySelectorAll('button').forEach((x) => { x.onclick = (ev) => { ev.stopPropagation(); AV.set(x.dataset.v === '1'); }; });
     const h = g.querySelector('#nm-avh'), d = g.querySelector('#nm-avd');
