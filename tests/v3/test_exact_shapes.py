@@ -47,3 +47,18 @@ def test_walk_test_passes_and_pins_have_a_place_to_stand(tour):
 
 def test_a_run_without_shapes_is_left_alone(tmp_path):
     assert exact_shapes.apply(str(tmp_path), 'no-such-run') == [] and not os.listdir(tmp_path)
+
+
+def test_both_stairs_lead_to_their_doors(tour):
+    t, w = tour; n = navgrid.decode(json.load(open(f'{t}/nav.json'))); start = navgrid.cell_of(n, 4.0, 0.0)
+    for x, z in ((4.4, 4.5), (-2.1, 4.5)):
+        c = navgrid.cell_of(n, x, z); assert navgrid.reachable(n, start, c) and abs(n['floor'][c[1], c[0]] - 0.89) < 0.06
+    assert {p['id'] for p in json.load(open(f'{t}/pois_ai.json'))['pois']} >= {'hall-stairs-door-1', 'hall-stairs-door-2'}
+
+
+def test_there_is_a_ceiling_over_every_walkable_cell(tour):
+    import trimesh
+    t, w = tour; n = navgrid.decode(json.load(open(f'{t}/nav.json'))); iz, ix = np.nonzero(n['grid'])
+    occ, o, cell = collide.occupancy(np.asarray(trimesh.load(f'{t}/collision.glb', force='mesh').triangles, float), np.array(BOX[:3]), np.array(BOX[3:]))
+    x, z = n['x0'] + (ix + .5) * n['cell'], n['z0'] + (iz + .5) * n['cell']; a, b = int((2.2 - o[1]) / cell), int((3.6 - o[1]) / cell)
+    assert occ[((z - o[2]) / cell).astype(int), ((x - o[0]) / cell).astype(int), a:b].any(1).all()

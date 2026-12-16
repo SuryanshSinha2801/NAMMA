@@ -300,6 +300,10 @@ def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None, bou
             if len(mesh.faces): parts.append(mesh)
         mesh = None
         made = [shape(o['poly'], o['cells'], float(o.get('base', 0.0))) if o.get('cells') else prism(o['poly'], float(o['top']), float(o.get('base', 0.0))) for o in objects if len(o.get('poly', [])) >= 3]
+        # measured shapes (v3/exact_shapes.py): the treads of the stairs, and the ceiling (beams, panels, low parts), so that nobody
+        # jumps or flies out through the top
+        extra = [prism(o['poly'], float(o['top']), float(o.get('base', 0.0))) for k_ in ('steps', 'ceiling') for o in (walls or {}).get(k_) or []]
+        parts += extra; rep.update(steps=len((walls or {}).get('steps') or []), ceiling=len((walls or {}).get('ceiling') or []))
         parts += made; rep.update(objects=len(made), object_faces=int(sum(len(m_.faces) for m_ in made)))
         g_ = ground(floor) if floor else None                                             # a place not on one level: its floor to walk on
         if g_ is not None: parts.append(g_); rep.update(ground_faces=int(len(g_.faces)), ground_top=round(float(np.max(floor['h'])), 2))
