@@ -1,0 +1,28 @@
+{
+ "n": 1,
+ "backend": "kaggle",
+ "source": "prep",
+ "prep": "venue-joint-h2",
+ "kernel": "namma-venue-joint-train",
+ "only_if_idle": true,
+ "places": "off",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "LONG": "1440",
+  "OBJECTS": "0",
+  "FAST_SPV": "77",
+  "VARIANTS": "[[\"full\", 28000, 4000000, \"fbg+res0.5_0.6+dense\"]]",
+  "MESH_CAMS": "40",
+  "MESH_VOXELS": "256",
+  "DROP_NO_POINTS": "1",
+  "REFINE_STEPS": "26",
+  "PLY_PARTS": "3"
+ },
+ "scene": "VENUE, BOTH videos in one model (17 Dec 02:30), on free Kaggle: prep 'venue-joint-h2' (2,196 frames, 250,058 points at 1.05 px, 0 jumps; placement 2 of the join, the one whose joint solve stayed whole and kept more matches between the videos). The fast test's recipe with the clean-up every 26 real steps, 77 steps per view as far as a T4 session holds, up to 4 M splats; the model also written at 1/3 and 2/3.",
+ "how": "Judge by the tour itself: the six spots against their filmed pictures, then held-out PSNR / LPIPS against the first venue model (16.1 dB)."
+}

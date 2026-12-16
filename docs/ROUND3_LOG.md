@@ -3395,3 +3395,26 @@ Tour (preview, one stretch only): https://anasrazy1-namma-tour-3.static.hf.space
   earlier recipe). Blind until it ends (about 5-6 h).
 - Money: wallet about Rs 232 (not read back after the machine was destroyed). No machine is running.
 
+### 17 Dec, 02:25 IST: the join is decided: placement 2; both videos in one sound camera solve (prep `venue-joint-h2`)
+
+Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored localizations, about 80 min each):
+
+| | placement 1 (62 located frames agreed) | placement 2 (47 agreed) |
+|---|---|---|
+| frames placed | 2,196 | 2,196 |
+| jumps in the walks | **2** | **0** |
+| largest step | **41.6 units** (median 0.245) | 1.90 units (7.7 x the median) |
+| moved from the rough poses, steps (median / max) | 0.79 / **171** | 0.48 / 2.34 |
+| between the videos at 4 px: pairs keeping 15+ / 50+ matches | 4,014 / 2,158 of 14,019 | **4,418 / 2,590** of 13,549 |
+| matches kept between the videos at 4 px | 341,688 of 1.78 M (19 %) | **461,737** of 1.66 M (28 %) |
+| points, error | (stored) 1.049 px | 250,058 at 1.054 px |
+
+- Placement 1, though more located frames voted for it, tore under the joint solve (frames thrown 41 units away) and lost more of
+  its between-video matches as the limit tightened (866k at 40 px -> 342k at 4 px; placement 2: 788k -> 462k). **Placement 2 is
+  taken.** The majority of single-frame localizations was the look-alike one: a count of located frames alone would have chosen wrong.
+- Not checked yet: the joined model itself (a tour): doubled walls or seats would show there.
+- Started, all free: joint training on the third account (`KAGGLE_VENUE_JOINT_TRAIN.json`, prep `venue-joint-h2`), and a quick
+  whole-walk model of video 1 on the fourth (run 49902374166, `KAGGLE_VENUE_QUICK.json`: 16,000 steps, 2 M splats, clean-up every
+  26 steps), which is also the first sign whether the training holds with all frames (about 04:00).
+- The queued paid job is still waiting for a machine (no machine launched; wallet Rs 232.56 at 01:20).
+
