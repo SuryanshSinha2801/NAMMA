@@ -2709,3 +2709,30 @@ A coarser try (10 cm voxels, no cluster filter, 20 min limit) is running: 497222
   wallet has Rs 883. Without a top-up the 4K machine is stopped by AIC at about 15:50, two hours before its training ends.
 - A background watch in this session wakes me when either watcher job ends or a sweep reports a destroy, a missing machine or a
   low wallet.
+
+### 16 Dec, 10:45 to 11:15 IST (forked session): the "filmed walk" was 120 keyframes joined by straight lines; hall walk test 27 -> 6
+- **The collision tool cannot run on the free runners.** Second `carve-try` (49722226176: 10 cm voxels, no cluster filter) hit its
+  1,200 s limit in the same voxel step on llvmpipe. `TOUR_COLLISION=carve` stays in the code for a machine with a real GPU; untested.
+- **Cause of most blocked points, found by reading the list.** `navgrid.camera_path` returned the 120 keyframes of the tour's
+  fly-through (every 12th camera of 1,499). On the hall's walk they are 2.3 m apart, and `collide.dense` joins them with straight
+  lines: 17 of the 27 blocked points lay evenly spaced (0.39 m) on two such lines through the counter and columns. Effects:
+  the walk test reported places nobody walked; `collide.tunnel` cut its body-sized tunnel through real things along those lines;
+  `walls_cells`' "inside" flood and `wall_shapes`' "walked" rule used them too. (The switch room: 48 m, keyframes 0.4 m apart: no harm.)
+- **Fix.** `make_tour.walk_track`: every filmed camera position, x and z as filmed, the height set to 1.35 m above the floor the
+  person stood on (median of the camera heights over 31 frames, never below 0, exactly 0 within 12 cm), stored as `walk` in the
+  tour's private plan.json by `plan()`, and by `respot()` for tours built before today (after it has proved the cameras are this
+  tour's). `navgrid.camera_path` returns it when present, the keyframes otherwise. Tests: 199 passed (one new).
+- **Hall, published as tour_v5, folder `20261215-1911-c45fe4b9dc7998262786`** (tour-publish 49725763582):
+  | | first copy | tour_v4 (walls, keyframe walk) | tour_v5 (walls, real walk) |
+  |---|---|---|---|
+  | walk length tested | 273.9 m | 273.9 m | 355.9 m |
+  | blocked / tight | 27 / 8 | 27 / 8 | **6 / 3** |
+  | outline | rectangle, 4 open sides | rectangle, 4 open | fitted ("cells"): 10 corners, 10 wall lines, 6 open sides |
+  | walls of free shape | none | 13 (97.6 m) | 11 (89.4 m) |
+  | collision: wall boxed / already in the mesh | 0 / 0 m | 15.2 / 42.8 m | 23.1 / 61.8 m |
+  | faces cut for the walk tunnel | 1,937 | 1,937 | 1,377 |
+  The outline fit itself works on the hall now: it also depended on the walk. All 9 remaining spots lie along the back edge of the
+  curved counter, where the walk passes close behind it (seen on collision_map.jpg): narrow in reality or the counter's mesh a
+  little fat; not looked into further. Looked at in the browser: 2D plan with straight outline walls and the filled shapes, 3D plan
+  with standing walls, Fast and the assistant present. Not walked by hand; no phone.
+- The earlier copies stay; `…4c26ef91…` (tour_v4) is superseded by this one.
