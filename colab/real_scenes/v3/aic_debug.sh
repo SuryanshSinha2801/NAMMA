@@ -24,3 +24,5 @@ h, e = np.histogram(d / ext.max(), bins=[0, 1e-4, 1e-3, 3e-3, 0.01, 0.03, 0.1, 0
 ms = sorted(glob.glob('/kaggle/temp/v3/reso/sfm/models/*/images.bin')); print('models:', len(ms), 'sizes of images.bin (KB):', sorted([os.path.getsize(m) // 1024 for m in ms], reverse=True)[:15])
 PY
 fi
+echo "== DPVO"; D=/kaggle/temp/v3/dpvo/DPVO; if [ -d $D ]; then ls $D/thirdparty 2>/dev/null | tr '\n' ' '; grep -c "" $D/build.log 2>/dev/null; grep -n -i -E "fatal error|error: command|finished with status|Successfully installed" $D/build.log 2>/dev/null | cut -c1-160 | tail -5; ls -la $D/dpvo.pth 2>/dev/null | cut -c1-80; ls /kaggle/temp/v3/dpvo/fr 2>/dev/null | wc -l; ls -la /kaggle/temp/v3/dpvo_out/*/ 2>/dev/null | cut -c1-120 | head -8; else echo "not yet"; fi
+grep -E "DPVO|frames:|tracked|poses|PRIOR|frames [0-9]+ \||round [0-9]|ROUND|SFM " /root/w/out/run.log 2>/dev/null | cut -c1-260 | tail -14
