@@ -2990,3 +2990,32 @@ Owner: "the modell trained is extremely badddddd....".
   to the browser (refused only as "not signed in"). Live: `site` run 49774800859, `keep_gallery=true`, 15 tours as before.
 - **Not tested:** a full upload with a signed-in account (sending the video parts to storage, starting the Kaggle notebook, the tour it builds). The
   notebook fetches its code from `claude/fast-train` (27 Nov), not from this branch.
+
+### 16 Dec, 16:00-16:20 IST: 4K stopped, its machine kept; a camera solve without look-alike matching started
+Owner: "solve this problem rn and stop 4k save it as checkpoint though"; then: "there were two videos i took the second video for
+more details maybe that is causing the problem".
+- **No 4K checkpoint could be saved.** The trainer was started with `--save-steps 30000` (the end of the schedule), so
+  `/kaggle/temp/v3/full/ckpts` was empty after 5 h; the model existed only in the card's memory and would have been written at
+  about 17:45. `aic-save.yml` (new) found only the dry run's `bench_fit/ckpt_699_rank0.pt` (0.94 GB, 700 steps), which is stored
+  in the private dataset under `checkpoints/venue-4k-20261216/` with the same bytes as on the machine. It is not the 4K model.
+  The 4K training was on the wrong camera positions and our trainer cannot continue a training, so nothing usable is lost.
+- 4K watcher (rent run 49726846134) force-cancelled at 16:06; the cancel did not destroy the machine (python in a `run:` step is
+  killed, its `finally` does not run). `aic-free.yml` (new, run 49776696352): 2 hand-over notes removed, our processes killed,
+  job folders cleared, card memory 2 MiB, 185 GB free. Its own count said "2 processes left" (it counted its own command;
+  corrected). Machine `namma-long-venue4k` (RTX PRO 5000, 32 cores, Rs 142/h) kept for the new solve.
+- **The second video is not the cause.** Jumps over 2.5 units: 66 in the first 1,726 frames, 13 in the last 454; 4 to 13 in
+  every 200 frames from start to end.
+- **New solve: `final/sfm_seq.py`.** Walk-order matching only (each frame with its next 12); breaks in the walk found where no
+  pair across a point has matches (another video), the longest piece solved; a coarse solve of every 2nd frame gives rough
+  positions; loop pairs only between frames more than 12 apart in time that the coarse solve puts within 6 typical steps and
+  that look the same way (within 60 deg), 12 nearest each; full solve; the walk checked for jumps (a step over 8 x the median).
+  `run.py` `RESOLVE=1`: an earlier prep's frames, cameras again with this solver; nothing is trained when the walk still has
+  more than 6 jumps or under 80 % of the frames are placed. `sfm_hloc.py`'s own header already warned of this ("in a repetitive
+  corridor retrieval ... pulls whole stretches into the wrong place"); the venue jobs used its look-alike matching anyway.
+- Two steps on the same machine: `RENT_VENUE_SEQ_PREP.json` (solve, stored as prep `venue-seq`; rent run 49776954900, on the
+  machine from 16:12) then `RENT_VENUE_SEQ_1440.json` (run 7 recipe at 1,440 px, starts by itself when the solve passes).
+- Tonight's model uses the longest piece of the walk only (one video). Joining the other needs matching between look-alike
+  places again; not attempted.
+- `sfm-seq-smoke.yml` (free, 80 real venue frames on a CPU runner): first run failed on the runner's Python 3.14 (worker
+  processes start the script twice without a main guard; the machines use 3.10); rerun on 3.10 (49777931338).
+
