@@ -408,7 +408,11 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
                                        capture_output=True, text=True).stdout.strip().replace('\n', ' | '))
             fetch, _ = links()                                                                     # fresh links: they last about an hour
             open(f'{Wd}/code/run.py', 'w').write(prelude(open(f'{V}/run.py').read(), env, fetch))
-            t = time.time(); r = subprocess.run(f'tar cf - -C {Wd} . | {sshs} "rm -rf /root/w /kaggle/working /kaggle/temp/v3 /kaggle/temp/input /kaggle/temp/run.py; mkdir -p /root/w && tar xf - -C /root/w"', shell=True)   # (a machine used before: nothing of the earlier job may remain)
+            t = time.time()
+            for _c in range(5):                                                                    # 16 Dec 21:15: on a machine minutes old the copy stalled once and the whole step was given up
+                r = subprocess.run(f'tar cf - -C {Wd} . | {sshs} "rm -rf /root/w /kaggle/working /kaggle/temp/v3 /kaggle/temp/input /kaggle/temp/run.py; mkdir -p /root/w && tar xf - -C /root/w"', shell=True)   # (a machine used before: nothing of the earlier job may remain)
+                if r.returncode == 0: break
+                say(f'copy to the machine did not go through (try {_c + 1} of 5): trying again'); time.sleep(20)
             assert r.returncode == 0, 'copy to the machine failed'; say(f'code and settings copied in {(time.time() - t) / 60:.1f} min; job settings', env)
             os.remove(f'{Wd}/code/run.py')                                                         # it holds the links
             subprocess.run(ssh + ['nohup bash /root/w/code/kagglebox.sh > /dev/null 2>&1 &'], check=True); say('job started on the machine')
