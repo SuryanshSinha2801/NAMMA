@@ -2599,3 +2599,46 @@ handled by trying both and reading the mesh's box. Dry run on the hall started 0
 **5. Published for a look:** a new copy of the hall rebuild with the current page code only (`PUBLISH.json`: run 20261215-1911,
 `tour_v2`, head, `TOUR_START=fast`; tour-publish 49716070098). The workflow's push trigger still names the old branch, so it was
 started by hand.
+
+## 16 Dec, 10:15-10:40 IST: both venue machines lost at the provider; mirrors and glass made safe to mark
+
+**Owner:** "check rented gpus and lets work on mirror problem"; then pasted AIC's list of free machines: "i hope our checkpoints
+were maintained when gpus died?"
+
+**Both AIC machines went down at 08:49 IST, the same minute** (rent 49700779545, 1,440 px, 51 min into training, GPU 94 %;
+rent 49701086785, 4K, 40 min in, GPU 97 %, memory 13.8 GB and rising). ssh to AIC's own proxy answered "Connection refused"
+from then on; AIC's API showed both as `starting` for 95 min and charged storage only (wallet 1,344.79 -> 1,100.39 = one full
+hour of the first machine + three storage hours: 138.27 + 37.08 + 31.97 + 37.08). Cause not known; both were in Czechia, on
+different hosts, so it looks like the provider's side. Kaggle's free venue training lost only its GitHub runner (09:01) and is
+being collected (big 49711664560).
+- **My fault:** the watcher printed "could not reach the machine" once a minute and went on, so nothing told me for 85 min; the
+  owner's status request found it. Now 10 unreachable minutes in a row end the step (`lost_min`), mark it for retry ("the
+  machine was lost") and destroy the machine whatever the settings say (`rent_gpu.py`). A stuck old machine no longer hides a
+  new one of the same name (the running one is taken).
+- **Also my fault:** that ssh error line carried the machine's address and port into a public job log (masked only for by-hand
+  machines). Both machines are destroyed, so those addresses are dead. Machines found by name are masked now.
+- New read-only `aic-state.yml` (status, times, wallet; no address, key or password) and `aic-destroy.yml` (a named `namma-`
+  machine that is NOT running, plus its hand-over notes). Both dead machines destroyed (runs 49721919816, 49721923600): AIC
+  spending Rs 0/h, wallet Rs 1,100.39.
+- The two venue steps are unchained (each has its own machine): `RENT_VENUE_4K_AIC.json` removed (its `yield_to` could have
+  destroyed a new machine), `RENT_VENUE_1440_AIC.json` without `then`, machine destroyed at its end.
+- **Lost:** 40-51 min of training on each machine (checkpoints were on their disks; gsplat cannot continue a training from a
+  checkpoint anyway). **Safe:** prep `venue-full` (frames, cameras, 4K frames).
+- **Queued again:** rent 49722130543 (1,440 px, waits for `namma-long-venue`) and 49722134322 (4K, `namma-long-venue4k`); each
+  retries every 10 min until a running machine of that name exists. Owner told to launch RTX 4090 24 GB (British Columbia,
+  Rs 63.73/h) for 1,440 px (it used 7.6 GB) and RTX 6000 Ada 48 GB (California, Rs 97.07/h) for 4K. 10:36: none launched yet.
+
+**Mirrors and glass (owner un-parked it).** What the proof run of 15 Dec already says: the plain model scores 30.6 dB inside the
+mirror on held-out photos; swapping in the mirrored real room gave 15.7 dB. Reason (mine, not measured separately): a mirror
+shows the sides of things that face it, and the camera only ever saw those through the mirror, so that picture exists only in
+the "fake room" behind the glass. So the picture is best left alone, and the real fault is that people can walk into it.
+- `make_tour.build`: the swap is OFF unless `TOUR_MIRROR_BAKE=1`. A marked mirror, window or glass wall becomes solid in the
+  collision and nothing else changes. (Before this, saving a mark and republishing would have cut up to a quarter of a model.)
+- `mirror.seen_by` replaces the 70-degree cone in the collision cut: a mesh face goes only if a filmed camera position looks at
+  it through the glass outline, and never within 3 m of a camera position on its own side (next room, free-standing mirror).
+  Test: `test_a_marked_mirror_cuts_only_what_the_filmed_cameras_saw_through_the_glass`. tests/v3 collide + mirror: 19 pass.
+- Admin wording: section "Mirrors and glass"; says the next rebuild makes it solid and the picture is not changed.
+- **Not proven on a real tour:** no copy has a saved mark, and none of our tours has a mirror I know of. In the hall copy the
+  marking tool takes its points from the collision mesh, so glass with no solid frame (the open railing) cannot be outlined by
+  clicking yet. The hall's collision is being rebuilt on the new walls by the other session, so no hall copy was published here.
+- Not built: a true live reflection in the viewer (second camera, PlayCanvas). Possible, an experiment, no demo scene needs it.
