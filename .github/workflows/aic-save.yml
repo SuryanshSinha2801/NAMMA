@@ -38,7 +38,9 @@ jobs:
                  '-o', 'ServerAliveInterval=20', f"root@{m['ssh_host']}"]
           def sh(cmd, **kw): return subprocess.run(ssh + [cmd], capture_output=True, text=True, timeout=kw.get('timeout', 120))
           # the newest checkpoint that is not being written right now (untouched for 30 s)
-          o = sh('now=$(date +%s); for f in $(find /kaggle/temp /kaggle/working /root/w -name "ckpt_*_rank0.pt" 2>/dev/null); do echo "$(stat -c "%Y %s" $f) $f"; done | sort -n | awk -v n=$now \'n-$1>30\' | tail -5')
+          o = sh('now=$(date +%s); for f in $(find / -xdev \\( -path /proc -o -path /sys \\) -prune -o -name "ckpt_*_rank0.pt" -print 2>/dev/null | grep -v /bench_fit/ | grep -v /dryrun); do echo "$(stat -c "%Y %s" $f) $f"; done | sort -n | awk -v n=$now \'n-$1>30\' | tail -5')
+          tr = sh('ps -eo args | grep "[s]imple_trainer" | head -2 | tr " " "\\n" | grep -A1 -E "^--(result-dir|save-steps|max-steps)$" | tr "\\n" " "; echo; for d in $(ps -eo args | grep "[s]imple_trainer" | head -1 | tr " " "\\n" | grep -A1 "^--result-dir$" | tail -1); do ls -la $d $d/ckpts 2>&1 | tail -12; done').stdout
+          print('the trainer on the machine:', re.sub(r'https?://\S+', '<link>', tr)[:1500], flush=True)
           rows = [r.split() for r in o.stdout.strip().splitlines() if len(r.split()) == 3]; assert rows, 'no finished checkpoint on the machine: ' + (o.stderr or o.stdout)[-300:]
           for r in rows: print('checkpoint', os.path.basename(r[2]), 'in', os.path.basename(os.path.dirname(os.path.dirname(r[2]))), f'{int(r[1]) / 1e9:.2f} GB, written', int((time.time() - int(r[0])) / 60), 'min ago')
           mt, size, path = rows[-1]; size = int(size); step = int(path.split('_')[-2]); res = os.path.dirname(os.path.dirname(path))
