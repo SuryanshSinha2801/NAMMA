@@ -3163,3 +3163,23 @@ Owner: "use proven SOTA ... show me quick testings as well before running the fu
   `RENT_VENUE_DPVO_1440.json`. **Not tested yet:** DPVO over a whole 30-minute video (drift), the frame-number mapping, the
   solve with real DPVO poses. Video 2 is tracked but not solved or joined tonight.
 
+### 16 Dec, 19:52-21:00 IST: fast free test of the whole new chain: 25.8 dB where the old venue model had 16.1
+Owner: "for the fast test reduce image quality ... run on kaggle model should be ready under 1 hour".
+Free Kaggle (2 x T4), `fast.yml` run 49818609878, run name 20261216-1422, 48 min to the trained model, about 64 min to the tour.
+Tour (preview, one stretch only): https://anasrazy1-namma-tour-3.static.hf.space/20261216-1422-ae2b25591317a3c82207/index.html
+- DPVO on the first 15,000 frames of video 1 (every 6th: 2,500 poses, 9 frames a second on the T4, 4.7 min; with build and
+  reading the video 21.7 min): step median 0.019, 0 jumps, 35 still. Video 1 has 90,924 frames; 189 picked frames lie in the
+  stretch (00000-00881), so about 1,150 of the 2,196 picked frames are video 1's and about 1,050 video 2's.
+- `sfm_prior.py` on those 189 frames: 4,400 walk-order pairs, 460 loop pairs; rounds 40/16/6/4 px gave 15,607 / 19,031 / 19,303 /
+  19,064 points at 4.79 / 2.39 / 1.15 / 1.10 px; all 189 frames, **0 jumps, 0 still steps**; the poses moved 0.35 of a step
+  (median) and turned 0.38 deg from DPVO's. Features 0.2 min, matching 3.4 min, rounds 1.7 min.
+- Training `fbg+res0.5_0.6+dense`, 8,000 steps, 1,000,000 splats, 10.4 min: held-out (24 views) **PSNR 25.82 plain, 26.67
+  colour-matched**, SSIM 0.826, LPIPS 0.309; colour spread between views 0.038. The model on the look-alike solve: 16.12 / 20.26
+  after 146,916 steps and 4 M splats, colour spread 0.162. Faint splats removed: 22 % (was 77 %).
+- Looked at in the Browser pane (desktop): spots 1-3 show the stage, speakers and curtain, the seat rows, the door with the exit
+  sign and the fire extinguisher, and the corner with the backpack, which the old model showed as an unreadable blur. The wall
+  right beside the camera is streaky (short training, close up). The map from above shows the seat rows.
+- The same code path is queued for the paid machine: rent run 49831656966 (`RENT_VENUE_DPVO_PREP.json`, waits for a machine
+  named `namma-long-venue`): DPVO on both whole videos, solve of video 1's frames, then the 1,440 px run-7 training.
+  Open: DPVO's drift over a whole video; video 2's frames (solved from the stored rough poses afterwards) and joining the two.
+
