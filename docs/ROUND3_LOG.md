@@ -2931,3 +2931,27 @@ run name 20261216-0458; 288.7 min in all; the job's own cost figure Rs 249; mach
 - Sweep rule seen live at 14:23: "looked on the machine: {'job': True, 'done': None} / left alone: a job is running".
 The fork session (hall collision) was told the venue tour is out and that its walk test fails.
 
+## 16 Dec, 15:30-15:50 IST: new website live at anasrazy-namma.static.hf.space (Suryansh)
+
+**Asked:** make the website bold and professional for the final, with strong animations; then "deploy this".
+
+**Changed** (commit 8ba23bc on this branch)
+- New look: concrete grey, ink and orange; Plus Jakarta Sans served from the site itself. Every page, link and control is kept.
+- The first part of the start page is one shot moved by the scroll: the switch room appears along the real filmed walk, becomes solid, shows the
+  route on the plan, and the camera goes down to eye height, where the drawing turns into the tour's own pictures and walks to the door.
+  `site/js/room.js` + `site/js/story.js`, WebGL 2 without a library. Points: `scripts/room_points.py`, 185,804 for laptops (2.0 MB), 81,906 for
+  phones (0.9 MB), from the 16 Nov build's splat file, laid on the 11 Dec tour's outline (worst corner 2.5 cm off).
+- **Deploy option `--keep-gallery`** (input `keep_gallery` of the `site` workflow): changes the page, leaves the list of tours as it is on the site.
+  Found before the deploy: a rebuilt list would have shown two tours that are not listed today (runs 20261213-0442 and 20261127-1605) and changed
+  the link of run 20261126-1119. **A deploy without this option still does that**: mark such runs `"public": false` in `site/gallery.src.json` first.
+
+**Deployed:** `site` run 49772626488 from `round3/finale`, `keep_gallery=true`; 44 site tests passed there. The job also publishes the viewer Space
+again, as on every deploy.
+
+**Checked on the live site** (Chrome, 1440 and 375 px): the whole scroll shot, all pages, no sideways scroll, no console errors; the tour list has the
+same 15 entries; "Sign in" goes to Hugging Face's login page. Reduced motion and no WebGL were checked on the local copy before.
+
+**Not tested:** a real phone, Safari, Firefox; a finished sign-in, an upload or a job from the new pages.
+
+**To undo:** Actions > site > Run workflow on `claude/fast-train`: that branch holds the old site, file for file. It rebuilds the tour list (see above).
+To keep the list: revert 8ba23bc's `site/` files here and run the workflow on this branch with `keep_gallery`.
