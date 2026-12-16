@@ -314,6 +314,13 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             assert not busy, 'another job of ours is still running on this machine: wait for it, or start this one on another machine'
         elif PROV == 'aic' and R.get('adopt'):                                                   # 16 Dec: the key may list, stop and destroy GPU machines but not launch
             nm = str(R['adopt']); m = None                                                           # them. Someone launches one by hand with our public key and this name
+            if R.get('yield_to'):                                                                    # 16 Dec: the same step may be running on a second machine
+                L0 = aic_list(); o = next((x for x in L0 if str(x.get('display_name')) == str(R['yield_to']) and x.get('status') == 'running'), None)
+                if o:                                                                                # launched to train two models side by side: this
+                    mine = next((x for x in L0 if str(x.get('display_name')) == nm and x.get('status') == 'running'), None)   # machine has nothing left to do
+                    say(f'a machine named "{R["yield_to"]}" is running this step: this one is not needed any more')
+                    if mine: aic_destroy(mine['id'], say)
+                    LAST['yielded'] = True; return 'yielded'
             for k in range(max(1, int(R.get('adopt_wait_min', 20)) * 4)):
                 m = next((x for x in aic_list() if str(x.get('display_name')) == nm and x.get('status') not in ('destroyed', 'deleted', 'terminated')), None)
                 if m and m.get('status') == 'running' and m.get('ssh_host') and m.get('ssh_port'): break

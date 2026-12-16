@@ -19,7 +19,8 @@
   "adopt": "namma-long-venue",
   "adopt_wait_min": 20,
   "destroy_on_fail": true,
-  "destroy_after": true
+  "destroy_after": true,
+  "yield_to": "namma-long-venue4k"
  },
  "env": {
   "NAMMA_REF": "round3/finale",
