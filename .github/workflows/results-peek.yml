@@ -26,7 +26,13 @@ jobs:
           d = snapshot_download(repo, repo_type='dataset', allow_patterns=[f + '/*'], local_dir='peek')
           for p in sorted(glob.glob(f'peek/{f}/**/*', recursive=True)):
               if p.endswith(('.json', '.log', '.txt')):
-                  t = open(p, errors='replace').read(); print(f'==== {os.path.basename(p)} ({len(t)} chars)'); print(t[-6000:])
+                  t = open(p, errors='replace').read(); print(f'==== {os.path.basename(p)} ({len(t)} chars)')
+                  if p.endswith('train.log'):                              # the trainer's own story: splat counts and relocations, loss every so often, warnings
+                      import re
+                      ev = re.findall(r'Step \d+: (?:Relocated|Added)[^\n\r]*', t); print('events', len(ev)); print('\n'.join(ev[:14] + ['...'] + ev[-44:]))
+                      ls = re.findall(r'loss=([0-9.naife+-]+)\|[^\r\n]*?(\d+)/\d+ \[', t); print('loss by step:', [(int(b), a) for a, b in ls[::max(1, len(ls) // 40)]])
+                      print('other lines:', [l[:200] for l in re.split(r'[\r\n]+', t) if l and 'loss=' not in l and 'Step ' not in l][:60])
+                  print(t[-3000:] if p.endswith('train.log') else t[-6000:])
           def psnr(a, b): return 10 * np.log10(1 / max(((a - b) ** 2).mean(), 1e-10))
           for p in sorted(glob.glob(f'peek/{f}/**/*.jpg', recursive=True)):
               im = cv2.imread(p).astype(np.float32) / 255; w = im.shape[1] // 3
