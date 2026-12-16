@@ -32,6 +32,7 @@ z = np.load(PRI, allow_pickle=True); pn = {str(n): i for i, n in enumerate(z['na
 lo, hi = os.environ.get('SEQ_FIRST'), os.environ.get('SEQ_LAST')                           # a stretch of the walk only (frame names, inclusive)
 names = [n for n in sorted(p.name for p in frames.glob('*.jpg')) if n in pn and (not lo or n >= lo) and (not hi or n <= hi)]; N = len(names); assert N >= 10, f'the rough poses cover {N} of the frames'
 R0 = np.asarray(z['R'], float)[[pn[n] for n in names]]; C0 = np.asarray(z['C'], float)[[pn[n] for n in names]]; F0 = R0[:, :, 2]
+G0 = np.asarray(z['group'])[[pn[n] for n in names]].astype(int) if 'group' in z.files else np.zeros(N, int)   # 16 Dec: two videos laid onto each other (sfm_join.py): 0 / 1
 fc, mc = extract_features.confs['aliked-n16'], match_features.confs['aliked+lightglue']
 if os.environ.get('SFM_MP', '1') != '0': mc = dict(mc, model=dict(mc['model'], mp=True))
 
@@ -65,13 +66,23 @@ assert len(prm) == 4, 'the lens needs f,cx,cy,k'
 
 # 1. pairs from the rough poses, features, matches
 st = np.linalg.norm(np.diff(C0, axis=0), axis=1); s = float(np.mean(np.clip(st, 0, np.percentile(st, 95)))) or 1e-6
-seq = {(names[i], names[j]) for i in range(N) for j in range(i + 1, min(N, i + SEQ + 1))}; loops = set()
-D = np.linalg.norm(C0[:, None] - C0[None], axis=2); ok = (D < RAD * s) & (F0 @ F0.T > 0.5) & (np.abs(np.arange(N)[:, None] - np.arange(N)[None]) > SEQ)
-for i in range(N):
-    js = np.where(ok[i])[0]
-    for j in js[np.argsort(D[i, js])[:NEAR]]: loops.add(tuple(sorted((names[i], names[int(j)]))))
+
+
+def near_pairs(C, F, s_):
+    """Frames the poses put within RAD steps, looking the same way: for each frame its NEAR nearest of the same video that are more
+    than SEQ apart in time, and its NEAR nearest of the OTHER video (so the two videos are tied to each other everywhere they overlap)."""
+    D = np.linalg.norm(C[:, None] - C[None], axis=2); close = (D < RAD * s_) & (F @ F.T > 0.5); same = G0[:, None] == G0[None]
+    far = np.abs(np.arange(N)[:, None] - np.arange(N)[None]) > SEQ; got = set()
+    for i in range(N):
+        for cand in (np.where(close[i] & same[i] & far[i])[0], np.where(close[i] & ~same[i])[0]):
+            for j in cand[np.argsort(D[i, cand])[:NEAR]]: got.add(tuple(sorted((names[i], names[int(j)]))))
+    return got
+
+
+seq = {(names[i], names[j]) for i in range(N) for j in range(i + 1, min(N, i + SEQ + 1)) if G0[i] == G0[j]}; loops = near_pairs(C0, F0, s)
 loops -= seq; pairs = seq | loops; pfile = write_pairs(out / 'pairs.txt', pairs)
-print(f'frames {N} | rough step {s:.4f} | walk-order pairs {len(seq)} | loop pairs {len(loops)} (within {RAD * s:.3f} units, looking the same way)', flush=True)
+_p = {n: i for i, n in enumerate(names)}; cross0 = sum(1 for a_, b_ in loops if G0[_p[a_]] != G0[_p[b_]]) if G0.any() else 0
+print(f'frames {N} | rough step {s:.4f} | walk-order pairs {len(seq)} | loop pairs {len(loops)} (within {RAD * s:.3f} units, looking the same way)' + (f' | of these between the two videos: {cross0}' if G0.any() else ''), flush=True)
 extract_features.main(fc, frames, image_list=names, feature_path=feats); T['features'] = time.time()
 match_features.main(mc, pfile, feats, matches=matches); T['matching'] = time.time()
 
@@ -194,10 +205,7 @@ for k, E in enumerate(ROUNDS):
     if k < len(ROUNDS) - 1 and os.environ.get('REPAIR', '1') != '0':       # places walked past again, far apart in time: the rough path may have drifted there by
         Pk = centres(rec); Ck = np.array([Pk[n][0] for n in names]); Fk = np.array([Pk[n][1][:, 2] for n in names])   # more than the radius; the adjusted poses, tied row to row, are closer
         sk = float(np.mean(np.clip(np.linalg.norm(np.diff(Ck, axis=0), axis=1), 0, np.percentile(np.linalg.norm(np.diff(Ck, axis=0), axis=1), 95)))) or 1e-6
-        Dk = np.linalg.norm(Ck[:, None] - Ck[None], axis=2); okk = (Dk < RAD * sk) & (Fk @ Fk.T > 0.5) & (np.abs(np.arange(N)[:, None] - np.arange(N)[None]) > SEQ); new = set()
-        for i in range(N):
-            js = np.where(okk[i])[0]
-            for j in js[np.argsort(Dk[i, js])[:NEAR]]: new.add(tuple(sorted((names[i], names[int(j)]))))
+        new = near_pairs(Ck, Fk, sk)
         new -= pairs
         if new:
             match_features.main(mc, write_pairs(out / f'pairs_more{k}.txt', new), feats, matches=matches); loops |= new; pairs |= new; write_pairs(pfile, pairs)
@@ -205,15 +213,16 @@ for k, E in enumerate(ROUNDS):
 T['rounds'] = time.time(); assert rec is not None and len(rec.points3D) > 100, 'no points could be triangulated from the rough poses'
 shutil.rmtree(out / 'sfm', ignore_errors=True); (out / 'sfm').mkdir(parents=True); rec.write(str(out / 'sfm'))
 
+pos = {n: i for i, n in enumerate(names)}
 # 3. report: jumps in the walk, and how far the poses moved from the rough ones (after laying one onto the other)
 P = centres(rec); reg = [i for i, n in enumerate(names) if n in P]; C1 = np.array([P[names[i]][0] for i in reg]); R1 = np.array([P[names[i]][1] for i in reg])
-stp = np.linalg.norm(np.diff(C1, axis=0), axis=1) / np.maximum(np.diff(reg), 1); med = float(np.median(stp))
+stp = np.linalg.norm(np.diff(C1, axis=0), axis=1) / np.maximum(np.diff(reg), 1); stp = stp[G0[reg][1:] == G0[reg][:-1]]; med = float(np.median(stp))   # (the step from one video's last frame to the other's first is not part of a walk)
 X = C0[reg]; U, _, Vt = np.linalg.svd(np.einsum('nij,nkj->ik', R1, R0[reg])); Sg = np.eye(3); Sg[2, 2] = np.sign(np.linalg.det(U) * np.linalg.det(Vt)) or 1.0; Ra = U @ Sg @ Vt
 Xr = X @ Ra.T; mx, my = Xr.mean(0), C1.mean(0); sa = float(np.sqrt(((C1 - my) ** 2).sum() / max(((Xr - mx) ** 2).sum(), 1e-12))); moved = np.linalg.norm(sa * (Xr - mx) + my - C1, axis=1) / (med or 1e-9)
 turned = np.degrees(np.arccos(np.clip((np.einsum('nij,nij->n', R1, np.einsum('ij,njk->nik', Ra, R0[reg])) - 1) / 2, -1, 1)))
 ks = list(T); mins = {k: round((T[k] - T[ks[i - 1]]) / 60, 2) for i, k in enumerate(ks) if i}
 rep = dict(frames=N, registered=len(rec.images), points=len(rec.points3D), look_alike_by='given poses (sfm_prior)', minutes=mins, pairs=len(pairs), walk_pairs=len(seq), loop_pairs=len(loops),
-           rounds=rounds, models=1, step_median=round(med, 4), step_p99=round(float(np.percentile(stp, 99)), 4), step_max=round(float(stp.max()), 4),
+           rounds=rounds, models=1, videos=int(G0.max()) + 1, pairs_between_videos=sum(1 for a_, b_ in loops if G0[pos[a_]] != G0[pos[b_]]) if G0.any() else 0, step_median=round(med, 4), step_p99=round(float(np.percentile(stp, 99)), 4), step_max=round(float(stp.max()), 4),
            jumps=int((stp > JUMP * med).sum()) if med > 0 else None, jump_rule=f'a step over {JUMP:g} x the median step', still=int((stp < 0.02 * med).sum()),
            moved_from_rough_steps=dict(median=round(float(np.median(moved)), 2), p90=round(float(np.percentile(moved, 90)), 2), max=round(float(moved.max()), 2)),
            turned_from_rough_deg=dict(median=round(float(np.median(turned)), 2), p90=round(float(np.percentile(turned, 90)), 2)), matcher_mp=bool(mc['model'].get('mp')))
