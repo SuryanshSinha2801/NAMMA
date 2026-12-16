@@ -3374,3 +3374,24 @@ Tour (preview, one stretch only): https://anasrazy1-namma-tour-3.static.hf.space
 - Kaggle: the training with the crashed recipe on the second account failed (run 49869517490); restarted there with the new
   recipe as a free backup (run 49882366256). Video 1's insurance solve on the third account finished (prep `venue-dpvo-k`).
 
+### 17 Dec, 01:07-01:25 IST: the second paid training faded out too (out of memory at step 52,598); cause narrowed; third recipe on Kaggle
+
+- Rent run 49874537506 (the fast test's recipe at full length: `fbg+res0.5_0.6+dense`, depth loss, no room prior, 86,856 steps):
+  43 min of training, then CUDA out of memory in `isect_tiles` right after the switch to full size (step 52,114). The machine was
+  destroyed by the job (`destroy_on_fail`); about Rs 61 for this step. No model: the trainer writes one only at the end.
+- `train.log` (results `20261216-1841/full`): relocated at each clean-up 9 % (step 2,023), 10, 11, 13, 14, 16 % (3,468) ...
+  96-98 % from step 46,529 on. Loss samples 0.185 (15.6k), 0.163 (27k), 0.26 (32.7k), 0.50 (44k), 0.84 (50k).
+- **What the three logs have in common:** per STEP the same share of splats fades out in the fast test and in both long runs
+  (fast: about 3,000 of 1 M per 26 steps = 0.012 %/step; long: 9 % in 2,023 steps and 24 % in 1,746 = 0.005-0.014 %/step). The
+  difference is the clean-up interval, which `--steps-scaler` stretches with the schedule: 26 steps in the fast test, 289-291 in
+  the long runs (first clean-up at step 1,746 / 2,023). The dead splats of a whole interval are relocated at once, as several
+  copies onto the live ones; a copy's opacity is the live one's divided among them, floored at the dead limit, so the share
+  grows. **My reading; not proven.** The room prior and the size schedule only changed how fast it went (5 min against 43).
+  This morning's venue model (old cameras, same long recipe) ended with 77 % of its splats faint: the same thing.
+- Fix under test: `REFINE_STEPS=26` (`fast_patch.recipe`: `--strategy.refine-every` and `-start-iter` set so that the clean-up
+  comes every 26 REAL steps whatever the length) and `PLY_PARTS=3` (the model is also written at 1/3 and 2/3, so a run that dies
+  late leaves one). Trainer output unbuffered, so the splat counts can be read while it runs.
+- Kaggle, second account: run 49888317847 (`KAGGLE_VENUE_TRAIN.json`, same kernel name: the new version replaces the one with the
+  earlier recipe). Blind until it ends (about 5-6 h).
+- Money: wallet about Rs 232 (not read back after the machine was destroyed). No machine is running.
+
