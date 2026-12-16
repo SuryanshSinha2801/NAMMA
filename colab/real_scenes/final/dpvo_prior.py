@@ -22,11 +22,11 @@ import torch
 if not os.path.exists(f'{D}/dpvo.pth'):
     tv = torch.__version__.split('+'); whl = f"https://data.pyg.org/whl/torch-{tv[0].rsplit('.', 1)[0]}.0+{tv[1] if len(tv) > 1 else 'cpu'}.html"      # their wheels are named by the .0 release
     r = sh(f'cd {W} && rm -rf DPVO && git clone -q --recursive https://github.com/princeton-vl/DPVO && cd DPVO && '
-           'wget -q https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.zip && unzip -q eigen-3.4.0.zip -d thirdparty && '
+           'wget -q https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.zip; python3 -c "import zipfile; zipfile.ZipFile(\'eigen-3.4.0.zip\').extractall(\'thirdparty\')"; ls thirdparty/eigen-3.4.0/Eigen > /dev/null && echo Eigen unpacked; '   # (16 Dec 22:00: a rented CUDA image has no unzip, and the && chain then skipped the packages below)
            f'pip -q install numba einops pypose kornia plyfile yacs 2>&1 | tail -1; (pip -q install torch-scatter -f {whl} 2>&1 | tail -2); python -c "import torch_scatter; print(\'torch_scatter\', torch_scatter.__version__)"; '
            "grep -rlE '\\.type\\(\\), *\"' dpvo | xargs -r sed -i -E 's/\\.type\\(\\), *\"/.scalar_type(), \"/g'; echo patched files: $(grep -rlE 'scalar_type\\(\\), *\"' dpvo | wc -l), old calls left: $(grep -rhE '\\.type\\(\\), *\"' dpvo | wc -l); "   # newer PyTorch: a tensor's .type() no longer converts to the scalar type the dispatch macros take (altcorr, lietorch)
            'pip install -v --no-build-isolation --no-deps . > build.log 2>&1; echo "build exit $?"; grep -n -i -E "error|fatal|unsupported|not found|No such" build.log | grep -v -i "werror|error_|errors=|-Wno" | cut -c1-330 | head -40; nvcc --version | tail -1; gcc --version | head -1; '
-           'wget -q -O models.zip "https://www.dropbox.com/scl/fo/2g6e134ruh1acmaye5bmy/AK0DY9WLZ25elq-7N7sJcB0/models.zip?rlkey=4j336vcc4h324j4p4ji3ppl0t" && unzip -q -o models.zip; ls -la dpvo.pth')
+           'wget -q -O models.zip "https://www.dropbox.com/scl/fo/2g6e134ruh1acmaye5bmy/AK0DY9WLZ25elq-7N7sJcB0/models.zip?rlkey=4j336vcc4h324j4p4ji3ppl0t" && python3 -c "import zipfile; zipfile.ZipFile(\'models.zip\').extractall(\'.\')"; ls -la dpvo.pth')
     say('DPVO set up, torch', torch.__version__, '| GPU', torch.cuda.get_device_name(0))
 assert os.path.exists(f'{D}/dpvo.pth'), 'DPVO did not install (see the build lines above)'
 

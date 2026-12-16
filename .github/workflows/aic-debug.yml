@@ -8,6 +8,10 @@ on:
         description: the machine's name at AIC Cloud
         required: false
         default: namma-long-venue
+      script:
+        description: a script in colab/real_scenes/v3 to run on it (default the look-only aic_debug.sh)
+        required: false
+        default: aic_debug.sh
 jobs:
   look:
     runs-on: ubuntu-latest
@@ -17,6 +21,7 @@ jobs:
       - env:
           AICLOUD_GPU_API: ${{ secrets.AICLOUD_GPU_API }}
           NAME: ${{ inputs.name }}
+          SCRIPT: ${{ inputs.script }}
         run: |
           python3 - <<'PY'
           import os, re, subprocess, sys
@@ -28,7 +33,7 @@ jobs:
           print(f"::add-mask::{m.get('ssh_host')}"); print('machine', rent_gpu.aic_brief(m), flush=True)
           open('k', 'w').write(str(m['ssh_private_key']).strip() + '\n'); os.chmod('k', 0o600)
           ssh = ['ssh', '-i', 'k', '-p', str(m['ssh_port']), '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'IdentitiesOnly=yes', f"root@{m['ssh_host']}"]
-          o = subprocess.run(ssh + ['bash -s'], input=open('colab/real_scenes/v3/aic_debug.sh').read(), capture_output=True, text=True, timeout=600)
+          o = subprocess.run(ssh + ['bash -s'], input=open('colab/real_scenes/v3/' + (os.environ.get('SCRIPT') or 'aic_debug.sh')).read(), capture_output=True, text=True, timeout=600)
           print(re.sub(r'https?://\S*(X-Amz|token|sig)\S*', '<link hidden>', (o.stdout + o.stderr))[-14000:])
           os.remove('k')
           PY
