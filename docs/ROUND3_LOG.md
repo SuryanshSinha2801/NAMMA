@@ -2688,3 +2688,24 @@ ceiling to floor and doesnt let us pass … it may be circular rectangular line 
 **Collision by capsule carve: no result.** `carve-try` 49713299225: splat-transform's voxel step ran on the runner's software
 Vulkan (llvmpipe) and hit the 3,600 s limit on its first command; the build fell back to the room mesh as designed (27 -> 27).
 A coarser try (10 cm voxels, no cluster filter, 20 min limit) is running: 49722226176.
+
+## 16 Dec, 10:45-11:10 IST: venue trainings running again on two new machines; a failed machine is stopped before its next hour
+
+**Owner** launched `namma-long-venue` (RTX 4090 24 GB, Washington, Rs 75.10/h with storage) and `namma-long-venue4k` (RTX PRO
+5000 48 GB, Ohio, Rs 142.29/h): "continously check if fails thne before each 1hr of billing we have to stop". Wallet Rs 883.
+- **1,440 px (rent 49722130543):** on the machine since 10:46. `FIT: 4000000 splats, peak 7.13 GB of 24, 0.0647 s/step ->
+  146916 steps in about 2.6 h`; training from 11:01 (GPU 78 %, 31 steps/s at step 4,097). Expected: training ends about 13:40.
+- **4K (rent 49726846134):** its first try gave up 30 s before the machine appeared; a cancel does not stop the `again` job
+  (`if: always()`), so the restart waited in the concurrency group until 10:59. On the machine since 11:03, installing.
+- **Fault found (mine):** two runs started in one minute get one name (`RUN` = start minute): they share a results folder and a
+  hand-over note, and the failing 4K try cleared the note of the 1,440 px run. That run trains normally but has no note (so
+  `rent-look` cannot see it; `aic-debug` can). Chained steps are now started 75 s apart; a real fix (a claimed name) is open.
+- **Sweeper (`gpu-sweep.yml`, every 20 min), new rules:** a `namma-` AIC machine with no note, older than 25 min, within 25 min
+  of its next hourly charge: the sweeper logs in with the machine's own key and destroys it only if no job of ours runs there and
+  the last one ended more than 20 min ago (first written to trust the notes alone, which would have destroyed the working
+  1,440 px machine at about 11:20; corrected before any sweep ran). A machine not `running` after 30 min with no job goes too.
+  A note with no rented run active for 6 min gets a new watcher (`attach`). Wallet line with hours left, `WALLET LOW` under 1.5 h.
+- **Money:** both runs to their ends need about Rs 1,220 more (4 hourly blocks at Rs 75 + 8 at Rs 142, first hours paid); the
+  wallet has Rs 883. Without a top-up the 4K machine is stopped by AIC at about 15:50, two hours before its training ends.
+- A background watch in this session wakes me when either watcher job ends or a sweep reports a destroy, a missing machine or a
+  low wallet.
