@@ -1237,7 +1237,7 @@ def floorplan(run, tour, M=None):
                     k_ = ((Qx[ok_] - np.array([lo[0], -0.5, lo[2]])) / 0.05).astype(int); n_ = k_.max(0) + 1
                     vox = np.minimum(np.bincount((k_[:, 0] * n_[1] + k_[:, 1]) * n_[2] + k_[:, 2], minlength=int(n_.prod())), 255).astype(np.uint8).reshape(n_)
                     np.savez_compressed(os.environ['TOUR_DUMP_CLOUD'], vox=vox, lo=np.asarray(lo, float), hi=np.asarray(hi, float), h=float(h), yaw=float(wc.get('yaw', 0.0)),
-                                        walk=np.asarray(wk, float), walk_plan=np.asarray(pl.get('walk') or [], float))
+                                        walk=np.asarray(wk, float), walk_raw=np.asarray(pl.get('walk_raw') or [], float))
                 except Exception as e: print('cloud not dumped:', type(e).__name__, str(e)[:120], flush=True)
             area = walk_area(Qx, ax, lo, hi, h, wk, yaw=float(wc.get('yaw', 0.0))); del Qx, ax
         except Exception as e: print('walk area skipped:', type(e).__name__, str(e)[:160], flush=True)
@@ -1367,7 +1367,7 @@ def respot(run, tour, examples):
     assert err < 0.01, f'cameras do not match the tour (max {err:.3f} m): not changed'
     look = 0.25 * float(np.linalg.norm(hi[[0, 2]] - lo[[0, 2]])); r = max(2, min(6, n // 60))
     if not pl.get('walk'):                                                                # a tour built before 16 Dec: every filmed position, now that
-        pl['walk'] = np.round(walk_track(cam), 3).tolist(); json.dump(pl, open(f'{tour}/plan.json', 'w'))   # the cameras are proven to be this tour's
+        pl['walk'] = np.round(walk_track(cam), 3).tolist(); pl['walk_raw'] = np.round(cam, 3).tolist(); json.dump(pl, open(f'{tour}/plan.json', 'w'))   # the cameras are proven to be this tour's
     cs = smooth(cam, r); fs = smooth(fwd, r); fs /= np.linalg.norm(fs, axis=1, keepdims=True)
     P = lambda a, b, i, d=None: dict(position=[round(float(x), 4) for x in a[i]], target=[round(float(x), 4) for x in a[i] + (d or look) * b[i]], fov=round(fov, 1))
     tr['keyframes']['values']['position'] = [float(x) for k in keys for x in P(cs, fs, k)['position']]
@@ -1426,7 +1426,7 @@ def plan(examples, data, run, tour):
     spots = spot_frames(p.image_paths)                                                     # evenly spaced, none facing a bare wall
     r = max(2, min(6, len(cam) // 60))                                                     # walk smoothing, <= 6: see respot
     json.dump(dict(rotate=E.tolist(), translate=t.tolist(), scale=s, box=lo.tolist() + hi.tolist(), spots=spots, smooth=r,
-                   walk=np.round(walk_track(cam), 3).tolist()), open(f'{tour}/plan.json', 'w'))            # every filmed position (navgrid.camera_path)
+                   walk=np.round(walk_track(cam), 3).tolist(), walk_raw=np.round(cam, 3).tolist()), open(f'{tour}/plan.json', 'w'))            # every filmed position (navgrid.camera_path)
     room_collision(pts, h, f'{tour}/room_collision.glb')
     # cameras in room coordinates, in walk order (Parser sorts the frame names = video order)
     K = p.Ks_dict[p.camera_ids[0]]; Wd, Hd = p.imsize_dict[p.camera_ids[0]]
