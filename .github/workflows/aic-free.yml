@@ -46,7 +46,7 @@ jobs:
           cmd = ('for p in "[k]agglebox.sh" "[p]ython -u run.py" "[/]kaggle/temp/run.py" "[s]imple_trainer" "[m]esh_tsdf" "[o]bjects3d" "[s]fm_hloc" "[s]fm_seq"; do pkill -9 -f "$p" 2>/dev/null; done; sleep 4; '
                  'for q in $(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null); do kill -9 $q 2>/dev/null; done; sleep 3; '
                  'rm -rf /root/w /kaggle/working /kaggle/temp; mkdir -p /kaggle/working /kaggle/temp; '
-                 'echo "our processes left: $(pgrep -f "[k]agglebox.sh|[r]un.py|[s]imple_trainer" | wc -l)"; nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader; df -h / | tail -1 | awk \'{print "disk free", $4}\'')
+                 'echo "our processes left: $(pgrep -f "^bash /root/w/code/[k]agglebox.sh|^python -u [r]un.py|[s]imple_trainer.py" | wc -l)"; nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader; df -h / | tail -1 | awk \'{print "disk free", $4}\'')
           o = subprocess.run(ssh + [cmd], capture_output=True, text=True, timeout=300); print((o.stdout + o.stderr)[-600:])
           assert 'our processes left: 0' in o.stdout, 'the old job is still running on the machine'
           print('MACHINE FREE: the old job is stopped, its folders are cleared, the machine keeps running')
