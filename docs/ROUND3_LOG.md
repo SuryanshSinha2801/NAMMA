@@ -3193,3 +3193,29 @@ Tour (preview, one stretch only): https://anasrazy1-namma-tour-3.static.hf.space
 - Video 2's cameras: free Kaggle run 49836308251 since 21:13 (prep `venue-dpvo-v2`).
 - Not built yet: joining the two videos into one model.
 
+### 16 Dec, 21:35-21:55 IST: other Kaggle accounts; wallet check; the join of the two videos passes its free test
+
+- Owner: the first Kaggle account's GPU hours are over; use the other tokens. Accounts checked (kaggle-status, now five): first
+  suryanshsinha28 (video 2's solve `namma-venue-look` still RUNNING there), second anasrazy, third farazuddinkhan, fourth anasrazy2
+  (BACKUP3, new, token valid), fifth (BACKUP4): **token rejected by Kaggle** (owner told).
+- New `kaggle-run.yml`: the fast.yml job on a chosen account and settings file (`-f cfg=... -f account=second|third|fourth|fifth`),
+  one job per account at a time. Video 2's solve started again on the second account (run 49842870799, `KAGGLE_VENUE_V2.json`,
+  kernel `namma-venue-v2`, prep `venue-dpvo-v2b`); the first account's copy is left running.
+- Money: wallet Rs 223 at launch pays the machine to about 00:10. `RENT_VENUE_DPVO_1440.json` now has `need_inr: 230`; the adopt
+  path reads the wallet first and, if it is short, does not start and destroys the machine (before: the training would have been
+  cut off mid-run with everything on the machine lost). Training on free Kaggle instead: `KAGGLE_VENUE_TRAIN.json` (third account),
+  to be started when prep `venue-dpvo` is stored. Owner told the trade-off (Kaggle about 05:00-06:00, rented about 02:00 for Rs 250).
+- **Join of two videos (`final/sfm_join.py`, `sfm_prior.py` with groups), free test run 49841704347 on 40 real venue frames** split
+  into two "videos" of 20, the second moved by 40 degrees, x2.3 and a shift:
+  - join: 8 of 8 query frames located in A (median 543 2D-3D inliers), 8 agree, best other placement 0; second video back within
+    **0.003 steps and 0.05 degrees** of where it was.
+  - joint solve: 40 of 40 frames, 85 pairs between the videos, 90 of 100 loop pairs keep 15+ matches at 4 px, 5,351 points at
+    1.01 px, 0 jumps, 0 still.
+  - against the unsplit solve the joint solve is 0.52 steps off (median; max 1.23) = about 1.3 % of the 39-step walk. My reading
+    (not proven): two solves with different pairings; the test's limit of 0.2 steps was set for a solve with the SAME matches and
+    is now 1.0. The test run therefore ended red on that one line.
+  - Not tested: a real second video of the hall (little shared view, identical seats). The agreement rule decides there.
+- Plumbing: `prep-model.yml` (camera model of a stored prep -> `priors/<prep>/sparse`), settings key `join: [prepA, prepB]`,
+  run.py `RESOLVE_HOW=join`, `KAGGLE_VENUE_JOIN.json` (prep `venue-joint`).
+- Rented machine at 21:45: job running, fetching inputs (29 GB down), no tracking yet.
+

@@ -1,0 +1,32 @@
+{
+ "n": 1,
+ "backend": "kaggle",
+ "source": "prep",
+ "prep": "venue-full",
+ "join": [
+  "venue-dpvo",
+  "venue-dpvo-v2"
+ ],
+ "kernel": "namma-venue-join",
+ "only_if_idle": true,
+ "places": "off",
+ "prep_name": "venue-joint",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "PREP_STOP": "1",
+  "LONG": "1440",
+  "RESOLVE": "1",
+  "RESOLVE_HOW": "join",
+  "JOIN_QUERIES": "80",
+  "JOIN_A_EVERY": "5",
+  "SEQ_N": "12",
+  "SEQ_NEAR": "10",
+  "SFM_LIMIT_MIN": "300"
+ },
+ "scene": "VENUE, both videos in ONE camera solve (16 Dec): video 2's solve (prep 'venue-dpvo-v2') is laid onto video 1's ('venue-dpvo') by final/sfm_join.py, then all frames are refined together (sfm_prior.py, two groups, tied wherever the videos overlap); stored as prep 'venue-joint'. No training here. Needs priors/<prep>/sparse of both (prep-model workflow).",
+ "how": "Sound only if most located frames agree on one placement (JOIN line), the walks have no jumps, and many pairs between the two videos keep their matches at 4 px."
+}
