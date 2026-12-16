@@ -2955,3 +2955,25 @@ same 15 entries; "Sign in" goes to Hugging Face's login page. Reduced motion and
 
 **To undo:** Actions > site > Run workflow on `claude/fast-train`: that branch holds the old site, file for file. It rebuilds the tour list (see above).
 To keep the list: revert 8ba23bc's `site/` files here and run the workflow on this branch with `keep_gallery`.
+
+### 16 Dec, 15:25-15:55 IST: why the venue model is bad: the camera positions are wrong, not the training
+Owner: "the modell trained is extremely badddddd....".
+- Same recipe, two results: hall rebuild held-out 26.3 dB plain / 29.0 colour-matched; venue 16.1 / 20.3. The clean-up is not the
+  cause: removing 3,094,378 faint splats changed the picture by 0.00 dB (15.51 before and after).
+- The model's view does not show what was filmed at spot 3 (filmed: grey wall with a fire extinguisher; model: a smeared wooden
+  wall) and spot 4 (filmed: wall corner with a backpack and an exit sign; model: unreadable).
+- `venue-poses.yml` (new, read-only, free; runs 49773242359 and 49773870091) on the prep `venue-full`: one camera (SIMPLE_RADIAL,
+  1440x810, f 631.8, k 0.0008), 2,180 frames, 215,083 points, 553 points per frame (median). Frames are about 1.4 s apart.
+  **Step from one frame to the next, in model units: median 0.28, p95 1.5, p99 3.6, max 10.3; 79 steps over 2.5 units.** 56 of
+  those 79 are between 2.5 and 3.6 units long (31 between 3.3 and 3.6) and point the same way (direction spread 0.19 on the main
+  axis), with almost no height change (0.13). Cut at those jumps the walk falls into 80 pieces, 38 of them 21-100 frames long.
+  So the solve did not misplace single frames: it put whole stretches of the walk at a look-alike place a fixed distance away
+  (rows of identical seats, a grid of ceiling lights, repeating wall panels). The model was trained on that. Dropping frames
+  cannot repair it; the camera positions have to be solved again without matching look-alike places.
+- Brightness is not the cause: frame-to-frame change 3.2 % (median), the brightest 1 % of each frame stays at 199-219, red/green
+  1.05-1.08 except one stretch by the wooden stage.
+- The scale in the tour (2.9529 m per unit, room "34 m") is also wrong: camera height swings by 1.5 units, which is only possible
+  for a hand if a unit is about a metre.
+- The 4K run and the free Kaggle training both use these same camera positions.
+- The frame sheets were removed from GitHub after viewing (artifacts deleted).
+
