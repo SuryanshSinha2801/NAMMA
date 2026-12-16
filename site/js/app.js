@@ -269,10 +269,22 @@ function route() {
         actions: [h('button', { type: 'button', class: 'btn btn--line', onclick: () => route() }, 'Try again')] }));
     }
   }
-  replace(root, node);
-  window.scrollTo(0, 0);
-  if (state.focusNext) root.focus({ preventScroll: true });
-  state.focusNext = true;
+  show(() => {
+    replace(root, node);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    if (state.focusNext) root.focus({ preventScroll: true });
+    state.focusNext = true;
+  }, path);
+}
+
+// From one page to another: a short fade and rise where the browser can (View Transitions). Never on the first page, when a page
+// is only drawn again, or for people who asked for less motion.
+function show(change, path) {
+  const moved = state.shown != null && state.shown !== path; state.shown = path;
+  if (!moved || !document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { change(); return; }
+  const t = document.startViewTransition(change);
+  t.ready.catch(() => { /* a second click overtook it: the page is there, without the fade */ });
+  t.finished.catch(() => {});
 }
 
 window.addEventListener('hashchange', route);
