@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          python3 -m venv v && . v/bin/activate && pip -q install numpy
+          python3 -m venv v && . v/bin/activate && pip -q install numpy scipy
           python - <<'PY'
           import subprocess, sys
           s = open('colab/real_scenes/v3/run.py').read(); a = s.index('FORKS = ('); ns = {}; exec(s[a:s.index('deps = (', a)], ns)

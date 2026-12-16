@@ -65,6 +65,12 @@ else:
         datasets = []; info['rent'] = dict(prep=cfg.get('prep'))
         if src.startswith('hf:'): env['SOURCE'] = 'kaggle:namma-in-video'
         if cfg.get('prep'): env['REUSE'] = '1'
+    elif src == 'prep':                                                                      # 16 Dec: a Kaggle job trains from a prep stored in the
+        import rent_gpu; from huggingface_hub import HfApi                                   # private results dataset (frames + cameras of a rented or
+        assert cfg.get('prep'), '"source": "prep" needs "prep": "<name>"'                    # Kaggle prep run), fetched by the job through signed links
+        _t = os.environ['HF_TOKEN']; e_, k_ = rent_gpu.prep_entry(f"{HfApi(token=_t).whoami()['name']}/namma-v3-out", cfg['prep'], _t)
+        EXTRA_FETCH.append(e_); say(f"frames and cameras the job fetches itself: prep {cfg['prep']} ({k_} parts)")
+        datasets, env['REUSE'] = [], '1'; info['reuse'] = f"prep:{cfg['prep']}"
     elif src.startswith('hflink:'):                                                          # 16 Dec, the venue's 28 GB of video: the Kaggle job
         import rent_gpu                                                                      # fetches the files itself through signed links (about an
         repo_, path_ = src[7:].split(':', 1)                                                 # hour's life: a job with nothing attached starts in under a

@@ -1,22 +1,23 @@
 {
- "n": 16,
+ "n": 22,
  "backend": "kaggle",
  "account": "third",
- "source": "hflink:clasher777/Raj:IMG_5305.MOV,IMG_5306.MOV",
- "video_token": "HF_VENUE_DATA",
- "kernel": "namma-venue-prep",
- "prep_name": "venue",
+ "source": "prep",
+ "prep": "venue-full",
+ "kernel": "namma-venue-train",
  "only_if_idle": true,
- "places": "off",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
  "env": {
   "NAMMA_REF": "round3/finale",
-  "PREP_STOP": "1",
   "FAST": "1",
-  "NFRAMES": "auto",
+  "FAST_DEPS": "1",
   "LONG": "1440",
-  "SFM_CAP": "1500",
-  "SFM_LIMIT_MIN": "330"
+  "OBJECTS": "1",
+  "FAST_SPV": "77",
+  "VARIANTS": "[[\"full\", 28000, 4000000, \"fbg+dense+prior\"]]"
  },
- "scene": "VENUE (the auditorium, two 4K iPhone videos of 15 Dec: 32.2 min at 47 fps average + 18.5 min at 60 fps, 10-bit HLG), step 1 on FREE Kaggle (16 Dec 02:15: the cheap rented card is busy with the hall, the only other machine offered costs Rs 89/h, the wallet holds Rs 202): 1,500 frames at 1,440 px chosen by motion, one camera solve over both videos, stored as prep 'venue'. The job fetches the videos itself through signed links.",
- "how": "Pass: one model with at least 95 % of the frames and frames of both videos in it; reprojection near 1.2 px. Expected about 4.5 h (decode 1.5 h, solve about 2.8 h by the T4's measured 66 min for 999 frames)."
+ "scene": "VENUE on FREE Kaggle (16 Dec 07:25, insurance: the rented machine was lost to a set-up fault): the owner's recipe (run 7: 1,440 px, colour grid on, dense start, room prior, 77 steps per view) on the stored prep 'venue-full' (2,180 frames of both videos, HDR converted, one camera map, 0.90 px). The job fetches the prep itself through signed links. A T4 cannot train all 146,916 steps in a session: the dry run shortens the schedules to what fits.",
+ "how": "A real venue tour by evening without anyone launching a machine. The rented run, when it happens, is the better model (full schedule)."
 }
