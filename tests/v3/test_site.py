@@ -269,6 +269,14 @@ def test_submitted_tours_join_the_gallery(hub):
     assert [e['run'] for e in g['entries']] == ['20261201-0900', None, '20261031-1528', '20261027-1849-world', '20261025-2336'], 'sorted in with the rest by date'
 
 
+def test_keep_gallery_leaves_the_tour_list_alone(hub, tmp_path):
+    old = dict(generated='then', entries=[dict(id='a', title='A', created=None, cover=None, url='https://a.static.hf.space/a/index.html')])
+    read = lambda repo, path, limit=None, repo_type='space': json.dumps(old).encode() if (repo, path) == ('Some.User/namma', 'gallery.json') else pytest.fail(f'read {repo}/{path}')
+    assert site_deploy.main(['--dry-run', '--keep-gallery', '--user', 'Some.User', '--out', str(tmp_path)], api=hub, read=read) == old
+    old['entries'] = []
+    with pytest.raises(SystemExit): site_deploy.main(['--dry-run', '--keep-gallery', '--user', 'Some.User', '--out', str(tmp_path)], api=hub, read=read)
+
+
 def test_dry_run_writes_only_the_gallery(hub, tmp_path, capsys):
     g = site_deploy.main(['--dry-run', '--out', str(tmp_path / 'out'), '--user', 'Some.User'], api=hub, read=hub.read)
     written = json.loads((tmp_path / 'out' / 'gallery.json').read_text(encoding='utf-8'))

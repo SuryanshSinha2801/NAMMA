@@ -10,6 +10,11 @@ on:
       - site/**
       - scripts/site_deploy.py
   workflow_dispatch:
+    inputs:
+      keep_gallery:
+        description: Only the page changes, the list of tours stays as it is on the site
+        type: boolean
+        default: false
 concurrency:
   group: site-deploy
   cancel-in-progress: false
@@ -35,4 +40,4 @@ jobs:
       - name: Deploy the site and its gallery
         run: |
           npm init -y >/dev/null && npm i -s --no-audit --no-fund @playcanvas/supersplat-viewer@1.42.0 | tail -1
-          python scripts/site_deploy.py --make-gallery-repo --viewer node_modules/@playcanvas/supersplat-viewer/public
+          python scripts/site_deploy.py --make-gallery-repo --viewer node_modules/@playcanvas/supersplat-viewer/public ${{ inputs.keep_gallery && '--keep-gallery' || '' }}

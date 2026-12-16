@@ -18,6 +18,7 @@ Runs on a GitHub runner (.github/workflows/site.yml) with `huggingface_hub` inst
 
   python scripts/site_deploy.py                         # deploy
   python scripts/site_deploy.py --dry-run --out DIR     # only write DIR/gallery.json, upload nothing
+  python scripts/site_deploy.py --keep-gallery          # only the page changes, the tour list stays as it is on the site
   python scripts/site_deploy.py --make-gallery-repo     # also create the public dataset <user>/namma-gallery when missing
 
 The token is never printed. The tour links in gallery.json are public by the owner's choice (gallery.src.json).
@@ -291,6 +292,7 @@ def main(argv=None, api=None, read=None):
     ap.add_argument('--user', help='Hugging Face user name (default: whoami of HF_TOKEN)')
     ap.add_argument('--force', action='store_true', help='replace a Space that holds other files')
     ap.add_argument('--viewer', help='folder of a built splat viewer to publish as viewer/ (default: none)')
+    ap.add_argument('--keep-gallery', action='store_true', help='only the page changes: keep the tour list the site shows now (a rebuilt list also shows tours published since, link-only ones too)')
     ap.add_argument('--make-gallery-repo', action='store_true', help='create the public dataset <user>/namma-gallery when missing (people submit tours to it)')
     a = ap.parse_args(argv)
     if a.dry_run and not a.out: ap.error('--dry-run needs --out DIR')
@@ -300,7 +302,10 @@ def main(argv=None, api=None, read=None):
     read = read or hub_reader()
     user = a.user or api.whoami()['name']
     src = json.loads((Path(a.site) / 'gallery.src.json').read_text(encoding='utf-8'))
-    gallery = build_gallery(api, read, user, src)
+    if a.keep_gallery:
+        gallery = json.loads(read(f'{user}/{a.space}', 'gallery.json'))
+        if not gallery.get('entries'): raise SystemExit('The site has no tour list to keep. Nothing was changed.')
+    else: gallery = build_gallery(api, read, user, src)
     if not gallery['entries'] and not a.dry_run:
         # every listing failed or nothing is published: keep the gallery the site shows now instead of emptying it
         try:

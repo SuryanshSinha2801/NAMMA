@@ -75,3 +75,6 @@ Nothing from Niantic's or Scaniverse's application binaries or from 8th Wall's t
 in the tours. The pipeline that builds the Round 3 tours (presets `fast`, `quality`, `best`) uses no model with a
 non-commercial licence other than the one named above. Older experiments kept under `experiments/` and some `*_gh.py`
 trial scripts tried other models; they are not part of that pipeline.
+
+## Website (16 Dec 2026)
+- Plus Jakarta Sans, (c) 2020 The Plus Jakarta Sans Project Authors, SIL Open Font License 1.1: `site/fonts/OFL.txt`.
