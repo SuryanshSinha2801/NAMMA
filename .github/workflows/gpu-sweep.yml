@@ -18,7 +18,7 @@ jobs:
         run: |
           pip -q install huggingface_hub
           python3 - <<'PY'
-          import json, os, re, urllib.request, urllib.error, datetime
+          import json, os, re, subprocess, urllib.request, urllib.error, datetime
           def api(m, p):
               r = urllib.request.Request('https://gridshare.in' + p, method=m, headers={'Authorization': 'Bearer ' + os.environ['GPU_API'], 'User-Agent': 'namma-sweep'})
               try:
@@ -54,6 +54,24 @@ jobs:
               # 16 Dec (owner: "continuously check, if fails then before each 1hr of billing we have to stop"). AIC charges each
               # machine a whole hour in advance. Which machine has a job on it is read from the hand-over notes the jobs keep in
               # the private results dataset (keys/run-<name>.json: machine id, settings name).
+              def on_machine(m):
+                  """Log in with the key the provider made for the machine (from its record, never printed): is one of our jobs running,
+                  and how many minutes ago did the last one end? None = could not look (then nothing is destroyed on this rule)."""
+                  try:
+                      full = aic('GET', f"/api/v1/cloud-gpu/{m['id']}"); r = dict(m, **((full.get('instance') or full.get('data') or full) if isinstance(full, dict) else {}))
+                      for v in (r.get('ssh_host'), r.get('ssh_port'), r.get('public_ipaddr')):
+                          if v: print(f'::add-mask::{v}', flush=True)
+                      if not (r.get('ssh_private_key') and r.get('ssh_host') and r.get('ssh_port')): return None
+                      open('k', 'w').write(str(r['ssh_private_key']).strip() + '\n'); os.chmod('k', 0o600)
+                      o = subprocess.run(['ssh', '-i', 'k', '-p', str(r['ssh_port']), '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'IdentitiesOnly=yes',
+                                          '-o', 'ConnectTimeout=20', '-o', 'BatchMode=yes', f"root@{r['ssh_host']}",
+                                          'echo JOB $(pgrep -f "[k]agglebox.sh|[/]kaggle/temp/run.py|[s]imple_trainer" | wc -l); echo DONE $(test -f /root/w/out/DONE && echo $(( ($(date +%s) - $(stat -c %Y /root/w/out/DONE)) / 60 )) || echo none); echo OK'],
+                                         capture_output=True, text=True, timeout=90)
+                      os.remove('k')
+                      if o.returncode or 'OK' not in o.stdout: return None
+                      g = dict(l.split(' ', 1) for l in o.stdout.strip().splitlines() if ' ' in l)
+                      return dict(job=int(g.get('JOB', '0')) > 0, done=None if g.get('DONE', 'none') == 'none' else int(g['DONE']))
+                  except Exception: return None
               notes = {}
               try:
                   from huggingface_hub import HfApi, hf_hub_download
@@ -75,8 +93,12 @@ jobs:
                   if age > lim: print('  older than any job of ours can be: DESTROYING', aic('DELETE', f"/api/v1/cloud-gpu/{m['id']}"))
                   elif m.get('status') != 'running' and age > 30 and not on_it:                 # stuck in "starting" (both venue machines, 16 Dec 08:49) with nothing on it
                       print(f"  not running ({m.get('status')}) for a machine {age:.0f} min old, no job on it: DESTROYING", aic('DELETE', f"/api/v1/cloud-gpu/{m['id']}"))
-                  elif on_it == [] and age > 25 and not fresh and to_charge <= 25:              # a job failed or never came: do not pay the next hour
-                      print(f'  no job is on it and its next hour would be charged in {to_charge:.0f} min: DESTROYING', aic('DELETE', f"/api/v1/cloud-gpu/{m['id']}"))
+                  elif not on_it and age > 25 and not fresh and to_charge <= 25:                # a job failed or never came: do not pay the next hour
+                      st = on_machine(m)                                                        # the machine itself says whether a job runs (a note can be missing: 16 Dec 11:00, two runs shared a name)
+                      print('  looked on the machine:', st)
+                      if st and not st['job'] and (st['done'] is None or st['done'] > 20):
+                          print(f'  no job runs on it and its next hour would be charged in {to_charge:.0f} min: DESTROYING', aic('DELETE', f"/api/v1/cloud-gpu/{m['id']}"))
+                      else: print('  left alone:', 'could not look' if st is None else 'a job is running' if st['job'] else 'its job ended under 20 min ago, the results may still be collected')
                   elif age > 45 and idle is not None and idle > 45:                             # a machine kept for the next step, and no step came
                       print(f'  no rented job has run for {idle:.0f} min: DESTROYING', aic('DELETE', f"/api/v1/cloud-gpu/{m['id']}"))
               # a job whose watcher died (GitHub lost the runner, as on the Kaggle job of 16 Dec 09:01): the training goes on with nobody
