@@ -71,6 +71,9 @@ else:
         _t = os.environ['HF_TOKEN']; e_, k_ = rent_gpu.prep_entry(f"{HfApi(token=_t).whoami()['name']}/namma-v3-out", cfg['prep'], _t)
         EXTRA_FETCH.append(e_); say(f"frames and cameras the job fetches itself: prep {cfg['prep']} ({k_} parts)")
         datasets, env['REUSE'] = [], '1'; info['reuse'] = f"prep:{cfg['prep']}"
+        if cfg.get('video_too'):                                                             # the videos too (run.py RESOLVE_HOW=dpvo tracks the dense video)
+            _vt = os.environ.get(str(cfg.get('video_token') or '')) or _t; _r, _p = str(cfg['video_too'])[3:].split(':', 1)
+            e_v, vi_ = rent_gpu.video_entry(_r, _p, _vt, probe=False); EXTRA_FETCH.append(e_v); say('videos the job fetches itself:', vi_)
         if cfg.get('prior'):                                                                 # rough camera poses for the solve (final/vggt_prior.py; run.py RESOLVE)
             EXTRA_FETCH.append(dict(dir='namma-prior', files=[['prior.npz', rent_gpu.hf_links(f"{HfApi(token=_t).whoami()['name']}/namma-v3-out", [f"priors/{cfg['prior']}/prior.npz"], _t)[0]]])); info['prior'] = cfg['prior']
     elif src.startswith('hflink:'):                                                          # 16 Dec, the venue's 28 GB of video: the Kaggle job

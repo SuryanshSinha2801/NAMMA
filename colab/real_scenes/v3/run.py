@@ -270,7 +270,7 @@ if REUSE:
             _lens = next(iter(__import__('thin_model').read_model(f'{R0}/sparse/0')[0].values()))[3]; _cnt = []; _pp = []
             for _i, _vid in enumerate(_v):
                 _cnt.append(int(frames.count(_vid)[0])); _o = f'{W}/dpvo_out/v{_i + 1}'; os.makedirs(_o, exist_ok=True); _k = int(os.environ.get('DPVO_EVERY', '6'))
-                _c = dict(video=_vid, clip=None, every=[_k], size=[672, 384], lens=[float(_lens[0]), float(_lens[1]), float(_lens[2])], loop=os.environ.get('DPVO_LOOP') == '1', buffer=int(os.environ.get('DPVO_BUFFER', '16384')))
+                _c = dict(video=_vid, clip=None, every=[_k], size=[672, 384], lens=[float(_lens[0]), float(_lens[1]), float(_lens[2])], loop=os.environ.get('DPVO_LOOP') == '1', buffer=int(os.environ.get('DPVO_BUFFER', '16384')), max_frames=int(os.environ.get('DPVO_MAXFRAMES', '0')))
                 say(f'video {_i + 1}: {_cnt[-1]} frames; tracking every {_k}th with DPVO')
                 sh(f"DPVO='{json.dumps(_c)}' DPVO_OUT={_o} DPVO_WORK={W}/dpvo {sys.executable} {F}/dpvo_prior.py 2>&1 | grep --line-buffered -v -E 'it/s|s/it'")
                 assert os.path.exists(f'{_o}/path_k{_k}.npz'), f'DPVO gave no path for video {_i + 1} (see its lines above)'

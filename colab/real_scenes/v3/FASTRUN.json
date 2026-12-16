@@ -1,10 +1,13 @@
 {
- "n": 21,
+ "n": 22,
  "backend": "kaggle",
- "source": "hflink:clasher777/Raj:IMG_5306.MOV",
+ "source": "prep",
+ "prep": "venue-full",
+ "video_too": "hf:clasher777/Raj:IMG_5305.MOV",
  "video_token": "HF_VENUE_DATA",
  "kernel": "namma-venue-look",
  "only_if_idle": true,
+ "places": "off",
  "runner_env": {
   "TOUR_FORMAT": "lod"
  },
@@ -12,12 +15,18 @@
   "NAMMA_REF": "round3/finale",
   "FAST": "1",
   "FAST_DEPS": "1",
-  "NFRAMES": "auto",
   "LONG": "1440",
-  "SFM_CAP": "500",
-  "FAST_FRAMES": "500",
-  "VARIANTS": "[[\"full\", 15000, 1500000, \"fbg+res0.5_0.6+dense\"]]"
+  "RESOLVE": "1",
+  "RESOLVE_HOW": "dpvo",
+  "DPVO_EVERY": "6",
+  "DPVO_MAXFRAMES": "15000",
+  "SEQ_N": "25",
+  "SEQ_NEAR": "12",
+  "OBJECTS": "0",
+  "MESH_CAMS": "40",
+  "MESH_VOXELS": "256",
+  "VARIANTS": "[[\"full\", 8000, 1000000, \"fbg+res0.5_0.6+dense\"]]"
  },
- "scene": "VENUE, a quick first look (16 Dec, owner: 'I don't have much time, what if the result is bad'): the SECOND video only (18.5 min, 60 frames a second), 500 frames, the fast recipe (15,000 steps, 1.5 M splats), free Kaggle, first account. Old colour reading (HDR not converted: colours flatter than the real job's). Purpose: to SEE within about three hours whether camera positions hold in the auditorium (rows of identical seats) and what the footage gives, long before the full-quality run reports.",
- "how": "Read: frames placed of 500 and whether the model is in one piece; then the tour by eye. Not a deliverable."
+ "scene": "VENUE, fast free test of the new camera solve (16 Dec, owner: 'for the fast test reduce image quality ... run on kaggle model should be ready under 1 hour'): DPVO follows the first 15,000 frames of video 1, the picked frames of that stretch get its poses, sfm_prior.py refines them, a short half-size training (8,000 steps, 1 M splats), tour.",
+ "how": "A look at whether the seats and walls come out single and sharp on a stretch; not the final quality. Then the full run on a rented machine."
 }

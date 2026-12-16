@@ -16,7 +16,7 @@ for v, pth in enumerate(paths):
     z = np.load(pth); fr, C, R = z['frame'].astype(float), z['C'], z['R']; got_n, got_C, got_R = [], [], []
     for n in names:
         a = at[int(os.path.splitext(n)[0])] - start[v]
-        if not (0 <= a < counts[v]): continue
+        if not (0 <= a < counts[v]) or a > fr[-1] or a < fr[0]: continue             # another video, or beyond the stretch that was tracked
         j = int(np.clip(np.searchsorted(fr, a), 1, len(fr) - 1)); w = float(np.clip((a - fr[j - 1]) / max(fr[j] - fr[j - 1], 1e-9), 0, 1))
         got_n.append(n); got_C.append((1 - w) * C[j - 1] + w * C[j]); got_R.append(R[j] if w > 0.5 else R[j - 1])
     np.savez_compressed(f'{out}/prior_v{v + 1}.npz', names=np.array(got_n), C=np.array(got_C), R=np.array(got_R))

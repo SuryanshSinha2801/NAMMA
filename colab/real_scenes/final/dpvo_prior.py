@@ -34,11 +34,17 @@ assert os.path.exists(f'{D}/dpvo.pth'), 'DPVO did not install (see the build lin
 sw, sh_ = CFG.get('size', [672, 384]); f, cx, cy = CFG['lens']; fx, fy, cx, cy = f * sw / 1440, f * sh_ / 810, cx * sw / 1440, cy * sh_ / 810
 open(f'{W}/calib.txt', 'w').write(f'{fx} {fy} {cx} {cy}'); clip = CFG.get('clip'); ks = [int(k) for k in CFG.get('every', [4])]; k0 = int(np.gcd.reduce(ks))
 fr = f'{W}/fr'; sh(f'rm -rf {fr}; mkdir -p {fr}'); t1 = time.time()
-cmd = (f"ffmpeg -v error -y {'-ss %s -t %s ' % (clip[0], clip[1]) if clip else ''}-i '{CFG['video']}' -map 0:v:0 "
-       f"-vf \"select='not(mod(n\\,{k0}))',scale={sw}:{sh_},format=yuv420p\" -vsync 0 -q:v 3 {fr}/%06d.jpg")
-r = sh(cmd, capture_output=True, text=True); n = len(glob.glob(f'{fr}/*.jpg'))
+mx = int(CFG.get('max_frames') or 0)                         # only the first mx video frames (their numbers stay exact: no seeking)
+sel = f"lt(n\\,{mx})*not(mod(n\\,{k0}))" if mx else f"not(mod(n\\,{k0}))"
+def grab(hw):
+    sh(f'rm -rf {fr}; mkdir -p {fr}')
+    c = (f"ffmpeg -v error -y {hw}{'-ss %s -t %s ' % (clip[0], clip[1]) if clip else ''}-i '{CFG['video']}' -map 0:v:0 "
+         f"-vf \"select='{sel}',scale={sw}:{sh_},format=yuv420p\" -vsync 0 {'-frames:v %d ' % -(-mx // k0) if mx else ''}-q:v 3 {fr}/%06d.jpg")
+    r_ = sh(c, capture_output=True, text=True); return r_, len(glob.glob(f'{fr}/*.jpg'))
+r, n = grab('-hwaccel cuda ') if CFG.get('hwaccel', True) else (None, 0); how = "the card's decoder"
+if n <= 50: r, n = grab(''); how = 'software decoder'
 assert n > 50, 'no frames from the video: ' + (r.stderr or '')[-300:].replace(CFG['video'], '<link>')
-say(f'frames: {n} (every {k0}th video frame, {sw}x{sh_}) in {(time.time() - t1) / 60:.1f} min')
+say(f'frames: {n} (every {k0}th video frame, {sw}x{sh_}, {how}) in {(time.time() - t1) / 60:.1f} min')
 
 sys.path.insert(0, D); os.chdir(D)
 import cv2
