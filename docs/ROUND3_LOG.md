@@ -2892,3 +2892,23 @@ Changed (commit of 14:14, hall copy `tour_v13` = `tour_v12` + page code, publish
 Not done: the graphics-card side. It cannot be measured here. `?budget=0.5` on any tour link halves the splats the phone draws
 (checked: budget 500,000) and tells whether the card is the limit.
 
+### 16 Dec, 14:30 IST: hall copy tour_v13 checked (phone speed, smaller avatar)
+Link: https://anasrazy1-namma-tour-3.static.hf.space/20261215-1911-ad693e82899f03040f7e/index.html (publish run 49756394322, live
+check `ok: true, fails: [], warnings: []`; the six "click failed" lines of the screenshot step are the same six as in the
+tour_v12 publish, 49752273548).
+Measured back to back in the Browser pane at 375x812, walk mode, third-person on, turning and walking, 8 s each:
+
+| | old copy (`...171a64bc...`) | tour_v13 (two runs) |
+|---|---|---|
+| place pins, per frame | 2.86 ms | 0.67 and 0.87 ms |
+| engine tick, per frame | 2.26 ms (1.10 ms of it the avatar's colour sample, worst 16.8 ms) | 1.42 and 1.56 ms (the sample is no longer in the list) |
+| frames in 8 s | 480 | 479 and 481 |
+
+With the camera moving by itself (no walking): pins 3.03 ms before, 0.23 ms now. The avatar's tint still follows the room
+(0.78, 0.76, 0.73 after the walk). The pill left 22.8 s after the page started (before: still there at 30 s). Person height 0.60 m:
+slider minimum 0.6, the person is drawn at that size.
+A first reading of tour_v13 showed 31 frames a second; the old copy read 60 right after and tour_v13 read 60 twice after that, so
+that reading was the laptop, not the page. **Not measured: a real phone.** The laptop shows the page's own work only.
+Venue 1,440 px at 14:31: the mesh step used its whole 30 minutes and was stopped by its limit (no mesh); the object step is
+installing. Tour not out yet.
+
