@@ -11,7 +11,7 @@ import json, os, sys
 import numpy as np
 pick, fdir, out, counts = sys.argv[1], sys.argv[2], sys.argv[3], [int(x) for x in sys.argv[4].split(',')]; paths = sys.argv[5:]; assert len(paths) == len(counts)
 at = json.load(open(pick))['at']; names = sorted(n for n in os.listdir(fdir) if n.lower().endswith('.jpg')); os.makedirs(out, exist_ok=True)
-start = np.concatenate([[0], np.cumsum(counts)]); split = {}
+start = np.concatenate([[0], np.cumsum(counts)]) + int(os.environ.get('DPVO_OFFSET', '0')); split = {}     # DPVO_OFFSET: video frames that come before the first video given here (an earlier video not fetched)
 for v, pth in enumerate(paths):
     z = np.load(pth); fr, C, R = z['frame'].astype(float), z['C'], z['R']; got_n, got_C, got_R = [], [], []
     for n in names:
