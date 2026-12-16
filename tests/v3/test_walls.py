@@ -302,3 +302,13 @@ def test_a_phone_held_high_is_not_a_raised_floor():
     w, n = make_tour.ground_walk(walk, Q, a)
     assert n == 25 and np.allclose(w[:50, 1], 1.35)                                       # held high over the ground floor: back on it
     assert np.allclose(w[50:, 1], 1.95)                                                    # on the stage: stays up
+
+
+def test_the_phone_held_over_a_counter_does_not_cut_it():
+    Q, a, lo, hi, walk, yaw = _l_room(); th = np.radians(yaw); R = np.array([[np.cos(th), -np.sin(th)], [np.sin(th), np.cos(th)]])
+    reach = np.array([[x, 1.35, 1.8] for x in np.arange(5.0, 7.0, 0.1)]); reach[:, [0, 2]] = reach[:, [0, 2]] @ R.T   # the phone goes right over the table
+    A = make_tour.walk_area(Q, a, lo, hi, 3.0, np.r_[walk, reach], yaw=yaw)
+    assert A['moved'] >= 8 and len(A['objects']) == 1
+    P = A['objects'][0]['poly'] @ R                                                        # back in the room's own frame
+    assert np.allclose(P.min(0), [5.5, 1.5], atol=0.12) and np.allclose(P.max(0), [6.5, 2.1], atol=0.12), P   # the table is whole
+    g, _, room = make_tour.walk_gap(A['objects'][0]['poly'], A['walk'][:, [0, 2]]); assert not room and g.min() >= 0.25   # and the feet are beside it

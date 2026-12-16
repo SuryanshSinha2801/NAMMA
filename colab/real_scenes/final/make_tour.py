@@ -1041,6 +1041,23 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
     occ = lambda m: np.bincount(ij[m, 0] * shape[1] + ij[m, 1], minlength=shape[0] * shape[1]).reshape(shape) > 0
     sl = [ndimage.binary_dilation(occ((y > y0) & (y < y1))) for y0, y1 in zip(ys[:-1], ys[1:])]
     foot = ndimage.binary_closing(occ((y > ys[0]) & (y < ys[-1])), np.ones((3, 3), bool))
+    # The walk is where the phone was, not where the feet were: someone filming over a counter or a desk holds it out over the
+    # thing. Such points stand 0.4 m outside it instead (16 Dec, the hall: the counter's shape was carved along the phone's way
+    # over it, and the walk test called 13 points there blocked). "Over a thing": the cell under the point is solid at body
+    # height (three or more splat points between 0.3 and 1.6 m), in a patch 0.25 m or more thick, whose top is no higher than
+    # 1.25 m: one can reach over a counter, not through a cupboard, so a tall patch on the walk is noise and is cut as before.
+    band = (y > 0.3) & (y < 1.6); flat = ij[:, 0] * shape[1] + ij[:, 1]; cnt = np.bincount(flat[band], minlength=shape[0] * shape[1]).reshape(shape)
+    topg = np.zeros(shape[0] * shape[1]); hb = (y > 0.3) & (y < 2.2); np.maximum.at(topg, flat[hb], y[hb]); topg = topg.reshape(shape)
+    solid_b = ndimage.binary_closing(cnt >= 3, np.ones((3, 3), bool))
+    over = ndimage.binary_opening(solid_b & (ndimage.maximum_filter(topg, size=5) <= 1.25), iterations=2); moved = 0
+    if over.any():
+        keep_off = ndimage.binary_dilation(over, iterations=r(0.4)); _, (ni, nj) = ndimage.distance_transform_edt(keep_off, return_indices=True)   # 0.4: clear of the 0.3 its shape keeps from the walk
+        pi = ((path[:, [0, 2]] - u0) / res).astype(int); okp = np.all((pi >= 0) & (pi < shape), 1); path = path.copy()
+        for q in np.flatnonzero(okp):
+            i_, j_ = pi[q]
+            if not keep_off[i_, j_]: continue
+            a_, b_ = int(ni[i_, j_]), int(nj[i_, j_])
+            if np.hypot(a_ - i_, b_ - j_) * res <= 1.0: path[q, 0], path[q, 2] = u0[0] + (a_ + 0.5) * res, u0[1] + (b_ + 0.5) * res; moved += 1
     pj = ((path[:, [0, 2]] - u0) / res).astype(int); pj = pj[np.all((pj >= 0) & (pj < shape), 1)]; pc = np.zeros(shape, bool); pc[pj[:, 0], pj[:, 1]] = True
     if not pc.any(): return None
     wall = (np.sum(sl, 0) >= 5) & (sl[-1] | sl[-2]) & foot & ~ndimage.binary_dilation(pc, iterations=r(0.25))
@@ -1078,8 +1095,7 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
     #   its top   the 95th percentile of its splats' heights up to 2.2 m (a table stops at its top, a cupboard at 2.2 m).
     objects = []
     try:
-        band = (y > 0.3) & (y < 1.6); cnt = np.bincount(ij[band, 0] * shape[1] + ij[band, 1], minlength=shape[0] * shape[1]).reshape(shape)
-        ob = ndimage.binary_closing(cnt >= 3, np.ones((3, 3), bool)) & S & ~wall & ~ndimage.binary_dilation(pc, iterations=r(0.3))
+        ob = solid_b & S & ~wall & ~ndimage.binary_dilation(pc, iterations=r(0.3))
         low = occ((y > 0.15) & (y < 1.0)); lab_o, _ = ndimage.label(ob, np.ones((3, 3), int)); cell_of = ij[:, 0] * shape[1] + ij[:, 1]
         for k, sl_ in enumerate(ndimage.find_objects(lab_o), 1):
             m = lab_o[sl_] == k
@@ -1092,7 +1108,7 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
             idx = np.flatnonzero(full.ravel()); hs = y[np.isin(cell_of, idx) & (y > 0.3) & (y < 2.2)]
             objects.append(dict(poly=Po, top=round(float(max(0.4, np.percentile(hs, 95) if len(hs) else 1.0)), 2)))
     except Exception as e: print('things inside the area skipped:', type(e).__name__, str(e)[:160], flush=True)
-    return dict(polys=polys, solid=solid, area_m2=round(float(W.sum() * res * res), 1), crossed=crossed, objects=objects)
+    return dict(polys=polys, solid=solid, area_m2=round(float(W.sum() * res * res), 1), crossed=crossed, objects=objects, walk=path, moved=moved)
 
 
 def walk_track(cam, eye=1.35, win=31):
@@ -1204,6 +1220,9 @@ def floorplan(run, tour, M=None):
             Qx, ax = splat_cloud(v, M, s); area = walk_area(Qx, ax, lo, hi, h, wk, yaw=float(wc.get('yaw', 0.0))); del Qx, ax
         except Exception as e: print('walk area skipped:', type(e).__name__, str(e)[:160], flush=True)
     if area:
+        if area.get('moved'):                                                              # the walk where the feet were (walk_area): kept for the collision and the walk test
+            print(f"floor plan: {area['moved']} points of the walk were over a counter or desk (the phone was held out): they stand at its edge now", flush=True)
+            if pl.get('walk') and len(pl['walk']) == len(area['walk']): pl['walk'] = np.round(area['walk'], 3).tolist(); json.dump(pl, open(f'{tour}/plan.json', 'w'))
         seg = lambda p_, q_: [round(float(p_[0]), 3), round(float(p_[1]), 3), round(float(q_[0]), 3), round(float(q_[1]), 3)]
         sides = [(seg(p_, q_), f) for Pm, fl in zip(area['polys'], area['solid']) for p_, q_, f in zip(Pm, np.roll(Pm, -1, 0), fl) if np.hypot(*(q_ - p_)) >= 0.05]
         big = max(area['polys'], key=lambda Pm: float(np.ptp(Pm, 0).prod()))
