@@ -3036,3 +3036,20 @@ more details maybe that is causing the problem".
   4 cores and three times the splats. The 55 / 90 minutes on the site were measured without it.
 - **Good to know:** a job already running keeps the old code. Website jobs follow this branch, so a broken push here breaks them too. The AI-found places
   need the owner's Gemini key, which a visitor's notebook does not get: website tours come without them.
+
+### 16 Dec, 16:17-16:36 IST: first try of the new solve cut the walk into 30 pieces; rule corrected, restarted
+- Rent run 49776954900 (16:12): 2,196 frames, 26,274 walk-order pairs matched in 3.4 min on the RTX PRO 5000. My break rule
+  asked only pairs up to 3 frames apart, so every fast turn was a "break": 30 pieces, the longest 323 frames. Force-cancelled at
+  16:18, machine freed again (`aic-free`, run 49779023167).
+- Rule now: a break only where no matched pair (25 matches or more) of the whole walk-order window spans the point. Window 25
+  frames (about 35 s). Restart: rent run 49779250832, on the machine from 16:24. 54,575 pairs; **one piece, all 2,196 frames**
+  (so both videos are in it: frames at the end of the first and the start of the second have matches). Coarse solve running at
+  16:35; it was on its 10th attempt at a model ("Reconstruction 10"), so the every-2nd-frame walk breaks apart often. If its
+  largest model has under half of its frames, no loop pairs are made and the full solve is walk order only.
+- Free tests on 80 real venue frames (CPU runner, Python 3.10): run 49777931338 (window 4): pieces [64, 16], 64 of 64 placed,
+  0 jumps, SMOKE OK. Run 49779351696 (window 8, corrected rule): the two stretches (28 min apart in the walk) were joined into
+  one piece and all 80 frames placed in one model, 1 jump of 3.4 units between them. In both, the coarse solve placed under half
+  of its frames, so the loop-pair step has not run anywhere yet.
+- Owner asked about Kaggle and cost ("we can use cheaper one also but i want faster result"). Measured before: Kaggle T4, 4 cores:
+  camera solve 66 min for 1,000 frames and 122 min for 1,500; this job is 2,196 frames and about 150,000 training steps.
+
