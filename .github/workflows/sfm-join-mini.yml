@@ -79,9 +79,9 @@ jobs:
           PY
           python3 - <<'PY'
           import numpy as np
-          z = np.load('b.npz', allow_pickle=True); t = np.load('truth.npz'); C = z['C'].copy(); R = z['R'].copy(); h = len(C) // 2      # second half: a further 12 degrees, x1.15, shifted
-          a = np.array([0.1, 0.9, 0.2]); a /= np.linalg.norm(a); th = np.radians(12); Kx = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]]); Rr = np.eye(3) + np.sin(th) * Kx + (1 - np.cos(th)) * Kx @ Kx
-          C[h:] = 1.15 * C[h:] @ Rr.T + np.array([0.4, 0.2, -0.3]); R[h:] = np.einsum('ij,njk->nik', Rr, R[h:]); np.savez('b_bent.npz', names=z['names'], R=R, C=C)
+          z = np.load('b.npz', allow_pickle=True); t = np.load('truth.npz'); C = z['C'].copy(); R = z['R'].copy(); h = len(C) // 2      # second half: a further 25 degrees, x1.6, shifted (17 Dec: 12 degrees and x1.15 still fitted one similarity within the 3-step rule)
+          a = np.array([0.1, 0.9, 0.2]); a /= np.linalg.norm(a); th = np.radians(25); Kx = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]]); Rr = np.eye(3) + np.sin(th) * Kx + (1 - np.cos(th)) * Kx @ Kx
+          C[h:] = 1.6 * C[h:] @ Rr.T + np.array([3.0, 1.5, -2.0]); R[h:] = np.einsum('ij,njk->nik', Rr, R[h:]); np.savez('b_bent.npz', names=z['names'], R=R, C=C)
           PY
           cp outj/feats.h5 outj/matches.h5 . 2>/dev/null; mkdir -p outk
           SFM_MP=0 JOIN_QUERIES=20 JOIN_A_EVERY=2 JOIN_MIN=3 JOIN_LOCAL=5 JOIN_A_LIST=a.txt python colab/real_scenes/final/sfm_join.py fr2 outk outA b_bent.npz 2>&1 | grep -v -E "it/s|s/it|%\|" | grep -E "^solve A|located|^JOIN|OpenCV|Traceback|Error|File |assert" | cut -c1-1100
