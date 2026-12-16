@@ -1,0 +1,39 @@
+{
+ "n": 2,
+ "backend": "rent",
+ "source": "prep",
+ "prep": "venue-seq",
+ "kernel": "namma-rent",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "rent": {
+  "provider": "aic",
+  "min_vram_gb": 20,
+  "max_rate": 200,
+  "disk_gb": 150,
+  "carry": true,
+  "hard_min": 900,
+  "stall_min": 30,
+  "streams": 16,
+  "adopt": "namma-long-venue4k",
+  "adopt_wait_min": 20,
+  "destroy_on_fail": true,
+  "destroy_after": true,
+  "lost_min": 10
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "LONG": "1440",
+  "OBJECTS": "1",
+  "FAST_SPV": "77",
+  "FIT_H": "6.0",
+  "DEADLINE_H": "11.5",
+  "VARIANTS": "[[\"full\", 28000, 4000000, \"fbg+dense+prior\"]]",
+  "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128"
+ },
+ "scene": "VENUE on the new camera positions (prep 'venue-seq', 16 Dec): the owner's recipe (run 7: 1,440 px, colour grid on, dense start, room prior, 77 steps per training view), up to 4 M splats. Then mesh, object layer, tour.",
+ "how": "Judge by the tour itself: the six spots against their filmed pictures, then held-out PSNR / LPIPS against the first venue model (16.1 dB)."
+}

@@ -144,7 +144,8 @@ SFM_SETUP = (f'pip -q install uv 2>&1 | tail -1; unset UV_SYSTEM_PYTHON UV_PYTHO
              f'git clone -q --recursive https://github.com/cvg/Hierarchical-Localization {W}/hloc && '
              f'uv pip install -q {P} "numpy<2" -e {W}/hloc "lightglue @ git+https://github.com/cvg/LightGlue" >> {W}/sfm_pip.log 2>&1; tail -3 {W}/sfm_pip.log')
 SFM_ENV = None                                   # FAST: installed while the frames are read (it was ~8 min of waiting before each solve)
-if (FAST or PREP_STOP) and os.environ.get('REUSE') != '1':
+RESOLVE = os.environ.get('RESOLVE') == '1'   # 16 Dec: an earlier run's frames, its cameras solved again without look-alike matching (final/sfm_seq.py)
+if (FAST or PREP_STOP) and (os.environ.get('REUSE') != '1' or RESOLVE):
     SFM_ENV = subprocess.Popen(SFM_SETUP, shell=True, executable='/bin/bash', stdout=open(f'{W}/sfm_env.log', 'w'), stderr=subprocess.STDOUT)
 
 def hf_token():
@@ -234,12 +235,12 @@ if os.environ.get('PATCH') == '1':
 import frames
 REUSE = os.environ.get('REUSE') == '1'      # plan of 31 Oct: an earlier run's frames + camera model (its Kaggle output, attached by
                                             # gh_run as a kernel source): no decode, no camera solve; THIN = keep every k-th frame
-R0 = None
+R0 = None; R0S = None                       # R0S: the camera model take() thins (RESOLVE: the new solve; else the earlier run's own)
 
 def take(k):
     """The reused camera model thinned to every k-th frame (final/thin_model.py, COLMAP's own file format) + those frames."""
     shutil.rmtree(f'{W}/sfm/sfm', ignore_errors=True); shutil.rmtree(f'{D}/images', ignore_errors=True); os.makedirs(f'{W}/sfm', exist_ok=True)
-    r = subprocess.run([sys.executable, f'{F}/thin_model.py', f'{R0}/sparse/0', f'{W}/sfm/sfm', str(k), f'{W}/kept.txt'], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, f'{F}/thin_model.py', R0S or f'{R0}/sparse/0', f'{W}/sfm/sfm', str(k), f'{W}/kept.txt'], capture_output=True, text=True)
     assert r.returncode == 0, 'thin_model failed: ' + (r.stderr or r.stdout)[-800:]
     info = json.loads(r.stdout.strip().splitlines()[-1]); os.makedirs(f'{D}/images', exist_ok=True)
     for nm in open(f'{W}/kept.txt').read().split(): shutil.copy(f'{R0}/images/{nm}', f'{D}/images/{nm}')
@@ -250,7 +251,25 @@ def take(k):
 if REUSE:
     hits = glob.glob(f'{INP}/**/sparse/0/images.bin', recursive=True); assert hits, 'REUSE: no sparse/0/images.bin under /kaggle/input'
     R0 = os.path.dirname(os.path.dirname(os.path.dirname(hits[0]))); assert os.path.isdir(f'{R0}/images'), f'REUSE: no images/ in {R0}'
-    t_fr = t_sfm = time.time(); VTOT = 0; frames_min = sfm_min = 0.0; n = take(int(os.environ.get('THIN', '1')))['frames']
+    t_fr = t_sfm = time.time(); VTOT = 0; frames_min = sfm_min = 0.0
+    if RESOLVE:
+        # 16 Dec, the venue (an auditorium): the earlier solve's look-alike matching put whole stretches of the walk at a look-alike
+        # place (79 jumps between frames 1.4 s apart; the model trained on it: 16 dB). Same frames, cameras again with
+        # final/sfm_seq.py, which closes loops only between frames a walk-order-only solve already puts close together. The walk is
+        # then checked for jumps, and nothing is trained on a solve that still has them.
+        if SFM_ENV is not None: say('camera-solve environment: exit', SFM_ENV.wait()); sh(f'tail -3 {W}/sfm_env.log')
+        else: sh(SFM_SETUP)
+        sh(f'{E} -c "import hloc, lightglue, pycolmap; print(\'hloc ok, pycolmap\', pycolmap.__version__)"', check=True)
+        lim_ = float(os.environ.get('SFM_LIMIT_MIN') or 240)
+        sh(f'cd {W} && PYTHONUNBUFFERED=1 timeout -k 30 {int(lim_ * 60)} {E} {F}/sfm_seq.py {R0}/images {W}/reso {os.environ.get("SEQ_N", "12")} {os.environ.get("SEQ_NEAR", "12")} SIMPLE_RADIAL 2>&1 '
+           f'| tee -a {W}/sfm.log | grep --line-buffered -v -E "it/s|s/it" | while IFS= read -r l; do echo "[$(date -u +%H:%M:%S)] $l"; done')
+        assert os.path.exists(f'{W}/reso/sfm/images.bin') and os.path.exists(f'{W}/reso/sfm_report.json'), 'the new camera solve gave no model (see its log above)'
+        RS = json.load(open(f'{W}/reso/sfm_report.json')); R0S = f'{W}/reso/sfm'; shutil.copy(f'{W}/reso/sfm_report.json', f'{O}/resolve_report.json')
+        sfm_min = round((time.time() - t_sfm) / 60, 1); say(f'cameras solved again in {sfm_min} min:', json.dumps({k: v for k, v in RS.items() if k != 'camera_params'}))
+        mj = int(os.environ.get('RESOLVE_MAX_JUMPS', '6'))
+        assert RS.get('jumps') is not None and RS['jumps'] <= mj and RS['registered'] >= 0.8 * RS['frames'], \
+            f"the new camera solve is not sound ({RS.get('jumps')} jumps in the walk, {RS['registered']} of {RS['frames']} frames placed): not training on it"
+    n = take(int(os.environ.get('THIN', '1')))['frames']
     if os.path.isdir(f'{R0}/images_full'):                                                  # 15 Dec: the same frames at the video's own size
         os.makedirs(f'{DFULL}/images', exist_ok=True); k_ = 0
         for nm in os.listdir(f'{D}/images'):

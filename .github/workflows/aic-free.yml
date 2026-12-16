@@ -1,0 +1,54 @@
+# Give up the job on a machine of ours at AIC Cloud but keep the machine for the next job (16 Dec: the 4K venue training was
+# stopped because it trained on wrong camera positions; its machine went straight to the new camera solve). First removes the
+# hand-over notes that name this machine (else the sweep would start a watcher for the old job), then stops our processes on it and
+# clears the job's folders. The machine keeps running and billing. Prints counts only.
+name: aic-free
+on:
+  workflow_dispatch:
+    inputs:
+      name: { description: "the machine's name at AIC Cloud", default: "namma-long-venue4k" }
+jobs:
+  free:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/v3
+      - env:
+          AICLOUD_GPU_API: ${{ secrets.AICLOUD_GPU_API }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          NAME: ${{ inputs.name }}
+        run: |
+          pip -q install huggingface_hub
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys
+          sys.path.insert(0, 'colab/real_scenes/v3'); import rent_gpu
+          assert os.environ['NAME'].startswith('namma-'), 'only machines of ours'
+          st, d = rent_gpu.aic('GET', '/api/v1/cloud-gpu'); L = d if isinstance(d, list) else next((v for v in d.values() if isinstance(v, list)), [])
+          m = next((x for x in L if x.get('display_name') == os.environ['NAME'] and x.get('status') == 'running'), None)
+          assert m, 'no running machine of that name'
+          from huggingface_hub import HfApi, hf_hub_download
+          api = HfApi(token=os.environ['HF_TOKEN']); repo = api.whoami()['name'] + '/namma-v3-out'; gone = 0
+          for f in [f for f in api.list_repo_files(repo, repo_type='dataset') if re.fullmatch(r'keys/run-[^/]+\.json', f)]:
+              try: v = json.load(open(hf_hub_download(repo, f, repo_type='dataset', token=os.environ['HF_TOKEN'], local_dir='st', force_download=True)))
+              except Exception: continue
+              if str(v.get('adopt_id') or v.get('iid')) == str(m['id']):
+                  for x in (f, f[:-5] + '.key'):
+                      try: api.delete_file(x, repo_id=repo, repo_type='dataset', commit_message='job given up, machine kept'); gone += 1
+                      except Exception: pass
+          print('hand-over notes removed:', gone, flush=True)
+          st, full = rent_gpu.aic('GET', f"/api/v1/cloud-gpu/{m['id']}"); m = dict(m, **(full.get('instance') or full.get('data') or full if isinstance(full, dict) else {}))
+          for k in ('ssh_host', 'ssh_port', 'public_ipaddr'): print(f"::add-mask::{m.get(k)}")
+          open('k', 'w').write(str(m['ssh_private_key']).strip() + '\n'); os.chmod('k', 0o600)
+          ssh = ['ssh', '-i', 'k', '-p', str(m['ssh_port']), '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'IdentitiesOnly=yes', f"root@{m['ssh_host']}"]
+          cmd = ('for p in "[k]agglebox.sh" "[p]ython -u run.py" "[/]kaggle/temp/run.py" "[s]imple_trainer" "[m]esh_tsdf" "[o]bjects3d" "[s]fm_hloc" "[s]fm_seq"; do pkill -9 -f "$p" 2>/dev/null; done; sleep 4; '
+                 'for q in $(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null); do kill -9 $q 2>/dev/null; done; sleep 3; '
+                 'rm -rf /root/w /kaggle/working /kaggle/temp; mkdir -p /kaggle/working /kaggle/temp; '
+                 'echo "our processes left: $(pgrep -f "[k]agglebox.sh|[r]un.py|[s]imple_trainer" | wc -l)"; nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader; df -h / | tail -1 | awk \'{print "disk free", $4}\'')
+          o = subprocess.run(ssh + [cmd], capture_output=True, text=True, timeout=300); print((o.stdout + o.stderr)[-600:])
+          assert 'our processes left: 0' in o.stdout, 'the old job is still running on the machine'
+          print('MACHINE FREE: the old job is stopped, its folders are cleared, the machine keeps running')
+          os.remove('k')
+          PY

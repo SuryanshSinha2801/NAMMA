@@ -1,0 +1,54 @@
+# Free test of the look-alike-proof camera solve (final/sfm_seq.py, 16 Dec) on 80 real venue frames, on a CPU runner: 64 frames in a
+# row and 16 from much later (so a break in the walk must be found). Checks that every step runs with the installed hloc and
+# pycolmap and prints the solve's own report. Numbers only.
+name: sfm-seq-smoke
+on:
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/final
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+        run: |
+          pip -q install huggingface_hub torch torchvision --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple 2>&1 | tail -1
+          git clone -q --recursive https://github.com/cvg/Hierarchical-Localization hloc && pip -q install "numpy<2" -e hloc "lightglue @ git+https://github.com/cvg/LightGlue" 2>&1 | tail -2
+          python -c "import hloc, lightglue, pycolmap; print('hloc ok, pycolmap', pycolmap.__version__)"
+          python3 - <<'PY'
+          import os, tarfile
+          from huggingface_hub import HfApi, snapshot_download
+          tok = os.environ['HF_TOKEN']; repo = HfApi(token=tok).whoami()['name'] + '/namma-v3-out'
+          snapshot_download(repo, repo_type='dataset', token=tok, local_dir='dl', allow_patterns=['prep/venue-full/shards/*.tar'])
+          parts = sorted(os.path.join(dp, f) for dp, _, fs in os.walk('dl') for f in fs if f.endswith('.tar'))
+          class Cat:
+              def __init__(s, ps): s.ps = list(ps); s.f = None
+              def read(s, n=-1):
+                  out = b''
+                  while n < 0 or len(out) < n:
+                      if s.f is None:
+                          if not s.ps: break
+                          s.f = open(s.ps.pop(0), 'rb')
+                      b = s.f.read(n - len(out) if n >= 0 else -1)
+                      if not b: s.f.close(); s.f = None; continue
+                      out += b
+                  return out
+          names = []; os.makedirs('all', exist_ok=True)
+          with tarfile.open(fileobj=Cat(parts), mode='r|') as tf:
+              for mem in tf:
+                  if mem.isfile() and os.path.dirname(mem.name) == 'images' and mem.name.endswith('.jpg'):
+                      open('all/' + os.path.basename(mem.name), 'wb').write(tf.extractfile(mem).read()); names.append(os.path.basename(mem.name))
+          names.sort(); os.makedirs('fr', exist_ok=True); pick = names[600:664] + names[1900:1916]
+          for n in pick: os.rename('all/' + n, 'fr/' + n)
+          print('frames for the test:', len(pick), 'of', len(names))
+          PY
+          SEQ_COARSE=2 SEQ_RADIUS=6 SFM_MP=0 python colab/real_scenes/final/sfm_seq.py fr out 4 4 SIMPLE_RADIAL 2>&1 | grep -v -E "it/s|s/it" | tail -40
+          python3 -c "
+          import json; r = json.load(open('out/sfm_report.json')); print('REPORT', {k: r[k] for k in ('frames', 'frames_given', 'registered', 'pieces', 'walk_pairs', 'loop_pairs', 'coarse', 'jumps', 'step_median', 'step_max', 'models')})
+          assert r['pieces'] == [64, 16], 'the break between the two stretches was not found'
+          assert r['registered'] >= 50, 'too few frames placed'
+          print('SMOKE OK')"
