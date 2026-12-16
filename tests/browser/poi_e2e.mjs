@@ -64,6 +64,17 @@ if (arg('--url')) {
 // ---------------------------------------------------------------- logic checks
 const rnd = (() => { let s = 12345; return () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648; })();
 
+test('what is read aloud: no AI remark, the best device voice, sentence-sized pieces', () => {
+  assert.equal(C.plainNote({ note: 'found by AI' }), ''); assert.equal(C.plainNote({ note: 'found by AI in one view: check it' }), '');
+  assert.equal(C.plainNote({ note: 'found by AI in 5 filmed views' }), ''); assert.equal(C.plainNote({ note: 'Main switch' }), 'Main switch');
+  const V = (name, lang) => ({ name, lang }), win = [V('Microsoft David - English (United States)', 'en-US'), V('Microsoft Zira - English (United States)', 'en-US')];
+  assert.equal(C.bestVoice([...win, V('Google UK English Female', 'en-GB')], 'en-IN').name, 'Google UK English Female');
+  assert.match(C.bestVoice([...win, V('Microsoft Heera - English (India)', 'en-IN'), V('Microsoft Neerja Online (Natural) - English (India)', 'en-IN')], 'en-IN').name, /Neerja/);
+  assert.equal(C.bestVoice(win, 'en-IN').name, win[0].name); assert.equal(C.bestVoice(win, 'hi-IN'), null); assert.equal(C.bestVoice([V('x', 'fil-PH')], 'fi-FI'), null);
+  const long = 'One short sentence here. '.repeat(30).trim(), parts = C.sayParts(long);
+  assert.ok(parts.every((x) => x.length <= 180)); assert.equal(parts.join(' '), long); assert.deepEqual(C.sayParts(''), []);
+  assert.equal(C.sayParts('word '.repeat(100).trim()).join(' '), 'word '.repeat(100).trim());
+});
 test('Morton keys are the ones navgrid.py writes to pois.json', () => {
   const want = [[[0, 0, 0], 939524096], [[1, 0, 0], 939524097], [[0, 1, 0], 939524098], [[0, 0, 1], 939524100], [[-1, -1, -1], 134217727], [[3, 5, 7], 939524527],
     [[-12, 2, 40], 824612944], [[511, 511, 511], 1073741823], [[-512, -512, -512], 0]];

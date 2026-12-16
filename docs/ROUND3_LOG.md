@@ -3280,6 +3280,25 @@ Tour (preview, one stretch only): https://anasrazy1-namma-tour-3.static.hf.space
 - Its camera model is at `priors/venue-dpvo-v2/sparse` (prep-model run 49856281038), ready for the join.
 - Rented machine at 22:41: DPVO built ("Successfully installed dpvo"), 4,182 of about 15,150 frames of video 1 read.
 
+### 16 Dec, 22:55-23:35 IST: the guided tour speaks with a recorded natural voice and no longer says "found by AI" (Suryansh)
+- **Asked:** the voice of the hall tour (tour_v4) is unusable; it must not read "found by AI". Suryansh chose Neerja (Indian English) from four samples.
+- **Causes:** the page took the device's first English voice, on a Windows laptop "Microsoft David". The note "found by AI" of the AI-marked places was the
+  whole text of all 18 stops, so it was read (and shown) at each one.
+- **Recorded voice:** `v3/guide_voice.py` records every sentence the walk can say when a tour is published (54 here, 1.1 MB, `<tour>/voice/`), with
+  `en-IN-NeerjaExpressiveNeural`. The page plays those files: the same voice on every device, no key, no service while watching. `final/voice_lines.mjs` gets
+  the sentences from the page's own code (`poi_core.js` `guideSay`: "Next, counter 1.", "Here is the staircase.").
+- **To use it for another tour:** `"TOUR_VOICE": "en-IN-NeerjaExpressiveNeural"` in PUBLISH.json `env`. Off otherwise. The places' names, notes and help cards go
+  to Microsoft's speech service through `edge-tts`, an unofficial client that can stop working.
+- **Still the device's voice (now its best one, the old desktop ones last):** Ask NAMMA's answers, the spoken route turns, the tour in another language, a place
+  added or renamed after the publish, and a recording that does not load. Long answers are said sentence by sentence (Chrome's online voices stop at about 15 s).
+- **"found by AI"** is out of the guide's voice and caption and out of what the assistant is told. The label in the search list stays. Also fixed: going back to English
+  after a tour in another language kept the other language's lines.
+- **Published in place (same link):** `20261215-1911-4c26ef911c6c6d837237`, tour-publish 49863932833, page code only; collision and camera spots not rebuilt.
+  PUBLISH.json now has `"same": true`: take it out (and set run, dst, url_name, from) before publishing a new copy.
+- **Checked on the live link in the browser:** all 54 files load; the first stops played recorded, one after the other; no "found by AI" in the guide or in the
+  assistant's data. Locally: pause, a lost recording (device voice takes over), the last stop. 26 browser-code tests; 43 Python tests.
+- **Not checked:** a phone (sound on an iPhone needs the tap that starts the tour), how the voice sounds to a person on the live page, the assistant's speech.
+
 ### 16 Dec, 23:43 IST: video 1's cameras solved on the rented machine (prep `venue-dpvo`); training and the join started
 
 - Rent run 49850976915 (RTX 4090, 80 min, about Rs 85): DPVO on the whole first video (15,154 poses in 8.3 min at 30 fps,

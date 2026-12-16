@@ -1,7 +1,7 @@
 {
- "run": "20261216-0458",
- "dst": "tour_c5",
- "url_name": "tour_c5_url.txt",
+ "run": "20261215-1911",
+ "dst": "tour_v4",
+ "url_name": "tour_v4_url.txt",
  "check": true,
  "prune": false,
  "keep": [
@@ -18,16 +18,17 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 88,
+ "n": 89,
  "rebuild": false,
- "from": "tour",
  "how": "",
- "note": "16 Dec: new copy of the venue's 1,440 px tour (run 20261216-0458; the first copy ...89859525... is not changed): walls and collision for a place that is not on one level (floor read under the cameras, tiers rising 0.88 m, a floor to walk up; closed straight border; rows of seats in their own shape). Walker 0.2 m wide, seats 0.2 m off the walk: the rows of tour_c3 (...f0ea561b..., walker 0.3 m, rubbed along the seats) with the room of tour_c4 (...39dc3200..., seats 0.22 m off, only three long rows left).",
+ "note": "16 Dec (Suryansh: the guide's voice is unusable and must not say \"found by AI\"): the hall copy tour_v4 (folder 20261215-1911-4c26ef911c6c6d837237) updated in place, page code only: the guided walk speaks with a recorded Neerja voice (TOUR_VOICE, v3/guide_voice.py), and the walk and the assistant no longer say where a mark came from. Same link. For a new copy of another tour take \"same\" out and set run, dst, url_name and from again.",
  "head": true,
- "collision": true,
+ "collision": false,
  "format": "lod",
  "env": {
-  "TOUR_START": "fast"
+  "TOUR_START": "fast",
+  "TOUR_VOICE": "en-IN-NeerjaExpressiveNeural"
  },
- "floorplan": true
+ "floorplan": false,
+ "same": true
 }
