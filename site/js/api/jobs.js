@@ -1,7 +1,8 @@
 // The site's jobs and library, kept in the signed-in user's own Hugging Face account:
 //   <user>/namma-inbox   private dataset: one folder per video job, the format of the Android app (Upload.kt) and v3/inbox.py
 //   <user>/namma-v3-out  private dataset: results, and library.json (the list of the user's tours and splat files)
-//   <user>/namma-tour    public static Space: the published tours and uploaded splat files
+//   <user>/namma-tour    public static Space: the published tours and uploaded splat files; a free Space holds 1 GB, so a full one
+//                        is followed by namma-tour-2, namma-tour-3, ... (v3/tour_publish.py does the same)
 // A job runs as a private notebook on the user's own Kaggle account (kaggle.js, boot.js). Protocol notes: site/api.md.
 import { hf, Sha256, sha256Hex, setFetch as setHubFetch } from './hf.js';
 import { kaggle, setFetch as setKaggleFetch } from './kaggle.js';
@@ -17,8 +18,8 @@ const JOB_ID = /^\d{8}-\d{6}-[0-9a-f]{4}$/;
 const STOPPED = 'The Kaggle job stopped. Open the notebook log on Kaggle.';
 
 /** Settings tests may change. partSize: bytes per video part (32 MB, as the Android app). commitEvery: parts per commit while
- *  uploading. needsHours: how long the Hugging Face sign-in must still last to start a job of that preset. */
-export const config = { partSize: 32 * 1024 * 1024, commitEvery: 4, needsHours: { fast: 2, quality: 4, final: 4 }, errorGraceMs: 120000 };
+ *  uploading. spaceBytes: what a free Space holds. needsHours: how long the Hugging Face sign-in must still last to start a job of that preset. */
+export const config = { partSize: 32 * 1024 * 1024, commitEvery: 4, spaceBytes: 1e9, needsHours: { fast: 2, quality: 4, final: 4 }, errorGraceMs: 120000 };
 
 /** Use this fetch for Hugging Face and Kaggle (node tests pass a fake one). */
 export function setFetch(fn) { setHubFetch(fn); setKaggleFetch(fn); }
@@ -137,6 +138,20 @@ function spaceFolder(user, entry) {
   return safe && /^namma-tour(-\d+)?$/.test(name) ? { space, folder } : null;
 }
 
+/** Do `put(space)` in the first of the user's tour Spaces that has room for `size` more bytes. A Space that turns out to be
+ *  full all the same (the Hub says so) is skipped; a missing one is made. */
+async function inTourSpace(user, size, put) {
+  if (size > config.spaceBytes) throw new Error('This file is larger than 1 GB, and a free Hugging Face Space cannot hold more. Choose a smaller file.');
+  for (let k = 1; k < 10; k++) {
+    const name = k === 1 ? TOUR : `${TOUR}-${k}`, space = `${user}/${name}`;
+    const { exists, used } = await hf.usedStorage('space', space);
+    if (used != null && used + size > config.spaceBytes) continue;
+    if (!exists) await hf.createRepo('space', name, { private: false, sdk: 'static' });
+    try { await put(space); return space; } catch (e) { if (!e.full) throw e; }
+  }
+  throw new Error('All your NAMMA tour Spaces are full. Delete one you no longer need on huggingface.co, then try again.');
+}
+
 /** The Hugging Face account that owns this site (the gallery dataset lives there). Static Spaces are not told their own
  *  name, so: the Space variable SITE_OWNER, else SPACE_ID / SPACE_AUTHOR_NAME if present, else the name behind
  *  SPACE_CREATOR_USER_ID. */
@@ -187,17 +202,20 @@ export const jobs = {
   },
 
   /** Upload a video into the inbox in parts and commit the job as 'uploaded'. The file is read one part at a time.
+   *  `file` may be a list: one take that the NAMMA app saved as part_01.mp4, part_02.mp4, ... They go up one after the other and
+   *  video.json lists them under "videos"; the pipeline joins them in this order (Upload.kt, v3/inbox.py assemble).
    *  Choosing the same file again after a break continues the same job: parts already in the repo are skipped.
    *  onProgress(fraction, text). -> job id */
-  async create(file, { title, preset = 'fast', job: wantedJob } = {}, onProgress) {
+  async create(input, { title, preset = 'fast', job: wantedJob } = {}, onProgress) {
     const user = me();
-    if (!file || !(file.size > 0)) throw new Error('This video file is empty.');
+    const files = Array.isArray(input) ? input : [input];
+    if (!files.length || files.some((f) => !f || !(f.size > 0))) throw new Error('This video file is empty.');
     if (!Object.prototype.hasOwnProperty.call(PRESETS, preset)) throw new Error(`There is no setting called "${preset}".`);
     const say = (f, text) => { if (onProgress) onProgress(Math.max(0, Math.min(1, f)), text); };
     await this.ensureRepos();
     const repo = `${user}/${INBOX}`;
-    const size = file.size, partSize = config.partSize;
-    const name = String(file.name || 'video.mp4').split(/[\\/]/).pop();
+    const size = files.reduce((s, f) => s + f.size, 0), partSize = config.partSize;
+    const names = files.map((f) => String(f.name || 'video.mp4').split(/[\\/]/).pop()), name = names[0];
 
     let job = wantedJob ? checkJob(wantedJob) : null;
     let meta = null;
@@ -205,46 +223,51 @@ export const jobs = {
       if (await hf.readJson('dataset', repo, `${job}/status.json`)) return job;             // committed before the page closed
       meta = await hf.readJson('dataset', repo, `${job}/meta.json`);
     } else {
-      const open = (await scan(repo)).find((j) => !j.status && j.meta && j.meta.file === name && j.meta.size === size && j.meta.part_size === partSize);
+      const open = (await scan(repo)).find((j) => !j.status && j.meta && j.meta.file === name && j.meta.size === size && (j.meta.files || 1) === files.length && j.meta.part_size === partSize);
       if (open) { job = open.job; meta = open.meta; }
     }
     if (!job) job = newId();
     if (!meta) {
-      meta = { name: title || name, title: title || name, preset, source: 'site', file: name, size, part_size: partSize, created: isoNow() };
+      meta = { name: title || name, title: title || name, preset, source: 'site', file: name, size, ...(files.length > 1 ? { files: files.length } : {}), part_size: partSize, created: isoNow() };
       await hf.commit('dataset', repo, [{ path: `${job}/meta.json`, content: pretty(meta) }], `${job}: upload started`);
     } else {
       meta = { ...meta, name: title || meta.name, title: title || meta.title, preset };
     }
 
     const have = new Map((await hf.listTree('dataset', repo, `${job}/parts`)).map((e) => [e.path, e]));
-    const whole = new Sha256();
-    const parts = [];
+    const videos = [];
     let waiting = [];
     const flush = async () => {
       if (waiting.length) await hf.commit('dataset', repo, waiting, `${job}: parts up to ${waiting[waiting.length - 1].path.split('/').pop()}`);
       waiting = [];
     };
     say(0, 'Uploading the video');
-    for (let i = 0, offset = 0; offset < size; i++, offset += partSize) {
-      const n = Math.min(partSize, size - offset);
-      const slice = file.slice(offset, offset + n);
-      const bytes = new Uint8Array(await slice.arrayBuffer());
-      if (bytes.length !== n) throw new Error('The video file changed while it was being read. Choose it again.');
-      whole.update(bytes);
-      const oid = await sha256Hex(bytes);
-      const path = `${job}/parts/${pad(i, 3)}`;
-      const old = have.get(path);
-      if (!(old && old.size === n && (!old.lfs || old.lfs.oid === oid))) {
-        await hf.lfsUpload('dataset', repo, bytes, oid);
-        waiting.push({ path, lfs: { oid, size: n } });
-        if (waiting.length >= config.commitEvery) await flush();
+    let i = 0, sent = 0;
+    for (const [k, file] of files.entries()) {
+      const whole = new Sha256(), parts = [];
+      for (let offset = 0; offset < file.size; i++, offset += partSize) {
+        const n = Math.min(partSize, file.size - offset);
+        const slice = file.slice(offset, offset + n);
+        const bytes = new Uint8Array(await slice.arrayBuffer());
+        if (bytes.length !== n) throw new Error('The video file changed while it was being read. Choose it again.');
+        whole.update(bytes);
+        const oid = await sha256Hex(bytes);
+        const path = `${job}/parts/${pad(i, 3)}`;
+        const old = have.get(path);
+        if (!(old && old.size === n && (!old.lfs || old.lfs.oid === oid))) {
+          await hf.lfsUpload('dataset', repo, bytes, oid);
+          waiting.push({ path, lfs: { oid, size: n } });
+          if (waiting.length >= config.commitEvery) await flush();
+        }
+        parts.push(path);
+        sent += n;
+        say(sent / size * 0.99, 'Uploading the video');
       }
-      parts.push(path);
-      say((offset + n) / size * 0.99, 'Uploading the video');
+      videos.push({ name: names[k], size: file.size, sha256: whole.hex(), parts });
     }
     await flush();
     const now = isoNow();
-    const manifest = { name, size, sha256: whole.hex(), parts };                             // Upload.kt's video.json, read by inbox.py assemble
+    const manifest = videos.length === 1 ? videos[0] : { name: 'video.mp4', size, videos };  // Upload.kt's video.json, read by inbox.py assemble
     const status = { stage: 'uploaded', updated: now, history: [[now, 'uploaded']] };
     await hf.commit('dataset', repo, [
       { path: `${job}/video.json`, content: pretty(manifest) },
@@ -309,12 +332,12 @@ export const jobs = {
     const id = newId();
     const name = String(file.name || 'scene.ply').split(/[\\/]/).pop().replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+/, '') || 'scene.ply';
     const path = `splats/${id}/${name}`;
-    await hf.uploadLarge('space', `${user}/${TOUR}`, path, file, (f) => { if (onProgress) onProgress(f * 0.98, 'Uploading'); });
-    const content = `${HUB}/spaces/${user}/${TOUR}/resolve/main/${path}`;
+    const space = await inTourSpace(user, file.size, (to) => hf.uploadLarge('space', to, path, file, (f) => { if (onProgress) onProgress(f * 0.98, 'Uploading'); }));
+    const content = `${HUB}/spaces/${space}/resolve/main/${path}`;
     const entry = {
       id, run: null, title: title || name, created: isoNow(), kind: 'splat', visibility: 'link',
       url: `viewer/index.html?content=${encodeURIComponent(content)}`, cover: null, sizeMb: Math.round(file.size / 1048576 * 10) / 10,
-      space: `${user}/${TOUR}`, path: `splats/${id}`,
+      space, path: `splats/${id}`,
     };
     const list = await readLibrary(user);
     await writeLibrary(user, [entry, ...list], `library: add ${id}`);
