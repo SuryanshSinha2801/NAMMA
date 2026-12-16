@@ -1,5 +1,5 @@
 {
- "n": 2,
+ "n": 3,
  "backend": "rent",
  "source": "prep",
  "prep": "venue-full",
@@ -48,6 +48,6 @@
  "then": [
   "RENT_VENUE_DPVO_1440.json"
  ],
- "video_too": "hf:clasher777/Raj:IMG_5305.MOV,IMG_5306.MOV",
+ "video_too": "hf:clasher777/Raj:IMG_5305.MOV",
  "video_token": "HF_VENUE_DATA"
 }
