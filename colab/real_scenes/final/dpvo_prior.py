@@ -41,25 +41,26 @@ assert n > 50, 'no frames from the video: ' + (r.stderr or '')[-300:].replace(CF
 say(f'frames: {n} (every {k0}th video frame, {sw}x{sh_}) in {(time.time() - t1) / 60:.1f} min')
 
 sys.path.insert(0, D); os.chdir(D)
-from multiprocessing import Process, Queue
+import cv2
 from dpvo.config import cfg
 from dpvo.dpvo import DPVO
-from dpvo.stream import image_stream
 
 
 @torch.no_grad()
 def track(stride):
+    """DPVO over every stride-th saved frame. The frames are read here, in this process: DPVO's own demo reads them in a second
+    process, which Python 3.13 starts by running this whole script again (16 Dec, Kaggle: it crashed there and the job hung)."""
     cfg.merge_from_file('config/default.yaml')
     if CFG.get('loop'): cfg.merge_from_list(['LOOP_CLOSURE', True])
     if CFG.get('buffer'): cfg.merge_from_list(['BUFFER_SIZE', int(CFG['buffer'])])      # keyframes kept: a long video needs more than the 4,096 it starts with
-    q = Queue(maxsize=8); rd = Process(target=image_stream, args=(q, fr, f'{W}/calib.txt', stride, 0)); rd.start(); slam = None
-    while 1:
-        (t, image, intr) = q.get()
-        if t < 0: break
-        image = torch.from_numpy(image).permute(2, 0, 1).cuda(); intr = torch.from_numpy(intr).cuda()
+    files = sorted(glob.glob(f'{fr}/*.jpg'))[::stride]; intr = torch.tensor([fx, fy, cx, cy], dtype=torch.float64).cuda(); slam = None
+    for t, f_ in enumerate(files):
+        im = cv2.imread(f_); h, w, _ = im.shape; im = im[:h - h % 16, :w - w % 16]
+        image = torch.from_numpy(im).permute(2, 0, 1).cuda()
         if slam is None: slam = DPVO(cfg, 'dpvo.pth', ht=image.shape[1], wd=image.shape[2], viz=False)
         slam(t, image, intr)
-    rd.join(); poses, ts = slam.terminate(); return np.asarray(poses, float), np.asarray(ts, float)
+        if t and t % 2000 == 0: say(f'  tracked {t} of {len(files)} frames')
+    poses, ts = slam.terminate(); return np.asarray(poses, float), np.asarray(ts, float)
 
 
 def rot(q):                                                    # x y z w -> matrix
