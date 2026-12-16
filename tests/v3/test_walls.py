@@ -266,3 +266,29 @@ def test_a_straightened_wall_never_stands_on_the_walk():
     zig = np.array([[0, 0], [10, 0], [10, 6], [6.5, 6], [5.6, 4.9], [4.4, 6.1], [3.3, 5.0], [2.2, 6.0], [0, 6.]])   # a frayed top edge, 5 m of zigzag
     out = make_tour.square_up(zig); d = np.roll(out, -1, 0) - out; ang = np.degrees(np.arctan2(d[:, 1], d[:, 0])) % 90
     assert np.all(np.minimum(ang, 90 - ang) < 0.5), out                                   # steps, not one false slanted wall
+
+
+def test_things_inside_are_their_own_straight_shapes():
+    import collide, trimesh
+    from scipy import ndimage
+    Q, a, lo, hi, walk, yaw = _l_room(); A = make_tour.walk_area(Q, a, lo, hi, 3.0, walk, yaw=yaw)
+    assert len(A['objects']) == 1, [o['top'] for o in A['objects']]                       # the table; the column is a wall, not a thing
+    o = A['objects'][0]; th = np.radians(yaw); R = np.array([[np.cos(th), np.sin(th)], [-np.sin(th), np.cos(th)]]); P = o['poly'] @ R.T   # back in the room's own frame
+    assert 0.6 <= o['top'] <= 0.85                                                         # it stops at the table top (its splats end at 0.65 m), not at the ceiling
+    assert np.allclose(P.min(0), [5.5, 1.5], atol=0.12) and np.allclose(P.max(0), [6.5, 2.1], atol=0.12), P   # its own size: nothing bulges
+    assert len(P) == 4
+    bound = [[*p, *q] for Pm in A['polys'] for p, q in zip(Pm.tolist(), np.roll(Pm, -1, 0).tolist())]
+    parts, rep = collide.assemble(lo, hi, None, None, walk, 3.0, lambda *x: None, bound=bound, objects=A['objects'])
+    assert rep['objects'] == 1 and rep['mesh_faces'] == 0
+    tri = np.asarray(trimesh.util.concatenate(parts).triangles, float); assert collide.walk_test(tri, lo, hi, walk)['blocked'] == 0
+    occ, org, cell = collide.occupancy(tri, lo, hi); mid = np.array([6.0, 1.8]) @ R        # the middle of the table, in the turned room
+    assert collide.stopped(occ, org, cell, mid[0], mid[1], 0.0, 0.10)                       # a body cannot stand in the table
+    beside = np.array([6.0, 2.7]) @ R; assert not collide.stopped(occ, org, cell, beside[0], beside[1], 0.0, 0.25)   # but 60 cm beside it is free
+
+
+def test_prism_and_ear_clip():
+    import collide
+    L = np.array([[0, 0], [4, 0], [4, 2], [2, 2], [2, 4], [0, 4.]])
+    for P in (L, L[::-1]):
+        T = collide.ear_clip(P); assert abs(sum(0.5 * abs(np.cross(P[b] - P[a], P[c] - P[a])) for a, b, c in T) - 12.0) < 1e-9
+    m = collide.prism(L, 0.75); assert len(m.faces) == 16 and np.allclose(m.bounds, [[0, 0, 0], [4, 0.75, 4]])

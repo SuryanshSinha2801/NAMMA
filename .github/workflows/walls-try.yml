@@ -57,6 +57,8 @@ jobs:
           P = lambda x, z: ((x - lo[0]) * px * k, (z - lo[2]) * px * k)
           for s in new.get('open', []): dr.line([P(s[0], s[1]), P(s[2], s[3])], fill=(90, 160, 255), width=2)
           for sh in new.get('shapes', []): dr.polygon([P(x, z) for x, z in sh], outline=(255, 70, 70))
+          for ob in new.get('objects', []): dr.polygon([P(x, z) for x, z in ob['poly']], outline=(255, 140, 40))
+          print('things inside:', [(round(float(np.ptp(np.array(ob['poly']), 0).max()), 2), ob['top']) for ob in new.get('objects', [])], flush=True)
           own = [s for s in new.get('walls', [])][:max(0, len(new.get('walls', [])) - sum(len(sh) for sh in new.get('shapes', [])))]
           for s in own: dr.line([P(s[0], s[1]), P(s[2], s[3])], fill=(255, 220, 60), width=4)
           try:

@@ -1068,7 +1068,31 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
             pts = pts[np.all((pts >= 0) & (pts < shape), 1)]; flags.append(bool(len(pts) and tallnear[pts[:, 0], pts[:, 1]].mean() >= 0.4))
         polys.append(Pm); solid.append(flags)
     if not polys: return None
-    return dict(polys=polys, solid=solid, area_m2=round(float(W.sum() * res * res), 1), crossed=crossed)
+    # Things standing inside the area (16 Dec, owner: the collision "has to be very precise and smart and not be bulging out here
+    # and there"). Until now they collided as the room mesh: a fused, decimated surface, lumpy and fatter than the things. Here each
+    # is its own footprint, read from the splats at body height (0.3 to 1.6 m), made straight like the walls, with its own height:
+    #   solid     a 5 cm cell with three or more splat points in that band;
+    #   a thing   a patch of such cells 0.3 m or more across, standing on the floor (a third of it has splats below 1 m: a sign or
+    #             lamp hanging into the band is not in the way), inside the area, and not where someone walked (within 0.3 m);
+    #   its shape the patch's outer border (holes filled: a cupboard is seen as its sides only), squared up; kept 0.3 m off the walk;
+    #   its top   the 95th percentile of its splats' heights up to 2.2 m (a table stops at its top, a cupboard at 2.2 m).
+    objects = []
+    try:
+        band = (y > 0.3) & (y < 1.6); cnt = np.bincount(ij[band, 0] * shape[1] + ij[band, 1], minlength=shape[0] * shape[1]).reshape(shape)
+        ob = ndimage.binary_closing(cnt >= 3, np.ones((3, 3), bool)) & S & ~wall & ~ndimage.binary_dilation(pc, iterations=r(0.3))
+        low = occ((y > 0.15) & (y < 1.0)); lab_o, _ = ndimage.label(ob, np.ones((3, 3), int)); cell_of = ij[:, 0] * shape[1] + ij[:, 1]
+        for k, sl_ in enumerate(ndimage.find_objects(lab_o), 1):
+            m = lab_o[sl_] == k
+            if max(m.shape) * res < 0.3 or m.sum() * res * res < 0.04 or low[sl_][m].mean() < 0.33: continue
+            full = np.zeros(shape, bool); full[sl_] = ndimage.binary_fill_holes(m); lp = max(_loops(full), key=len)
+            Po = square_up(np.array(lp, float) * res + u0, th, eps=0.1, join=0.2, short=0.5, long=1.5)
+            if len(Po) < 3: continue
+            Po, _ = clear_of_walk(Po, path, clear=0.3)
+            if np.ptp(Po, 0).max() < 0.25: continue
+            idx = np.flatnonzero(full.ravel()); hs = y[np.isin(cell_of, idx) & (y > 0.3) & (y < 2.2)]
+            objects.append(dict(poly=Po, top=round(float(max(0.4, np.percentile(hs, 95) if len(hs) else 1.0)), 2)))
+    except Exception as e: print('things inside the area skipped:', type(e).__name__, str(e)[:160], flush=True)
+    return dict(polys=polys, solid=solid, area_m2=round(float(W.sum() * res * res), 1), crossed=crossed, objects=objects)
 
 
 def walk_track(cam, eye=1.35, win=31):
@@ -1158,11 +1182,13 @@ def floorplan(run, tour, M=None):
         sides = [(seg(p_, q_), f) for Pm, fl in zip(area['polys'], area['solid']) for p_, q_, f in zip(Pm, np.roll(Pm, -1, 0), fl) if np.hypot(*(q_ - p_)) >= 0.05]
         big = max(area['polys'], key=lambda Pm: float(np.ptp(Pm, 0).prod()))
         wc.update(walls=[sg for sg, f in sides if f], open=[sg for sg, f in sides if not f], bound=[sg for sg, _ in sides], shapes=[],
-                  outline=[[round(float(x), 3), round(float(z), 3)] for x, z in big], source='area', area_m2=area['area_m2'])
+                  outline=[[round(float(x), 3), round(float(z), 3)] for x, z in big], source='area', area_m2=area['area_m2'],
+                  objects=[dict(poly=[[round(float(x), 3), round(float(z), 3)] for x, z in o_['poly']], top=o_['top']) for o_ in area.get('objects', [])])
         wc['own'] = len(wc['walls'])
         if area.get('crossed'): print(f"floor plan: WARNING {area['crossed']} points of the walk are still within 42 cm of the border (the walk test will show where)", flush=True)
         print(f"floor plan: the visitor's area {area['area_m2']} m2, border of {len(sides)} straight sides in {len(area['polys'])} loops: "
-              f"{sum(np.hypot(sg[2] - sg[0], sg[3] - sg[1]) for sg, f in sides if f):.1f} m wall, {sum(np.hypot(sg[2] - sg[0], sg[3] - sg[1]) for sg, f in sides if not f):.1f} m where the filmed floor ends", flush=True)
+              f"{sum(np.hypot(sg[2] - sg[0], sg[3] - sg[1]) for sg, f in sides if f):.1f} m wall, {sum(np.hypot(sg[2] - sg[0], sg[3] - sg[1]) for sg, f in sides if not f):.1f} m where the filmed floor ends; "
+              f"{len(wc['objects'])} things inside, tops {sorted(o_['top'] for o_ in wc['objects'])}", flush=True)
     else:
       try:
         Qx, ax = splat_cloud(v, M, s); own = [list(w_) for w_ in wc['walls']] if wc.get('source') != 'box' else []
@@ -1467,7 +1493,7 @@ def collision(run, tour, faces=int(os.environ.get('TOUR_COLLISION_FACES', 80000)
         if m is not None: parts.append(m)
     else:
         parts, rep = collide.assemble(lo, hi, wj, m, ng.camera_path(tour), float((wj or {}).get('height', max(2.5, float(hi[1])))),
-                                      lambda *a: print(*a, flush=True), collide.mirrors_of(tour), bound=(wj or {}).get('bound'))
+                                      lambda *a: print(*a, flush=True), collide.mirrors_of(tour), bound=(wj or {}).get('bound'), objects=(wj or {}).get('objects'))
         if carved is not None: rep.update(source='carve' if carved.get('ok') else 'mesh', carve=carved)
         json.dump(rep, open(f'{tour}/collision.json', 'w'), indent=1)
     if parts:
