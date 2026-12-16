@@ -2502,3 +2502,11 @@ not matter, full quality, check the video formats, no compromise".
   and the diagnosis.
 - Lesson for the checks: a free check must run on the same base as the machine (system Python and system pip of the provider's
   image), not in a fresh venv.
+
+### 16 Dec, 08:00 IST: venue 1,440 px training is past the dry run (first measured speed on the venue)
+- rent.yml 49700779545 on `namma-long-venue` (RTX PRO 5000): cameras reused (2,180), fork check passed, `simple_trainer imports ok`,
+  fused colour grid installed, dense start loaded. **FIT: 4,000,000 splats, peak 6.45 GB of 48, 0.0619 s/step: all 146,916 steps
+  (77 x 1,908 views) in about 2.5 h, nothing shortened.** Training began at about 07:56.
+- For a second machine (owner asked for the settings): `RENT_VENUE_4K_AIC2.json` looks for a machine named `namma-long-venue4k`
+  (queued: 49701086785); the chained `RENT_VENUE_4K_AIC.json` has `"yield_to": "namma-long-venue4k"`: if that machine is running when the
+  1,440 px step ends, the first machine is destroyed instead of training 4K a second time.
