@@ -141,5 +141,5 @@ jobs:
             echo "by-hand machine: next on it: $FIRST (after that: ${REST:-nothing})"
             gh workflow run rent.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f cfg="$FIRST" -f host="$H" -f port="$P" -f queue="$REST"
           else
-            for c in $(echo "$LIST" | tr ',' ' '); do echo "starting the next step: $c"; gh workflow run rent.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f cfg="$c"; done
+            for c in $(echo "$LIST" | tr ',' ' '); do echo "starting the next step: $c"; gh workflow run rent.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f cfg="$c"; sleep 75; done   # 75 s apart: a run is named by its start minute, and two with one name share a results folder and a hand-over note (16 Dec)
           fi
