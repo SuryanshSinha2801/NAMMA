@@ -467,8 +467,8 @@ if (admin) {
         <div class="r"><button class="nm-pill" id="nm-aerase" aria-pressed="false">Erase</button><button class="nm-pill" id="nm-aundo">Undo point</button><button class="nm-pill" id="nm-apdone">Done painting</button></div></div>
       <div class="list" id="nm-afixl"></div>
       <label id="nm-aghl" style="display:none">GitHub token, to start fixes (kept in this browser only)<input id="nm-agh" type="password" autocomplete="off" placeholder="github_pat_..."></label></div>
-    <div class="sec"><b style="color:var(--nm-light)">Mirrors</b>
-      <div class="st">3D shows a mirror as a blurry room behind the wall, and people can walk into it. Mark each mirror: the next rebuild puts the real room's reflection there and makes the glass solid.</div>
+    <div class="sec"><b style="color:var(--nm-light)">Mirrors and glass</b>
+      <div class="st">3D shows a mirror as a room behind the wall, and people can walk into it or through a window. Mark each mirror, window or glass wall: the next rebuild makes it solid. Its picture is not changed. Do not mark a glass door people use.</div>
       <div class="r"><button class="nm-pill" id="nm-amir">Mark a mirror</button></div>
       <div id="nm-amirbar" style="display:none;flex-direction:column;gap:6px"><div class="st" id="nm-amirst">Click the 4 corners of the glass, on its frame (not on the reflection), then click the first corner again.</div>
         <div class="r"><button class="nm-pill" id="nm-amirundo">Undo corner</button><button class="nm-pill" id="nm-amirx">Cancel</button></div></div>
@@ -638,7 +638,7 @@ if (admin) {
       else { mirroring = []; mirSt('The corners are not on one wall. Click the 4 corners again, on the frame.'); } return; }
     const m = makeMirror(mirroring, inside); if (!m) { mirSt('Too small to be a mirror. Click the 4 corners again.'); mirroring = []; return; }
     mirrors.push(m); dirty = true; keep(); mark(); setMirror(false); mirList();
-    say(`Mirror ${mirrors.length} marked (${(f.area * scale.k * scale.k).toFixed(1)} m²). Save to the live tour; the next rebuild fixes it.`); };
+    say(`Mirror ${mirrors.length} marked (${(f.area * scale.k * scale.k).toFixed(1)} m²). Save to the live tour; the next rebuild makes it solid.`); };
   // Enter and Escape are taken here: otherwise the still-focused "Mark a mirror" button also gets Enter and switches marking off (15 Dec)
   addEventListener('keydown', (e) => { if (!mirroring) return; if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); }
     if (e.key === 'Escape') setMirror(false); else if (e.key === 'Enter') mirDone(); else if (e.key === 'Backspace' && mirroring.length) { e.preventDefault(); mirroring.pop(); } });

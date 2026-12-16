@@ -1,3 +1,5 @@
+import os
+import sys
 """Walk collision by the "seen means solid" rule (final/collide.py, 10 Dec): no invisible walls, nothing solid where the
 person filming walked, specks in the air removed, and a walk test that finds what is left. No GPU, no downloads."""
 import json, os, sys
@@ -175,6 +177,23 @@ def test_a_marked_mirror_is_solid_glass_and_the_fake_room_behind_it_goes():
     assert solid_at(m, 6.0, 0.8) and solid_at(m, 6.0, 3.2)                                 # the real wall beside it is untouched
     p = navgrid.sample_triangles(np.asarray(m.triangles, float), 0.04)
     assert not ((p[:, 0] > 6.1) & (p[:, 0] < 6.5) & (np.abs(p[:, 2] - 2.0) < 0.35) & (p[:, 1] > 0.6)).any()
+
+
+def test_a_marked_mirror_cuts_only_what_the_filmed_cameras_saw_through_the_glass():
+    """16 Dec: the old cut took a 70-degree cone behind the glass (a 6 m band at 1 m: real walls and rooms went with it). Now a
+    face goes only if a filmed camera position looks at it THROUGH the glass, and never where someone filmed from its own side."""
+    sys.path.insert(0, os.path.dirname(collide.__file__)); import mirror
+    m = mirror.frame([[6, 0.5, 1.5], [6, 0.5, 2.5], [6, 1.8, 2.5], [6, 1.8, 1.5]], [3, 1.4, 2])
+    cams = np.array([[3.0, 1.5, 2.0], [4.0, 1.5, 1.8], [2.0, 1.5, 2.3]])                  # the walk: in front of the mirror, 2-4 m away
+    X = np.array([[6.5, 1.2, 2.0],        # straight behind the glass: fake room
+                  [7.0, 1.2, 0.0],        # 1 m behind the plane but 2 m to the side: the old cone took it, no camera sees it through the glass
+                  [5.5, 1.2, 2.0],        # in front of the glass: real
+                  [6.5, 2.4, 2.0]])       # behind the plane above the mirror, out of every camera's line through the glass
+    assert mirror.seen_through(X, m, 6.0).tolist() == [True, True, False, True]            # what it was
+    assert mirror.seen_by(X, m, cams, 6.0).tolist() == [True, False, False, False]
+    walked = np.concatenate([cams, [[6.8, 1.5, 2.0]]])                                    # the next room was filmed too (a joined building)
+    assert mirror.seen_by(X, m, walked, 6.0).tolist() == [False, False, False, False]
+    assert mirror.seen_by(X, m, np.zeros((0, 3)), 6.0).tolist() == [True, False, False, False]   # no cameras known: a 45-degree cone
 
 
 def test_mirrors_of_reads_only_good_marks(tmp_path):

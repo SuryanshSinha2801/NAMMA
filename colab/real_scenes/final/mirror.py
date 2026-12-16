@@ -90,6 +90,36 @@ def seen_through(X, m, depth, spread=2.75, skin=0.03):
     return (d < -skin) & (d > -depth) & _in_poly(q, m['poly'], -d * spread)
 
 
+def seen_by(X, m, cams, depth, skin=0.03, grow=0.05, walked=3.0, chunk=200000):
+    """Points behind the glass that the FILMED cameras could only have seen through it (16 Dec). The 70-degree cone of
+    `seen_through` took a 6 m wide band at 1 m behind a 0.9 m mirror (proof run of 15 Dec: 26 % of a room's splats), most of it
+    real. Here a point counts only if (1) it is behind the plane (skin .. depth), (2) the straight line from at least one filmed
+    camera position on the room side passes through the glass's outline (grown by `grow` m) on its way to the point, and
+    (3) nobody filmed that space from its own side: no camera position behind the plane within `walked` m of it (so the next
+    room of a joined building, or the far side of a free-standing mirror, stays). cams: (n, 3) camera positions, tour metres.
+    With no camera on the room side it falls back to a 45-degree cone."""
+    X = np.asarray(X, float); cams = np.asarray(cams, float).reshape(-1, 3)
+    d = (X - m['c']) @ m['n']; out = np.zeros(len(X), bool); cand = np.where((d < -skin) & (d > -depth))[0]
+    if not len(cand): return out
+    dc = (cams - m['c']) @ m['n'] if len(cams) else np.zeros(0); front, back = cams[dc > skin], cams[dc < -skin]
+    if not len(front): out[cand] = seen_through(X[cand], m, depth, spread=1.0, skin=skin); return out
+    fd = (front - m['c']) @ m['n']; fuv = np.stack([(front - m['c']) @ m['u'], (front - m['c']) @ m['v']], 1)
+    for i in range(0, len(cand), chunk):
+        k = cand[i:i + chunk]; xd = d[k]; xuv = np.stack([(X[k] - m['c']) @ m['u'], (X[k] - m['c']) @ m['v']], 1); hit = np.zeros(len(k), bool)
+        for j in range(len(front)):
+            todo = ~hit
+            if not todo.any(): break
+            t = fd[j] / (fd[j] - xd[todo])                                                # where the line camera -> point meets the plane
+            hit[todo] = _in_poly(fuv[j] + t[:, None] * (xuv[todo] - fuv[j]), m['poly'], grow)
+        if len(back) and hit.any():                                                       # filmed from its own side: real, it stays
+            h = np.where(hit)[0]; P = X[k[h]]
+            near = np.zeros(len(h), bool)
+            for b in back: near |= ((P - b) ** 2).sum(1) < walked * walked
+            hit[h[near]] = False
+        out[k] = hit
+    return out
+
+
 def on_glass(X, m, skin=0.03, inset=0.03):
     """Splats lying on the glass itself, inside the outline (the frame excluded by `inset`)."""
     d = (X - m['c']) @ m['n']; q = np.stack([(X - m['c']) @ m['u'], (X - m['c']) @ m['v']], 1)

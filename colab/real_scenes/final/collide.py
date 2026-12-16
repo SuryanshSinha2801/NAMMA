@@ -194,7 +194,8 @@ def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None):
         V, F = np.asarray(mesh.vertices, float), np.asarray(mesh.faces, np.int64)
         bad = specks(V, F); cut = tunnel(V, F, path) & ~bad; low = ground_clutter(V, F) & ~bad & ~cut
         for m in mir:                                                                      # the fake room behind each mirror
-            fake = mirror.seen_through(V[F].mean(1), m, MIRROR_DEPTH) & ~bad & ~cut & ~low; rep['mirror_faces'] += int(fake.sum()); low = low | fake
+            fake = mirror.seen_by(V[F].mean(1), m, path if path is not None else np.zeros((0, 3)), MIRROR_DEPTH) & ~bad & ~cut & ~low   # only what the filmed cameras saw through the glass (16 Dec)
+            rep['mirror_faces'] += int(fake.sum()); low = low | fake
         rep.update(specks_faces=int(bad.sum()), tunnel_faces=int(cut.sum()), floor_faces=int(low.sum())); cut = cut | low
         if (bad | cut).any():
             mesh = mesh.copy(); mesh.update_faces(~(bad | cut)); mesh.remove_unreferenced_vertices()

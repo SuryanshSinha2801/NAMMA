@@ -1686,7 +1686,13 @@ def build(run, tour, public, st='npx --no-install splat-transform'):
     # 15 Dec: mirrors the admin marked (pois.json `mirrors`, tour metres): the model is moved into tour metres first (the same
     # -r -t -s as below), the fake room behind each mirror is swapped for the real room mirrored (final/mirror.py), and the
     # result is written without moving it again.
+    # 16 Dec: the swap is OFF unless TOUR_MIRROR_BAKE=1. Measured on real rooms with mirrors (proof run of 15 Dec, held-out photos):
+    # the plain model scores 30.6 dB inside the mirror, the swapped one 15.7 dB, because the reflection shows the sides of things
+    # that face the mirror, which the camera only ever saw THROUGH the mirror: that picture lives in the "fake room" and nowhere
+    # else. So a marked mirror (or window, or glass wall) now only becomes solid for walking (collide.assemble); its picture stays.
     import collide; mir = collide.mirrors_of(tour)
+    if mir and os.environ.get('TOUR_MIRROR_BAKE') != '1':
+        print(f'mirrors / glass marked: {len(mir)}: solid in the collision, the picture is left as filmed', flush=True); mir = []
     if mir:
         import mirror
         c = f'{st} -w -g cpu {tour}/clean.ply -r {E[0]:.6f},{E[1]:.6f},{E[2]:.6f} -t {t[0]:.6f},{t[1]:.6f},{t[2]:.6f} -s {s:.6f} -N {tour}/tour_t.ply'
