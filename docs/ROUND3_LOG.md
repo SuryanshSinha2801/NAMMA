@@ -2912,3 +2912,22 @@ that reading was the laptop, not the page. **Not measured: a real phone.** The l
 Venue 1,440 px at 14:31: the mesh step used its whole 30 minutes and was stopped by its limit (no mesh); the object step is
 installing. Tour not out yet.
 
+### 16 Dec, 15:20 IST: venue, 1,440 px model: tour published and looked at
+Link: https://anasrazy1-namma-tour-3.static.hf.space/20261216-0458-89859525cd7a33c6f303/index.html (rent run 49722130543, success;
+run name 20261216-0458; 288.7 min in all; the job's own cost figure Rs 249; machine destroyed between 14:31 and 14:40, before its
+14:45 charge). The info card says "GridShare"; it was AIC Cloud (label not fixed).
+- Training: 146,916 steps in 163.5 min, 4,000,000 splats. Held-out (273 views): PSNR 16.12 dB plain, 20.26 dB colour-matched,
+  SSIM 0.716 / 0.738, LPIPS 0.516; `pass: false`.
+- Clean-up removed 3,096,436 of 4,000,000 splats as faint: 903,332 kept (tour: 1,291,765 over 4 levels, 57.5 MB). The trainer
+  had warned "30 % of the splats were re-placed at the last refresh: the splat cap is too high for these frames".
+- Mesh: none (mesh_tsdf.py stopped by its 30-minute limit). Objects: 0 (objects3d.py failed; Hugging Face throttled the anonymous
+  model download from the rented machine's address). The 4K job has the same two steps ahead of it.
+- Walk test: **not ok**: 60 blocked and 14 tight on the filmed walk, 5 of 15 routes none. Walkable 34.3 m2. Room 11.5 x 11.3 x
+  3.2 m at 2.9529 m per unit (scale from the assumed 1.35 m phone height, not taped).
+- Places: 22 named by Gemini from 40 frames. Assistant on. Six spots.
+- Looked at in the Browser pane (desktop, Fast): spots 1, 5 and 6 are clear (rows of seats, stage, speakers, ceiling lights,
+  aisle steps); spot 2 (up at the ceiling) is soft; spot 3 (wall corner by the curtain) is smeared close up; spot 4 is an
+  unreadable blur. Near seats at the edge of a view are streaked. Walk mode starts.
+- Sweep rule seen live at 14:23: "looked on the machine: {'job': True, 'done': None} / left alone: a job is running".
+The fork session (hall collision) was told the venue tour is out and that its walk test fails.
+
