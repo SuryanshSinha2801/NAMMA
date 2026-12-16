@@ -57,7 +57,7 @@ jobs:
           for r in R:
               a = rng.normal(size=3); a /= np.linalg.norm(a); t = np.radians(1.5) * rng.normal(); Kx = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
               Rn.append((np.eye(3) + np.sin(t) * Kx + (1 - np.cos(t)) * Kx @ Kx) @ r)
-          np.savez('prior.npz', names=names, R=np.array(Rn), C=C + rng.normal(size=C.shape) * 0.3 * step); np.savez('truth.npz', names=names, C=C)
+          np.savez('prior.npz', names=names, R=np.array(Rn), C=C + rng.normal(size=C.shape) * 0.3 * step); np.savez('truth.npz', names=names, C=C, R=R)
           print('rough poses written for', len(names), 'frames; median step', round(float(step), 4))
           PY
           mkdir -p out2 && cp out/feats.h5 out/matches.h5 out2/
@@ -67,7 +67,10 @@ jobs:
           r = json.load(open('out2/sfm_report.json')); print('PRIOR REPORT', {k: r[k] for k in ('frames', 'registered', 'points', 'walk_pairs', 'loop_pairs', 'jumps', 'still', 'step_median', 'moved_from_rough_steps', 'turned_from_rough_deg', 'frames_without_points', 'mean_reproj_px')}); print('rounds', r['rounds'])
           z = np.load('out2/sfm.npz', allow_pickle=True); t = np.load('truth.npz'); w = z['w2c']; C = -np.einsum('nji,nj->ni', w[:, :3, :3], w[:, :3, 3]); o = {str(n): i for i, n in enumerate(z['names'])}
           A = np.array([C[o[str(n)]] for n in t['names'] if str(n) in o]); B = np.array([c for n, c in zip(t['names'], t['C']) if str(n) in o])
-          ma, mb = A.mean(0), B.mean(0); U, D, Vt = np.linalg.svd((B - mb).T @ (A - ma) / len(A)); S = np.eye(3); S[2, 2] = np.sign(np.linalg.det(U) * np.linalg.det(Vt)); Rm = U @ S @ Vt; s = (D * np.diag(S)).sum() / ((A - ma) ** 2).sum() * len(A)
-          e = np.linalg.norm(s * (A - ma) @ Rm.T + mb - B, axis=1) / np.median(np.linalg.norm(np.diff(B, axis=0), axis=1)); print('against the unshaken solve, in steps: median %.3f  p90 %.3f  max %.3f' % (np.median(e), np.percentile(e, 90), e.max()))
-          assert r['points'] > 500 and np.median(e) < 0.2, 'the pose-prior solve did not come back to the unshaken solve'
+          RA = np.array([w[o[str(n)], :3, :3].T for n in t['names'] if str(n) in o]); RB = np.array([r for n, r in zip(t['names'], t['R']) if str(n) in o])
+          U, _, Vt = np.linalg.svd(np.einsum('nij,nkj->ik', RB, RA)); S = np.eye(3); S[2, 2] = np.sign(np.linalg.det(U) * np.linalg.det(Vt)); Rm = U @ S @ Vt; Ar = A @ Rm.T
+          s = np.sqrt(((B - B.mean(0)) ** 2).sum() / ((Ar - Ar.mean(0)) ** 2).sum()); e = np.linalg.norm(s * (Ar - Ar.mean(0)) + B.mean(0) - B, axis=1) / np.median(np.linalg.norm(np.diff(B, axis=0), axis=1))
+          ang = np.degrees(np.arccos(np.clip((np.einsum('nij,nij->n', RB, np.einsum('ij,njk->nik', Rm, RA)) - 1) / 2, -1, 1)))
+          print('against the unshaken solve: position off, in steps: median %.3f  p90 %.3f  max %.3f | direction off, deg: median %.2f  p90 %.2f' % (np.median(e), np.percentile(e, 90), e.max(), np.median(ang), np.percentile(ang, 90)))
+          assert r['points'] > 500 and np.median(e) < 0.2 and np.median(ang) < 0.7, 'the pose-prior solve did not come back to the unshaken solve'
           print('PRIOR MINI OK')"

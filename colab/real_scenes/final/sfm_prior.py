@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import thin_mode
 
 frames, out, PRI, CAMARG = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]; out.mkdir(parents=True, exist_ok=True)
 SEQ = int(sys.argv[5]) if len(sys.argv) > 5 else 25; NEAR = int(sys.argv[6]) if len(sys.argv) > 6 else 12
+LENS = os.environ.get('REFINE_LENS', 'never')            # never (the lens of an earlier solve of all frames is kept) | last | all
 RAD = float(os.environ.get('SEQ_RADIUS', '6')); JUMP = float(os.environ.get('SEQ_JUMP', '8')); ROUNDS = [float(x) for x in os.environ.get('ROUNDS', '40,16,6,4').split(',')]
 T = {'start': time.time()}; feats, matches = out / 'feats.h5', out / 'matches.h5'
 z = np.load(PRI, allow_pickle=True); pn = {str(n): i for i, n in enumerate(z['names'])}
@@ -167,13 +168,20 @@ for k, E in enumerate(ROUNDS):
         try: print('  nothing triangulated; the model says:', rec.summary().replace('\n', ' | ')[:500], '| registered', n_reg(rec), flush=True)
         except Exception as e: print('  nothing triangulated;', str(e)[:100], flush=True)
     try:
-        bo = pycolmap.BundleAdjustmentOptions()
-        for a, v in (('refine_focal_length', True), ('refine_extra_params', True), ('refine_principal_point', False)):
+        bo = pycolmap.BundleAdjustmentOptions(); lens_free = LENS == 'all' or (LENS == 'last' and k == len(ROUNDS) - 1)
+        for a, v in (('refine_focal_length', lens_free), ('refine_extra_params', lens_free), ('refine_principal_point', False)):
             if hasattr(bo, a): setattr(bo, a, v)
-        pycolmap.bundle_adjustment(rec, bo); ba = 'done'
+        try: bo.loss_function_type = pycolmap.LossFunctionType.CAUCHY                    # one bad point must not drag a camera
+        except Exception: pass
+        pycolmap.bundle_adjustment(rec, bo); ba = 'done' + (' (lens free)' if lens_free else '')
     except Exception as e: ba = 'failed: ' + str(e)[:140]
     try: rec.filter_all_points3D(lim, 1.5)
-    except Exception: pass
+    except Exception as e: print('  points not filtered after the adjustment:', str(e)[:120], flush=True)
+    try:                                                                                 # a point the adjustment threw far away
+        bad = [pid for pid, p3 in rec.points3D.items() if not np.all(np.isfinite(p3.xyz)) or not np.isfinite(p3.error) or p3.error > 4 * lim]
+        for pid in bad: rec.delete_point3D(pid)
+        if bad: print(f'  {len(bad)} wild points removed', flush=True)
+    except Exception as e: print('  wild points not removed:', str(e)[:120], flush=True)
     err = None
     try: err = round(float(rec.compute_mean_reprojection_error()), 3)
     except Exception: pass
@@ -188,8 +196,8 @@ shutil.rmtree(out / 'sfm', ignore_errors=True); (out / 'sfm').mkdir(parents=True
 # 3. report: jumps in the walk, and how far the poses moved from the rough ones (after laying one onto the other)
 P = centres(rec); reg = [i for i, n in enumerate(names) if n in P]; C1 = np.array([P[names[i]][0] for i in reg]); R1 = np.array([P[names[i]][1] for i in reg])
 stp = np.linalg.norm(np.diff(C1, axis=0), axis=1) / np.maximum(np.diff(reg), 1); med = float(np.median(stp))
-X = C0[reg]; mx, my = X.mean(0), C1.mean(0); U, Dg, Vt = np.linalg.svd((C1 - my).T @ (X - mx) / len(X)); Sg = np.eye(3); Sg[2, 2] = np.sign(np.linalg.det(U) * np.linalg.det(Vt)) or 1.0
-Ra = U @ Sg @ Vt; sa = float((Dg * np.diag(Sg)).sum() / ((X - mx) ** 2).sum() * len(X)); moved = np.linalg.norm(sa * (X - mx) @ Ra.T + my - C1, axis=1) / (med or 1e-9)
+X = C0[reg]; U, _, Vt = np.linalg.svd(np.einsum('nij,nkj->ik', R1, R0[reg])); Sg = np.eye(3); Sg[2, 2] = np.sign(np.linalg.det(U) * np.linalg.det(Vt)) or 1.0; Ra = U @ Sg @ Vt
+Xr = X @ Ra.T; mx, my = Xr.mean(0), C1.mean(0); sa = float(np.sqrt(((C1 - my) ** 2).sum() / max(((Xr - mx) ** 2).sum(), 1e-12))); moved = np.linalg.norm(sa * (Xr - mx) + my - C1, axis=1) / (med or 1e-9)
 turned = np.degrees(np.arccos(np.clip((np.einsum('nij,nij->n', R1, np.einsum('ij,njk->nik', Ra, R0[reg])) - 1) / 2, -1, 1)))
 ks = list(T); mins = {k: round((T[k] - T[ks[i - 1]]) / 60, 2) for i, k in enumerate(ks) if i}
 rep = dict(frames=N, registered=len(rec.images), points=len(rec.points3D), look_alike_by='given poses (sfm_prior)', minutes=mins, pairs=len(pairs), walk_pairs=len(seq), loop_pairs=len(loops),
