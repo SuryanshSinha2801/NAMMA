@@ -1,0 +1,34 @@
+# Read-mostly look inside a machine of ours at AIC Cloud that was kept after a set-up fault (16 Dec): logs in with the key the
+# provider made for it (from the machine's record, never printed), runs the fixed commands in v3/aic_debug.sh, prints their output.
+name: aic-debug
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: the machine's name at AIC Cloud
+        required: false
+        default: namma-long-venue
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          AICLOUD_GPU_API: ${{ secrets.AICLOUD_GPU_API }}
+          NAME: ${{ inputs.name }}
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess, sys
+          sys.path.insert(0, 'colab/real_scenes/v3'); import rent_gpu
+          st, d = rent_gpu.aic('GET', '/api/v1/cloud-gpu'); L = d if isinstance(d, list) else next((v for v in d.values() if isinstance(v, list)), [])
+          m = next((x for x in L if x.get('display_name') == os.environ['NAME'] and x.get('status') == 'running'), None)
+          assert m, 'no running machine of that name'
+          st, full = rent_gpu.aic('GET', f"/api/v1/cloud-gpu/{m['id']}"); m = dict(m, **(full.get('instance') or full.get('data') or full if isinstance(full, dict) else {}))
+          print(f"::add-mask::{m.get('ssh_host')}"); print('machine', rent_gpu.aic_brief(m), flush=True)
+          open('k', 'w').write(str(m['ssh_private_key']).strip() + '\n'); os.chmod('k', 0o600)
+          ssh = ['ssh', '-i', 'k', '-p', str(m['ssh_port']), '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'IdentitiesOnly=yes', f"root@{m['ssh_host']}"]
+          o = subprocess.run(ssh + ['bash -s'], input=open('colab/real_scenes/v3/aic_debug.sh').read(), capture_output=True, text=True, timeout=600)
+          print(re.sub(r'https?://\S*(X-Amz|token|sig)\S*', '<link hidden>', (o.stdout + o.stderr))[-14000:])
+          os.remove('k')
+          PY
