@@ -74,8 +74,8 @@ jobs:
           chk = collide.check(tour, lambda *a: print(*a, flush=True)); print('WALK TEST', {k: v for k, v in chk.items() if k != 'snags'}, flush=True)
           print('snags', [(s_['x'], s_['z'], s_['grade'][0], s_['on'][:5]) for s_ in chk.get('snags', [])][:30], flush=True)
           tri = np.asarray(trimesh.load(f'{tour}/collision.glb', force='mesh').triangles, float); lo3, hi3 = np.array(new['box'][:3]), np.array(new['box'][3:])
-          occ, o, cell = collide.occupancy(tri, lo3, hi3); y0, y1 = int((0.3 - o[1]) / cell), int((1.6 - o[1]) / cell)
-          free = ndimage.binary_erosion(~occ[:, :, y0:y1].any(2), iterations=4)             # a body of 0.2 m radius, standing
+          occ, o, cell = collide.occupancy(tri, lo3, hi3)
+          free = ndimage.binary_erosion(~collide.body(occ, o, cell, collide.floor_of(tour)), iterations=4)   # a body of 0.2 m radius, standing on the floor under it
           wk = navgrid.camera_path(tour); lab, _ = ndimage.label(free); ids = np.unique(lab[((wk[:, 2] - o[2]) / cell).astype(int), ((wk[:, 0] - o[0]) / cell).astype(int)]); ids = ids[ids > 0]
           reach = np.isin(lab, ids); zz, xx = np.nonzero(reach); pts = np.c_[o[0] + (xx + 0.5) * cell, o[2] + (zz + 0.5) * cell]
           ins = make_tour._inside(np.array(new['outline'], float), pts) if len(new.get('outline', [])) > 2 else np.ones(len(pts), bool)

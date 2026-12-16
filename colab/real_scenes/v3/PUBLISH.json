@@ -1,7 +1,7 @@
 {
- "run": "20261215-1911",
- "dst": "tour_v13",
- "url_name": "tour_v13_url.txt",
+ "run": "20261216-0458",
+ "dst": "tour_c1",
+ "url_name": "tour_c1_url.txt",
  "check": true,
  "prune": false,
  "keep": [
@@ -18,16 +18,16 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 83,
+ "n": 84,
  "rebuild": false,
- "from": "tour_v12",
+ "from": "tour",
  "how": "",
- "note": "16 Dec (owner: \"optimise for phone view its lagging on phone even in fast + low quality + low splats\"; \"allow me to decrease height(size) of the avatar more\"): page code only, on a copy of tour_v12 (its model and collision unchanged). Place pins no longer lay the page out every frame; the third-person colour sample is read by a background worker at most every 1.5-3 s; the \"Loading full detail\" pill leaves while the visitor moves; person height down to 0.60 m. Earlier copies not changed.",
+ "note": "16 Dec: new copy of the venue's 1,440 px tour (run 20261216-0458; the first copy ...89859525... is not changed) with the walls and collision of 16 Dec for a place that is not on one level: the floor is read under the filmed cameras (tiers rising 0.87 m), the border of the visitor's area is closed and straight, the rows of seats and other things collide in their own shape from their own tread, and the collision has a floor to walk up. The first copy's walk test: 60 blocked.",
  "head": true,
- "collision": false,
+ "collision": true,
  "format": "lod",
  "env": {
   "TOUR_START": "fast"
  },
- "floorplan": false
+ "floorplan": true
 }

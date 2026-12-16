@@ -1029,8 +1029,8 @@ def floor_levels(Q, a, lo, hi, cams, res=0.05, eye=1.35):
     walk points "over a counter", and the walk test 162 blocked). Read where it is known best, under the filmed cameras:
       under a camera  the lowest 15 cm layer of splats, at least 0.5 m below the phone, that is nearly as filled (60 %) as the
                       fullest one there (the tread, not the seat pans above it), in a 45 cm square;
-      under a cell    the 35th percentile of what was found under the cameras within 0.7 m (a phone held over a seat reads the
-                      seat's own level: the lower readings are the floor), the five nearest further away; smoothed over 15 cm,
+      under a cell    the 40th percentile of what was found under the cameras within 0.7 m (a phone held over a seat reads the
+                      seat's own level: the lower readings are the floor), the 15 nearest further away; smoothed over 15 cm,
                       so the steps of the tiers become a ramp a walker goes up without a jump.
     -> None when the place is on one level (fewer than 5 % of the cameras stand 25 cm or more off y = 0: the hall), else
     dict(F=(nx, nz) floor height on _area_grid, walk=(n, 3) the cameras' x, z at eye height above that floor, found, lo, hi)."""
@@ -1052,10 +1052,16 @@ def floor_levels(Q, a, lo, hi, cams, res=0.05, eye=1.35):
         fl[q] = ys[j]
     del C; v = np.isfinite(fl)
     if v.sum() < 20 or (np.abs(fl[v]) >= 0.25).sum() < max(10, 0.05 * v.sum()): return None
-    T = cKDTree(cams[v][:, [0, 2]]); f = fl[v]; cs = 2                                       # on every second cell (10 cm), then spread
+    cxz = cams[v][:, [0, 2]]; f = fl[v]
+    for _ in range(2):                                                                     # a reading 20 cm off what the 15 cameras round it read is
+        if len(f) < 16: break                                                              # dropped (the venue: a 0.6 m pit in the middle of the seats,
+        _, kn = cKDTree(cxz).query(cxz, k=15); keep = np.abs(f - np.median(f[kn], 1)) <= 0.2   # from a few cameras that read the ground under the tiers)
+        cxz, f = cxz[keep], f[keep]
+    T = cKDTree(cxz); cs = 2                                                               # on every second cell (10 cm), then spread
     gi, gj = np.arange(0, shape[0], cs), np.arange(0, shape[1], cs); pts = np.stack(np.meshgrid(u0[0] + (gi + 0.5 * cs) * res, u0[1] + (gj + 0.5 * cs) * res, indexing='ij'), -1).reshape(-1, 2)
-    near = T.query_ball_point(pts, 0.7); _, k5 = T.query(pts, k=min(5, len(f)))
-    Fc = np.array([np.percentile(f[i_], 35) if len(i_) >= 3 else np.median(f[np.atleast_1d(k_)]) for i_, k_ in zip(near, k5)]).reshape(len(gi), len(gj))
+    near = T.query_ball_point(pts, 0.7); _, k5 = T.query(pts, k=min(15, len(f)))
+    Fc = np.array([np.percentile(f[i_], 40) if len(i_) >= 5 else np.median(f[np.atleast_1d(k_)]) for i_, k_ in zip(near, k5)]).reshape(len(gi), len(gj))
+    md = ndimage.median_filter(Fc, size=15, mode='nearest'); Fc = np.clip(Fc, md - 0.15, md + 0.15)   # no pit or bump of over 15 cm in 1.5 m of floor
     F = ndimage.gaussian_filter(np.repeat(np.repeat(ndimage.gaussian_filter(Fc, 1.5, mode='nearest'), cs, 0), cs, 1)[:shape[0], :shape[1]], 1.5, mode='nearest')
     F = np.where(np.abs(F) < 0.03, 0.0, F); w = cams.copy(); cc = np.clip(ci, 0, np.array(shape) - 1); w[:, 1] = F[cc[:, 0], cc[:, 1]] + eye
     return dict(F=F, walk=w, found=int(v.sum()), lo=round(float(F.min()), 2), hi=round(float(F.max()), 2))
@@ -1201,7 +1207,9 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0, floor=None):
     except Exception as e: print('things inside the area skipped:', type(e).__name__, str(e)[:160], flush=True)
     out = dict(polys=polys, solid=solid, area_m2=round(float(W.sum() * res * res), 1), crossed=crossed, objects=objects, walk=path, moved=moved)
     if floor is not None:                                                                  # the floor to walk on, 10 cm cells, 0 away from the area
-        Fa = np.where(ndimage.binary_dilation(S, iterations=r(0.6)), Fg, 0.0); m2 = (shape[0] // 2) * 2, (shape[1] // 2) * 2
+        gi_, gj_ = np.mgrid[0:shape[0], 0:shape[1]]; big_ = max(polys, key=lambda Pm_: float(np.ptp(Pm_, 0).prod()))   # the area and all inside its straightened border
+        in_ = _inside(big_, np.c_[u0[0] + (gi_.ravel() + 0.5) * res, u0[1] + (gj_.ravel() + 0.5) * res]).reshape(shape)
+        Fa = np.where(ndimage.binary_dilation(S | in_, iterations=r(0.6)), Fg, 0.0); m2 = (shape[0] // 2) * 2, (shape[1] // 2) * 2
         out['floor'] = dict(x0=round(float(u0[0]), 4), z0=round(float(u0[1]), 4), res=2 * res, h=np.round(Fa[:m2[0], :m2[1]].reshape(m2[0] // 2, 2, m2[1] // 2, 2).mean((1, 3)), 2).tolist())
         cc = np.clip(((path[:, [0, 2]] - u0) / res).astype(int), 0, np.array(shape) - 1); path = path.copy(); path[:, 1] = Fg[cc[:, 0], cc[:, 1]] + 1.35; out['walk'] = path
     return out

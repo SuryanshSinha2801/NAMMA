@@ -431,6 +431,24 @@ def walk_test(tri, lo, hi, path, nav=None, places=(), radius=RADIUS, eye=EYE, me
     return dict(ok=not nb and not none, path_m=round(length, 1), routes=routes, routes_none=none, blocked=nb, tight=len(snags) - nb, snags=snags)
 
 
+def floor_of(tour):
+    """The floor of a place that is not on one level (make_tour.floor_levels, kept in shapes.json), or None."""
+    try: return json.load(open(f'{tour}/shapes.json')).get('floor')
+    except (OSError, ValueError): return None
+
+
+def body(occ, o, cell, floor=None):
+    """(nz, nx): something solid at body height (BODY_LO to BODY_HI) above the floor under each 5 cm column of `occ`."""
+    nz, nx, ny = occ.shape; fy = np.zeros((nz, nx))
+    if floor:
+        H = np.asarray(floor['h'], float); r = float(floor['res'])
+        xi = np.floor((o[0] + (np.arange(nx) + 0.5) * cell - floor['x0']) / r).astype(int); zi = np.floor((o[2] + (np.arange(nz) + 0.5) * cell - floor['z0']) / r).astype(int)
+        okx, okz = (xi >= 0) & (xi < H.shape[0]), (zi >= 0) & (zi < H.shape[1]); fy[np.ix_(okz, okx)] = H[np.ix_(xi[okx], zi[okz])].T
+    cs = np.concatenate([np.zeros((nz, nx, 1), np.int32), np.cumsum(occ, 2, dtype=np.int32)], 2)
+    y0 = np.clip(np.floor((fy + BODY_LO - o[1]) / cell).astype(int), 0, ny); y1 = np.clip(np.ceil((fy + BODY_HI - o[1]) / cell).astype(int), 0, ny)
+    return (np.take_along_axis(cs, y1[:, :, None], 2) - np.take_along_axis(cs, y0[:, :, None], 2))[:, :, 0] > 0
+
+
 def solid_map(tour, tri, lo, hi, snags=(), scale=3):
     """<tour>/collision_map.jpg: the room from above (the tour's own floorplan.png, drawn from the splats) with everything that
     is solid at body height painted red over it, the filmed walk in blue and the walk test's spots as rings. Red over what
@@ -443,10 +461,10 @@ def solid_map(tour, tri, lo, hi, snags=(), scale=3):
     fl = json.load(open(ovj)).get('floor') or {}
     if not fl.get('px'): return None
     occ, o, cell = occupancy(np.asarray(tri, float), lo, hi)
-    y0, y1 = int((BODY_LO - o[1]) / cell), int(np.ceil((BODY_HI - o[1]) / cell)); body = occ[:, :, max(0, y0):y1].any(2)
+    body_ = body(occ, o, cell, floor_of(tour))                                             # above the floor under each cell (tiers: not from y = 0)
     img = Image.open(fpng).convert('RGB'); W, H = img.size[0] * scale, img.size[1] * scale; img = img.resize((W, H), Image.LANCZOS)
     k = fl['px'] * scale; P = lambda x, z: ((x - fl['x0']) * k, (z - fl['z0']) * k); d = ImageDraw.Draw(img, 'RGBA'); r = cell * k / 2
-    iz, ix = np.nonzero(body)
+    iz, ix = np.nonzero(body_)
     for a, b in zip(o[0] + (ix + 0.5) * cell, o[2] + (iz + 0.5) * cell):
         u, v = P(a, b)
         if -r <= u <= W + r and -r <= v <= H + r: d.rectangle([u - r, v - r, u + r, v + r], fill=(255, 40, 40, 105))
