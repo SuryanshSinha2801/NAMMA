@@ -2520,3 +2520,31 @@ not matter, full quality, check the video formats, no compromise".
 - This run will outlast its first GitHub job (limit 340 min, about 13:33): the first real use of the hand-over (`carry`). To watch then:
   the sweeper's new idle rule destroys a machine after 45 min with no active rent.yml run, so a failed hand-over must be repaired within
   that time.
+
+### 16 Dec, 08:45 to 09:30 IST (forked session): research on scene understanding, naming and collision (owner: "we have to use SOTA")
+Owner's three points: the assistant must know floor, ceiling and everything else, not only what Gemini marked; Gemini's naming is
+poor and incomplete; the collision maps are bad. Two research passes (agents, primary sources opened), then I re-opened the pages
+behind the picks marked "checked" below. Nothing is built or changed.
+
+**Our own evidence that collision is bad** (the tours' `collision_check.json`, `collision.json`, `collision_map.jpg`):
+| Tour | blocked points on the filmed walk | tight | what the map shows |
+|---|---|---|---|
+| Hall rebuild `20261215-1911` | 27 | 8 | walls 0 m by plan and 0 m by mesh: almost nothing bounds the hall |
+| Venue preview `20261215-2206` | 29 | 9 | solid over most of the stage floor and aisles, blobs outside the room; floor faces 0; 24,386 faces cut for the walk tunnel |
+Cause in both: a TSDF of rendered depth plus rules ("seen means solid"); nothing knows floor from wall from noise.
+
+**Picks (source pages checked by me unless marked)**
+| For | Pick | Evidence | Licence | Cost |
+|---|---|---|---|---|
+| Collision clean-up, no retraining | splat-transform's collision pipeline: 5 cm voxels, `--voxel-external-fill`, `--voxel-floor-fill`, `--voxel-carve 1.6,0.2` (capsule flood fill from `--seed-pos`), `--collision-mesh` | Documented by PlayCanvas (developer.playcanvas.com/user-manual/splat-transform/collision); free space = where a person-sized capsule can reach. We already ship splat-transform 3.13.1 | MIT | minutes, no GPU training |
+| Structure labels (floor, wall, ceiling, door, window, stairs…) | EoMT-L on DINOv3, ADE20K, labels voted onto splats | 59.5 mIoU at 512 px (model zoo) | MIT code; weights are deltas on gated DINOv3 | per-frame inference |
+| Lift labels/features onto the trained splats | splat-distiller (Splat Feature Solver) | reads a gsplat `.ckpt`; training-free | Apache-2.0 | agent: 2-3 min/scene on a 4090 (not on the repo page) |
+| Masks by name | SAM 3 (text prompts); SAM 2.1 automatic masks kept for unnamed things | agent: zero-shot LVIS mask AP 48.5 (repo table not readable by me); no prompt-free mode | SAM License, gated weights | T4 fit not known |
+| Better depth for collision geometry | Depth Anything 3 with our poses (`extrinsics`, `intrinsics` arguments), fused to TSDF | agent: DA3-Giant F1@5cm 79.3 on ScanNet++ (own paper) vs 2DGS 0.53-0.59 in other papers, not head-to-head | Giant/Large CC BY-NC; Base and metric Apache-2.0 | inference only; we already run DA3 for the dense start |
+| Clean planes for walls/floor | PlanarSplatting (`run_demo_colmap.py`) | agent: ScanNet++ F 47.0 (own paper): planes, not a full answer | Apache-2.0 | about 3 min/scene |
+| Naming (not checked by me) | a region captioner (GAR / Describe Anything) in place of a general VLM on a crop | agent: DLC-Bench 64.5-68.3 vs 47.5 for a general VLM of the same size (one paper's table) | DAM weights non-commercial; GAR-v2 weights licence not stated | |
+| Browser search embedding (not checked by me) | MobileCLIP2-S2 in place of CLIP ViT-B/32 | agent: COCO text-to-image R@1 48.8 vs 30.4, same text-tower size | Apple model terms | |
+| Best per-scene mesh if retraining (not checked by me) | GeoSVR with a depth prior | agent: ScanNet++ F@5cm 0.78-0.80 vs 2DGS 0.59, PGSR 0.66-0.69, two independent tables | NVIDIA non-commercial | 41-47 min on a 4090, from scratch |
+Found nowhere: a released method that gives correct glass or mirror planes from RGB (Matterport has the operator mark them by
+hand); any method with a published T4 time; a prompt-free mode in SAM 3; code for the per-splat label-index methods (DIGS, LightSplat).
+Our log of 10 Dec (item 4 of the proposals) already named splat-transform's collision; it was never built.
