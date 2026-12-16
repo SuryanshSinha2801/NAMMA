@@ -74,12 +74,34 @@ print(f'frames {N} | rough step {s:.4f} | walk-order pairs {len(seq)} | loop pai
 extract_features.main(fc, frames, image_list=names, feature_path=feats); T['features'] = time.time()
 match_features.main(mc, pfile, feats, matches=matches); T['matching'] = time.time()
 
-# the rough poses as a COLMAP model without points
-pts_dt = np.dtype([('x', '<f8'), ('y', '<f8'), ('p', '<i8')]); ims = {}
-for i, n in enumerate(names):
-    Rw = R0[i].T; ims[i + 1] = dict(qt=[*quat(Rw), *(-Rw @ C0[i])], cam=1, name=n, p2=np.zeros(0, pts_dt))
-ref_dir = out / 'ref0'; thin_model.write_model(str(ref_dir), {1: (2, W_, H_, prm)}, ims, {})
-ref = pycolmap.Reconstruction(str(ref_dir)); print('rough model read:', ref.num_images() if callable(getattr(ref, 'num_images', None)) else len(ref.images), 'frames', flush=True)
+# the rough poses as a COLMAP model without points. pycolmap 4 keeps a frame's pose in its rig and frame records, which the three
+# old model files do not have (16 Dec: a model written the old way was read, and nothing could be triangulated from it), so the
+# model is built through pycolmap's own calls; the old files are the fallback for an older pycolmap.
+def rough_model():
+    try:
+        rec_ = pycolmap.Reconstruction(); cam_ = pycolmap.Camera(model='SIMPLE_RADIAL', width=W_, height=H_, params=list(prm), camera_id=1)
+        rec_.add_camera_with_trivial_rig(cam_)
+        for i, n in enumerate(names):
+            Rw = R0[i].T; im = pycolmap.Image(name=n, camera_id=1, image_id=i + 1)
+            rec_.add_image_with_trivial_frame(im, pycolmap.Rigid3d(pycolmap.Rotation3d(Rw), -Rw @ C0[i]))
+        return rec_, 'built with pycolmap'
+    except Exception as e:
+        why = str(e)[:160]; pts_dt = np.dtype([('x', '<f8'), ('y', '<f8'), ('p', '<i8')]); ims = {}
+        for i, n in enumerate(names):
+            Rw = R0[i].T; ims[i + 1] = dict(qt=[*quat(Rw), *(-Rw @ C0[i])], cam=1, name=n, p2=np.zeros(0, pts_dt))
+        thin_model.write_model(str(out / 'ref0'), {1: (2, W_, H_, prm)}, ims, {}); return pycolmap.Reconstruction(str(out / 'ref0')), 'read from old-style files (' + why + ')'
+
+
+def posed(r):
+    n = 0
+    for im in r.images.values():
+        hp = getattr(im, 'has_pose', None); n += bool(hp() if callable(hp) else hp)
+    return n
+
+
+ref, how = rough_model(); c0 = centres(ref)
+print(f'rough model {how}: {len(ref.images)} frames, {posed(ref)} with a pose, rigs {len(getattr(ref, "rigs", {}))}, frames {len(getattr(ref, "frames", {}))}; '
+      f'first centre off by {np.linalg.norm(c0[names[0]][0] - C0[0]):.2e}, last by {np.linalg.norm(c0[names[-1]][0] - C0[-1]):.2e}', flush=True)
 
 # 2. rounds: keep the matches that agree with the poses, triangulate, adjust
 rounds = []; rec = None
@@ -89,6 +111,8 @@ for k, E in enumerate(ROUNDS):
     with pycolmap.Database.open(db) as dbo:
         triangulation.import_features(ids, dbo, feats); triangulation.import_matches(ids, dbo, pfile, matches, None, False)
         triangulation.geometric_verification(ids, ref, dbo, feats, pfile, matches, max_error=E)
+        try: tv = dbo.read_two_view_geometries(); kept = [len(g.inlier_matches) for g in (tv[1] if isinstance(tv, tuple) else tv)]; print(f'  round {k}, limit {E:g} px: {sum(1 for x in kept if x >= 15)} of {len(kept)} pairs keep 15+ matches (median {int(np.median(kept)) if kept else 0})', flush=True)
+        except Exception as e: print('  (pairs kept: not readable:', str(e)[:80], ')', flush=True)
     lim = max(4.0, E * 0.6)
     opt = dict(triangulation=dict(create_max_angle_error=max(2.0, E / 6), continue_max_angle_error=max(2.0, E / 6), merge_max_reproj_error=lim, complete_max_reproj_error=lim),
                mapper=dict(filter_max_reproj_error=lim))

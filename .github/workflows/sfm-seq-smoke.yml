@@ -68,7 +68,7 @@ jobs:
           print('rough poses written for', len(names), 'frames; median step', round(float(step), 4))
           PY
           mkdir -p out2 && cp out/feats.h5 out/matches.h5 out2/
-          SFM_MP=0 python colab/real_scenes/final/sfm_prior.py fr out2 prior.npz out/sfm 8 6 2>&1 | grep -v -E "it/s|s/it" | tail -30
+          SFM_MP=0 python colab/real_scenes/final/sfm_prior.py fr out2 prior.npz out/sfm 8 6 2>&1 | grep -v -E "it/s|s/it|%\|" | grep -E "rough model|round [0-9]|ROUND|valid matches|did not take|^frames|^SFM|Traceback|Error|File |assert|triangulat" | tail -60
           python3 -c "
           import json, numpy as np
           r = json.load(open('out2/sfm_report.json')); print('PRIOR REPORT', {k: r[k] for k in ('frames', 'registered', 'points', 'walk_pairs', 'loop_pairs', 'jumps', 'still', 'step_median', 'moved_from_rough_steps', 'turned_from_rough_deg', 'frames_without_points', 'mean_reproj_px')}); print('rounds', r['rounds'])
