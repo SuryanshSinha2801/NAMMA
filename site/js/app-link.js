@@ -23,6 +23,7 @@ export const APP_DOES = [
 /** The download button, or, as long as there is no address, its place. */
 export function appButton(cls = 'btn btn--primary') {
   const url = apkUrl();
+  if (url && /\.apk$/i.test(url.split(/[?#]/)[0])) return h('a', { class: cls, href: url, rel: 'noopener noreferrer' }, icon('phone', 20), 'Download the app');   // a file: the page stays, no empty tab
   return url ? extLink(url, { class: cls }, icon('phone', 20), onGitHub(url) ? 'Get the app on GitHub' : 'Download the app')
     : h('span', { class: `${cls} btn--soon`, 'aria-disabled': 'true' }, icon('phone', 20), 'Download coming soon');
 }
