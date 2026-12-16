@@ -38,7 +38,7 @@ jobs:
                       " echo __FRAMES__ candidates $(ls /kaggle/temp/v3/cand 2>/dev/null | wc -l), kept $(ls /kaggle/temp/v3/data/images 2>/dev/null | wc -l), full-size $(ls /kaggle/temp/v3/data_full/images 2>/dev/null | wc -l);"
                       " echo __PROC__ $(ps -eo etimes,pcpu,args --sort=-pcpu | grep -E 'ffmpeg|sfm_hloc|simple_trainer|run.py|pip|apt|curl|v3_qa|mesh_tsdf|dense_init' | grep -v grep | head -4 | cut -c1-150 | tr '\\n' '|');"
                       " echo __LOG__; cat /root/w/out/log.txt /root/w/out/run.log 2>/dev/null | tr '\\r' '\\n' | grep -a -v -E 'it/s|s/it|%\\||non monotonically increasing' | tail -n " + str(int(os.environ.get('LINES') or 45)) + ";"
-                      " echo __SFM__; tail -n 4 /kaggle/temp/v3/sfm.log 2>/dev/null | cut -c1-200; if test -f /root/w/out/DONE; then echo __DONE__; fi; true")
+                      " echo __SFM__; tail -c 4000 /kaggle/temp/v3/sfm.log 2>/dev/null | tr '\\r' '\\n' | tail -n 3 | cut -c1-200; if test -f /root/w/out/DONE; then echo __DONE__; fi; true")
               o = subprocess.run(ssh + [look], capture_output=True, text=True, timeout=120)
               print(re.sub(r'https?://\S+', '<link hidden>', o.stdout)[-9000:] if o.stdout.strip() else f'could not reach the machine (exit {o.returncode}): {o.stderr[-200:]}', flush=True)
           PY
