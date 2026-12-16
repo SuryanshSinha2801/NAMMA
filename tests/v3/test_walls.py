@@ -276,7 +276,7 @@ def test_things_inside_are_their_own_straight_shapes():
     o = A['objects'][0]; th = np.radians(yaw); R = np.array([[np.cos(th), np.sin(th)], [-np.sin(th), np.cos(th)]]); P = o['poly'] @ R.T   # back in the room's own frame
     assert 0.6 <= o['top'] <= 0.85                                                         # it stops at the table top (its splats end at 0.65 m), not at the ceiling
     assert np.allclose(P.min(0), [5.5, 1.5], atol=0.12) and np.allclose(P.max(0), [6.5, 2.1], atol=0.12), P   # its own size: nothing bulges
-    assert len(P) == 4
+    Hc = np.array(o['cells']['h']); assert (Hc > 0).sum() * 0.05 ** 2 > 0.5 and Hc.max() <= 0.85   # and its own height, cell by cell
     bound = [[*p, *q] for Pm in A['polys'] for p, q in zip(Pm.tolist(), np.roll(Pm, -1, 0).tolist())]
     parts, rep = collide.assemble(lo, hi, None, None, walk, 3.0, lambda *x: None, bound=bound, objects=A['objects'])
     assert rep['objects'] == 1 and rep['mesh_faces'] == 0
@@ -312,3 +312,16 @@ def test_the_phone_held_over_a_counter_does_not_cut_it():
     P = A['objects'][0]['poly'] @ R                                                        # back in the room's own frame
     assert np.allclose(P.min(0), [5.5, 1.5], atol=0.12) and np.allclose(P.max(0), [6.5, 2.1], atol=0.12), P   # the table is whole
     g, _, room = make_tour.walk_gap(A['objects'][0]['poly'], A['walk'][:, [0, 2]]); assert not room and g.min() >= 0.25   # and the feet are beside it
+
+
+def test_a_thing_keeps_its_own_shape_and_heights():
+    import collide
+    # a round table, 1 m across, 0.75 m high, with a 1.2 m lamp post in its middle; its outline has 16 sides
+    t = np.radians(np.arange(0, 360, 22.5)); poly = np.c_[5 + 0.5 * np.cos(t), 5 + 0.5 * np.sin(t)]
+    ii, jj = np.mgrid[0:20, 0:20]; cx, cz = 4.5 + (ii + 0.5) * 0.05, 4.5 + (jj + 0.5) * 0.05; r2 = (cx - 5) ** 2 + (cz - 5) ** 2
+    H = np.where(r2 <= 0.25, 0.75, 0.0); H[r2 <= 0.01] = 1.2
+    m = collide.shape(poly, dict(x0=4.5, z0=4.5, res=0.05, h=H.tolist())); V = np.asarray(m.vertices)
+    assert abs(V[:, 1].max() - 1.2) < 1e-6 and np.isclose(V[:, 1], 0.75).any() and V[:, 1].min() == 0     # floor, table top and the post on it
+    assert np.hypot(V[:, 0] - 5, V[:, 2] - 5).max() <= 0.5 + 0.08                                          # round: nothing sticks out to a square's corner
+    occ, o, cell = collide.occupancy(np.asarray(m.triangles, float), np.array([3, 0, 3.]), np.array([7, 3, 7.]))
+    assert collide.stopped(occ, o, cell, 5.0, 5.0, 0.0, 0.10) and not collide.stopped(occ, o, cell, 5.0 + 0.45, 5.0 + 0.45, 0.0, 0.10)   # the corner a box would fill is free

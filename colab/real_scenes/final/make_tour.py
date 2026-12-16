@@ -1091,8 +1091,8 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
     #   solid     a 5 cm cell with three or more splat points in that band;
     #   a thing   a patch of such cells 0.3 m or more across, standing on the floor (a third of it has splats below 1 m: a sign or
     #             lamp hanging into the band is not in the way), inside the area, and not where someone walked (within 0.3 m);
-    #   its shape the patch's outer border (holes filled: a cupboard is seen as its sides only), squared up; kept 0.3 m off the walk;
-    #   its top   the 95th percentile of its splats' heights up to 2.2 m (a table stops at its top, a cupboard at 2.2 m).
+    #   its shape the patch's own outer border (holes filled: a cupboard is seen as its sides only), kept 0.3 m off the walk;
+    #   its top   its own height in every cell (see below), up to 2.2 m.
     objects = []
     try:
         ob = solid_b & S & ~wall & ~ndimage.binary_dilation(pc, iterations=r(0.3))
@@ -1101,12 +1101,20 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
             m = lab_o[sl_] == k
             if max(m.shape) * res < 0.3 or m.sum() * res * res < 0.04 or low[sl_][m].mean() < 0.33: continue
             full = np.zeros(shape, bool); full[sl_] = ndimage.binary_fill_holes(m); lp = max(_loops(full), key=len)
-            Po = square_up(np.array(lp, float) * res + u0, th, eps=0.1, join=0.2, short=0.5, long=1.5)
+            # its own outline, not a box (16 Dec, owner: "its making cuboidal shapes which is not correct ... it should depend on shape
+            # of the objects"): the border of the patch thinned by 3 cm only, so a round table stays round and a slanted desk slanted
+            L_ = np.array(lp + [lp[0]], float) * res + u0; Po = _simplify(L_, 0.03)[:-1]
             if len(Po) < 3: continue
             Po, _ = clear_of_walk(Po, path, clear=0.3)
             if np.ptp(Po, 0).max() < 0.25: continue
-            idx = np.flatnonzero(full.ravel()); hs = y[np.isin(cell_of, idx) & (y > 0.3) & (y < 2.2)]
-            objects.append(dict(poly=Po, top=round(float(max(0.4, np.percentile(hs, 95) if len(hs) else 1.0)), 2)))
+            # and its own height at every 5 cm of it: the highest splat in each cell up to 2.2 m (a chair's seat is lower than its
+            # back, a counter has its top), a cell with none taking its neighbours'; 3 x 3 median against a lone high splat
+            hg = np.where(full[sl_], topg[sl_], 0.0); have = hg > 0.3
+            if not have.any(): continue
+            if (full[sl_] & ~have).any(): _, (fi, fj) = ndimage.distance_transform_edt(~have, return_indices=True); hg = np.where(full[sl_], hg[fi, fj], 0.0)
+            hg = np.where(full[sl_], np.round(ndimage.median_filter(hg, size=3, mode='nearest') / 0.05) * 0.05, 0.0); hg = np.where(full[sl_], np.maximum(hg, 0.35), 0.0)
+            objects.append(dict(poly=Po, top=round(float(hg.max()), 2),
+                                cells=dict(x0=round(float(u0[0] + sl_[0].start * res), 4), z0=round(float(u0[1] + sl_[1].start * res), 4), res=res, h=np.round(hg, 2).tolist())))
     except Exception as e: print('things inside the area skipped:', type(e).__name__, str(e)[:160], flush=True)
     return dict(polys=polys, solid=solid, area_m2=round(float(W.sum() * res * res), 1), crossed=crossed, objects=objects, walk=path, moved=moved)
 
@@ -1230,6 +1238,8 @@ def floorplan(run, tour, M=None):
         wc.update(walls=[sg for sg, f in sides if f], open=[sg for sg, f in sides if not f], bound=[sg for sg, _ in sides], shapes=[],
                   outline=[[round(float(x), 3), round(float(z), 3)] for x, z in big], source='area', area_m2=area['area_m2'],
                   objects=[dict(poly=[[round(float(x), 3), round(float(z), 3)] for x, z in o_['poly']], top=o_['top']) for o_ in area.get('objects', [])])
+        json.dump(dict(objects=[dict(poly=[[round(float(x), 3), round(float(z), 3)] for x, z in o_['poly']], top=o_['top'], cells=o_.get('cells')) for o_ in area.get('objects', [])]),
+                  open(f'{tour}/shapes.json', 'w'))                                         # the same things with their height in every cell: for the collision
         wc['own'] = len(wc['walls'])
         if area.get('crossed'): print(f"floor plan: WARNING {area['crossed']} points of the walk are still within 42 cm of the border (the walk test will show where)", flush=True)
         print(f"floor plan: the visitor's area {area['area_m2']} m2, border of {len(sides)} straight sides in {len(area['polys'])} loops: "
@@ -1539,7 +1549,11 @@ def collision(run, tour, faces=int(os.environ.get('TOUR_COLLISION_FACES', 80000)
         if m is not None: parts.append(m)
     else:
         say_ = lambda *a: print(*a, flush=True); wk_ = ng.camera_path(tour); hh_ = float((wj or {}).get('height', max(2.5, float(hi[1])))); mir_ = collide.mirrors_of(tour)
-        parts, rep = collide.assemble(lo, hi, wj, m, wk_, hh_, say_, mir_, bound=(wj or {}).get('bound'), objects=(wj or {}).get('objects'))
+        obj_ = (wj or {}).get('objects')
+        if obj_ is not None and os.path.exists(f'{tour}/shapes.json'):                       # with their height in every cell
+            try: obj_ = json.load(open(f'{tour}/shapes.json'))['objects']
+            except Exception: pass
+        parts, rep = collide.assemble(lo, hi, wj, m, wk_, hh_, say_, mir_, bound=(wj or {}).get('bound'), objects=obj_)
         # 16 Dec: the border-and-shapes collision is right for a place on one level (the hall: walk test 0 blocked) and wrong, so far,
         # for one with a stage and stepped seating (the venue preview: 183 blocked). It is never allowed to be worse than what it
         # replaces: when it stops the walker on the filmed walk more than five times, the room-mesh collision is built as well and

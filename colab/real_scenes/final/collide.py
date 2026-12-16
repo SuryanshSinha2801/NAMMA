@@ -188,6 +188,43 @@ def prism(poly, top, floor=0.0):
     return trimesh.Trimesh(V, np.array(F, np.int64), process=False)
 
 
+def shape(poly, cells, floor=0.0):
+    """A thing standing in the room in its own shape (16 Dec, owner: boxes are "not correct ... it should depend on shape of the
+    objects"): its outline (n, 2) as its sides, each side as high as the thing is there, and on top its own height in every 5 cm
+    cell (`cells`: x0, z0, res, h[i][j] metres above the floor, 0 outside), with the step between two cells of different height.
+    Someone who jumps onto a sofa lands on its seat, not on a lid at the height of its back."""
+    import trimesh
+    P = np.asarray(poly, float); n = len(P); H = np.asarray(cells['h'], float); r = float(cells['res']); x0, z0 = float(cells['x0']), float(cells['z0'])
+    ni, nj = H.shape; V, F = [], []
+    def quad(a, b, c, d): k = len(V); V.extend([a, b, c, d]); F.extend([[k, k + 1, k + 2], [k, k + 2, k + 3]])
+    def at(p):                                                                             # the thing's height at a point of its outline: the nearest cell of it
+        i, j = int(np.clip((p[0] - x0) / r, 0, ni - 1)), int(np.clip((p[1] - z0) / r, 0, nj - 1))
+        if H[i, j] > 0: return float(H[i, j])
+        w = H[max(i - 2, 0):i + 3, max(j - 2, 0):j + 3]; return float(w[w > 0].max()) if (w > 0).any() else float(H.max())
+    hv = [at(p) for p in P]
+    for k in range(n):                                                                     # the sides
+        a, b = P[k], P[(k + 1) % n]; quad([a[0], floor, a[1]], [b[0], floor, b[1]], [b[0], hv[(k + 1) % n], b[1]], [a[0], hv[k], a[1]])
+    for i in range(ni):                                                                    # the top: runs of cells of one height along z
+        j = 0
+        while j < nj:
+            h = H[i, j]
+            if h <= 0: j += 1; continue
+            e = j
+            while e + 1 < nj and abs(H[i, e + 1] - h) < 1e-6: e += 1
+            xa, xb, za, zb = x0 + i * r, x0 + (i + 1) * r, z0 + j * r, z0 + (e + 1) * r; quad([xa, h, za], [xb, h, za], [xb, h, zb], [xa, h, zb]); j = e + 1
+    for i in range(ni):                                                                    # the steps between cells of different height (and down
+        for j in range(nj):                                                                # to the floor at the edge of the cells)
+            h = H[i, j]
+            if h <= 0: continue
+            for di, dj in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+                a_, b_ = i + di, j + dj; g = H[a_, b_] if 0 <= a_ < ni and 0 <= b_ < nj else 0.0
+                if h - g < 0.04: continue
+                lo_ = max(g, floor)
+                if di: xs = x0 + (i + (di > 0)) * r; quad([xs, lo_, z0 + j * r], [xs, lo_, z0 + (j + 1) * r], [xs, h, z0 + (j + 1) * r], [xs, h, z0 + j * r])
+                else: zs = z0 + (j + (dj > 0)) * r; quad([x0 + i * r, lo_, zs], [x0 + (i + 1) * r, lo_, zs], [x0 + (i + 1) * r, h, zs], [x0 + i * r, h, zs])
+    return trimesh.Trimesh(np.array(V, float), np.array(F, np.int64), process=False)
+
+
 def fence(lo, hi, height, pad=0.45):
     """Four sides at the edge of the room box (`pad` m outside it, still on the floor slab): where the scan ends."""
     a, b = np.asarray(lo, float)[[0, 2]] - pad, np.asarray(hi, float)[[0, 2]] + pad
@@ -231,7 +268,7 @@ def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None, bou
             mesh = mesh.copy(); mesh.update_faces(ok_); mesh.remove_unreferenced_vertices(); rep['raised_floor_faces'] = int(ok_.sum())
             if len(mesh.faces): parts.append(mesh)
         mesh = None
-        made = [prism(o['poly'], float(o['top'])) for o in objects if len(o.get('poly', [])) >= 3]
+        made = [shape(o['poly'], o['cells']) if o.get('cells') else prism(o['poly'], float(o['top'])) for o in objects if len(o.get('poly', [])) >= 3]
         parts += made; rep.update(objects=len(made), object_faces=int(sum(len(m_.faces) for m_ in made)))
     if mesh is not None and len(mesh.faces):
         V, F = np.asarray(mesh.vertices, float), np.asarray(mesh.faces, np.int64)

@@ -80,6 +80,9 @@ jobs:
           ins = make_tour._inside(np.array(new['outline'], float), pts) if len(new.get('outline', [])) > 2 else np.ones(len(pts), bool)
           print('REACH m2', round(len(pts) * cell * cell, 1), '| outside the outline m2', round(float((~ins).sum()) * cell * cell, 1), '| outline area m2', new.get('area_m2'), flush=True)
           shutil.copy(f'{tour}/collision_map.jpg', 'out/after_collision_map.jpg')
+          cj = json.load(open(f'{tour}/collision.json')); print('COLLISION', {k: cj.get(k) for k in ('rule', 'objects', 'object_faces', 'mesh_faces', 'walk_blocked', 'fallback')}, 'file kB', round(os.path.getsize(f'{tour}/collision.glb') / 1024), flush=True)
+          if os.path.exists(f'{tour}/shapes.json'):
+              sh = json.load(open(f'{tour}/shapes.json'))['objects']; print('SHAPES', [(len(o_['poly']), o_['top'], sorted(set(round(h_, 2) for row in o_['cells']['h'] for h_ in row if h_ > 0))[:8]) for o_ in sh][:14], flush=True)
           PY
       - uses: actions/upload-artifact@v4
         if: always()
