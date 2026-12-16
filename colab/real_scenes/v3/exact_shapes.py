@@ -17,13 +17,14 @@ def apply(tour, run, say=print, path=None):
     for a, b in zip(sides, sides[1:] + sides[:1]): assert a[2:] == b[:2], f'the border is not closed at {a[2:]}'
     wp = f'{tour}/walls.json'; old = json.load(open(wp)) if os.path.exists(wp) else {}; things = [dict(o) for o in j['objects']]
     w = dict(height=j['height'], box=old['box'], walls=[b['side'] for b in B if b['kind'] == 'wall'], open=[b['side'] for b in B if b['kind'] != 'wall'],
-             outline=[s[:2] for s in sides], yaw=old.get('yaw', 0), source='measured', bound=sides, shapes=[], area_m2=j['area_m2'], own=len(sides), exact=True, objects=things)
+             outline=[s[:2] for s in sides], yaw=old.get('yaw', 0), source='measured', bound=sides, shapes=[], area_m2=j['area_m2'], own=len(sides), exact=True, objects=things, steps=j.get('steps', []), ceiling=j.get('ceiling', []))
     json.dump(w, open(wp, 'w')); done = ['walls.json']
     json.dump(dict(objects=things), open(f'{tour}/shapes.json', 'w')); done.append('shapes.json')
     pp = f'{tour}/pois_ai.json'
-    if j.get('places') and os.path.exists(pp):
+    if (j.get('places') or j.get('add')) and os.path.exists(pp):
         p = json.load(open(pp, encoding='utf-8')); n = 0
         for q in p.get('pois', []):
             if q.get('id') in j['places']: q.update(j['places'][q['id']]); n += 1
+        ids = {q.get('id') for q in p['pois']}; p['pois'] += [q for q in j.get('add', []) if q['id'] not in ids]
         json.dump(p, open(pp, 'w', encoding='utf-8'), ensure_ascii=False, indent=1); done.append('pois_ai.json'); say('pins put where the thing is:', n)
     say(f"measured shapes: {len(sides)} sides, {len(things)} things, {j['area_m2']} m2"); return done
