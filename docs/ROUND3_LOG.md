@@ -3418,3 +3418,21 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
   26 steps), which is also the first sign whether the training holds with all frames (about 04:00).
 - The queued paid job is still waiting for a machine (no machine launched; wallet Rs 232.56 at 01:20).
 
+### 17 Dec, 02:33-02:55 IST: third paid attempt read live: the clean-up rhythm was not the cause; the splat count is; restarted with a 2 M cap
+
+- Owner launched `namma-long-venue` again (RTX 4090, Romania, 48 cores, 85 GB disk, Rs 54.44/h, Rs 58.52/h with storage; wallet
+  Rs 174 after the first hour: about 3 h). Rent run 49903180691 attached at 02:33; training from about 02:47.
+- Read on the machine at 02:51 (`aic_debug.sh`, trainer output now unbuffered), clean-up every 26 steps (`REFINE_STEPS=26`):
+  relocated 59,565 of 1.71 M (3.5 %) at step 442; 373,326 of 3.07 M (12 %) at 754; 1.81 M of 4 M (45 %) at 1,066; 2.29 M (57 %),
+  2.68 M (67 %), 2.95 M (74 %) at 2,002; 2.9 M until 3,250; then 2.57 M, 2.26 M, 2.06-2.26 M (51-56 %) around 4,600. Loss 0.152,
+  6.9 GB (half size).
+- **So yesterday's reading was wrong or incomplete: with the fast test's clean-up rhythm half or more of the splats are still dead
+  at every clean-up.** What the numbers do show: the dead share rises with the splat COUNT. The hall holds about 2 M live splats
+  at this stage (half-size pictures); above that the trainer only relocates dead copies. The fast test had a 1 M cap (0.3 % dead).
+  Whether the churn at 4 M also damages the live splats (run 2's loss rose from step ~30k) is not shown.
+- A second finding, not proven: the dry run measures memory in the half-size stage (6.2 GB), so the out of memory right after the
+  switch to full size in run 2 (step 52,114) may simply be 4 M splats at 1,440 px not fitting 24 GB here.
+- Decision: run force-cancelled, machine freed, restarted at 02:54 with **cap 2 M** (rent run 49908472142; `need_inr` 110).
+  Budget: the wallet pays to about 05:35; the run should end about 05:10 (estimate). Models are also written at 1/3 and 2/3.
+- The three Kaggle trainings keep their settings (quick: 2 M cap; full video 1 and joint: up to 4 M, a T4's dry run may lower it).
+
