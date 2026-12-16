@@ -2736,3 +2736,60 @@ A coarser try (10 cm voxels, no cluster filter, 20 min limit) is running: 497222
   little fat; not looked into further. Looked at in the browser: 2D plan with straight outline walls and the filled shapes, 3D plan
   with standing walls, Fast and the assistant present. Not walked by hand; no phone.
 - The earlier copies stay; `…4c26ef91…` (tour_v4) is superseded by this one.
+
+### 16 Dec, 11:15 to 13:35 IST (forked session): the collision rebuilt: closed straight border, things inside as clean shapes, no room mesh
+Owner, after tour_v5: "first of all collison detection itself is bad still... i am going insid ewall.. the wall in map is not straight
+even"; then: "it has to be very precise and smart and not be budging out here and there".
+
+**Measured first, in the published tour's own collision (the viewer's `queryCapsule` over a 10 cm grid, flood from the walker):**
+in tour_v5 a body reached **213 m2 outside the room**: the walls were pieces with gaps, and every side the plan called "open" had
+no collision. That is "going inside the wall".
+
+**What the collision is now** (`TOUR_WALLS=area`, the default; `cells` gives the old piece-by-piece walls)
+1. **The border of where a visitor can be** (`make_tour.walk_area`): floor that was filmed (splats within 30 cm of floor level) or
+   walked, not under anything floor-to-ceiling, joined to the walk. Small gaps are floor; a gap a quarter filled floor-to-ceiling is
+   a wall or column; other gaps are furniture. Its border is one closed outline, so there is no gap by construction. Every side is
+   solid (`collide.assemble(bound=…)`, boxes 24 cm thick): a `wall` where something tall stands within 45 cm, else `open` (the
+   filmed floor ends; drawn dashed).
+2. **Straight** (`square_up`): sides within 25 degrees of the room's two wall directions snap to them; neighbours on one line
+   (30 cm) merge; a zigzag or a cut corner becomes steps; only pieces that all point one slanted way are a slanted wall (one straight
+   side); only a long even curve (like sides, same turn, 2 m or more) stays round.
+3. **Clear of the walk** (`clear_of_walk`): each walk point is measured against its nearest side, and that side moved away until the
+   point is 42 cm inside (30 cm for things). No assumption about which way round the outline runs.
+4. **Things inside** (`objects` in walls.json, `collide.prism`): a patch of 5 cm cells with three or more splat points between 0.3
+   and 1.6 m, 0.3 m or more across, standing on the floor, not walked; its outline squared up; its own height (95th percentile of
+   its splats up to 2.2 m); a lid (ear clipping). **The room mesh is no longer in the collision**; it is kept only as the surface
+   under a walk that is two steps (40 cm) or more above the ground floor.
+5. **The walk is where the phone was** (three corrections): every camera position instead of 120 keyframes (earlier entry); 66 points
+   held out over a counter or desk (solid under them, top no higher than 1.25 m) stand 40 cm outside it; a phone held high is not a
+   raised floor (60 points back on the ground where the ground floor was filmed under them; and under 40 cm is never a raised floor).
+
+**Faults of mine on the way (each caught by the build's own checks, none sent as a link except tour_v5)**
+| Copy | Fault |
+|---|---|
+| tour_v6 `…54d61580…` | the straightened border stood on the walk at 3 points; one frayed corner became a 2.4 m slanted wall |
+| tour_v7 `…589630e3…` | the clearance step skipped any side with the walk on both sides of it: 2 such sides, 8 blocked |
+| **tour_v8 `…bdbfa3bd…`** | **faulty: 84 blocked.** The clearance step widened each side's reach past its ends, so a step's two sides pushed each other over the walk. Rewritten around the nearest side. Never sent |
+| tour_v9 `…d709abae…` | border right (0 m2 outside, 6 blocked / 3 tight), things still the lumpy mesh |
+| tour_v10 `…38b9bfb6…` | things as clean shapes; a lump of mesh kept beside the counter as "raised floor" (1 blocked / 6 tight) |
+After tour_v8 the dry run (`walls-try.yml`) was extended to build the collision and run the walk test and the reach test on the real
+hall before any publish: a fault shows in 5 minutes without a new copy.
+
+**Hall, dry run 49746956560 with the final code**
+| | first copy | tour_v5 (owner tried) | now |
+|---|---|---|---|
+| floor a body reaches outside the outline | not measured | 213 m2 (viewer) | **0 m2** |
+| walk test: blocked / tight | 27 / 8 | 6 / 3 | **0 / 0, passes** |
+| border | none | 11 wall pieces + 10 lines | 1 closed loop, 50 straight sides, 51.8 m wall + 2.8 m open |
+| things inside | room mesh, 73,292 faces | room mesh | 14 shapes, 332 faces, tops 0.70 to 1.88 m |
+| collision file | 1.4 MB | 1.4 MB | about 0.1 MB |
+In the viewer (tour_v10): 0 m2 reachable outside the outline and 0 m2 inside any thing's shape; the counter is one smooth bar,
+desk and boxes are rectangles. Tests: `tests/v3` 207 passed (14 new today in test_walls.py, one in test_navgrid.py).
+
+**Not done / not known**
+- Not walked by hand; no phone. Thin things (chair legs, railings) may not become shapes. Glass is a wall only if it has splats.
+- The look.py warning "walk collision is only the room box / walls … no room mesh" is now expected; the script was not changed.
+- The 2D and 3D plan draw the border; the things' shapes are in walls.json (`objects`) but are not drawn on the plan yet.
+- `TOUR_COLLISION=carve` (splat-transform's voxel carve) stays in the code, untested: it needs a real GPU.
+- Stairs and stages: the rule (mesh kept under a walk 40 cm or more up) has only its unit test; the hall has no walked stairs.
+- The venue (auditorium, stepped seating) has not been built with this yet.
