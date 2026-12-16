@@ -101,13 +101,17 @@ class Net {
       this.files(j.type, id, true); this.created = [...(this.created || []), j];
       return reply({ url: `${HUB}/${id}` });
     }
-    if ((m = /^\/api\/(dataset|space)s\/([^/]+\/[^/]+)$/.exec(p))) return this.files(m[1], m[2]) ? reply({ id: m[2] }) : reply({ error: 'Repository not found' }, 404);
+    if ((m = /^\/api\/(dataset|space)s\/([^/]+\/[^/]+)$/.exec(p))) return this.files(m[1], m[2]) ? reply({ id: m[2], ...(u.searchParams.get('expand[]') === 'usedStorage' ? { usedStorage: this.used?.[m[2]] ?? 0 } : {}) }) : reply({ error: 'Repository not found' }, 404);
     if ((m = /^\/api\/(dataset|space)s\/([^/]+\/[^/]+)\/tree\/main\/?(.*)$/.exec(p))) return this.tree(m[1], m[2], m[3]);
     if ((m = /^\/api\/(dataset|space)s\/([^/]+\/[^/]+)\/preupload\/main$/.exec(p))) {
       return reply({ files: JSON.parse(body).files.map((f) => ({ path: f.path, uploadMode: Buffer.from(f.sample, 'base64').includes(0) ? 'lfs' : 'regular', shouldIgnore: false })) });
     }
     if ((m = /^\/api\/(dataset|space)s\/([^/]+\/[^/]+)\/commit\/main$/.exec(p))) return this.commit(m[1], m[2], body, headers, u.searchParams.get('create_pr') === '1');
-    if ((m = /^\/(dataset|space)s\/([^/]+\/[^/]+)\.git\/info\/lfs\/objects\/batch$/.exec(p))) return this.batch(JSON.parse(body), headers);
+    if ((m = /^\/(dataset|space)s\/([^/]+\/[^/]+)\.git\/info\/lfs\/objects\/batch$/.exec(p))) {
+      if (this.full?.has(m[2])) return reply({ message: 'Storage limit reached (1 GB). Upgrade or delete files.' }, 403);
+      if (this.closed?.has(m[2])) return reply({ message: 'You do not have the rights for this' }, 403);
+      return this.batch(JSON.parse(body), headers);
+    }
     if ((m = /^\/(dataset|space)s\/([^/]+\/[^/]+)\/resolve\/main\/(.+)$/.exec(p))) {
       const f = this.files(m[1], m[2])?.get(m[3]);
       return f && f.bytes ? new Response(f.bytes) : reply({ error: 'Entry not found' }, 404);
@@ -648,6 +652,33 @@ test('ensureRepos creates only what is missing: two private datasets and the pub
   const n = net.calls.length;
   await fresh.jobs.ensureRepos();
   assert.equal(net.calls.length, n, 'checked once per page');
+});
+
+test('uploadSplat: a full tour Space is passed over, and the next one is made', async () => {
+  const net = setup(), bytes = randomBytes(3000), file = () => new File([bytes], 'model.splat');
+  net.used = { [`${USER}/namma-tour`]: 1028368537 };                                  // Anas's first Space on 16 Dec: over the 1 GB of a free Space
+  const a = await jobs.uploadSplat(file(), { title: 'A' });
+  assert.ok(net.files('space', `${USER}/namma-tour-2`).has(`splats/${a.id}/model.splat`)); assert.equal(net.files('space', `${USER}/namma-tour`).size, 0);
+  assert.deepEqual(net.created.at(-1), { type: 'space', name: 'namma-tour-2', private: false, sdk: 'static' });
+  assert.ok(a.url.includes(encodeURIComponent(`/spaces/${USER}/namma-tour-2/resolve/main/splats/${a.id}/model.splat`)));
+  assert.equal(net.json('dataset', `${USER}/namma-v3-out`, 'library.json')[0].space, `${USER}/namma-tour-2`);
+  await jobs.remove(a.id); assert.equal(net.files('space', `${USER}/namma-tour-2`).size, 0, 'deleting finds it in the second Space');
+  net.used = {}; net.full = new Set([`${USER}/namma-tour`, `${USER}/namma-tour-2`]);   // the count did not warn us, the upload itself does
+  const b = await jobs.uploadSplat(new File([randomBytes(2000)], 'b.ply'), { title: 'B' });
+  assert.equal(b.space, `${USER}/namma-tour-3`);
+  net.full = new Set(); net.closed = new Set([`${USER}/namma-tour`]);                  // any other refusal is said, not walked around
+  await assert.rejects(jobs.uploadSplat(new File([randomBytes(2100)], 'c.ply')), /did not allow this/);
+  await assert.rejects(jobs.uploadSplat({ name: 'big.ply', size: 1.2e9 }), /larger than 1 GB/);
+});
+
+test('create: one take in several files goes up in order, and video.json lists them', async () => {
+  const net = setup(), one = randomBytes(config.partSize + 700), two = randomBytes(900), list = () => [new File([one], 'part_01.mp4'), new File([two], 'part_02.mp4')];
+  const job = await jobs.create(list(), { title: 'Hall' }), inbox = `${USER}/namma-inbox`, m = net.json('dataset', inbox, `${job}/video.json`);
+  assert.deepEqual(m, { name: 'video.mp4', size: one.length + two.length, videos: [
+    { name: 'part_01.mp4', size: one.length, sha256: sha(one), parts: [`${job}/parts/000`, `${job}/parts/001`] },
+    { name: 'part_02.mp4', size: two.length, sha256: sha(two), parts: [`${job}/parts/002`] }] });
+  const meta = net.json('dataset', inbox, `${job}/meta.json`); assert.equal(meta.files, 2); assert.equal(meta.size, one.length + two.length);
+  for (const v of m.videos) assert.equal(sha(Buffer.concat(v.parts.map((p) => net.objects.get(net.files('dataset', inbox).get(p).lfs.oid)))), v.sha256);
 });
 
 test('library, uploadSplat, setVisibility, remove', async () => {

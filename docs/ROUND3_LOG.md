@@ -3219,3 +3219,20 @@ Tour (preview, one stretch only): https://anasrazy1-namma-tour-3.static.hf.space
   run.py `RESOLVE_HOW=join`, `KAGGLE_VENUE_JOIN.json` (prep `venue-joint`).
 - Rented machine at 21:45: job running, fetching inputs (29 GB down), no tracking yet.
 
+
+### 16 Dec, 22:10-22:50 IST: website: 3D files upload again, a take in parts, and a place for the app's download (Suryansh)
+- **Asked:** Anas's upload of `model.splat` (25 MB) stopped with "Hugging Face did not allow this (upload)" (403 on the LFS batch call); and a place on
+  the website for the Android app's download.
+- **Cause of the 403:** the tour Space `namma-tour` is full: 1,028,368,537 bytes, and a free Space holds 1 GB. The publisher moves on to `namma-tour-2`, `-3`
+  by itself (`tour_publish.py`); the website's "I already have a splat file" upload did not. The other red lines in that console (CORS on
+  `tree/main/`, "room Error: shader") are the faults fixed at 15:55: the tab had been open since before. Reload the page once.
+- **Fixed:** `jobs.uploadSplat` asks each tour Space how much it holds, takes the first with room, makes the next one when all are full, and goes on when
+  the Hub says "storage limit" all the same. Any other refusal is still shown. A full storage is now named as such.
+- **A take in parts:** the app saves a new file every 400 MB, the website took only one file. "From a video" now takes several, joins them in the order of their
+  names and writes the same `video.json` as `Upload.kt` (`videos`), which `inbox.assemble` already reads.
+- **The app on the website:** a section on the start page and a card on Create, with the button "Download coming soon". To switch it on: Space `anasrazy/namma`
+  > Settings > Variables > `APK_URL` = https address of the APK (no deploy), or `APK_URL` in `site/js/app-link.js`. The APK of `android-app.yml` lies in the
+  private dataset (`app/namma-capture-latest.apk`), so it has to be put somewhere public first. Its upload button needs the owner's two tokens: visitors film
+  with it and upload on the website.
+- **Checked:** 31 node tests (two new: this very case, and a take in two files); both pages in Chrome at 1440 and 390 px; the storage question asked from the
+  live address. **Not tested:** a signed-in upload (it needs Anas's account), a real take of the app through the website.

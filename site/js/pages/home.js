@@ -1,13 +1,14 @@
 // Home (#/) and the privacy note (#/privacy). Works without sign-in.
 import { h, replace, icon, extLink, fmtDate } from '../ui.js';
 import { mountStory } from '../story.js';
+import { APP_DOES, appButton } from '../app-link.js';
 
 export const PRIVACY_NOTE = 'Link-only tours sit in a public Space with a random folder name. Anyone who knows how can list the folder names, so do not treat link-only as private.';
 export const PRIVATE_NOTE = 'Private means this site does not show or share the link. The files stay in the same public Space until you delete the tour.';
 
 // The beats of the moving room (js/story.js), in its order. The room in the picture is a real tour: the switch room.
 const BEATS = [
-  { title: 'Record on your phone', text: 'Walk slowly through the room for 2 to 4 minutes. The normal camera app is enough.', fact: 'This is a real one: a switch room, filmed in 69 seconds. The orange line is where the phone went.' },
+  { title: 'Record on your phone', text: 'Walk slowly through the room for 2 to 4 minutes. Use our Android app, which guides you, or any camera app.', fact: 'This is a real one: a switch room, filmed in 69 seconds. The orange line is where the phone went.' },
   { title: 'Trained on your own free GPU', text: 'Your Kaggle account does the heavy work. The fast setting takes about 55 minutes.', fact: 'What the phone saw becomes a solid room. What it did not see stays empty.' },
   { title: 'Search a place, follow the way', text: 'Every tour has a floor plan. Pick a place in it and NAMMA finds a way there that does not go through walls.' },
   { title: 'Walk it in the browser', text: 'Open a link and walk around. It runs on phones and computers, with nothing to install.', card: true },
@@ -32,7 +33,7 @@ function opening() {
     h('div', { class: 'hero__cta' },
       h('a', { class: 'btn btn--primary btn--lg', href: '#/explore' }, 'Explore tours', icon('arrow', 20)),
       h('a', { class: 'btn btn--line btn--lg', href: '#/create' }, 'Make your own')),
-    h('ul', { class: 'hero__facts' }, ['Free and open source', 'No app to install', 'About an hour per room'].map((t) => h('li', null, t))))));
+    h('ul', { class: 'hero__facts' }, ['Free and open source', 'Tours open in the browser', 'About an hour per room'].map((t) => h('li', null, t))))));
 }
 
 function story(ctx) {
@@ -87,6 +88,18 @@ function features() {
       h('div', { class: 'can__words' }, h('h3', { class: 'can__title' }, f.word), h('p', { class: 'can__text' }, f.text))))));
 }
 
+/** The recorder app: what it does, and its download. */
+function recorder() {
+  return h('section', { class: 'wrap section', 'aria-labelledby': 'app-title' },
+    h('div', { class: 'app' },
+      h('div', { class: 'app__main' },
+        h('h2', { id: 'app-title', class: 'title' }, 'Film it with our Android app'),
+        h('p', { class: 'app__lead' }, 'A good tour starts with a good video. The app films with you.'),
+        appButton('btn btn--primary btn--lg')),
+      h('ul', { class: 'app__does' }, APP_DOES.map(([a, b]) => h('li', null, h('b', null, a), h('span', null, b)))),
+      h('p', { class: 'app__small' }, 'For Android 8 or newer. On an iPhone, or without the app, your own camera works too.')));
+}
+
 function costs() {
   const how = [
     ['Sign in with Hugging Face.', 'The site asks for permission to create and fill the NAMMA storage in your account.'],
@@ -116,7 +129,7 @@ function wordmark() {
 }
 
 export function render(ctx) {
-  return h('div', { class: 'home' }, story(ctx), featured(ctx), features(), costs(), wordmark());
+  return h('div', { class: 'home' }, story(ctx), featured(ctx), features(), recorder(), costs(), wordmark());
 }
 
 export function renderPrivacy() {
