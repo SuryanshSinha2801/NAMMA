@@ -210,6 +210,8 @@ def recipe(kind, steps, fused=True, dense=None, full=None):
         sc_ = (int(steps) + 0.5) / NOMINAL; rs_ = float(os.environ['REFINE_STEPS'])
         flags.append(f'--strategy.refine-every {max(1, round(rs_ / sc_))} --strategy.refine-start-iter {max(1, round(5 * rs_ / sc_))}')
         notes.append(f'splat clean-up every {int(max(1, round(rs_ / sc_)) * sc_)} steps (REFINE_STEPS)')
+    if os.environ.get('TRAIN_FLAGS'):             # further trainer flags as they are (17 Dec: --opacity-reg 0 for the venue, see docs/ROUND3_LOG.md)
+        flags.append(os.environ['TRAIN_FLAGS']); notes.append('trainer flags: ' + os.environ['TRAIN_FLAGS'])
     if os.environ.get('PLY_PARTS'):               # the model also written on the way (a run that dies late leaves its newest one): n parts of the schedule
         n_ = max(1, int(os.environ['PLY_PARTS'])); env['NM_PLY_STEPS'] = ','.join(str(int(NOMINAL * k / n_)) for k in range(1, n_ + 1))   # (read by run.py for --ply-steps; as an env word it changes nothing)
     if 'NM_CROP' in env and 'NM_RES' in env: notes.append('crop and res together: the crop schedule decides the size'); env.pop('NM_RES')
