@@ -214,7 +214,7 @@ def test_the_border_of_the_visitors_area_is_closed_and_straight():
     A = make_tour.walk_area(Q, a, lo, hi, 3.0, walk, yaw=yaw)
     assert A and 44 < A['area_m2'] < 49, A and A['area_m2']                               # 48 m2 of floor less the column and the table
     outer = max(A['polys'], key=lambda P: np.ptp(P, 0).prod()); fl = A['solid'][[id(P) for P in A['polys']].index(id(outer))]
-    assert 6 <= len(outer) <= 10, len(outer)                                               # an L has six corners (a step or two more is fine)
+    assert 6 <= len(outer) <= 12, len(outer)                                               # an L has six corners (a small step at a worn corner is fine)
     d = np.roll(outer, -1, 0) - outer; ang = (np.degrees(np.arctan2(d[:, 1], d[:, 0])) - yaw) % 90
     assert np.all(np.minimum(ang, 90 - ang) < 0.5), ang                                    # every side runs along the walls' two directions
     L = np.hypot(d[:, 0], d[:, 1]); assert 30 < L.sum() < 34                               # 32 m round the L
@@ -243,6 +243,6 @@ def test_nobody_gets_out_through_the_collision():
 
 def test_square_up_keeps_a_round_wall_round():
     t = np.radians(np.arange(0, 360, 5)); ring = np.c_[3 + 2 * np.cos(t), 3 + 2 * np.sin(t)]
-    out = make_tour.square_up(ring); assert len(out) >= 10 and np.abs(np.hypot(*(out - 3).T) - 2).max() < 0.5
+    out = make_tour.square_up(ring); assert len(out) >= 7 and np.abs(np.hypot(*(out - 3).T) - 2).max() < 0.3   # still a ring, not a square
     box = np.array([[0, 0], [2, 0.03], [4, 0], [4.02, 3], [0, 3.02]])                      # a wobbly rectangle
     sq = make_tour.square_up(box); assert len(sq) == 4 and np.allclose(np.sort(np.round(sq, 1), 0), [[0, 0], [0, 0], [4, 3], [4, 3]], atol=0.06)

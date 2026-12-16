@@ -901,19 +901,50 @@ def _loops(mask):
     return out
 
 
-def square_up(L, th=0.0, tol=15.0, eps=0.12, join=0.2, short=0.6):
+def square_up(L, th=0.0, tol=25.0, eps=0.18, join=0.3, short=1.0, long=2.0):
     """A closed outline [[x, z], ...] made of straight walls (16 Dec, owner: "the wall in map is not straight even"). The outline
     is thinned to its corners (Douglas-Peucker, `eps` m); every side within `tol` degrees of one of the two wall directions (`th`
     radians and across it) becomes exactly that direction, at the mean position of what it replaces; neighbouring sides on the same
-    line (within `join` m) become one; corners are where two such lines cross; a slanted piece under `short` m between two straight
-    sides is a worn corner and goes. A side that follows neither direction (a round wall, a slanted one) keeps its own points. -> (m, 2) array, closed by its first point being repeated implicitly."""
+    line (within `join` m) become one; corners are where two such lines cross. Slanted pieces that add up to less than `long` m
+    are a frayed edge or a worn corner and become steps along the two directions; a longer slanted or round wall keeps its points. -> (m, 2) array, closed by its first point being repeated implicitly."""
     c, s_ = np.cos(th), np.sin(th); Rm = np.array([[c, s_], [-s_, c]]); P = np.asarray(L, float) @ Rm.T
     S = _simplify(np.r_[P, P[:1]], eps)[:-1]
     if len(S) < 3: return np.asarray(L, float)
     t = np.tan(np.radians(tol)); E = []                                                    # sides: [kind, line, length, end point]
     for a, b in zip(S, np.roll(S, -1, 0)):
         d = b - a; k = 0 if abs(d[1]) <= t * abs(d[0]) else 1 if abs(d[0]) <= t * abs(d[1]) else 2    # 0: along u (v fixed), 1: along v (u fixed), 2: free
-        E.append([k, float((a[1] + b[1]) / 2 if k == 0 else (a[0] + b[0]) / 2 if k == 1 else 0.0), float(np.hypot(*d)), b.copy()])
+        E.append([k, 0.0, float(np.hypot(*d)), b.copy(), a.copy()])
+    # a round wall: three or more corners in a row that all turn the same way, each by 8 to 65 degrees between sides of like length,
+    # 60 degrees or more in all and `long` m or more of wall.
+    # Its sides keep their own points whatever their direction (a frayed edge turns left and right; a square corner turns 90)
+    nE = len(E); D = np.array([e[3] - e[4] for e in E]); turn = np.degrees(np.arctan2(np.roll(D, 1, 0)[:, 0] * D[:, 1] - np.roll(D, 1, 0)[:, 1] * D[:, 0], (np.roll(D, 1, 0) * D).sum(1)))   # at each side's start
+    Ls = np.array([e[2] for e in E]); Lp = np.roll(Ls, 1)                                  # a curve is drawn in sides of like length: a long wall
+    bend = (np.abs(turn) >= 8) & (np.abs(turn) <= 65) & (np.maximum(Ls, Lp) <= 2.5 * np.minimum(Ls, Lp)); sg = np.sign(turn); lock = np.zeros(nE, bool)   # meeting a cut corner is not one
+    if bend.all() and (sg == sg[0]).all() and np.abs(turn).sum() >= 300 and sum(e[2] for e in E) >= 2 * long: lock[:] = True     # all the way round: a rotunda, a big round column
+    else:
+        i0 = next((i for i in range(nE) if not bend[i]), 0); i = 0
+        while i < nE:
+            j = (i0 + i) % nE
+            if not bend[j]: i += 1; continue
+            run = [j]; i += 1
+            while i < nE and bend[(i0 + i) % nE] and sg[(i0 + i) % nE] == sg[run[0]]: run.append((i0 + i) % nE); i += 1
+            sides = run[:-1] if len(run) > 1 else run                                       # the sides between those corners
+            if len(run) >= 3 and np.abs(turn[run]).sum() >= 60 and sum(E[k_][2] for k_ in sides) >= long: lock[run] = True; lock[(run[0] - 1) % nE] = True   # (a corner the smoothing rounded is short)
+    for k_ in np.flatnonzero(lock): E[k_][0] = 2
+    # slanted pieces: a run of them shorter than `long` m is the frayed edge of the filmed floor or a worn corner, and each piece
+    # takes the wall direction it is nearer to (a step); a longer run is a slanted or round wall and stays as it is
+    free = [e[0] == 2 for e in E]
+    if any(free) and not all(free):
+        i0 = next(i for i in range(nE) if not free[i]); i = 0
+        while i < nE:
+            j = (i0 + i) % nE
+            if not free[j]: i += 1; continue
+            run = []
+            while i < nE and free[(i0 + i) % nE]: run.append((i0 + i) % nE); i += 1
+            if sum(E[k_][2] for k_ in run) < long and not any(lock[k_] for k_ in run):
+                for k_ in run: d = E[k_][3] - E[k_][4]; E[k_][0] = 0 if abs(d[0]) >= abs(d[1]) else 1
+    for e in E: e[1] = float((e[4][1] + e[3][1]) / 2 if e[0] == 0 else (e[4][0] + e[3][0]) / 2 if e[0] == 1 else 0.0)
+    for k_, e in enumerate(E): e.append(bool(lock[k_]))
     merged = True
     while merged and len(E) > 2:
         merged = False
@@ -921,7 +952,7 @@ def square_up(L, th=0.0, tol=15.0, eps=0.12, join=0.2, short=0.6):
             j = (i + 1) % len(E); a, b = E[i], E[j]
             if a[0] == b[0] != 2 and abs(a[1] - b[1]) < join:                              # neighbours on one line are one wall
                 w = a[2] + b[2]; a[1] = (a[1] * a[2] + b[1] * b[2]) / max(w, 1e-9); a[2] = w; a[3] = b[3]; E.pop(j); merged = True; break
-            if b[0] == 2 and b[2] < short and a[0] != 2 and E[(j + 1) % len(E)][0] != 2 and len(E) > 3:   # a short slanted piece between two straight
+            if b[0] == 2 and b[2] < short and a[0] != 2 and E[(j + 1) % len(E)][0] != 2 and len(E) > 3 and not b[5]:   # a short slanted piece between two straight
                 a[3] = (a[3] + b[3]) / 2; E.pop(j); merged = True; break                    # walls is a rounded corner: the walls meet
     out = []
     for i in range(len(E)):
@@ -944,7 +975,7 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
     going inside wall"). Measured in the published hall tour, in the viewer's own collision: from the start a body could reach
     213 m2 outside the room, through gaps between pieces of wall and through every side the plan called "open", which had no
     collision at all. Walls found piece by piece always leave gaps; here the border is closed by how it is made:
-      the area   floor that was filmed (splats within 20 cm of floor level) or walked (within 0.6 m of the walk), not under
+      the area   floor that was filmed (splats within 30 cm of floor level) or walked (within 0.6 m of the walk), not under
                  anything that fills the height from knee to above head, and joined to the walk without crossing such a thing;
       inside it  a gap of under 0.06 m2 is floor (missing splats); a larger one is a wall or column when a quarter of it is filled
                  floor to ceiling, else furniture, which is left to the room mesh;
@@ -969,10 +1000,10 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
     wall = ndimage.binary_closing(wall, np.ones((3, 3), bool))
     def joined(m):                                                                         # the part of a mask the walk is in
         lf, _ = ndimage.label(m); ids = np.unique(lf[pc & m]); return np.isin(lf, ids[ids > 0])
-    W = joined((ndimage.binary_closing(occ(np.abs(y) < 0.2), iterations=r(0.15)) | ndimage.binary_dilation(pc, iterations=r(0.6))) & ~wall)
+    W = joined((ndimage.binary_closing(occ(np.abs(y) < 0.3), iterations=r(0.15)) | ndimage.binary_dilation(pc, iterations=r(0.6))) & ~wall)
     if W.sum() * res * res < 1.5: return None
-    W = ndimage.binary_closing(W, iterations=r(0.1)) & ~wall                               # the frayed edge of the filmed floor
-    W = joined(ndimage.binary_opening(W, iterations=r(0.1)) | (ndimage.binary_dilation(pc, iterations=r(0.3)) & ~wall))   # no slivers a body does not fit in
+    W = ndimage.binary_closing(W, iterations=r(0.25)) & ~wall                              # the frayed edge of the filmed floor: notches under 0.5 m closed,
+    W = joined(ndimage.binary_opening(W, iterations=r(0.2)) | (ndimage.binary_dilation(pc, iterations=r(0.3)) & ~wall))   # tongues under 0.4 m gone (no body fits)
     out_, _ = ndimage.label(~W); edge = np.unique(np.r_[out_[0], out_[-1], out_[:, 0], out_[:, -1]]); S = W.copy()
     for k, sl_ in enumerate(ndimage.find_objects(out_), 1):
         if k in edge or sl_ is None: continue
