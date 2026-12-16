@@ -1115,13 +1115,14 @@ def walk_track(cam, eye=1.35, win=31):
     """Every filmed camera position as the walk of the tour, room metres (n, 3), for plan.json `walk`. x and z are the cameras' own;
     the height is `eye` above the floor the person stood on, read from the camera heights over about 30 frames (their median, so a
     phone held low or raised for a moment does not move the floor), never below the ground floor, and exactly on it when within
-    12 cm of it. 16 Dec, the hall: the tour kept only the 120 keyframes of its fly-through as "the filmed walk"; on a 274 m walk
+    40 cm of it (someone filming over a counter holds the phone 15 to 35 cm higher for a long while: the hall kept a lump of room
+    mesh beside its counter as "a raised floor"; a stage or stairs lift the camera by more). 16 Dec, the hall: the tour kept only the 120 keyframes of its fly-through as "the filmed walk"; on a 274 m walk
     they are 2.3 m apart, and the straight lines between them ran through a counter and two columns. The walk test called 17
     such points blocked, the collision build cut a body-sized tunnel through real things along them."""
     from scipy import ndimage
     cam = np.asarray(cam, float).reshape(-1, 3)
     if not len(cam): return cam
-    fl = np.maximum(ndimage.median_filter(cam[:, 1], size=min(win, max(1, len(cam) // 2 * 2 - 1)), mode='nearest') - eye, 0.0); fl[fl < 0.12] = 0.0
+    fl = np.maximum(ndimage.median_filter(cam[:, 1], size=min(win, max(1, len(cam) // 2 * 2 - 1)), mode='nearest') - eye, 0.0); fl[fl < 0.4] = 0.0   # under two steps: the hand, not the floor
     return np.c_[cam[:, 0], fl + eye, cam[:, 2]]
 
 
