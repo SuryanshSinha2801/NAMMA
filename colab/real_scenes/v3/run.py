@@ -106,8 +106,10 @@ PKGS = 'ninja gsplat==1.5.3 viser tyro "torchmetrics[image]" tensorboard tensorl
 # machine one pip line for both failed once, simple_trainer then had no pycolmap, PyPI's unrelated one was installed in its place, the
 # step died in 3 minutes and the chain went on and destroyed the machine). The fork predates numpy 2: np.uint64(-1) overflows there
 # (the file is located without importing it, since the import itself is what overflows).
-FORKS = ('fork(){ for i in 1 2 3; do pip install -q --no-deps "git+https://github.com/$1@$2" && return 0; '
-         'pip install -q --no-deps "https://github.com/$1/archive/$2.zip" && return 0; sleep 20; done; echo "COULD NOT INSTALL $1"; return 1; }; '
+# Second fault, same morning: Ubuntu 22.04's own pip (22.0.2) prepares the fork's metadata and then installs nothing, with exit 0;
+# pip is brought up to date first, and called as `python -m pip` so it is this interpreter's.
+FORKS = ('python -m pip install -q -U pip setuptools wheel 2>&1 | tail -1; fork(){ for i in 1 2 3; do python -m pip install -q --no-deps "git+https://github.com/$1@$2" && return 0; '
+         'python -m pip install -q --no-deps "https://github.com/$1/archive/$2.zip" && return 0; sleep 20; done; echo "COULD NOT INSTALL $1"; return 1; }; '
          'fork nerfstudio-project/nerfview 4538024fe0d15fd1a0e4d760f3695fc44ca72787; '
          'fork rmbrualla/pycolmap cc7ea4b7301720ac29287dbe450952511b32125e; '
          'sed -i "s/np.uint64(-1)/np.uint64(np.iinfo(np.uint64).max)/" $(python -c "import importlib.util as u; print(u.find_spec(\'pycolmap\').submodule_search_locations[0])")/scene_manager.py; ')

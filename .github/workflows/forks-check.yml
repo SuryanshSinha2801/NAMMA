@@ -14,7 +14,7 @@ jobs:
           python - <<'PY'
           import subprocess, sys
           s = open('colab/real_scenes/v3/run.py').read(); a = s.index('FORKS = ('); ns = {}; exec(s[a:s.index('deps = (', a)], ns)
-          for label, cmd in (('by git', ns['FORKS']), ('by archive only', ns['FORKS'].replace('pip install -q --no-deps "git+https://github.com/$1@$2" && return 0; ', ''))):
+          for label, cmd in (('by git', ns['FORKS']), ('by archive only', ns['FORKS'].replace('python -m pip install -q --no-deps "git+https://github.com/$1@$2" && return 0; ', ''))):
               subprocess.run('pip uninstall -y -q pycolmap nerfview', shell=True)
               r = subprocess.run(cmd, shell=True, executable='/bin/sh', capture_output=True, text=True); print(label, 'exit', r.returncode, (r.stdout + r.stderr)[-300:])
               ok = subprocess.run(ns['FORK_OK'], shell=True).returncode; print(label, 'fork check', ok)
