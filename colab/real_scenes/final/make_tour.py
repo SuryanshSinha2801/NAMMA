@@ -1633,7 +1633,7 @@ def collision(run, tour, faces=int(os.environ.get('TOUR_COLLISION_FACES', 80000)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import collide, navgrid as ng
     pl = json.load(open(f'{tour}/plan.json')); s = pl['scale']; lo, hi = np.array(pl['box'][:3]), np.array(pl['box'][3:])
     wj = json.load(open(f'{tour}/walls.json')) if os.path.exists(f'{tour}/walls.json') else None
-    old = os.environ.get('TOUR_COLLISION') == 'plan'
+    old = os.environ.get('TOUR_COLLISION') == 'plan' and not (wj or {}).get('exact')
     mesh_meta = f'{run}/mesh/mesh.json'
     mesh_kind = ''
     if os.path.exists(mesh_meta):
@@ -1656,8 +1656,9 @@ def collision(run, tour, faces=int(os.environ.get('TOUR_COLLISION_FACES', 80000)
             try: m = m.simplify_quadric_decimation(face_count=faces)
             except Exception as e: print('mesh simplify failed, keeping', len(m.faces), 'faces:', str(e)[:120], flush=True)
         if not len(m.faces): print('WARNING: 2DGS mesh had no faces inside the room box; room and wall boundaries only', flush=True); m = None
+    if (wj or {}).get('exact'): m = None                                                   # measured shapes (v3/exact_shapes.py): nothing of the lumpy mesh
     carved = None
-    if os.environ.get('TOUR_COLLISION') == 'carve':                                       # 16 Dec: solid = what a standing person cannot reach
+    if os.environ.get('TOUR_COLLISION') == 'carve' and not (wj or {}).get('exact'):                                       # 16 Dec: solid = what a standing person cannot reach
         import carve                                                                      # (final/carve.py: splat-transform's voxel flood fill)
         cm, carved = carve.carve(run, tour, lambda *a: print(*a, flush=True)); print('carve:', json.dumps(carved), flush=True)
         if cm is not None:
@@ -1685,7 +1686,7 @@ def collision(run, tour, faces=int(os.environ.get('TOUR_COLLISION_FACES', 80000)
         # for one with a stage and stepped seating (the venue preview: 183 blocked). It is never allowed to be worse than what it
         # replaces: when it stops the walker on the filmed walk more than five times, the room-mesh collision is built as well and
         # the one with fewer stops is used.
-        if (wj or {}).get('bound') and os.environ.get('TOUR_COLLISION_FALLBACK', '1') == '1':
+        if (wj or {}).get('bound') and not wj.get('exact') and os.environ.get('TOUR_COLLISION_FALLBACK', '1') == '1':
             try:
                 tris_ = lambda ps: np.asarray(trimesh.util.concatenate(ps).triangles, float)
                 t1 = collide.walk_test(tris_(parts), lo, hi, wk_); rep['walk_blocked'] = t1['blocked']

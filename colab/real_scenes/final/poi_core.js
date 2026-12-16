@@ -224,13 +224,14 @@ export const linkText = (p) => { const l = safeLink(p && p.link); if (!l) return
   return t || { area: 'Go there', pay: 'Pay', call: 'Call', mail: 'Email', web: 'Open' }[linkKind(l)]; };
 // a place as pois.json stores it. approach = the walkable spot beside it a route ends at (null: none within 3 m, or no grid).
 export function makePoi(p, nav, now = Date.now()) { const pos = [r3(p.pos[0]), r3(p.pos[1]), r3(p.pos[2])]; let approach = null;
-  if (nav) { const s = snap(nav, pos[0], pos[2], 3); if (s) approach = centre(nav, s.ix, s.iz).map(r3); }
-  return { id: p.id || 'p' + now.toString(36) + Math.random().toString(36).slice(2, 6), name: String(p.name || 'Place').slice(0, 80),
+  const stand = Array.isArray(p.stand) && p.stand.length === 2 && p.stand.every(Number.isFinite) ? p.stand.map(r3) : null;   // where to stop to look at a thing one cannot walk up to (down a corridor that was not filmed)
+  if (nav) { const s = (stand && snap(nav, stand[0], stand[1], 1)) || snap(nav, pos[0], pos[2], 3); if (s) approach = centre(nav, s.ix, s.iz).map(r3); }
+  return Object.assign({ id: p.id || 'p' + now.toString(36) + Math.random().toString(36).slice(2, 6), name: String(p.name || 'Place').slice(0, 80),
     category: CATEGORIES.includes(p.category) ? p.category : 'place', note: String(p.note || '').slice(0, 400), pos, approach, cell: cellKey(pos),
     source: p.source === 'ai' ? 'ai' : 'admin', confidence: p.source === 'ai' ? Math.max(0, Math.min(1, +p.confidence || 0)) : 1,
     link: safeLink(p.link), linkLabel: String(p.linkLabel || '').trim().slice(0, 24),          // what can be done there, or where it leads (safeLink)
     card: String(p.card || '').slice(0, 1500),                                       // help annotations: the menu-card body text (category 'help')
-    thumb: p.thumb || null, created: p.created || new Date(now).toISOString() }; }
+    thumb: p.thumb || null, created: p.created || new Date(now).toISOString() }, stand ? { stand } : null); }
 // a pois.json read from anywhere: bad entries dropped, never a throw (a broken file must not break the tour)
 export function readPois(j) { const l = j && Array.isArray(j.pois) ? j.pois : [];
   return l.filter(p => p && typeof p.id === 'string' && Array.isArray(p.pos) && p.pos.length === 3 && p.pos.every(Number.isFinite) && typeof p.name === 'string'); }

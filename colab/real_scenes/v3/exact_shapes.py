@@ -1,0 +1,29 @@
+"""A tour's walls, things and wrong pins as measured by hand: v3/shapes/<run>.json, put into a tour folder before its collision
+and route grid are built. PUBLISH.json: "env": {"TOUR_SHAPES": "1"}, "collision": true, "floorplan": false (the floor plan step
+would draw its own walls again).
+
+Why: the walls found by the pipeline are right for most rooms, and wrong where a room has glass, stairs and corridors: the hall of
+15 Dec had routes round the outside of the building and through the ends of its counter (289 m2 "walkable" in a room of 87)."""
+import json, os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def apply(tour, run, say=print, path=None):
+    """-> the names of the files it changed in the tour folder, or [] when this run has no shapes."""
+    path = path or os.path.join(HERE, 'shapes', run.replace('/', '_') + '.json')
+    if not os.path.exists(path): return []
+    j = json.load(open(path, encoding='utf-8')); B = j['border']; sides = [b['side'] for b in B]
+    for a, b in zip(sides, sides[1:] + sides[:1]): assert a[2:] == b[:2], f'the border is not closed at {a[2:]}'
+    wp = f'{tour}/walls.json'; old = json.load(open(wp)) if os.path.exists(wp) else {}; things = [dict(o) for o in j['objects']]
+    w = dict(height=j['height'], box=old['box'], walls=[b['side'] for b in B if b['kind'] == 'wall'], open=[b['side'] for b in B if b['kind'] != 'wall'],
+             outline=[s[:2] for s in sides], yaw=old.get('yaw', 0), source='measured', bound=sides, shapes=[], area_m2=j['area_m2'], own=len(sides), exact=True, objects=things)
+    json.dump(w, open(wp, 'w')); done = ['walls.json']
+    json.dump(dict(objects=things), open(f'{tour}/shapes.json', 'w')); done.append('shapes.json')
+    pp = f'{tour}/pois_ai.json'
+    if j.get('places') and os.path.exists(pp):
+        p = json.load(open(pp, encoding='utf-8')); n = 0
+        for q in p.get('pois', []):
+            if q.get('id') in j['places']: q.update(j['places'][q['id']]); n += 1
+        json.dump(p, open(pp, 'w', encoding='utf-8'), ensure_ascii=False, indent=1); done.append('pois_ai.json'); say('pins put where the thing is:', n)
+    say(f"measured shapes: {len(sides)} sides, {len(things)} things, {j['area_m2']} m2"); return done

@@ -46,7 +46,37 @@ def sample_triangles(tri, step):
     return np.concatenate(out) if out else np.zeros((0, 3))
 
 
+def free_walk(walls, path, clear=0.30):
+    """The filmed walk where a person could stand, for a tour with measured shapes (walls.json `exact`, v3/exact_shapes.py). The
+    phone was held out over the counter and the walk's points are joined by straight lines, and every cell under the walk is made
+    walkable: so routes went through the counter (16 Dec). Where the shapes are measured, they decide: the walk is sampled every
+    10 cm and what is inside a thing, outside the border or within `clear` of either is left out."""
+    P = np.asarray(path, float).reshape(-1, 3)
+    if not len(P): return P
+    P = dense(P, 0.1); q = P[:, [0, 2]]
+    def near(poly):                                                                       # (inside, distance to the nearest side)
+        A = np.asarray(poly, float); B = np.roll(A, -1, 0); ins = np.zeros(len(q), bool); dist = np.full(len(q), np.inf)
+        for a, b in zip(A, B):
+            e = b - a; t = np.clip(((q - a) @ e) / max(float(e @ e), 1e-12), 0, 1); dist = np.minimum(dist, np.hypot(*(q - (a + t[:, None] * e)).T))
+            if a[1] != b[1]: ins ^= ((a[1] > q[:, 1]) != (b[1] > q[:, 1])) & (q[:, 0] < (b[0] - a[0]) * (q[:, 1] - a[1]) / (b[1] - a[1]) + a[0])
+        return ins, dist
+    ins, dist = near(walls['outline']); ok = ins & (dist >= clear)
+    for o in walls.get('objects', []):
+        if float(o['top']) <= Y_LO or float(o.get('base', 0)) >= Y_HI: continue            # stepped over, or above the head
+        ins, dist = near(o['poly']); ok &= ~ins & (dist >= clear)
+    P = P[ok].copy(); P[:, 1] = EYE                                                        # the measured floor is flat: a phone held low is not a pit
+    return P
+
+
 def camera_path(tour):
+    """filmed_path below; for a tour with measured shapes only where a person could stand (free_walk)."""
+    P = filmed_path(tour)
+    try: w = json.load(open(f'{tour}/walls.json'))
+    except (OSError, ValueError): return P
+    return free_walk(w, P) if isinstance(w, dict) and w.get('exact') else P
+
+
+def filmed_path(tour):
     """The filmed walk in room metres, (n, 3): every filmed camera position where the tour's plan.json has them (`walk`), else
     the guided-walk keyframes of settings.json (the smoothed camera track) and the start view. The camera height matters: it says which floor level the person stood on (a house with steps or stairs)."""
     pts = []

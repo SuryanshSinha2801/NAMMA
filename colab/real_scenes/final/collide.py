@@ -491,6 +491,11 @@ def places_of(tour):
         pj = json.load(open(f'{tour}/pois.json')); ps = pj.get('pois', pj) if isinstance(pj, dict) else pj
         out += [(str(p.get('name', 'place')), float(p['pos'][0]), float(p['pos'][2])) for p in ps if isinstance(p, dict) and p.get('pos')]
     except (OSError, ValueError, KeyError, TypeError): pass
+    try:                                                                                   # the AI's marks are places too: the assistant walks people to them
+        have = {n for n, _, _ in out}
+        for p in json.load(open(f'{tour}/pois_ai.json', encoding='utf-8')).get('pois', []):
+            if isinstance(p, dict) and p.get('pos') and p.get('name') not in have: at = p.get('stand') or [p['pos'][0], p['pos'][2]]; out.append((str(p.get('name', 'place')), float(at[0]), float(at[1])))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError): pass
     return out
 
 

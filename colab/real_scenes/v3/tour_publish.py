@@ -308,6 +308,9 @@ if __name__ == '__main__':
         print('floor plan redrawn:', make_tour.floorplan(os.path.join(d, run), tour), flush=True)
         for x in ('floorplan.png', 'walls.json'):
             api.upload_file(path_or_fileobj=f'{tour}/{x}', path_in_repo=f'{run}/{src}/{x}', repo_id=repo, repo_type='dataset')
+    if os.environ.get('TOUR_SHAPES') == '1':                                              # walls and things measured by hand (v3/shapes/<run>.json, 16 Dec)
+        import exact_shapes; assert not fp, 'TOUR_SHAPES: floorplan would draw its own walls over them'
+        for x in exact_shapes.apply(tour, run): api.upload_file(path_or_fileobj=f'{tour}/{x}', path_in_repo=f'{run}/{src}/{x}', repo_id=repo, repo_type='dataset')
     if co:
         make_tour.collision(os.path.join(d, run), tour)
         api.upload_file(path_or_fileobj=f'{tour}/collision.glb', path_in_repo=f'{run}/{src}/collision.glb', repo_id=repo, repo_type='dataset')   # the tour being updated (was always tour/)

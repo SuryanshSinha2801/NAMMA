@@ -3313,3 +3313,24 @@ Tour (preview, one stretch only): https://anasrazy1-namma-tour-3.static.hf.space
 - Free, beside it: the same training on Kaggle's second account (run 49869517490, `KAGGLE_VENUE_TRAIN.json`), and the join of
   the two videos on the fourth account (run 49869524992, `KAGGLE_VENUE_JOIN.json`, prep `venue-joint`).
 
+### 16-17 Dec, 23:35-00:05 IST: hall tour_v4: routes left the room and went through the counter; walls, floor and things measured on the splats (Suryansh)
+- **Asked:** routes take the visitor outside the room; use SuperSplat, make walls, floor and structure right, the assistant must not leave the space, special care for
+  the middle counter.
+- **Measured on the live copy:** the route grid had 289 m2 walkable in a room of 90 m2. With the page's own routing (every place and spot to every other, and from
+  points all over the floor) 6,709 of 7,776 routes left the room or crossed a thing. tour_v12 with the same test: 20 of 2,064 through the desk, 525 without a route.
+- **Causes:** (1) walls in pieces with gaps; (2) `navgrid` makes every cell under the filmed walk walkable, and the phone was held over the counter and the walk's points
+  are joined by straight lines: both ends of the counter were "floor"; (3) five AI pins (Door 3, both electrical panels, both extinguishers) stood on the edge of the room
+  box, 3 m outside the wall; (4) "Take me there" began with a straight line from the camera, through a wall when the camera was outside.
+- **SuperSplat's collision tool works on a real GPU:** splat-transform 3.13.1 `--voxel-carve`, 5 cm, 20 s on a laptop RTX 5060 (the free runner hit its one-hour limit). Alone it is
+  not enough here: the carve ran out of the hall (glass front, corridors). `--seed-pos` and the cameras are in the mirrored frame (-x, -y, z) of the .ply's metres. Its
+  orthographic renders, cut at 1.25 m, are the best plan picture we have.
+- **Now:** `v3/shapes/20261215-1911.json`, measured on slices of the full-detail splats: a closed border of 33 sides (44.8 m; stairs and corridors are sealed openings) and 9 things
+  with their own outline and height: the middle counter (curved ends, the recess behind it), the curved counter, the drum, desk, chair, cartons, bins, hose cabinet,
+  plinth. `v3/exact_shapes.py` puts them into a tour (PUBLISH.json env `TOUR_SHAPES`, `floorplan` false). With such shapes the filmed walk no longer opens cells
+  (`navgrid.free_walk`) and the room mesh is not used. A place can have `stand`: where to stop to look at it.
+- **Pins:** extinguisher 1 is on the right wall; extinguisher 2, the panels and Door 3 are down the side corridor, seen from its mouth.
+- **Result, on the live link:** 0 of 2,136 routes leave the room or cross a thing, none fails; in the viewer a body reaches 60.7 m2, 0 m2 outside, 0 inside a thing; the assistant
+  walked to all 18 places, every sampled position inside. Walk test 0 blocked / 2 tight (dry run). Collision file 16 kB (was 1.4 MB). Voice and camera spots unchanged.
+- **Same link:** `20261215-1911-4c26ef911c6c6d837237`, tour-publish 49871374092. The note about `"same": true` above also holds for `TOUR_SHAPES`.
+- **Not checked / limits:** a phone; a person walking it by hand; drone mode; stairs and corridors cannot be entered (never filmed from inside). Only this hall has measured
+  shapes: another tour needs its own file. Tests: 83 Python, 26 page tests.
