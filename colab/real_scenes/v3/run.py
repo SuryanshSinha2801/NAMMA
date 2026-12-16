@@ -76,6 +76,8 @@ if globals().get('NAMMA_FETCH'):
                 assert os.path.getsize(_dst) == (_f.get('size') or os.path.getsize(_dst)), f"{_f['name']}: the pieces do not add up to the video's size"
                 assert not _f.get('sha256') or _h.hexdigest() == _f['sha256'], f"{_f['name']}: the joined video differs from the one uploaded"
                 _n += 1
+        elif 'files' in _x:                      # single files by link: [[name, link], ...] (16 Dec: the rough poses; until now such an entry was skipped)
+            for _nm, _u in _x['files']: _get(_u, f'{_d}/{_nm}'); _n += 1
         elif 'tar' in _x:                        # an earlier prep run's frames + cameras (v3/rent_gpu.py): ONE tar stream in parts, in this order
             os.makedirs(_d, exist_ok=True)
             with ThreadPoolExecutor(8) as _p: list(_p.map(lambda ku: _get(ku[1], f'{_d}.part{ku[0]:04d}'), list(enumerate(_x['tar']))))
