@@ -933,7 +933,7 @@ def square_up(L, th=0.0, tol=25.0, eps=0.18, join=0.3, short=1.0, long=2.0):
     for k_ in np.flatnonzero(lock): E[k_][0] = 2
     # slanted pieces in a row: shorter than `long` m in all, or zigzagging along one of the two wall directions (its ends line up
     # with it), they are the frayed edge of the filmed floor or a worn corner, and each piece takes the direction it is nearer to
-    # (a step). A longer run whose ends do not line up is a slanted wall: one straight side from end to end.
+    # (a step). A longer run whose pieces all point one slanted way is a slanted wall: one straight side from end to end.
     free = [e[0] == 2 for e in E]
     if any(free) and not all(free):
         i0 = next(i for i in range(nE) if not free[i]); i = 0; E2 = []
@@ -944,7 +944,8 @@ def square_up(L, th=0.0, tol=25.0, eps=0.18, join=0.3, short=1.0, long=2.0):
             while i < nE and free[(i0 + i) % nE]: run.append((i0 + i) % nE); i += 1
             if any(lock[k_] for k_ in run): E2 += [E[k_] + [True] for k_ in run]; continue    # a round wall: as it is
             ch = E[run[-1]][3] - E[run[0]][4]; along = abs(ch[1]) <= t * abs(ch[0]) or abs(ch[0]) <= t * abs(ch[1])
-            if sum(E[k_][2] for k_ in run) < long or along:                                # frayed, or zigzag along a straight wall: steps
+            cu = ch / max(np.hypot(*ch), 1e-9); same = all(abs(float((E[k_][3] - E[k_][4]) @ cu)) >= np.cos(np.radians(25)) * E[k_][2] and float((E[k_][3] - E[k_][4]) @ cu) > 0 for k_ in run)
+            if sum(E[k_][2] for k_ in run) < long or along or not same:                    # frayed, or a zigzag (its pieces point different ways): steps
                 for k_ in run: d = E[k_][3] - E[k_][4]; E[k_][0] = 0 if abs(d[0]) >= abs(d[1]) else 1; E2.append(E[k_] + [False])
             else: E2.append([2, 0.0, float(np.hypot(*ch)), E[run[-1]][3], E[run[0]][4], False])   # a slanted wall: one straight side, end to end
         E = E2
@@ -973,6 +974,29 @@ def square_up(L, th=0.0, tol=25.0, eps=0.18, join=0.3, short=1.0, long=2.0):
         else: out.append([q[0], q[1]])
     out = np.array(out, float); keep = np.hypot(*(out - np.roll(out, 1, 0)).T) > 1e-6
     return (out[keep] if keep.sum() >= 3 else out) @ Rm
+
+
+def clear_of_walk(Pm, walk, clear=0.42):
+    """A straightened outline moved off the walk: a side that came within `clear` m of where someone walked (straightening moves
+    a wall by up to the size of the bumps it removes) is pushed back, along its own normal, until it is `clear` away. `clear` =
+    half the border's thickness in the collision + the walker's radius + 5 cm. A side with the walk on both sides of it is left
+    (the walk went through what was made a wall: reported). -> (outline, number of such sides)."""
+    P = np.array(Pm, float); n = len(P); W = np.asarray(walk, float).reshape(-1, 3)[:, [0, 2]]; crossed = 0
+    if not len(W): return P, 0
+    for it in range(3):
+        crossed = 0; moved = False
+        for k in range(n):
+            a_, b_ = P[k], P[(k + 1) % n]; d = b_ - a_; L = float(np.hypot(*d))
+            if L < 1e-6: continue
+            u = d / L; nr = np.array([-u[1], u[0]]); rel = W - a_; t_ = rel @ u; s_ = rel @ nr
+            m = (t_ > -clear) & (t_ < L + clear) & (np.abs(s_) < clear)
+            if not m.any(): continue
+            pos, neg = s_[m][s_[m] >= 0], s_[m][s_[m] < 0]
+            if len(pos) and len(neg): crossed += 1; continue
+            sh = -(clear - float(pos.min())) if len(pos) else (clear + float(neg.max()))
+            P[k] = a_ + sh * nr; P[(k + 1) % n] = b_ + sh * nr; moved = True
+        if not moved: break
+    return P, crossed
 
 
 def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
@@ -1008,24 +1032,25 @@ def walk_area(Q, a, lo, hi, h, path, res=0.05, yaw=0.0):
     W = joined((ndimage.binary_closing(occ(np.abs(y) < 0.3), iterations=r(0.15)) | ndimage.binary_dilation(pc, iterations=r(0.6))) & ~wall)
     if W.sum() * res * res < 1.5: return None
     W = ndimage.binary_closing(W, iterations=r(0.25)) & ~wall                              # the frayed edge of the filmed floor: notches under 0.5 m closed,
-    W = joined(ndimage.binary_opening(W, iterations=r(0.2)) | (ndimage.binary_dilation(pc, iterations=r(0.3)) & ~wall))   # tongues under 0.4 m gone (no body fits)
+    W = joined(ndimage.binary_opening(W, iterations=r(0.2)) | (ndimage.binary_dilation(pc, iterations=r(0.45)) & ~wall))  # tongues under 0.4 m gone (no body fits)
     out_, _ = ndimage.label(~W); edge = np.unique(np.r_[out_[0], out_[-1], out_[:, 0], out_[:, -1]]); S = W.copy()
     for k, sl_ in enumerate(ndimage.find_objects(out_), 1):
         if k in edge or sl_ is None: continue
         m = out_[sl_] == k; tall = wall[sl_][m].sum()
         if m.sum() * res * res < 0.06 or tall < 0.25 * m.sum(): S[sl_] |= m                  # a pinhole, or furniture: not a wall
-    tallnear = ndimage.binary_dilation(wall, iterations=r(0.35)); th = np.radians(yaw); polys, solid = [], []
+    tallnear = ndimage.binary_dilation(wall, iterations=r(0.45)); th = np.radians(yaw); polys, solid = [], []; crossed = 0
     for loop in _loops(S):
         if len(loop) < 16: continue                                                        # under 0.8 m of border
         Pm = square_up(np.array(loop, float) * res + u0, th)
         if len(Pm) < 3: continue
+        Pm, cr = clear_of_walk(Pm, path); crossed += cr
         flags = []
         for p_, q_ in zip(Pm, np.roll(Pm, -1, 0)):
             k_ = max(2, int(np.hypot(*(q_ - p_)) / 0.1) + 1); pts = ((p_ + np.linspace(0, 1, k_)[:, None] * (q_ - p_) - u0) / res).astype(int)
             pts = pts[np.all((pts >= 0) & (pts < shape), 1)]; flags.append(bool(len(pts) and tallnear[pts[:, 0], pts[:, 1]].mean() >= 0.4))
         polys.append(Pm); solid.append(flags)
     if not polys: return None
-    return dict(polys=polys, solid=solid, area_m2=round(float(W.sum() * res * res), 1))
+    return dict(polys=polys, solid=solid, area_m2=round(float(W.sum() * res * res), 1), crossed=crossed)
 
 
 def walk_track(cam, eye=1.35, win=31):
@@ -1117,6 +1142,7 @@ def floorplan(run, tour, M=None):
         wc.update(walls=[sg for sg, f in sides if f], open=[sg for sg, f in sides if not f], bound=[sg for sg, _ in sides], shapes=[],
                   outline=[[round(float(x), 3), round(float(z), 3)] for x, z in big], source='area', area_m2=area['area_m2'])
         wc['own'] = len(wc['walls'])
+        if area.get('crossed'): print(f"floor plan: WARNING {area['crossed']} sides of the border have the walk on both sides (the walk test will show where)", flush=True)
         print(f"floor plan: the visitor's area {area['area_m2']} m2, border of {len(sides)} straight sides in {len(area['polys'])} loops: "
               f"{sum(np.hypot(sg[2] - sg[0], sg[3] - sg[1]) for sg, f in sides if f):.1f} m wall, {sum(np.hypot(sg[2] - sg[0], sg[3] - sg[1]) for sg, f in sides if not f):.1f} m where the filmed floor ends", flush=True)
     else:

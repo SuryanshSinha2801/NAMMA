@@ -1,7 +1,7 @@
 {
  "run": "20261215-1911",
- "dst": "tour_v6",
- "url_name": "tour_v6_url.txt",
+ "dst": "tour_v7",
+ "url_name": "tour_v7_url.txt",
  "check": true,
  "prune": false,
  "keep": [
@@ -18,11 +18,11 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 77,
+ "n": 78,
  "rebuild": false,
  "from": "tour",
  "how": "",
- "note": "16 Dec (owner: \"collision detection itself is bad ... i am going inside wall ... the wall in map is not straight even\"): new copy of the hall rebuild. The walls are the border of where a visitor can be (make_tour.walk_area): one closed outline, made straight, every side solid in the collision. Measured in the earlier copy's own collision: 213 m2 outside the room could be reached. Earlier copies not changed.",
+ "note": "16 Dec (owner: \"collision detection itself is bad ... i am going inside wall ... the wall in map is not straight even\"): new copy of the hall rebuild. The walls are the border of where a visitor can be (make_tour.walk_area): one closed outline, made straight, every side solid in the collision. Measured in the earlier copy's own collision: 213 m2 outside the room could be reached. tour_v7: the straightened border is kept 42 cm off the walk, and a frayed edge becomes steps, not a slanted wall. Earlier copies not changed.",
  "head": true,
  "collision": true,
  "format": "lod",

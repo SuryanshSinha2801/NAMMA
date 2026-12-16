@@ -246,3 +246,13 @@ def test_square_up_keeps_a_round_wall_round():
     out = make_tour.square_up(ring); assert len(out) >= 7 and np.abs(np.hypot(*(out - 3).T) - 2).max() < 0.3   # still a ring, not a square
     box = np.array([[0, 0], [2, 0.03], [4, 0], [4.02, 3], [0, 3.02]])                      # a wobbly rectangle
     sq = make_tour.square_up(box); assert len(sq) == 4 and np.allclose(np.sort(np.round(sq, 1), 0), [[0, 0], [0, 0], [4, 3], [4, 3]], atol=0.06)
+
+
+def test_a_straightened_wall_never_stands_on_the_walk():
+    sq = np.array([[0, 0], [6, 0], [6, 4], [0, 4.]]); walk = np.array([[x, 1.35, 3.8] for x in np.arange(1, 5, 0.1)])   # walked 20 cm from the top wall
+    P, crossed = make_tour.clear_of_walk(sq, walk); assert crossed == 0
+    assert np.allclose(P[[2, 3], 1], 3.8 + 0.42, atol=1e-6) and np.allclose(P[[0, 1]], sq[[0, 1]])       # that wall moved out to 42 cm; the others stay
+    assert np.allclose(P[:, 0], sq[:, 0])                                                 # and the corners stay square
+    zig = np.array([[0, 0], [10, 0], [10, 6], [6.5, 6], [5.6, 4.9], [4.4, 6.1], [3.3, 5.0], [2.2, 6.0], [0, 6.]])   # a frayed top edge, 5 m of zigzag
+    out = make_tour.square_up(zig); d = np.roll(out, -1, 0) - out; ang = np.degrees(np.arctan2(d[:, 1], d[:, 0])) % 90
+    assert np.all(np.minimum(ang, 90 - ang) < 0.5), out                                   # steps, not one false slanted wall
