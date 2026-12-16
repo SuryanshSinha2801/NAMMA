@@ -175,8 +175,10 @@ function startRoute(t) { arrived = null; goal = t; R = null; lastPlan = 0; lastA
   if (st && st.cameraMode === 'anim' && !obstacles.length) { try { ownWalk = Date.now(); st.cameraMode = 'walk'; } catch (e) {} }
   if (R && R.pts && st && st.cameraMode !== 'walk') toast('Follow the line. Walk mode: the person button.', false, 3500);
   return true; }
+// the floor's height at a point of the walkable grid, or null
+const floorY = (x, z) => { if (!nav || !nav.floor) return null; const [ix, iz] = cellOf(nav, x, z); return walkable(nav, ix, iz) ? floorAt(nav, ix, iz) : null; };
 function fineOf(pts) { const out = []; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.25));
-    for (let k = i === 1 ? 0 : 1; k <= n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n + 0.04, a[2] + (b[2] - a[2]) * k / n]); } return out; }
+    for (let k = i === 1 ? 0 : 1; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[2] + (b[2] - a[2]) * k / n, y = floorY(x, z); out.push([x, (y == null ? a[1] + (b[1] - a[1]) * k / n : y) + 0.04, z]); } } return out; }   // on the floor under it: a straight line up a staircase follows the steps
 // one step of the route loop; false when the route had to be given up
 function tick(force) { if (!goal) return false; const c = camState(); if (!c) return true; const e = ends(goal), now = Date.now();
   const moved = !lastAt || Math.hypot(c.x - lastAt[0], c.z - lastAt[1]) > 0.25;
@@ -374,7 +376,10 @@ function glideStep() { const v = window.viewer, w = gl.drone ? droneCtl() : wind
   if (gl.drone) {                                                                           // the drone: eases to eye height, and its collision
     const y = gl.y0 + (gl.eyeY - gl.y0) * Math.min(1, e * 3);                               // mover is told where it is (else it pulls it back)
     w._position.set(q1.p[0], y, q1.p[2]); if (w._mover && typeof w._mover.reset === 'function') w._mover.reset(w._position); }
-  else { w._position.x = q1.p[0]; w._position.z = q1.p[2]; if (w._velocity) { w._velocity.x = 0; w._velocity.z = 0; } }
+  else { w._position.x = q1.p[0]; w._position.z = q1.p[2]; if (w._velocity) { w._velocity.x = 0; w._velocity.z = 0; }
+    // up a staircase with few pictures a second one move passes several steps, and the body was left inside them: never below the floor here (the
+    // viewer drops its collision while the feet are under a floor, _hold, and takes it back once they are above it)
+    const fy = floorY(q1.p[0], q1.p[2]); const up = fy != null && w.eyeHeight > 0 ? fy + w.eyeHeight + (w.hoverHeight || 0) : null; if (up != null && (w._position.y < up - 0.15 || (w._pendingCollision && Math.abs(w._position.y - up) > 0.15))) { w._position.y = up; if (w._velocity) w._velocity.y = 0; } }
   const ahead = gl.len - d > 1.0 ? along(gl.pts, gl.s, d + 1.0).p : gl.to, yaw = Math.atan2(-(ahead[0] - q1.p[0]), -(ahead[2] - q1.p[2])) * 180 / Math.PI;
   const cur = w._targetAngles.y, dy = ((yaw - cur) % 360 + 540) % 360 - 180; w._targetAngles.y = cur + dy * Math.min(1, dt * 5);
   const cy = camState(), near = gl.len - d < 1.5, pitch = near && cy ? Math.max(-35, Math.min(25, Math.atan2(gl.to[1] - cy.y, Math.hypot(gl.to[0] - q1.p[0], gl.to[2] - q1.p[2])) * 180 / Math.PI)) : -6;
