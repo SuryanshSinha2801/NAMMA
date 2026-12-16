@@ -408,11 +408,30 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
                                        capture_output=True, text=True).stdout.strip().replace('\n', ' | '))
             fetch, _ = links()                                                                     # fresh links: they last about an hour
             open(f'{Wd}/code/run.py', 'w').write(prelude(open(f'{V}/run.py').read(), env, fetch))
-            t = time.time()
-            for _c in range(5):                                                                    # 16 Dec 21:15: on a machine minutes old the copy stalled once and the whole step was given up
-                r = subprocess.run(f'tar cf - -C {Wd} . | {sshs} "rm -rf /root/w /kaggle/working /kaggle/temp/v3 /kaggle/temp/input /kaggle/temp/run.py; mkdir -p /root/w && tar xf - -C /root/w"', shell=True)   # (a machine used before: nothing of the earlier job may remain)
-                if r.returncode == 0: break
-                say(f'copy to the machine did not go through (try {_c + 1} of 5): trying again'); time.sleep(20)
+            t = time.time(); _clean = 'rm -rf /root/w /kaggle/working /kaggle/temp/v3 /kaggle/temp/input /kaggle/temp/run.py'   # (a machine used before: nothing of the earlier job may remain)
+            try: r = subprocess.run(f'tar cf - -C {Wd} . | {sshs} "{_clean}; mkdir -p /root/w && tar xf - -C /root/w"', shell=True, timeout=100)
+            except subprocess.TimeoutExpired: r = subprocess.CompletedProcess([], 1)
+            if r.returncode != 0:                                                                  # 16 Dec 21:15: to one host the 1.5 MB stream stalled every time while short commands went through.
+                say('the copy to the machine stalled: the machine fetches the code itself and the three small files go in short pieces')   # So: nothing large is sent
+                import base64, gzip, hashlib
+                sha = subprocess.run('git rev-parse HEAD', shell=True, capture_output=True, text=True).stdout.strip(); repo = os.environ.get('GITHUB_REPOSITORY') or 'RazyAnas/NAMMA'
+                get = (f'{_clean}; mkdir -p /root/w/code /root/w/input/namma-code /root/w/_src && cd /root/w/_src && '
+                       f'(curl -sL --retry 5 https://codeload.github.com/{repo}/tar.gz/{sha} || wget -qO- https://codeload.github.com/{repo}/tar.gz/{sha}) | tar xz --strip-components=1 && '
+                       'tar cf - colab/real_scenes/final colab/real_scenes/v3 scripts | gzip -1 > /root/w/input/namma-code/code.pack && cd /root && rm -rf /root/w/_src && stat -c %s /root/w/input/namma-code/code.pack')
+                for _c in range(3):
+                    g = subprocess.run(ssh + [get], capture_output=True, text=True, timeout=900)
+                    if g.returncode == 0 and g.stdout.strip().isdigit() and int(g.stdout.strip()) > 200000: break
+                    say(f'the machine could not fetch the code (try {_c + 1} of 3):', (g.stderr or g.stdout)[-200:]); time.sleep(15)
+                ok = g.returncode == 0
+                for fn in sorted(os.listdir(f'{Wd}/code')):
+                    raw = open(f'{Wd}/code/{fn}', 'rb').read(); b6 = base64.b64encode(gzip.compress(raw, 9)).decode(); want = hashlib.sha256(raw).hexdigest(); got = ''
+                    for _c in range(3):
+                        subprocess.run(ssh + ['rm -f /root/w/.part'], capture_output=True, timeout=120)
+                        sent = all(subprocess.run(ssh + ['cat >> /root/w/.part'], input=b6[i:i + 2400], capture_output=True, text=True, timeout=120).returncode == 0 for i in range(0, len(b6), 2400))
+                        got = subprocess.run(ssh + [f'base64 -d /root/w/.part | gunzip > /root/w/code/{fn} && rm -f /root/w/.part && sha256sum /root/w/code/{fn}'], capture_output=True, text=True, timeout=120).stdout.split(' ')[0] if sent else ''
+                        if got == want: break
+                    ok = ok and got == want
+                r = subprocess.CompletedProcess([], 0 if ok else 1)
             assert r.returncode == 0, 'copy to the machine failed'; say(f'code and settings copied in {(time.time() - t) / 60:.1f} min; job settings', env)
             os.remove(f'{Wd}/code/run.py')                                                         # it holds the links
             subprocess.run(ssh + ['nohup bash /root/w/code/kagglebox.sh > /dev/null 2>&1 &'], check=True); say('job started on the machine')
