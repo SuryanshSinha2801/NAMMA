@@ -1,0 +1,453 @@
+{
+ "version": 1,
+ "frame": "room-metres",
+ "updated": "2026-12-16T19:30:00.000Z",
+ "pois": [
+  {
+   "id": "hall-lifts",
+   "name": "Lifts",
+   "category": "place",
+   "note": "Two lifts. You are on the third floor.",
+   "pos": [
+    4.35,
+    1.3,
+    -6.75
+   ],
+   "approach": [
+    4.3,
+    -5.403
+   ],
+   "cell": 479347248,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": "find/gm-3-floor.jpg",
+   "created": "2026-12-16T19:30:00.000Z",
+   "stand": [
+    4.35,
+    -5.4
+   ]
+  },
+  {
+   "id": "hall-stair-door",
+   "name": "Emergency staircase",
+   "category": "exit",
+   "note": "Push the bar on the white door to open it.",
+   "pos": [
+    1.48,
+    1,
+    -5.4
+   ],
+   "approach": [
+    1.5,
+    -5.003
+   ],
+   "cell": 479346972,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": "find/gm-push-bar-to-open.jpg",
+   "created": "2026-12-16T19:30:00.000Z"
+  },
+  {
+   "id": "hall-main-counter",
+   "name": "Main counter",
+   "category": "furniture",
+   "note": "The long blue counter with a black stone top, in the middle of the hall.",
+   "pos": [
+    1.1,
+    0.7,
+    -0.1
+   ],
+   "approach": [
+    1.1,
+    -1.303
+   ],
+   "cell": 479349038,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": "find/gm-counter-1.jpg",
+   "created": "2026-12-16T19:30:00.000Z",
+   "stand": [
+    1.1,
+    -1.3
+   ]
+  },
+  {
+   "id": "hall-curved-counter",
+   "name": "Curved counter",
+   "category": "furniture",
+   "note": "The round blue counter against the back wall.",
+   "pos": [
+    1.07,
+    0.7,
+    1.75
+   ],
+   "approach": [
+    1.1,
+    0.997
+   ],
+   "cell": 939524142,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": "find/gm-counter-2.jpg",
+   "created": "2026-12-16T19:30:00.000Z",
+   "stand": [
+    1.07,
+    0.95
+   ]
+  },
+  {
+   "id": "hall-hose-cabinet",
+   "name": "Fire hose cabinet",
+   "category": "safety",
+   "note": "The red box on the wall, with two fire hoses inside.",
+   "pos": [
+    -0.38,
+    1.28,
+    -5
+   ],
+   "approach": [
+    0.3,
+    -4.403
+   ],
+   "cell": 364303225,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": "find/gm-fire-hose-cabinet.jpg",
+   "created": "2026-12-16T19:30:00.000Z"
+  },
+  {
+   "id": "hall-hose-reel",
+   "name": "Fire hose reel",
+   "category": "safety",
+   "note": "Behind the white double doors.",
+   "pos": [
+    0.51,
+    1.2,
+    -5.26
+   ],
+   "approach": [
+    0.9,
+    -4.803
+   ],
+   "cell": 479346965,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": "find/gm-door-2.jpg",
+   "created": "2026-12-16T19:30:00.000Z"
+  },
+  {
+   "id": "hall-call-point",
+   "name": "Fire alarm button",
+   "category": "safety",
+   "note": "The small red box between the two white doors.",
+   "pos": [
+    1,
+    1.24,
+    -5.24
+   ],
+   "approach": [
+    1,
+    -4.803
+   ],
+   "cell": 479346972,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": null,
+   "created": "2026-12-16T19:30:00.000Z"
+  },
+  {
+   "id": "hall-ext-hall",
+   "name": "Fire extinguisher, main hall",
+   "category": "safety",
+   "note": "Powder type, on the wall beside the wooden door.",
+   "pos": [
+    7.43,
+    1.04,
+    1.29
+   ],
+   "approach": [
+    7.1,
+    1.297
+   ],
+   "cell": 939524728,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": "find/gm-fire-extinguisher-1.jpg",
+   "created": "2026-12-16T19:30:00.000Z"
+  },
+  {
+   "id": "hall-ext-corridor",
+   "name": "Fire extinguisher, side corridor",
+   "category": "safety",
+   "note": "Powder type, on the left wall of the corridor.",
+   "pos": [
+    9.38,
+    1.08,
+    -5.2
+   ],
+   "approach": [
+    7,
+    -4.403
+   ],
+   "cell": 479351068,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": "find/gm-fire-extinguisher-2.jpg",
+   "created": "2026-12-16T19:30:00.000Z",
+   "stand": [
+    7.05,
+    -4.4
+   ]
+  },
+  {
+   "id": "hall-exit-sign",
+   "name": "Emergency exit sign",
+   "category": "safety",
+   "note": "The green sign on the wall above the dustbins.",
+   "pos": [
+    7.46,
+    1.43,
+    -2.68
+   ],
+   "approach": [
+    7,
+    -2.103
+   ],
+   "cell": 479349368,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": "find/gm-emergency-exit.jpg",
+   "created": "2026-12-16T19:30:00.000Z"
+  },
+  {
+   "id": "hall-evac-plan",
+   "name": "Evacuation plan",
+   "category": "safety",
+   "note": "A map of this floor with the ways out in an emergency.",
+   "pos": [
+    6.4,
+    1.52,
+    -5.26
+   ],
+   "approach": [
+    6.4,
+    -4.803
+   ],
+   "cell": 479347542,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": null,
+   "created": "2026-12-16T19:30:00.000Z"
+  },
+  {
+   "id": "hall-bins",
+   "name": "Dustbins",
+   "category": "other",
+   "note": "Three bins side by side, for sorted waste.",
+   "pos": [
+    7.1,
+    0.6,
+    -2.92
+   ],
+   "approach": [
+    6.6,
+    -2.903
+   ],
+   "cell": 479349354,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": "find/gm-bin.jpg",
+   "created": "2026-12-16T19:30:00.000Z"
+  },
+  {
+   "id": "hall-network",
+   "name": "Network cabinet",
+   "category": "appliance",
+   "note": "The grey cabinet with cables, high on the right wall of the corridor.",
+   "pos": [
+    9.87,
+    1.8,
+    -3.3
+   ],
+   "approach": [
+    7,
+    -4.603
+   ],
+   "cell": 479352863,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": "find/gm-electrical-panel-1.jpg",
+   "created": "2026-12-16T19:30:00.000Z",
+   "stand": [
+    7.05,
+    -4.6
+   ]
+  },
+  {
+   "id": "hall-electrical",
+   "name": "Electrical boxes",
+   "category": "appliance",
+   "note": "Grey boxes at the far end of the side corridor.",
+   "pos": [
+    12.1,
+    1.9,
+    -3.75
+   ],
+   "approach": [
+    7,
+    -4.603
+   ],
+   "cell": 479353362,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": "find/gm-electrical-panel-2.jpg",
+   "created": "2026-12-16T19:30:00.000Z",
+   "stand": [
+    7.05,
+    -4.6
+   ]
+  },
+  {
+   "id": "hall-doors-corridor",
+   "name": "Double doors, corridor side",
+   "category": "room",
+   "note": "At the top of the seven steps beside the corridor.",
+   "pos": [
+    4.4,
+    1.9,
+    4.98
+   ],
+   "approach": [
+    4.4,
+    4.197
+   ],
+   "cell": 939526678,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": null,
+   "created": "2026-12-16T19:30:00.000Z",
+   "stand": [
+    4.4,
+    4.2
+   ]
+  },
+  {
+   "id": "hall-doors-window",
+   "name": "Double doors, window side",
+   "category": "room",
+   "note": "At the top of the seven steps beside the windows.",
+   "pos": [
+    -2.1,
+    1.9,
+    5.1
+   ],
+   "approach": [
+    -2.1,
+    4.297
+   ],
+   "cell": 824482363,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": null,
+   "created": "2026-12-16T19:30:00.000Z",
+   "stand": [
+    -2.1,
+    4.3
+   ]
+  },
+  {
+   "id": "hall-windows",
+   "name": "Window wall",
+   "category": "place",
+   "note": "Tall windows with a steel railing, looking out on the trees.",
+   "pos": [
+    -3.45,
+    1.4,
+    0
+   ],
+   "approach": [
+    -2.9,
+    -0.003
+   ],
+   "cell": 824480273,
+   "source": "admin",
+   "confidence": 1,
+   "link": "",
+   "linkLabel": "",
+   "card": "",
+   "thumb": null,
+   "created": "2026-12-16T19:30:00.000Z"
+  }
+ ],
+ "removed": [
+  "gm-counter-1",
+  "gm-counter-2",
+  "gm-3-floor",
+  "gm-bin",
+  "gm-emergency-exit",
+  "gm-staircase",
+  "gm-chair",
+  "gm-desk",
+  "gm-door-1",
+  "gm-door-2",
+  "gm-door-3",
+  "gm-electrical-panel-1",
+  "gm-electrical-panel-2",
+  "gm-fire-hose-cabinet",
+  "gm-fire-extinguisher-1",
+  "gm-fire-extinguisher-2",
+  "gm-laptop",
+  "gm-push-bar-to-open",
+  "hall-stairs-door-1",
+  "hall-stairs-door-2"
+ ],
+ "note": "17 Dec: every place checked against the hall's own pictures; replaces the 18 Gemini marks and the 2 stairs doors (ids in removed). approach is computed on the measured route grid."
+}

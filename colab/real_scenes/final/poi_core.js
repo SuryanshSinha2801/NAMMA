@@ -346,6 +346,7 @@ export function spokenName(p) { let n = String(p.name || '').trim(); if (p.sourc
 // The sentence said at a stop: one opening for the first, one for the last, and the place's own one in between (so they vary, and
 // yet every sentence is known beforehand and can be recorded: voice_lines.mjs, v3/guide_voice.py).
 export function guideSay(p, at) { const n = spokenName(p), t = guideText(p), mid = ['Next, ', 'Here is ', 'Now, ', 'This is '][[...String(p.id)].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) % 4];
+  if (p.source !== 'ai') return ((at === 'first' ? 'First stop: ' : at === 'last' ? 'Last stop: ' : 'Next: ') + n + '. ' + t).trim();   // a name typed by a person has no article: "Next: Main counter."
   return ((at === 'first' ? 'First, ' : at === 'last' ? 'And finally, ' : mid) + n + '. ' + t).trim(); }
 export const isStop = (p) => !!(p && p.pos) && !/^using this tour$/i.test(p.name);
 // The best of the device's voices for a language: the natural online ones first, the old desktop ones last (Windows hands the page

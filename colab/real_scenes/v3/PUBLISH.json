@@ -18,10 +18,10 @@
   "20261031-1528-c83619ed2c647e9986fe",
   "20261031-1528-eae460bf984645cbebc8"
  ],
- "n": 92,
+ "n": 93,
  "rebuild": false,
  "how": "",
- "note": "17 Dec, second update: both stairs can be climbed to their doors, and the ceiling is solid. First update (Suryansh: routes went outside the room and through the counter): the hall copy tour_v4 (folder 20261215-1911-4c26ef911c6c6d837237) updated in place: walls, floor and things measured on its own splats (TOUR_SHAPES, v3/shapes/20261215-1911.json), collision and route grid built from them, five AI pins moved to where the things are; recorded Neerja voice kept. Same link. For another tour take \"same\" and TOUR_SHAPES out and set run, dst, url_name and from again.",
+ "note": "17 Dec, places: 17 checked by hand (v3/pois/20261215-1911.json) in place of the Gemini marks. 17 Dec, second update: both stairs can be climbed to their doors, and the ceiling is solid. First update (Suryansh: routes went outside the room and through the counter): the hall copy tour_v4 (folder 20261215-1911-4c26ef911c6c6d837237) updated in place: walls, floor and things measured on its own splats (TOUR_SHAPES, v3/shapes/20261215-1911.json), collision and route grid built from them, five AI pins moved to where the things are; recorded Neerja voice kept. Same link. For another tour take \"same\" and TOUR_SHAPES out and set run, dst, url_name and from again.",
  "head": true,
  "collision": true,
  "format": "lod",
