@@ -3261,3 +3261,10 @@ Tour (preview, one stretch only): https://anasrazy1-namma-tour-3.static.hf.space
 - **Insurance:** video 1's camera solve also on free Kaggle, third account (run 49850846595, `KAGGLE_VENUE_V1.json`, kernel
   `namma-venue-v1`, prep `venue-dpvo-k`).
 
+
+### 16 Dec, 22:27-22:35 IST: the app as a GitHub release, one-tap download on the website (Suryansh)
+- **Done on Suryansh's word:** release `app-v1.0.23` in this repository (on 39f78da, the commit it was built from) with `namma-capture-1.0.23.apk`, the signed file of
+  `android-app.yml` run 49536019809, unchanged (sha256 79b72870587b44e5...). Downloads without a GitHub account. The website's button opens it directly.
+- **Side effect:** making the tag also started `namma-pano-exp.yml` (its `push` trigger has no branch filter), run 49852738540. It stopped at "no experiment config
+  changed", before any Kaggle call; no GPU time used. Adding `branches:` to that trigger would prevent it.
+- **After a new app build:** new release, then the address in `site/js/app-link.js` (or the Space variable `APK_URL`). Not installed on a phone from this link.
