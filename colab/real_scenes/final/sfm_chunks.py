@@ -1,4 +1,4 @@
-"""Put the passes of a long walk onto each other (17 Dec, the venue). Every stretch of ~60 frames of the pose-prior solves is right on
+"""Put the passes of a long walk onto each other (17 Dec, the venue). Every stretch of ~40 frames of the pose-prior solves is right on
 its own, but passes over the same seat rows minutes apart lie rows away from each other: frames of two passes at the same spot,
 looking the same way, shared NO 3D point (0 in 270 pairs). No jump shows it, and the 16.8 dB model was trained on it.
 
@@ -14,7 +14,7 @@ import json, os, sys, time
 from pathlib import Path
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import thin_model
-E_ = os.environ.get; CH = int(E_('CHUNK', '60')); QE = int(E_('CHUNK_Q', '4')); TOPK = int(E_('CHUNK_TOPK', '40')); MINI = int(E_('CHUNK_MIN_INL', '25'))
+E_ = os.environ.get; CH = int(E_('CHUNK', '40')); QE = int(E_('CHUNK_Q', '4')); TOPK = int(E_('CHUNK_TOPK', '40')); MINI = int(E_('CHUNK_MIN_INL', '25'))
 
 
 def qrot(q):
@@ -84,7 +84,7 @@ def locate(frames, out, models):
             except Exception: r = pycolmap.estimate_and_refine_absolute_pose(np.concatenate(p2), np.concatenate(p3), cam)
             if r is None: continue
             M = np.asarray(r['cam_from_world'].matrix())[:3]; k = int(r.get('num_inliers') or np.sum(r.get('inlier_mask', [])))
-            if k >= MINI: L.append((int(Q[a]), c, k, n, *(-M[:, :3].T @ M[:, 3]), *M[:, :3].T.ravel()))
+            if k >= MINI: L.append((int(Q[a]), c, k, n, *(-M[:, :3].T @ M[:, 3]), *M[:, :3].T.ravel(), int(Q[max(ms, key=lambda x: x[0])[1]])))
     L = np.array(L); np.savez_compressed(out / 'chunk_loc.npz', loc=L, names=np.array(names), chunk=ch, video=vid)
     print(f'LOCATED: {len(L)} times a frame in another stretch, {len(set(L[:, 0]))} of {len(Q)} frames, inliers median {int(np.median(L[:, 2]))}; {(time.time() - t0) / 60:.1f} min', flush=True)
 
@@ -126,8 +126,8 @@ def solve(out, models):
     # measured in the stretches' OWN size (divided by the scale of the pair), with a weak pull of every scale to its start: else the
     # cheapest way to make wrong links agree is to shrink the hall (seen in the synthetic test: scales fell to 0.3)
     raw = lambda p: (to(p, fi, ii) - to(p, fj, jj)).reshape(n, 12) / np.exp((p[7 * ci] + p[7 * cj]) / 2)[:, None] / u / 2
-    SEQW = float(E_('CHUNK_SEQ_W', '3'))
-    SCW = float(E_('CHUNK_SCALE_W', '25')); nr = n * 12 + len(sa) * 3 + K + 7; Sp = lil_matrix((nr, 7 * K), dtype=np.int8)
+    SEQW = float(E_('CHUNK_SEQ_W', '1.5'))
+    SCW = float(E_('CHUNK_SCALE_W', '8')); nr = n * 12 + len(sa) * 3 + K + 7; Sp = lil_matrix((nr, 7 * K), dtype=np.int8)
     for k in range(n):
         for c in (ci[k], cj[k]): Sp[k * 12:k * 12 + 12, 7 * c:7 * c + 7] = 1
     for k in range(len(sa)):
