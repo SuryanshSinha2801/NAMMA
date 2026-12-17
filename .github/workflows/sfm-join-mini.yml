@@ -1,0 +1,109 @@
+# Fast free check of final/sfm_join.py on 40 real venue frames (CPU runner, about 10 minutes): solve them in walk order, split the
+# solve into two "videos" (every other frame), move the second by a made-up rotation, scale and shift, and see that sfm_join.py lays
+# it back onto the first and that the joint pose-prior solve (sfm_prior.py with two groups) returns to the unsplit solve. Numbers only.
+name: sfm-join-mini
+on:
+  workflow_dispatch:
+jobs:
+  mini:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/final
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+        run: |
+          pip -q install huggingface_hub torch torchvision --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple 2>&1 | tail -1
+          git clone -q --recursive https://github.com/cvg/Hierarchical-Localization hloc && pip -q install "numpy<2" -e hloc "lightglue @ git+https://github.com/cvg/LightGlue" 2>&1 | tail -2
+          python -c "import hloc, lightglue, pycolmap; print('hloc ok, pycolmap', pycolmap.__version__)"
+          python3 - <<'PY'
+          import os, tarfile
+          from huggingface_hub import HfApi, snapshot_download
+          tok = os.environ['HF_TOKEN']; repo = HfApi(token=tok).whoami()['name'] + '/namma-v3-out'
+          snapshot_download(repo, repo_type='dataset', token=tok, local_dir='dl', allow_patterns=['prep/venue-full/shards/*.tar'])
+          parts = sorted(os.path.join(dp, f) for dp, _, fs in os.walk('dl') for f in fs if f.endswith('.tar'))
+          class Cat:
+              def __init__(s, ps): s.ps = list(ps); s.f = None
+              def read(s, n=-1):
+                  out = b''
+                  while n < 0 or len(out) < n:
+                      if s.f is None:
+                          if not s.ps: break
+                          s.f = open(s.ps.pop(0), 'rb')
+                      b = s.f.read(n - len(out) if n >= 0 else -1)
+                      if not b: s.f.close(); s.f = None; continue
+                      out += b
+                  return out
+          names = []; os.makedirs('all', exist_ok=True)
+          with tarfile.open(fileobj=Cat(parts), mode='r|') as tf:
+              for mem in tf:
+                  if mem.isfile() and os.path.dirname(mem.name) == 'images' and mem.name.endswith('.jpg'):
+                      open('all/' + os.path.basename(mem.name), 'wb').write(tf.extractfile(mem).read()); names.append(os.path.basename(mem.name))
+          names.sort(); os.makedirs('fr', exist_ok=True)
+          for n in names[600:640]: os.rename('all/' + n, 'fr/' + n)
+          print('frames for the test: 40 of', len(names))
+          PY
+          SEQ_COARSE=1 SFM_MP=0 python colab/real_scenes/final/sfm_seq.py fr out 6 4 SIMPLE_RADIAL 2>&1 | grep -E "registered [0-9]|^SFM|Traceback|Error" | cut -c1-600
+          python3 - <<'PY'
+          import os, shutil, sys, numpy as np
+          sys.path.insert(0, 'colab/real_scenes/final'); import thin_model
+          cams, ims, pts = thin_model.read_model('out/sfm'); order = sorted(ims, key=lambda i: ims[i]['name']); new = {}
+          os.makedirs('fr2', exist_ok=True)
+          for k, i in enumerate(order):
+              nn = ('a' if k % 2 == 0 else 'b') + '%03d.jpg' % k; shutil.copy('fr/' + ims[i]['name'], 'fr2/' + nn); new[i] = nn
+          for i in ims: ims[i]['name'] = new[i]
+          thin_model.write_model('outA', cams, ims, pts); open('a.txt', 'w').write('\n'.join(sorted(n for n in new.values() if n[0] == 'a')))
+          def qrot(q):
+              w, x, y, z = q
+              return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+          names = sorted(new.values()); by = {ims[i]['name']: ims[i] for i in ims}; R = np.array([qrot(by[n]['qt'][:4]).T for n in names]); C = np.array([-qrot(by[n]['qt'][:4]).T @ np.asarray(by[n]['qt'][4:7]) for n in names])
+          np.savez('truth.npz', names=np.array(names), R=R, C=C)
+          a = np.array([0.3, -0.8, 0.5]); a /= np.linalg.norm(a); t = np.radians(40); Kx = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]]); Rr = np.eye(3) + np.sin(t) * Kx + (1 - np.cos(t)) * Kx @ Kx
+          b = [i for i, n in enumerate(names) if n[0] == 'b']; np.savez('b.npz', names=np.array(names)[b], R=np.einsum('ij,njk->nik', Rr, R[b]), C=2.3 * C[b] @ Rr.T + np.array([5.0, -3.0, 1.0]))
+          print('split: 20 + 20 frames; the second moved by 40 degrees, x2.3, shift (5, -3, 1)')
+          PY
+          SFM_MP=0 JOIN_QUERIES=8 JOIN_A_EVERY=2 JOIN_MIN=3 JOIN_A_LIST=a.txt python colab/real_scenes/final/sfm_join.py fr2 outj outA b.npz 2>&1 | grep -v -E "it/s|s/it|%\|" | grep -E "^solve A|located|^JOIN|OpenCV|Traceback|Error|File |assert" | cut -c1-900
+          python3 - <<'PY'
+          import numpy as np
+          z = np.load('outj/prior_join.npz', allow_pickle=True); t = np.load('truth.npz'); o = {str(n): i for i, n in enumerate(z['names'])}; i = [o[str(n)] for n in t['names']]
+          step = np.median(np.linalg.norm(np.diff(t['C'], axis=0), axis=1)); e = np.linalg.norm(z['C'][i] - t['C'], axis=1) / step; b = np.array([str(n)[0] == 'b' for n in t['names']])
+          ang = np.degrees(np.arccos(np.clip((np.einsum('nij,nij->n', z['R'][i], t['R']) - 1) / 2, -1, 1)))
+          print('second video after the join, against where it really was: position off, in steps: median %.3f max %.3f | direction off, deg: median %.2f max %.2f' % (np.median(e[b]), e[b].max(), np.median(ang[b]), ang[b].max()))
+          assert np.median(e[b]) < 0.5 and np.median(ang[b]) < 2, 'the join did not bring the second video back'
+          PY
+          python3 - <<'PY'
+          import numpy as np
+          z = np.load('b.npz', allow_pickle=True); t = np.load('truth.npz'); C = z['C'].copy(); R = z['R'].copy(); h = len(C) // 2      # second half: a further 25 degrees, x1.6, shifted (17 Dec: 12 degrees and x1.15 still fitted one similarity within the 3-step rule)
+          a = np.array([0.1, 0.9, 0.2]); a /= np.linalg.norm(a); th = np.radians(25); Kx = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]]); Rr = np.eye(3) + np.sin(th) * Kx + (1 - np.cos(th)) * Kx @ Kx
+          C[h:] = 1.6 * C[h:] @ Rr.T + np.array([3.0, 1.5, -2.0]); R[h:] = np.einsum('ij,njk->nik', Rr, R[h:]); np.savez('b_bent.npz', names=z['names'], R=R, C=C)
+          PY
+          cp outj/feats.h5 outj/matches.h5 . 2>/dev/null; mkdir -p outk
+          SFM_MP=0 JOIN_QUERIES=20 JOIN_A_EVERY=2 JOIN_MIN=3 JOIN_LOCAL=5 JOIN_A_LIST=a.txt python colab/real_scenes/final/sfm_join.py fr2 outk outA b_bent.npz 2>&1 | grep -v -E "it/s|s/it|%\|" | grep -E "^solve A|located|^JOIN|OpenCV|Traceback|Error|File |assert" | cut -c1-1100
+          python3 - <<'PY'
+          import json, numpy as np
+          z = np.load('outk/prior_join.npz', allow_pickle=True); t = np.load('truth.npz'); o = {str(n): i for i, n in enumerate(z['names'])}; i = [o[str(n)] for n in t['names']]; r = json.load(open('outk/join_report.json'))
+          step = np.median(np.linalg.norm(np.diff(t['C'], axis=0), axis=1)); e = np.linalg.norm(z['C'][i] - t['C'], axis=1) / step; b = np.array([str(n)[0] == 'b' for n in t['names']])
+          print('BENT second video after the join (%s): position off, in steps: median %.3f max %.3f | breaks %s' % (r['how'], np.median(e[b]), e[b].max(), r.get('breaks')))
+          assert r['how'] == 'piece by piece' and np.median(e[b]) < 0.5 and e[b].max() < 3, 'the bent second video was not brought back piece by piece'
+          print('JOIN BENT OK')
+          PY
+          JOIN_LOC=outk/join_loc.npz JOIN_FORCE=2 JOIN_A_LIST=a.txt python colab/real_scenes/final/sfm_join.py fr2 outf outA b_bent.npz 2>&1 | grep -E "taken from|placement 2 taken|^JOIN OK|Traceback|Error|File |assert" | cut -c1-300
+          test -s outf/prior_join.npz && echo "JOIN FROM STORED LOCATIONS, PLACEMENT 2: OK"
+          SFM_MP=0 python colab/real_scenes/final/sfm_prior.py fr2 out2 outj/prior_join.npz outA 4 4 2>&1 | grep -v -E "it/s|s/it|%\|" | grep -E "PASSES|passes not|rough model|round [0-9]|BETWEEN|ROUND|did not take|nothing triangulated|^frames|^SFM|Traceback|Error|File |assert" | cut -c1-900 | tail -40
+          python3 -c "
+          import json, numpy as np
+          r = json.load(open('out2/sfm_report.json')); print('JOINT REPORT', {k: r[k] for k in ('frames', 'registered', 'points', 'walk_pairs', 'loop_pairs', 'videos', 'pairs_between_videos', 'jumps', 'still', 'step_median', 'moved_from_rough_steps', 'frames_without_points', 'mean_reproj_px')})
+          z = np.load('out2/sfm.npz', allow_pickle=True); t = np.load('truth.npz'); w = z['w2c']; C = -np.einsum('nji,nj->ni', w[:, :3, :3], w[:, :3, 3]); o = {str(n): i for i, n in enumerate(z['names'])}
+          A = np.array([C[o[str(n)]] for n in t['names'] if str(n) in o]); B = np.array([c for n, c in zip(t['names'], t['C']) if str(n) in o])
+          RA = np.array([w[o[str(n)], :3, :3].T for n in t['names'] if str(n) in o]); RB = np.array([r_ for n, r_ in zip(t['names'], t['R']) if str(n) in o])
+          U, _, Vt = np.linalg.svd(np.einsum('nij,nkj->ik', RB, RA)); S = np.eye(3); S[2, 2] = np.sign(np.linalg.det(U) * np.linalg.det(Vt)); Rm = U @ S @ Vt; Ar = A @ Rm.T
+          s = np.sqrt(((B - B.mean(0)) ** 2).sum() / ((Ar - Ar.mean(0)) ** 2).sum()); e = np.linalg.norm(s * (Ar - Ar.mean(0)) + B.mean(0) - B, axis=1) / np.median(np.linalg.norm(np.diff(B, axis=0), axis=1))
+          print('joint solve against the unsplit solve: position off, in steps: median %.3f  p90 %.3f  max %.3f' % (np.median(e), np.percentile(e, 90), e.max()))
+          assert r['registered'] == r['frames'] and r['jumps'] == 0 and r['pairs_between_videos'] > 10 and r['points'] > 500 and np.median(e) < 1.0, 'the joint solve is far from the unsplit solve'   # (run 49841704347: 0.52 steps median = 1.3 % of the 39-step walk between two solves with different pairs; the join itself was 0.003 steps off)
+          print('JOIN MINI OK')"

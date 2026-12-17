@@ -1,0 +1,80 @@
+# Free test of the look-alike-proof camera solve (final/sfm_seq.py, 16 Dec) on 80 real venue frames, on a CPU runner: 64 frames in a
+# row and 16 from much later (so a break in the walk must be found). Checks that every step runs with the installed hloc and
+# pycolmap and prints the solve's own report. Numbers only.
+name: sfm-seq-smoke
+on:
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/final
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"       # as the camera solve's own Python on the machines (3.14's way of starting worker processes runs a script without a main guard twice)
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+        run: |
+          pip -q install huggingface_hub torch torchvision --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple 2>&1 | tail -1
+          git clone -q --recursive https://github.com/cvg/Hierarchical-Localization hloc && pip -q install "numpy<2" -e hloc "lightglue @ git+https://github.com/cvg/LightGlue" 2>&1 | tail -2
+          python -c "import hloc, lightglue, pycolmap; print('hloc ok, pycolmap', pycolmap.__version__)"
+          python3 - <<'PY'
+          import os, tarfile
+          from huggingface_hub import HfApi, snapshot_download
+          tok = os.environ['HF_TOKEN']; repo = HfApi(token=tok).whoami()['name'] + '/namma-v3-out'
+          snapshot_download(repo, repo_type='dataset', token=tok, local_dir='dl', allow_patterns=['prep/venue-full/shards/*.tar'])
+          parts = sorted(os.path.join(dp, f) for dp, _, fs in os.walk('dl') for f in fs if f.endswith('.tar'))
+          class Cat:
+              def __init__(s, ps): s.ps = list(ps); s.f = None
+              def read(s, n=-1):
+                  out = b''
+                  while n < 0 or len(out) < n:
+                      if s.f is None:
+                          if not s.ps: break
+                          s.f = open(s.ps.pop(0), 'rb')
+                      b = s.f.read(n - len(out) if n >= 0 else -1)
+                      if not b: s.f.close(); s.f = None; continue
+                      out += b
+                  return out
+          names = []; os.makedirs('all', exist_ok=True)
+          with tarfile.open(fileobj=Cat(parts), mode='r|') as tf:
+              for mem in tf:
+                  if mem.isfile() and os.path.dirname(mem.name) == 'images' and mem.name.endswith('.jpg'):
+                      open('all/' + os.path.basename(mem.name), 'wb').write(tf.extractfile(mem).read()); names.append(os.path.basename(mem.name))
+          names.sort(); os.makedirs('fr', exist_ok=True); pick = names[600:664] + names[1900:1916]
+          for n in pick: os.rename('all/' + n, 'fr/' + n)
+          print('frames for the test:', len(pick), 'of', len(names))
+          PY
+          SEQ_COARSE=2 SEQ_RADIUS=6 SFM_MP=0 python colab/real_scenes/final/sfm_seq.py fr out 8 6 SIMPLE_RADIAL 2>&1 | grep -v -E "it/s|s/it" | tail -40
+          python3 -c "
+          import json; r = json.load(open('out/sfm_report.json')); print('REPORT', {k: r[k] for k in ('frames', 'frames_given', 'registered', 'pieces', 'walk_pairs', 'loop_pairs', 'coarse', 'jumps', 'step_median', 'step_max', 'models')})
+          print('break between the two stretches found:', r['pieces'] == [64, 16], '| loop pairs made:', r['loop_pairs'])
+          assert r['registered'] >= 50, 'too few frames placed'
+          print('SMOKE OK')"
+          # the pose-prior solve (sfm_prior.py): the solve above, shaken (1.5 deg, 0.3 of a step), given back as "rough poses"
+          python3 - <<'PY'
+          import numpy as np
+          z = np.load('out/sfm.npz', allow_pickle=True); w2c = z['w2c']; R = w2c[:, :3, :3].transpose(0, 2, 1); C = -np.einsum('nij,nj->ni', R, w2c[:, :3, 3])
+          o = np.argsort([str(n) for n in z['names']]); names = np.array([str(n) for n in z['names']])[o]; R, C = R[o], C[o]
+          rng = np.random.default_rng(0); step = np.median(np.linalg.norm(np.diff(C, axis=0), axis=1)); Rn = []
+          for r in R:
+              a = rng.normal(size=3); a /= np.linalg.norm(a); t = np.radians(1.5) * rng.normal(); Kx = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+              Rn.append((np.eye(3) + np.sin(t) * Kx + (1 - np.cos(t)) * Kx @ Kx) @ r)
+          np.savez('prior.npz', names=names, R=np.array(Rn), C=C + rng.normal(size=C.shape) * 0.3 * step); np.savez('truth.npz', names=names, C=C)
+          print('rough poses written for', len(names), 'frames; median step', round(float(step), 4))
+          PY
+          mkdir -p out2 && cp out/feats.h5 out/matches.h5 out2/
+          SFM_MP=0 python colab/real_scenes/final/sfm_prior.py fr out2 prior.npz out/sfm 8 6 2>&1 | grep -v -E "it/s|s/it|%\|" | grep -E "rough model|round [0-9]|ROUND|valid matches|did not take|^frames|^SFM|Traceback|Error|File |assert|triangulat" | tail -60
+          python3 -c "
+          import json, numpy as np
+          r = json.load(open('out2/sfm_report.json')); print('PRIOR REPORT', {k: r[k] for k in ('frames', 'registered', 'points', 'walk_pairs', 'loop_pairs', 'jumps', 'still', 'step_median', 'moved_from_rough_steps', 'turned_from_rough_deg', 'frames_without_points', 'mean_reproj_px')}); print('rounds', r['rounds'])
+          z = np.load('out2/sfm.npz', allow_pickle=True); t = np.load('truth.npz'); w = z['w2c']; C = -np.einsum('nji,nj->ni', w[:, :3, :3], w[:, :3, 3]); o = {str(n): i for i, n in enumerate(z['names'])}
+          A = np.array([C[o[str(n)]] for n in t['names'] if str(n) in o]); B = np.array([c for n, c in zip(t['names'], t['C']) if str(n) in o])
+          ma, mb = A.mean(0), B.mean(0); U, D, Vt = np.linalg.svd((B - mb).T @ (A - ma) / len(A)); S = np.eye(3); S[2, 2] = np.sign(np.linalg.det(U) * np.linalg.det(Vt)); Rm = U @ S @ Vt; s = (D * np.diag(S)).sum() / ((A - ma) ** 2).sum() * len(A)
+          e = np.linalg.norm(s * (A - ma) @ Rm.T + mb - B, axis=1) / np.median(np.linalg.norm(np.diff(B, axis=0), axis=1)); print('against the unshaken solve, in steps: median %.3f  p90 %.3f  max %.3f' % (np.median(e), np.percentile(e, 90), e.max()))
+          assert r['points'] > 1000 and np.median(e) < 0.2, 'the pose-prior solve did not come back to the unshaken solve'
+          print('PRIOR SMOKE OK')"

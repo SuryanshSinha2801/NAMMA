@@ -1,0 +1,29 @@
+{
+ "n": 1,
+ "backend": "kaggle",
+ "source": "prep",
+ "prep": "venue-full",
+ "video_too": "hf:clasher777/Raj:IMG_5305.MOV",
+ "video_token": "HF_VENUE_DATA",
+ "kernel": "namma-venue-v1",
+ "only_if_idle": true,
+ "places": "off",
+ "prep_name": "venue-dpvo-k",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "PREP_STOP": "1",
+  "LONG": "1440",
+  "RESOLVE": "1",
+  "RESOLVE_HOW": "dpvo",
+  "DPVO_EVERY": "6",
+  "SEQ_N": "25",
+  "SEQ_NEAR": "12",
+  "SFM_LIMIT_MIN": "300"
+ },
+ "scene": "VENUE, video 1's cameras on free Kaggle (16 Dec 22:20, insurance: the rented machine's step failed twice in set-up and its link stalls): DPVO follows the whole first video, its picked frames get the poses, sfm_prior.py refines them; stored as prep 'venue-dpvo-k'. No training here.",
+ "how": "Sound only if the walk has no jumps and no standing-still steps."
+}

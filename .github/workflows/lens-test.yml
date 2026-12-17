@@ -1,0 +1,32 @@
+# Free (CPU runner): what the lens model costs. Takes a stored prep's camera solve and goes on from it with the richer lens (two radial,
+# two tangential terms) and, for comparison, with the same lens set free. Numbers only.
+name: lens-test
+on:
+  workflow_dispatch:
+    inputs: { name: { description: "prep name", required: true } }
+jobs:
+  lens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - env: { HF_TOKEN: "${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}", NAME: "${{ inputs.name }}" }
+        run: |
+          pip -q install huggingface_hub "pycolmap==4.2.1" numpy || pip -q install pycolmap
+          python3 - <<'PY'
+          import os, glob, subprocess, time, numpy as np, pycolmap
+          from huggingface_hub import HfApi, snapshot_download
+          t = os.environ['HF_TOKEN']; n = os.environ['NAME']; repo = HfApi(token=t).whoami()['name'] + '/namma-v3-out'
+          snapshot_download(repo, repo_type='dataset', token=t, local_dir='dl', allow_patterns=[f'prep/{n}/shards/*.tar'])
+          os.makedirs('x'); subprocess.run(f'cat $(ls dl/prep/{n}/shards/*.tar | sort) | tar xf - -C x --exclude=images', shell=True)
+          d = os.path.dirname(sorted(glob.glob('x/**/images.bin', recursive=True), key=len)[0])
+          for kind in ('SIMPLE_RADIAL', 'OPENCV'):
+              r = pycolmap.Reconstruction(d); e0 = r.compute_mean_reprojection_error(); t0 = time.time()
+              if kind == 'OPENCV':
+                  for c in r.cameras.values(): f, x, y, k = [float(v) for v in c.params][:4]; c.model = pycolmap.CameraModelId.OPENCV; c.params = [f, f, x, y, k, 0, 0, 0]
+              for it in range(2):
+                  b = pycolmap.BundleAdjustmentOptions(); b.refine_focal_length = True; b.refine_extra_params = True; b.refine_principal_point = it > 0
+                  try: b.loss_function_type = pycolmap.LossFunctionType.CAUCHY
+                  except Exception: pass
+                  pycolmap.bundle_adjustment(r, b)
+              print(f'LENS TEST {kind}: {e0:.3f} -> {r.compute_mean_reprojection_error():.3f} px, {len(r.points3D)} points, params', [round(float(v), 4) for v in next(iter(r.cameras.values())).params], f'{(time.time() - t0) / 60:.1f} min', flush=True)
+          PY

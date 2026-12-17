@@ -1,0 +1,112 @@
+# Read-only and free (16 Dec, owner: "the model trained is extremely bad"): are the venue's stored camera positions and frames sound?
+# Reads the prep "venue-full" (frames + cameras) from the private results dataset and prints numbers only: how far and how much the
+# camera moves between one frame and the next, how many points each frame has, and how the frames' brightness and colour run over
+# time. A plot and two small sheets of frames go into a short-lived artifact. No link, no secret, no address is printed.
+name: venue-poses
+on:
+  workflow_dispatch:
+    inputs:
+      prep: { description: "prep name", default: "venue-full" }
+      scale: { description: "metres per unit (tour.json)", default: "2.9529" }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/final
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          PREP: ${{ inputs.prep }}
+          SCALE: ${{ inputs.scale }}
+        run: |
+          pip -q install huggingface_hub numpy pillow matplotlib
+          mkdir -p shots m && python3 - <<'PY'
+          import io, os, sys, tarfile, time, collections
+          import numpy as np
+          from PIL import Image
+          from huggingface_hub import HfApi, snapshot_download
+          sys.path.insert(0, 'colab/real_scenes/final'); import thin_model
+          tok = os.environ['HF_TOKEN']; api = HfApi(token=tok); repo = api.whoami()['name'] + '/namma-v3-out'; name = os.environ['PREP']; M = float(os.environ['SCALE'])
+          t0 = time.time(); d = snapshot_download(repo, repo_type='dataset', token=tok, local_dir='dl', allow_patterns=[f'prep/{name}/shards/*.tar'])
+          parts = sorted(os.path.join(dp, f) for dp, _, fs in os.walk('dl') for f in fs if f.endswith('.tar'))
+          print(f'{len(parts)} parts, {sum(os.path.getsize(p) for p in parts) / 1e9:.2f} GB in {time.time() - t0:.0f} s', flush=True)
+          class Cat:                                                     # the parts are ONE tar stream, in name order
+              def __init__(s, ps): s.ps = list(ps); s.f = None
+              def read(s, n=-1):
+                  out = b''
+                  while n < 0 or len(out) < n:
+                      if s.f is None:
+                          if not s.ps: break
+                          s.f = open(s.ps.pop(0), 'rb')
+                      b = s.f.read(n - len(out) if n >= 0 else -1)
+                      if not b: s.f.close(); s.f = None; continue
+                      out += b
+                  return out
+          dirs = collections.Counter(); models = {}; lum = {}; thumbs = {}
+          with tarfile.open(fileobj=Cat(parts), mode='r|') as tf:
+              for mem in tf:
+                  if not mem.isfile(): continue
+                  p = mem.name; dn, bn = os.path.dirname(p), os.path.basename(p); dirs[dn] += 1
+                  if bn in ('images.bin', 'cameras.bin', 'points3D.bin'):
+                      k = dn.replace('/', '_') or 'root'; os.makedirs(f'm/{k}', exist_ok=True); open(f'm/{k}/{bn}', 'wb').write(tf.extractfile(mem).read()); models[k] = dn
+                  elif bn.lower().endswith(('.jpg', '.jpeg', '.png')):
+                      try:
+                          im = Image.open(io.BytesIO(tf.extractfile(mem).read())); size = im.size; im.draft('RGB', (320, 180)); im = im.convert('RGB').resize((160, 90))
+                          a = np.asarray(im, np.float32); lum.setdefault(dn, {})[bn] = (a.mean(axis=(0, 1)), size, float(np.percentile(a.mean(2), 99)))
+                          if size[0] <= 2000: thumbs.setdefault(dn, {})[bn] = im
+                      except Exception as e: print('unreadable picture', bn, type(e).__name__)
+          print('folders in the prep:', {k: v for k, v in sorted(dirs.items())}, flush=True)
+          print('camera files found in:', sorted(models.values()))
+          full = [k for k in models if all(os.path.exists(f'm/{k}/{b}') for b in ('images.bin', 'cameras.bin', 'points3D.bin'))]
+          assert full, 'no complete camera model in the prep'
+          k = max(full, key=lambda k: os.path.getsize(f'm/{k}/images.bin')); cams, ims, pts = thin_model.read_model(f'm/{k}')
+          print('model used:', models[k], '| cameras', {c: (v[0], v[1], v[2], [round(float(x), 4) for x in v[3]]) for c, v in cams.items()}, '| frames', len(ims), '| points', len(pts))
+          def rot(q):
+              w, x, y, z = q; return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+          rows = sorted(ims.values(), key=lambda v: v['name']); N = len(rows)
+          C = np.array([-rot(v['qt'][:4]).T @ np.array(v['qt'][4:7]) for v in rows]) * M; Fw = np.array([rot(v['qt'][:4]).T @ np.array([0, 0, 1.0]) for v in rows])
+          npt = np.array([int((v['p2']['p'] >= 0).sum()) for v in rows]); names = [os.path.basename(v['name']) for v in rows]
+          print('first and last frame names:', names[:3], names[-3:])
+          np.savez_compressed('shots/poses.npz', names=np.array(names), C=C / M, q=np.array([v['qt'] for v in rows]), npt=npt)   # positions in model units, for working out a filter
+          dstep = np.linalg.norm(np.diff(C, axis=0), axis=1); ang = np.degrees(np.arccos(np.clip((Fw[1:] * Fw[:-1]).sum(1), -1, 1)))
+          q = lambda a, p: float(np.percentile(a, p)); med = q(dstep, 50)
+          print(f'STEP between one frame and the next (m): median {med:.2f}  p90 {q(dstep, 90):.2f}  p99 {q(dstep, 99):.2f}  max {dstep.max():.2f}')
+          for lim in (2, 4, 8): print(f'  steps over {lim} m: {int((dstep > lim).sum())} of {N - 1}')
+          print(f'TURN between one frame and the next (deg): median {q(ang, 50):.1f}  p90 {q(ang, 90):.1f}  p99 {q(ang, 99):.1f}  over 60: {int((ang > 60).sum())}  over 120: {int((ang > 120).sum())}')
+          big = np.argsort(-dstep)[:12]; print('the 12 largest steps (frame index, metres, turn deg):', [(int(i), round(float(dstep[i]), 1), round(float(ang[i]), 0)) for i in sorted(big)])
+          print(f'POINTS per frame: median {int(np.median(npt))}  p10 {int(q(npt, 10))}  min {int(npt.min())}  frames under 50: {int((npt < 50).sum())}')
+          ext = C.max(0) - C.min(0); print('camera positions span (m): x %.1f  y %.1f  z %.1f' % tuple(ext)); h = C[:, 1]
+          print('camera height over the run, per 100 frames (m):', [round(float(h[i:i + 100].mean()), 2) for i in range(0, N, 100)])
+          # brightness and colour of the frames the trainer saw (the folder with the model's own frame names, small size)
+          best = max(lum, key=lambda dn: (sum(1 for n in names if n in lum[dn]), -max(v[1][0] for v in lum[dn].values())))
+          print('frames read from:', best, '| sizes', collections.Counter(v[1] for v in lum[best].values()).most_common(3), '| other picture folders:', {dn: len(v) for dn, v in lum.items() if dn != best})
+          rgb = np.array([lum[best][n][0] for n in names if n in lum[best]]); L = rgb @ np.array([0.2126, 0.7152, 0.0722]); hi = np.array([lum[best][n][2] for n in names if n in lum[best]])
+          rel = np.abs(np.diff(L)) / np.maximum(L[:-1], 1)
+          print(f'BRIGHTNESS (0-255): mean {L.mean():.0f}  min {L.min():.0f}  max {L.max():.0f}  spread (std/mean) {L.std() / L.mean():.2f}')
+          print(f'  change from one frame to the next: median {100 * q(rel, 50):.1f} %  p90 {100 * q(rel, 90):.1f} %  p99 {100 * q(rel, 99):.1f} %')
+          print('  per 100 frames:', [int(L[i:i + 100].mean()) for i in range(0, len(L), 100)])
+          print('  brightest 1 % of each frame, per 100 frames:', [int(hi[i:i + 100].mean()) for i in range(0, len(hi), 100)])
+          print('  red/green and blue/green per 100 frames:', [(round(float(rgb[i:i + 100, 0].mean() / rgb[i:i + 100, 1].mean()), 2), round(float(rgb[i:i + 100, 2].mean() / rgb[i:i + 100, 1].mean()), 2)) for i in range(0, len(rgb), 200)])
+          import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
+          fig, ax = plt.subplots(2, 2, figsize=(15, 12)); a = ax[0, 0]; sc = a.scatter(C[:, 0], C[:, 2], c=np.arange(N), s=6, cmap='turbo'); a.plot(C[:, 0], C[:, 2], lw=0.3, c='k', alpha=0.5)
+          a.set_aspect('equal'); a.set_title('camera positions from above (m), colour = frame order'); plt.colorbar(sc, ax=a)
+          a = ax[0, 1]; a.plot(dstep, lw=0.6); a.set_yscale('log'); a.set_title('step to the next frame (m)')
+          a = ax[1, 0]; a.plot(L, lw=0.6); a.set_title('frame brightness in order'); a = ax[1, 1]; a.plot(C[:, 1], lw=0.6); a.set_title('camera height (m)')
+          fig.tight_layout(); fig.savefig('shots/poses.png', dpi=70)
+          th = thumbs.get(best, {})
+          def sheet(idx, out):
+              ims_ = [th[names[i]] for i in idx if names[i] in th]
+              if not ims_: return
+              W = 8; S = Image.new('RGB', (160 * W, 90 * ((len(ims_) + W - 1) // W)))
+              for j, im in enumerate(ims_): S.paste(im, (160 * (j % W), 90 * (j // W)))
+              S.save(out, quality=80)
+          j = int(np.argmax(dstep)); sheet(range(max(0, j - 7), min(N, j + 9)), 'shots/around_largest_step.jpg'); sheet(range(0, N, max(1, N // 48)), 'shots/even.jpg'); sheet(range(600, 648), 'shots/consecutive_600.jpg')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: venue-poses
+          path: shots/*
+          retention-days: 1

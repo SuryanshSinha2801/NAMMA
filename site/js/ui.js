@@ -114,7 +114,7 @@ const ICONS = {
 export function icon(name, size = 20) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   const attrs = { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.600,
-    'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false', class: 'ico' };
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false', class: `ico ico--${name}` };
   for (const [k, v] of Object.entries(attrs)) svg.setAttribute(k, String(v));
   for (const [tag, a] of ICONS[name] || []) {
     const node = document.createElementNS(SVG_NS, tag);

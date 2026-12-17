@@ -1,23 +1,30 @@
 {
- "n": 21,
+ "n": 23,
  "backend": "kaggle",
- "source": "hflink:clasher777/Raj:IMG_5306.MOV",
+ "source": "prep",
+ "prep": "venue-full",
+ "video_too": "hf:clasher777/Raj:IMG_5306.MOV",
  "video_token": "HF_VENUE_DATA",
  "kernel": "namma-venue-look",
  "only_if_idle": true,
+ "places": "off",
+ "prep_name": "venue-dpvo-v2",
  "runner_env": {
   "TOUR_FORMAT": "lod"
  },
  "env": {
   "NAMMA_REF": "round3/finale",
   "FAST": "1",
-  "FAST_DEPS": "1",
-  "NFRAMES": "auto",
+  "PREP_STOP": "1",
   "LONG": "1440",
-  "SFM_CAP": "500",
-  "FAST_FRAMES": "500",
-  "VARIANTS": "[[\"full\", 15000, 1500000, \"fbg+res0.5_0.6+dense\"]]"
+  "RESOLVE": "1",
+  "RESOLVE_HOW": "dpvo",
+  "DPVO_EVERY": "6",
+  "DPVO_OFFSET": "90924",
+  "SEQ_N": "25",
+  "SEQ_NEAR": "12",
+  "SFM_LIMIT_MIN": "300"
  },
- "scene": "VENUE, a quick first look (16 Dec, owner: 'I don't have much time, what if the result is bad'): the SECOND video only (18.5 min, 60 frames a second), 500 frames, the fast recipe (15,000 steps, 1.5 M splats), free Kaggle, first account. Old colour reading (HDR not converted: colours flatter than the real job's). Purpose: to SEE within about three hours whether camera positions hold in the auditorium (rows of identical seats) and what the footage gives, long before the full-quality run reports.",
- "how": "Read: frames placed of 500 and whether the model is in one piece; then the tour by eye. Not a deliverable."
+ "scene": "VENUE, video 2's cameras (16 Dec), free on Kaggle while video 1 runs on the rented machine: DPVO follows the whole second video, the picked frames of video 2 (frame numbers after video 1's 90,924) get its poses, sfm_prior.py refines them; stored as prep 'venue-dpvo-v2'. No training here.",
+ "how": "Sound only if the walk has no jumps and no standing-still steps."
 }

@@ -31,6 +31,7 @@ jobs:
       - name: Walls
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          TOUR_DUMP_CLOUD: out/cloud.npz
           RUN: ${{ inputs.run }}
           FROM: ${{ inputs.from }}
         run: |
@@ -73,13 +74,16 @@ jobs:
           chk = collide.check(tour, lambda *a: print(*a, flush=True)); print('WALK TEST', {k: v for k, v in chk.items() if k != 'snags'}, flush=True)
           print('snags', [(s_['x'], s_['z'], s_['grade'][0], s_['on'][:5]) for s_ in chk.get('snags', [])][:30], flush=True)
           tri = np.asarray(trimesh.load(f'{tour}/collision.glb', force='mesh').triangles, float); lo3, hi3 = np.array(new['box'][:3]), np.array(new['box'][3:])
-          occ, o, cell = collide.occupancy(tri, lo3, hi3); y0, y1 = int((0.3 - o[1]) / cell), int((1.6 - o[1]) / cell)
-          free = ndimage.binary_erosion(~occ[:, :, y0:y1].any(2), iterations=4)             # a body of 0.2 m radius, standing
+          occ, o, cell = collide.occupancy(tri, lo3, hi3)
+          free = ndimage.binary_erosion(~collide.body(occ, o, cell, collide.floor_of(tour)), iterations=4)   # a body of 0.2 m radius, standing on the floor under it
           wk = navgrid.camera_path(tour); lab, _ = ndimage.label(free); ids = np.unique(lab[((wk[:, 2] - o[2]) / cell).astype(int), ((wk[:, 0] - o[0]) / cell).astype(int)]); ids = ids[ids > 0]
           reach = np.isin(lab, ids); zz, xx = np.nonzero(reach); pts = np.c_[o[0] + (xx + 0.5) * cell, o[2] + (zz + 0.5) * cell]
           ins = make_tour._inside(np.array(new['outline'], float), pts) if len(new.get('outline', [])) > 2 else np.ones(len(pts), bool)
           print('REACH m2', round(len(pts) * cell * cell, 1), '| outside the outline m2', round(float((~ins).sum()) * cell * cell, 1), '| outline area m2', new.get('area_m2'), flush=True)
           shutil.copy(f'{tour}/collision_map.jpg', 'out/after_collision_map.jpg')
+          cj = json.load(open(f'{tour}/collision.json')); print('COLLISION', {k: cj.get(k) for k in ('rule', 'objects', 'object_faces', 'mesh_faces', 'walk_blocked', 'fallback')}, 'file kB', round(os.path.getsize(f'{tour}/collision.glb') / 1024), flush=True)
+          if os.path.exists(f'{tour}/shapes.json'):
+              sh = json.load(open(f'{tour}/shapes.json'))['objects']; print('SHAPES', [(len(o_['poly']), o_['top'], sorted(set(round(h_, 2) for row in o_['cells']['h'] for h_ in row if h_ > 0))[:8]) for o_ in sh][:14], flush=True)
           PY
       - uses: actions/upload-artifact@v4
         if: always()

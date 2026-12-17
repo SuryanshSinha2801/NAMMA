@@ -1,53 +1,52 @@
 // Home (#/) and the privacy note (#/privacy). Works without sign-in.
 import { h, replace, icon, extLink, fmtDate } from '../ui.js';
+import { mountStory } from '../story.js';
+import { APP_DOES, appButton, appSteps } from '../app-link.js';
 
 export const PRIVACY_NOTE = 'Link-only tours sit in a public Space with a random folder name. Anyone who knows how can list the folder names, so do not treat link-only as private.';
 export const PRIVATE_NOTE = 'Private means this site does not show or share the link. The files stay in the same public Space until you delete the tour.';
 
-const STEPS = [
-  { n: '01', icon: 'phone', label: 'Record on your phone', text: 'Walk slowly through the room for 2 to 4 minutes. The normal camera app is enough.' },
-  { n: '02', icon: 'chip', label: 'Trained on your own free GPU', text: 'Your Kaggle account does the heavy work. The fast setting takes about 55 minutes.', hot: true },
-  { n: '03', icon: 'walk', label: 'Walk it in the browser', text: 'Open a link and walk around. It runs on phones and computers, with nothing to install.' },
-  { n: '04', icon: 'lock', label: 'Yours: stored in your account', text: 'The video and the tour live in your Hugging Face account. You can delete them at any time.' },
+// The beats of the moving room (js/story.js), in its order. The room in the picture is a real tour: the switch room.
+const BEATS = [
+  { title: 'Record on your phone', text: 'Walk slowly through the room for 2 to 4 minutes. Use our Android app, which guides you, or any camera app.', fact: 'This is a real one: a switch room, filmed in 69 seconds. The orange line is where the phone went.' },
+  { title: 'Trained on your own free GPU', text: 'Your Kaggle account does the heavy work. The fast setting takes about 55 minutes.', fact: 'What the phone saw becomes a solid room. What it did not see stays empty.' },
+  { title: 'Search a place, follow the way', text: 'Every tour has a floor plan. Pick a place in it and NAMMA finds a way there that does not go through walls.' },
+  { title: 'Walk it in the browser', text: 'Open a link and walk around. It runs on phones and computers, with nothing to install.', card: true },
+  { title: 'Yours: stored in your account', text: 'The video and the tour live in your Hugging Face account. You can delete them at any time.', card: true, last: true },
 ];
 
 const FEATURES = [
-  ['Walk mode', 'Move at eye level like in a game. Walls and furniture stop you, so you stay inside the room.'],
-  ['Floor plan', 'A small map shows the room from above and where you are standing.'],
-  ['Real filmed spots', 'Jump to the exact places the phone filmed. These views are the sharpest.'],
-  ['Places and routes', 'Search for a place in the tour and follow a route to it, with the distance left.'],
-  ['AR on Android', 'Stand in the real room and see its places and routes over the camera. Early version, still being tested.'],
-  ['Adaptive quality', 'The tour loads a lighter version on slower devices and more detail on faster ones.'],
+  { word: 'Walk mode', text: 'Move at eye level like in a game. Walls and furniture stop you, so you stay inside the room.', img: 'room.webp', alt: 'The switch room at eye level', wide: true },
+  { word: 'Floor plan', text: 'A small map shows the room from above and where you are standing.', img: 'plan.webp', alt: 'The switch room from above', ink: true, plan: true },
+  { word: 'Real filmed spots', text: 'Jump to the exact places the phone filmed. These views are the sharpest.', img: 'window.webp', alt: 'The switch room seen from the door' },
+  { word: 'Places and routes', text: 'Search for a place in the tour and follow a route to it, with the distance left.', img: 'panels.webp', alt: 'Electrical panels with two place names pinned on them', wide: true,
+    pins: [['Incomer From RM-1', '42%', '44.4%'], ['Incomer From RM-2', '77.7%', '58.8%']] },
+  { word: 'AR on Android', text: 'Stand in the real room and see its places and routes over the camera. Early version, still being tested.', half: true },
+  { word: 'Adaptive quality', text: 'The tour loads a lighter version on slower devices and more detail on faster ones.', half: true },
 ];
 
-function chip(text) {
-  return h('span', { class: 'chip-inline' }, text);
+function opening() {
+  const lines = ['Turn a phone', 'video into a', 'place you can', 'walk through'];
+  return h('div', { class: 'beat beat--open', 'data-beat': '' }, h('div', { class: 'wrap' }, h('div', { class: 'hero__text' },
+    h('h1', { class: 'display' }, lines.map((l) => h('span', { class: 'display__line' }, h('span', null, l + ' ')))),
+    h('p', { class: 'lead' }, 'Film a room with your phone. NAMMA builds a 3D tour from it on your own free Kaggle GPU and saves it in your own Hugging Face account. This site keeps nothing.'),
+    h('div', { class: 'hero__cta' },
+      h('a', { class: 'btn btn--primary btn--lg', href: '#/explore' }, 'Explore tours', icon('arrow', 20)),
+      h('a', { class: 'btn btn--line btn--lg', href: '#/create' }, 'Make your own')),
+    h('ul', { class: 'hero__facts' }, ['Free and open source', 'Tours open in the browser', 'About an hour per room'].map((t) => h('li', null, t))))));
 }
 
-function hero() {
-  return h('section', { class: 'hero' },
-    h('div', { class: 'hero__light', 'aria-hidden': 'true' }, h('span', { class: 'hero__orb' }), h('span', { class: 'hero__orb hero__orb--b' })),
-    h('div', { class: 'wrap hero__in' },
-      h('p', { class: 'eyebrow' }, h('span', { class: 'dot' }), 'Free and open source'),
-      h('h1', { class: 'display' },
-        h('span', { class: 'display__line' }, 'Turn a phone video ', chip('2 to 4 minutes of filming')),
-        h('span', { class: 'display__line display__line--dim' }, 'into a place you can walk through ', chip('in about an hour'))),
-      h('p', { class: 'lead' }, 'Film a room with your phone. NAMMA builds a 3D tour from it on your own free Kaggle GPU and saves it in your own Hugging Face account. This site keeps nothing.'),
-      h('div', { class: 'hero__cta' },
-        h('a', { class: 'btn btn--primary btn--lg', href: '#/explore' }, 'Explore tours', icon('arrow', 20)),
-        h('a', { class: 'btn btn--line btn--lg', href: '#/create' }, 'Make your own')),
-      h('ul', { class: 'hero__facts' },
-        h('li', null, 'No payment'),
-        h('li', null, 'No app to install'),
-        h('li', null, 'About an hour per room'))));
-}
-
-function steps() {
-  return h('section', { class: 'wrap section', 'aria-labelledby': 'steps-title' },
-    h('h2', { id: 'steps-title', class: 'title' }, h('span', null, 'Four steps'), h('span', { class: 'title__dim' }, 'from a video to a walk')),
-    h('ol', { class: 'steps' }, STEPS.map((s) => h('li', { class: s.hot ? 'step step--hot' : 'step' },
-      h('div', { class: 'step__top' }, h('span', { class: 'step__n' }, s.n), h('span', { class: 'step__icon' }, icon(s.icon, 22))),
-      h('div', { class: 'step__bottom' }, h('h3', { class: 'step__label' }, s.label), h('p', { class: 'step__text' }, s.text))))));
+function story(ctx) {
+  const section = h('section', { class: 'story', 'aria-label': 'From a video to a walk' }, opening(),
+    BEATS.map((b) => h('div', { class: ['beat', b.card && 'beat--card', b.last && 'beat--last'], 'data-beat': '' }, h('div', { class: 'wrap' }, h('div', { class: 'beat__text' },
+      h('h2', { class: 'beat__title' }, b.title), h('p', null, b.text), b.fact ? h('p', { class: 'beat__fact' }, b.fact) : null,
+      b.last ? h('a', { class: 'btn btn--primary', href: '#/create' }, 'Make your own', icon('arrow', 18)) : null)))));
+  // the picture needs the section's place on the page: start once it is in the document (a page change fades first)
+  let stop = null, left = false;
+  const start = () => { if (left) return; if (section.isConnected) stop = mountStory(section, { base: 'media/' }); else requestAnimationFrame(start); };
+  requestAnimationFrame(start);
+  ctx.onLeave(() => { left = true; stop?.(); });
+  return section;
 }
 
 function tourCard(e) {
@@ -64,8 +63,8 @@ function featured(ctx) {
   const strip = h('div', { class: 'strip' }, [0, 1, 2, 3].map(() => h('div', { class: 'tour tour--ghost', 'aria-hidden': 'true' })));
   const section = h('section', { class: 'wrap section', 'aria-labelledby': 'feat-title' },
     h('div', { class: 'section__head' },
-      h('h2', { id: 'feat-title', class: 'title' }, h('span', null, 'Featured tours'), h('span', { class: 'title__dim' }, 'made with NAMMA')),
-      h('a', { class: 'btn btn--ghost', href: '#/explore' }, 'See all', icon('arrow', 18))),
+      h('h2', { id: 'feat-title', class: 'title' }, 'Places you can walk now'),
+      h('a', { class: 'btn btn--line', href: '#/explore' }, 'See all tours', icon('arrow', 18))),
     strip);
   ctx.gallery().then((list) => {
     const picks = list.filter((e) => e.cover).slice(0, 4);
@@ -82,11 +81,24 @@ function featured(ctx) {
 
 function features() {
   return h('section', { class: 'wrap section', 'aria-labelledby': 'what-title' },
-    h('h2', { id: 'what-title', class: 'title' }, h('span', null, 'What a tour can do'), h('span', { class: 'title__dim' }, 'once it is built')),
-    h('ul', { class: 'features' }, FEATURES.map(([word, text], i) => h('li', { class: 'feature' },
-      h('span', { class: 'feature__n', 'aria-hidden': 'true' }, String(i + 1).padStart(2, '0')),
-      h('span', { class: 'feature__word' }, word),
-      h('span', { class: 'feature__text' }, text)))));
+    h('h2', { id: 'what-title', class: 'title' }, 'What a tour can do'),
+    h('ul', { class: 'can' }, FEATURES.map((f) => h('li', { class: ['can__item', f.wide && 'can__item--wide', f.half && 'can__item--half', f.ink && 'can__item--ink'] },
+      f.img ? h('div', { class: f.plan ? 'can__pic can__pic--plan' : 'can__pic' }, h('img', { src: `media/img/${f.img}`, alt: f.alt, loading: 'lazy', decoding: 'async' }),
+        (f.pins || []).map(([t, x, y]) => h('span', { class: 'pin', style: { left: x, top: y }, 'aria-hidden': 'true' }, t))) : null,
+      h('div', { class: 'can__words' }, h('h3', { class: 'can__title' }, f.word), h('p', { class: 'can__text' }, f.text))))));
+}
+
+/** The recorder app: what it does, and its download. */
+function recorder() {
+  return h('section', { class: 'wrap section', 'aria-labelledby': 'app-title' },
+    h('div', { class: 'app' },
+      h('div', { class: 'app__main' },
+        h('h2', { id: 'app-title', class: 'title' }, 'Film it with our Android app'),
+        h('p', { class: 'app__lead' }, 'A good tour starts with a good video. The app films with you.'),
+        appButton('btn btn--primary btn--lg'),
+        h('ol', { class: 'app-steps' }, (appSteps() || []).map((t) => h('li', null, t)))),
+      h('ul', { class: 'app__does' }, APP_DOES.map(([a, b]) => h('li', null, h('b', null, a), h('span', null, b)))),
+      h('p', { class: 'app__small' }, 'For Android 8 or newer. On an iPhone, or without the app, your own camera works too.')));
 }
 
 function costs() {
@@ -114,12 +126,11 @@ function costs() {
 
 function wordmark() {
   return h('section', { class: 'mark', 'aria-hidden': 'true' },
-    h('span', { class: 'mark__glow' }),
-    h('span', { class: 'mark__word' }, 'NAMMA'));
+    h('div', { class: 'mark__word' }, [...'NAMMA'].map((l, i) => h('span', { style: { '--i': i } }, l))));
 }
 
 export function render(ctx) {
-  return h('div', { class: 'home' }, hero(), steps(), featured(ctx), features(), costs(), wordmark());
+  return h('div', { class: 'home' }, story(ctx), featured(ctx), features(), recorder(), costs(), wordmark());
 }
 
 export function renderPrivacy() {

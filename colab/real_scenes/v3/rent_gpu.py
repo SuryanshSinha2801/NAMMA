@@ -124,7 +124,7 @@ def video_facts(url):
 def prep_entry(repo, name, token):
     """An earlier prep run's shards -> what run.py fetches and unpacks (frames + cameras, in the layout REUSE reads)."""
     from huggingface_hub import HfApi
-    files = sorted(f for f in HfApi(token=token).list_repo_files(repo, repo_type='dataset') if f.startswith(f'prep/{name}/shards/') and f.endswith('.tar'))
+    files = sorted(x.path for x in HfApi(token=token).list_repo_tree(repo, path_in_repo=f'prep/{name}/shards', repo_type='dataset') if x.path.endswith('.tar'))   # (17 Dec: only that folder; listing the whole dataset, every run's pictures, took over 8 min)
     assert files, f'no prep run named {name} in the results dataset'
     return dict(dir=f'namma-prep-{name}', tar=hf_links(repo, files, token)), len(files)
 
@@ -284,6 +284,17 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
         if cfg.get('prep'):
             e, k = prep_entry(res_repo, cfg['prep'], tok); f.append(e); info['prep'] = f"{cfg['prep']} ({k} shards)"
         if have_w: f.append(dict(dir='namma-weights', files=[[os.path.basename(WP), hf_links(res_repo, [WP], tok)[0]]]))
+        if cfg.get('video_too'):                                      # the videos as well as a prep (run.py RESOLVE_HOW=dpvo tracks the dense video)
+            vtok = os.environ.get(str(cfg.get('video_token') or '')) or tok; repo_, path_ = str(cfg['video_too'])[3:].split(':', 1)
+            e, vi = video_entry(repo_, path_, vtok, probe=False); f.append(e); info['videos'] = vi
+        if cfg.get('prior'):                                          # rough camera positions for the solve's loop pairs (final/vggt_prior.py; run.py RESOLVE)
+            f.append(dict(dir='namma-prior', files=[['prior.npz', hf_links(res_repo, [f"priors/{cfg['prior']}/prior.npz"], tok)[0]]])); info['prior'] = cfg['prior']
+        if cfg.get('placed'): f.append(dict(dir='namma-join', files=[['a_prior.npz', hf_links(res_repo, [str(cfg['placed'])], tok)[0]]]))   # placed poses (sfm_chunks.py) for final/dense_frames.py
+        if cfg.get('pick_from'): f.append(dict(dir='namma-pick', files=[['pick.npz', hf_links(res_repo, [f"priors/{cfg['pick_from']}/pick.npz"], tok)[0]]]))   # the first run's candidate list (final/dense_frames.py)
+        if cfg.get('join'):                                           # two videos' own camera solves, to be laid onto each other (final/sfm_join.py; run.py RESOLVE_HOW=join).
+            f.append(dict(dir='namma-join', files=[[f'{t_}_{b_}', hf_links(res_repo, [f'priors/{nm_}/sparse/{b_}'], tok)[0]]   # The models are put there by the prep-model workflow
+                                                   for t_, nm_ in zip('ab'[:len(cfg['join'])], cfg['join']) for b_ in ('cameras.bin', 'images.bin', 'points3D.bin')])); info['join'] = cfg['join']
+        if cfg.get('join_loc'): f.append(dict(dir='namma-join', files=[['join_loc.npz', hf_links(res_repo, [str(cfg['join_loc'])], tok)[0]]]))   # the located frames of an earlier join run
         return f, info
     seen_once = False; fetch, info = links(); seen_once = True; say('inputs the machine fetches itself:', info); assert fetch, 'nothing to fetch: name a video (source hf:...) or a prep run'
 
@@ -294,6 +305,7 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
     elif MAN or (PROV == 'aic' and R.get('adopt')):
         open(key, 'wb').write(open(manual_key(hf, res_repo), 'rb').read()); os.chmod(key, 0o600)
         if MAN: say('MACHINE STARTED BY HAND: this job cannot stop it. Destroy it at the provider when the job has finished.')
+    elif PROV == 'gridshare' and R.get('adopt_label'): open(key, 'wb').write(open(manual_key(hf, res_repo), 'rb').read()); os.chmod(key, 0o600)
     else:
         subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', label, '-f', key], check=True); pub = open(key + '.pub').read().strip()
     SSH = lambda port, alias: ['ssh', '-i', key, '-p', str(port), '-o', f'HostKeyAlias={alias}', '-o', 'CheckHostIP=no', '-o', 'StrictHostKeyChecking=accept-new',
@@ -329,6 +341,12 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
                 time.sleep(15)
             if not (m and m.get('status') == 'running' and m.get('ssh_host')): LAST['retry'] = 'no machine launched yet'; raise AssertionError(f'no running machine named "{nm}" at AIC Cloud yet')
             AD = m['id']; rate = (m.get('hourly_price_paise') or 0) / 100; say('machine found:', aic_brief(m))
+            if float(R.get('need_inr') or 0) > 0:                                            # 16 Dec: hours are prepaid; a machine whose wallet runs dry is stopped and then destroyed with
+                d_ = aic('GET', '/api/v1/cloud-gpu')[1]; bal_ = (d_.get('wallet_balance_paise') or 0) / 100 if isinstance(d_, dict) and d_.get('wallet_balance_paise') is not None else None   # everything on it
+                say(f'wallet Rs {bal_}; this step needs about Rs {R["need_inr"]} to finish')
+                if bal_ is not None and bal_ < float(R['need_inr']):
+                    say('NOT STARTED: the wallet cannot pay for this step to its end. The machine is destroyed so that nothing more is billed; the same step runs free on Kaggle instead')
+                    aic_destroy(AD, say); AD = None; raise AssertionError(f'wallet Rs {bal_:.0f} is below the Rs {R["need_inr"]} this step needs: not started, machine destroyed')
             for v_ in (m.get('ssh_host'), m.get('ssh_port'), m.get('public_ipaddr')):         # 16 Dec: an ssh error line carried the address into a public job log
                 if v_ and os.environ.get('GITHUB_ACTIONS'): print(f'::add-mask::{v_}', flush=True)
             if m.get('ssh_private_key'):                    # the provider made its own login key for this machine (the dashboard offers it as a download):
@@ -374,8 +392,22 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
                 if subprocess.run(ssh + ['nvidia-smi -L'], capture_output=True, text=True).returncode == 0: break
                 time.sleep(15)
             else: raise AssertionError('the machine runs but does not accept our login')
+        elif PROV == 'gridshare' and R.get('adopt_label'):                                         # 17 Dec: a GridShare machine the owner launched on the website (our public key pasted into its Terminal);
+            for k in range(int(R.get('adopt_wait_min', 30)) * 2):                                     # found by its label through the API, so this job can also watch its cost and stop it at the end
+                m = next((x for x in machines() if x.get('label') == R['adopt_label'] and x.get('status') == 'running' and float(x.get('rate_per_hr_inr') or 999) <= R['max_rate']), None)
+                if m:
+                    m = api('GET', f"/v1/instances/{m['id']}")[1]; ssh = SSH(m['ssh']['port'], m['ssh']['host_key_alias'])
+                    if subprocess.run(ssh + ['nvidia-smi -L'], capture_output=True, text=True).returncode == 0: break
+                if k % 10 == 0: say('waiting for the machine launched by hand:', 'running, but it does not take our key yet' if m else 'none running')
+                time.sleep(30)
+            else: raise AssertionError('no machine launched by hand could be used')
+            iid = m['id']; rate = float(m.get('rate_per_hr_inr') or 0); sshs = ' '.join(ssh); t_run = time.time(); say('machine launched by hand taken over:', brief(m))
         else:
             st, k = api('POST', '/buyers/ssh-keys/', dict(label=label, public_key=pub)); kid = k.get('id') if isinstance(k, dict) else None; say('ssh key added:', st)
+            if R.get('swap_id'):                                                                      # 17 Dec: the owner launched this card on the website (no key of ours in it) and said to use it through the API:
+                for x in machines():                                                                  # that empty machine is stopped and the same card is asked for at once, with our key
+                    if str(x.get('id', '')).startswith(str(R['swap_id'])) and len(str(R['swap_id'])) >= 8 and x.get('status') == 'running' and not str(x.get('label', '')).startswith('namma-'):
+                        say('the empty machine launched by hand is stopped to take its card:', api('DELETE', f"/v1/instances/{x['id']}")[0]); time.sleep(3)
             need = float(R.get('need_min') or 60)                                                     # minutes of machine this job needs at the very least
             for k in range(max(1, int(R.get('wait_min', 30)))):                                       # 15 Dec: "no NVIDIA GPU available right now, try again shortly"
                 if runner_left() < need + 25: st, m = 0, f'no machine in time: {runner_left():.0f} min of this GitHub job are left, the run needs at least {need:.0f}'; LAST['retry'] = 'no GPU free'; break
@@ -403,7 +435,25 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
                                        capture_output=True, text=True).stdout.strip().replace('\n', ' | '))
             fetch, _ = links()                                                                     # fresh links: they last about an hour
             open(f'{Wd}/code/run.py', 'w').write(prelude(open(f'{V}/run.py').read(), env, fetch))
-            t = time.time(); r = subprocess.run(f'tar cf - -C {Wd} . | {sshs} "rm -rf /root/w /kaggle/working /kaggle/temp/v3 /kaggle/temp/input /kaggle/temp/run.py; mkdir -p /root/w && tar xf - -C /root/w"', shell=True)   # (a machine used before: nothing of the earlier job may remain)
+            t = time.time(); _clean = 'rm -rf /root/w /kaggle/working /kaggle/temp/v3 /kaggle/temp/input /kaggle/temp/run.py'   # (a machine used before: nothing of the earlier job may remain)
+            try: r = subprocess.run(f'tar cf - -C {Wd} . | {sshs} "{_clean}; mkdir -p /root/w && tar xf - -C /root/w"', shell=True, timeout=100)
+            except subprocess.TimeoutExpired: r = subprocess.CompletedProcess([], 1)
+            if r.returncode != 0:                                                                  # 16 Dec 21:15: to one host the 1.5 MB stream stalled every time while short commands went through;
+                say('the copy to the machine stalled: the bundle goes to the private results dataset and the machine downloads it (one short command)')   # 22:15: sending the files in short pieces failed there too
+                import tarfile
+                bun = Wd + '.tar'; pth_ = f'handoff/{name}-{int(time.time())}.tar'
+                with tarfile.open(bun, 'w') as tf_: tf_.add(Wd, arcname='.')
+                hf.upload_file(path_or_fileobj=bun, path_in_repo=pth_, repo_id=res_repo, repo_type='dataset', commit_message='job bundle for a rented machine (removed after the copy)')
+                url_ = hf_links(res_repo, [pth_], tok)[0]; ok = False
+                get = f"{_clean}; mkdir -p /root/w && curl -fsSL --retry 5 --retry-delay 5 '{url_}' | tar xf - -C /root/w && test -s /root/w/code/run.py && test -s /root/w/input/namma-code/code.pack && echo COPIED"
+                for _c in range(8):
+                    try: g = subprocess.run(ssh + [get], capture_output=True, text=True, timeout=240); ok = 'COPIED' in g.stdout
+                    except subprocess.TimeoutExpired: ok = False
+                    if ok: break
+                    say(f'the machine did not take the bundle (try {_c + 1} of 8)'); time.sleep(10)
+                try: hf.delete_file(pth_, repo_id=res_repo, repo_type='dataset', commit_message='job bundle removed'); os.remove(bun)
+                except Exception as e: say('bundle not removed from the results dataset:', str(e)[:100])
+                r = subprocess.CompletedProcess([], 0 if ok else 1)
             assert r.returncode == 0, 'copy to the machine failed'; say(f'code and settings copied in {(time.time() - t) / 60:.1f} min; job settings', env)
             os.remove(f'{Wd}/code/run.py')                                                         # it holds the links
             subprocess.run(ssh + ['nohup bash /root/w/code/kagglebox.sh > /dev/null 2>&1 &'], check=True); say('job started on the machine')

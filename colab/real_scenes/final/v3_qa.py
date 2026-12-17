@@ -50,6 +50,15 @@ def main(examples, data, result, out):
         return img[0].clamp(0, 1).cpu().numpy(), alpha[0, ..., 0].cpu().numpy()
 
     C = p.camtoworlds; names = p.image_names; cid = p.camera_ids[0]; K = p.Ks_dict[cid].copy(); W, H = p.imsize_dict[cid]
+    try:                                             # 17 Dec: the model leaves FIRST (as the trainer wrote it). On Kaggle run 49902374166 this script died without a
+        _up = camera_up(C); _fl = float(np.percentile(p.points @ _up, 2))               # word between qa_detail.jpg and qa_sheet.jpg, and a finished training left no model at all
+        json.dump(dict(up=_up.tolist(), floor=_fl, flipped=False), open(f'{out}/nav.json', 'w'))
+        _ply = sorted(glob.glob(f'{result}/ply/point_cloud_*.ply'), key=lambda f: int(f.split('_')[-1][:-4]))
+        if _ply:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import to_splat as _ts, shutil as _sh
+            _ts.convert(_ply[-1], f'{out}/model.splat', f'{out}/nav.json'); _sh.copy(_ply[-1], f'{out}/model.ply')
+            print('model written first, as trained:', os.path.basename(_ply[-1]), '(replaced below by the cleaned one if the checks get through)', flush=True)
+    except Exception as e: print('early model copy failed:', e, flush=True)
     vs = Dataset(p, split='val'); val = list(vs.indices); trn = [i for i in range(len(names)) if i % 8]
     tiles = []
     for k in np.linspace(0, len(val) - 1, min(3, len(val))).astype(int):            # Dataset undistorts like the trainer did

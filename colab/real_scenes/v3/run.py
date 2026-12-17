@@ -76,6 +76,8 @@ if globals().get('NAMMA_FETCH'):
                 assert os.path.getsize(_dst) == (_f.get('size') or os.path.getsize(_dst)), f"{_f['name']}: the pieces do not add up to the video's size"
                 assert not _f.get('sha256') or _h.hexdigest() == _f['sha256'], f"{_f['name']}: the joined video differs from the one uploaded"
                 _n += 1
+        elif 'files' in _x:                      # single files by link: [[name, link], ...] (16 Dec: the rough poses; until now such an entry was skipped)
+            for _nm, _u in _x['files']: _get(_u, f'{_d}/{_nm}'); _n += 1
         elif 'tar' in _x:                        # an earlier prep run's frames + cameras (v3/rent_gpu.py): ONE tar stream in parts, in this order
             os.makedirs(_d, exist_ok=True)
             with ThreadPoolExecutor(8) as _p: list(_p.map(lambda ku: _get(ku[1], f'{_d}.part{ku[0]:04d}'), list(enumerate(_x['tar']))))
@@ -144,7 +146,8 @@ SFM_SETUP = (f'pip -q install uv 2>&1 | tail -1; unset UV_SYSTEM_PYTHON UV_PYTHO
              f'git clone -q --recursive https://github.com/cvg/Hierarchical-Localization {W}/hloc && '
              f'uv pip install -q {P} "numpy<2" -e {W}/hloc "lightglue @ git+https://github.com/cvg/LightGlue" >> {W}/sfm_pip.log 2>&1; tail -3 {W}/sfm_pip.log')
 SFM_ENV = None                                   # FAST: installed while the frames are read (it was ~8 min of waiting before each solve)
-if (FAST or PREP_STOP) and os.environ.get('REUSE') != '1':
+RESOLVE = os.environ.get('RESOLVE') == '1'   # 16 Dec: an earlier run's frames, its cameras solved again without look-alike matching (final/sfm_seq.py)
+if (FAST or PREP_STOP) and (os.environ.get('REUSE') != '1' or RESOLVE):
     SFM_ENV = subprocess.Popen(SFM_SETUP, shell=True, executable='/bin/bash', stdout=open(f'{W}/sfm_env.log', 'w'), stderr=subprocess.STDOUT)
 
 def hf_token():
@@ -234,12 +237,12 @@ if os.environ.get('PATCH') == '1':
 import frames
 REUSE = os.environ.get('REUSE') == '1'      # plan of 31 Oct: an earlier run's frames + camera model (its Kaggle output, attached by
                                             # gh_run as a kernel source): no decode, no camera solve; THIN = keep every k-th frame
-R0 = None
+R0 = None; R0S = None                       # R0S: the camera model take() thins (RESOLVE: the new solve; else the earlier run's own)
 
 def take(k):
     """The reused camera model thinned to every k-th frame (final/thin_model.py, COLMAP's own file format) + those frames."""
     shutil.rmtree(f'{W}/sfm/sfm', ignore_errors=True); shutil.rmtree(f'{D}/images', ignore_errors=True); os.makedirs(f'{W}/sfm', exist_ok=True)
-    r = subprocess.run([sys.executable, f'{F}/thin_model.py', f'{R0}/sparse/0', f'{W}/sfm/sfm', str(k), f'{W}/kept.txt'], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, f'{F}/thin_model.py', R0S or f'{R0}/sparse/0', f'{W}/sfm/sfm', str(k), f'{W}/kept.txt'], capture_output=True, text=True)
     assert r.returncode == 0, 'thin_model failed: ' + (r.stderr or r.stdout)[-800:]
     info = json.loads(r.stdout.strip().splitlines()[-1]); os.makedirs(f'{D}/images', exist_ok=True)
     for nm in open(f'{W}/kept.txt').read().split(): shutil.copy(f'{R0}/images/{nm}', f'{D}/images/{nm}')
@@ -250,7 +253,88 @@ def take(k):
 if REUSE:
     hits = glob.glob(f'{INP}/**/sparse/0/images.bin', recursive=True); assert hits, 'REUSE: no sparse/0/images.bin under /kaggle/input'
     R0 = os.path.dirname(os.path.dirname(os.path.dirname(hits[0]))); assert os.path.isdir(f'{R0}/images'), f'REUSE: no images/ in {R0}'
-    t_fr = t_sfm = time.time(); VTOT = 0; frames_min = sfm_min = 0.0; n = take(int(os.environ.get('THIN', '1')))['frames']
+    t_fr = t_sfm = time.time(); VTOT = 0; frames_min = sfm_min = 0.0
+    if RESOLVE:
+        # 16 Dec, the venue (an auditorium): the earlier solve's look-alike matching put whole stretches of the walk at a look-alike
+        # place (79 jumps between frames 1.4 s apart; the model trained on it: 16 dB). Same frames, cameras again with
+        # final/sfm_seq.py, which closes loops only between frames a walk-order-only solve already puts close together. The walk is
+        # then checked for jumps, and nothing is trained on a solve that still has them.
+        if SFM_ENV is not None: say('camera-solve environment: exit', SFM_ENV.wait()); sh(f'tail -3 {W}/sfm_env.log')
+        else: sh(SFM_SETUP)
+        sh(f'{E} -c "import hloc, lightglue, pycolmap; print(\'hloc ok, pycolmap\', pycolmap.__version__)"', check=True)
+        lim_ = float(os.environ.get('SFM_LIMIT_MIN') or 240)
+        if os.path.exists(f'{INP}/namma-prior/prior.npz'): os.environ['SEQ_PRIOR'] = f'{INP}/namma-prior/prior.npz'; say('rough positions given for the loop pairs (namma-prior)')
+        HOW = os.environ.get('RESOLVE_HOW', 'seq'); _pri = os.environ.get('SEQ_PRIOR')
+        if HOW == 'dpvo':                                    # 16 Dec: the camera path from the DENSE video (final/dpvo_prior.py), then refined (sfm_prior.py)
+            _v = sorted(glob.glob(f'{INP}/namma-in-video/*')); assert _v and os.path.exists(f'{R0}/pick.json'), 'RESOLVE_HOW=dpvo needs the videos ("video_too") and the prep\'s pick.json'
+            _lens = next(iter(__import__('thin_model').read_model(f'{R0}/sparse/0')[0].values()))[3]; _cnt = []; _pp = []
+            for _i, _vid in enumerate(_v):
+                _cnt.append(int(frames.count(_vid)[0])); _o = f'{W}/dpvo_out/v{_i + 1}'; os.makedirs(_o, exist_ok=True); _k = int(os.environ.get('DPVO_EVERY', '6'))
+                _c = dict(video=_vid, clip=None, every=[_k], size=[672, 384], lens=[float(_lens[0]), float(_lens[1]), float(_lens[2])], loop=os.environ.get('DPVO_LOOP') == '1', buffer=int(os.environ.get('DPVO_BUFFER', '16384')), max_frames=int(os.environ.get('DPVO_MAXFRAMES', '0')))
+                say(f'video {_i + 1}: {_cnt[-1]} frames; tracking every {_k}th with DPVO')
+                sh(f"DPVO='{json.dumps(_c)}' DPVO_OUT={_o} DPVO_WORK={W}/dpvo {sys.executable} {F}/dpvo_prior.py 2>&1 | grep --line-buffered -v -E 'it/s|s/it'")
+                assert os.path.exists(f'{_o}/path_k{_k}.npz'), f'DPVO gave no path for video {_i + 1} (see its lines above)'
+                shutil.copy(f'{_o}/dpvo_report.json', f'{O}/dpvo_report_v{_i + 1}.json'); _pp.append(f'{_o}/path_k{_k}.npz')
+            sh(f"{sys.executable} {F}/dpvo_to_prior.py {R0}/pick.json {R0}/images {W}/prior {','.join(str(x) for x in _cnt)} {' '.join(_pp)}", check=True)
+            _pri = f"{W}/prior/prior_v{os.environ.get('DPVO_VIDEO', '1')}.npz"; shutil.copy(f'{W}/prior/prior_split.json', f'{O}/prior_split.json'); HOW = 'prior'
+            os.makedirs(f'{O}/dpvo', exist_ok=True)                 # the paths and every video's rough poses come back with the results (small): the other video is solved from them later
+            for _f in glob.glob(f'{W}/prior/prior_v*.npz') + _pp: shutil.copy(_f, f"{O}/dpvo/{os.path.basename(os.path.dirname(_f)) + '_' if _f in _pp else ''}{os.path.basename(_f)}")
+        if HOW == 'denser':                                  # 17 Dec: more frames of the same walk, placed from the DPVO path and the solved frames (final/dense_frames.py), then refined together
+            _j = f'{INP}/namma-join'; _m = f'{R0}/sparse/0'
+            if os.path.exists(f'{_j}/a_images.bin'):
+                _m = f'{W}/join_in/a'; os.makedirs(_m, exist_ok=True)
+                for _b in ('cameras.bin', 'images.bin', 'points3D.bin'): shutil.copy(f'{_j}/a_{_b}', f'{_m}/{_b}')
+            _ms_ = f'{_j}/a_prior.npz' if os.path.exists(f'{_j}/a_prior.npz') else _m      # placed poses of the solved frames, where there is no refined model yet
+            _pk = next(f for f in (f'{INP}/namma-pick/pick.npz', f'{R0}/pick.json') if os.path.exists(f)); _pa = glob.glob(f'{R0}/dpvo/*path*.npz')[0]; _v = sorted(glob.glob(f'{INP}/namma-in-video/*'))[0]
+            sh(f"{sys.executable} {F}/dense_frames.py {_v} {_pk} {_pa} {_ms_} {W}/dense_in {os.environ.get('DENSE_N', '3600')} {os.environ.get('DENSE_LAST', '')}", check=True)
+            shutil.copy(f'{W}/dense_in/dense_frames.json', f'{O}/dense_frames.json'); os.makedirs(f'{W}/dense_in/sparse'); shutil.copytree(_m, f'{W}/dense_in/sparse/0'); open(f'{W}/dense_in/pick.json', 'w').write(json.dumps(__import__('dense_frames').pick_list(_pk)))
+            R0 = f'{W}/dense_in'; _pri = f'{W}/dense_in/prior.npz'; HOW = 'prior'
+        if HOW in ('locate', 'chunks'):                      # 17 Dec: the passes of the walk(s) onto each other, stretch by stretch (final/sfm_chunks.py): locate = matches only
+            _j = f'{INP}/namma-join'; _ms = []
+            for _t in 'ab':
+                if os.path.exists(f'{_j}/{_t}_images.bin'):
+                    os.makedirs(f'{W}/join_in/{_t}', exist_ok=True); _ms.append(f'{W}/join_in/{_t}')
+                    for _b in ('cameras.bin', 'images.bin', 'points3D.bin'): shutil.copy(f'{_j}/{_t}_{_b}', f'{W}/join_in/{_t}/{_b}')
+            os.makedirs(f'{W}/chunks', exist_ok=True); _gv = f'grep --line-buffered -v -E "it/s|s/it"'
+            if os.path.exists(f'{_j}/join_loc.npz'): shutil.copy(f'{_j}/join_loc.npz', f'{W}/chunks/chunk_loc.npz'); say('located frames of an earlier run are used: no matching again')
+            else: sh(f'cd {W} && PYTHONUNBUFFERED=1 NAMMA_INPUT={INP} {E} {F}/sfm_chunks.py locate {R0}/images {W}/chunks {" ".join(_ms)} 2>&1 | {_gv}')
+            assert os.path.exists(f'{W}/chunks/chunk_loc.npz'), 'no located frames (see the lines above)'; shutil.copy(f'{W}/chunks/chunk_loc.npz', f'{O}/chunk_loc.npz')
+            sh(f'cd {W} && PYTHONUNBUFFERED=1 {E} {F}/sfm_chunks.py solve {W}/chunks {" ".join(_ms)} 2>&1')
+            for _f in ('chunk_report.json', 'prior_chunks.npz'):
+                if os.path.exists(f'{W}/chunks/{_f}'): shutil.copy(f'{W}/chunks/{_f}', f'{O}/{_f}')
+            if HOW == 'locate': CLK.note(done=True, minutes=round((time.time() - T0) / 60)); say('LOCATE DONE'); raise SystemExit(0)
+            assert os.path.exists(f'{W}/chunks/prior_chunks.npz'), 'the stretches could not be placed'; _pri = f'{W}/chunks/prior_chunks.npz'; HOW = 'prior'
+        if HOW == 'join':                                    # 16 Dec: two videos, each solved on its own: the second is laid onto the first (final/sfm_join.py),
+            _j = f'{INP}/namma-join'                         # then all frames are refined together, tied to each other wherever the videos overlap
+            assert os.path.exists(f'{_j}/a_images.bin') and os.path.exists(f'{_j}/b_images.bin'), 'RESOLVE_HOW=join needs both solves (settings: "join": ["<prep of video 1>", "<prep of video 2>"])'
+            for _t in 'ab':
+                os.makedirs(f'{W}/join_in/{_t}', exist_ok=True)
+                for _b in ('cameras.bin', 'images.bin', 'points3D.bin'): shutil.copy(f'{_j}/{_t}_{_b}', f'{W}/join_in/{_t}/{_b}')
+            if os.path.exists(f'{_j}/join_loc.npz'): os.environ['JOIN_LOC'] = f'{_j}/join_loc.npz'; say('located frames of an earlier join run are used: no matching again')
+            sh(f'cd {W} && PYTHONUNBUFFERED=1 {E} {F}/sfm_join.py {R0}/images {W}/join {W}/join_in/a {W}/join_in/b 2>&1 | grep --line-buffered -v -E "it/s|s/it"')
+            for _f in ('join_report.json', 'join_loc.npz'):
+                if os.path.exists(f'{W}/join/{_f}'): shutil.copy(f'{W}/join/{_f}', f'{O}/{_f}')
+            assert os.path.exists(f'{W}/join/prior_join.npz'), 'the second video could not be laid onto the first with confidence (see the JOIN line above): nothing is solved or trained from it'
+            shutil.copy(f'{W}/join/prior_join.npz', f'{O}/prior_join.npz'); _pri = f'{W}/join/prior_join.npz'; HOW = 'prior'
+        if HOW == 'prior':                                   # poses given (final/vggt_prior.py or an odometry run): refined, not solved from the matches
+            assert _pri, 'RESOLVE_HOW=prior needs the rough poses (settings: "prior": "<name>")'
+            _cmd = f'{F}/sfm_prior.py {R0}/images {W}/reso {_pri} {R0}/sparse/0 {os.environ.get("SEQ_N", "25")} {os.environ.get("SEQ_NEAR", "12")}'
+        else: _cmd = f'{F}/sfm_seq.py {R0}/images {W}/reso {os.environ.get("SEQ_N", "12")} {os.environ.get("SEQ_NEAR", "12")} SIMPLE_RADIAL'
+        sh(f'cd {W} && PYTHONUNBUFFERED=1 timeout -k 30 {int(lim_ * 60)} {E} {_cmd} 2>&1 '
+           f'| tee -a {W}/sfm.log | grep --line-buffered -v -E "it/s|s/it" | while IFS= read -r l; do echo "[$(date -u +%H:%M:%S)] $l"; done')
+        assert os.path.exists(f'{W}/reso/sfm/images.bin') and os.path.exists(f'{W}/reso/sfm_report.json'), 'the new camera solve gave no model (see its log above)'
+        RS = json.load(open(f'{W}/reso/sfm_report.json')); R0S = f'{W}/reso/sfm'; shutil.copy(f'{W}/reso/sfm_report.json', f'{O}/resolve_report.json')
+        sfm_min = round((time.time() - t_sfm) / 60, 1); say(f'cameras solved again in {sfm_min} min:', json.dumps({k: v for k, v in RS.items() if k != 'camera_params'}))
+        mj = int(os.environ.get('RESOLVE_MAX_JUMPS', '6'))
+        _still = (RS.get('still') or 0) / max(RS['frames'], 1); assert _still <= float(os.environ.get('RESOLVE_MAX_STILL', '0.25')), f"the new camera solve has {RS.get('still')} of {RS['frames']} steps with no movement at all: seats matched to their neighbours; not training on it"
+        _ps = RS.get('passes') or {}; _need = float(os.environ.get('RESOLVE_MIN_PASS', '0.5'))      # 17 Dec: passes over the same spot must share their points
+        assert not _ps.get('pairs') or _ps['pairs'] < 30 or (_ps.get('share_20_points') or 0) >= _need, f"separate passes do not lie on each other: only {_ps.get('share_20_points')} of {_ps['pairs']} close pairs share 20 points (needed {_need}); not training on it"
+        for _f in ('sfm.npz', 'sfm_report.json'):                 # kept whatever the checks below say (17 Dec: a good solve of 3,600 frames was lost with its machine)
+            if os.path.exists(f'{W}/reso/{_f}'): os.makedirs(f'{O}/solve', exist_ok=True); shutil.copy(f'{W}/reso/{_f}', f'{O}/solve/{_f}')
+        sh(f'cd {W}/reso && tar cf {O}/solve/sfm.tar sfm'); _j = RS.get('jumps_against_path', RS.get('jumps'))
+        assert _j is not None and _j <= mj and RS['registered'] >= 0.8 * RS['frames'], \
+            f"the new camera solve is not sound ({_j} jumps in the walk, {RS['registered']} of {RS['frames']} frames placed): not training on it"
+    n = take(int(os.environ.get('THIN', '1')))['frames']
     if os.path.isdir(f'{R0}/images_full'):                                                  # 15 Dec: the same frames at the video's own size
         os.makedirs(f'{DFULL}/images', exist_ok=True); k_ = 0
         for nm in os.listdir(f'{D}/images'):
@@ -588,8 +672,9 @@ def start(name, steps, cap, gpu, kind='gs'):
                f'--disable-viewer --use-bilateral-grid {DEPTH} --strategy.cap-max {cap}{po}{rs}')
         if fr:                                 # fast recipe: gsplat's 30k-step schedules (colour detail, splat refresh, eval, save)
             N = fast_patch.NOMINAL             # shrunk together to `steps` by --steps-scaler; one save at the end (short runs)
-            cmd = (f'cd {EX} && NM_DEADLINE={TRAIN_END:.0f} {fr["env"]} CUDA_VISIBLE_DEVICES={gpu} {pr}{PP}:$PYTHONPATH python simple_trainer.py mcmc --data-dir {fr.get("data") or D} '
-                   f'--data-factor 1 --result-dir {res} --max-steps {N} --eval-steps {N} --save-steps {N} --ply-steps {N} --save-ply '
+            _ply = next((x.split('=', 1)[1].replace(',', ' ') for x in fr['env'].split(' ') if x.startswith('NM_PLY_STEPS=')), N)
+            cmd = (f'cd {EX} && PYTHONUNBUFFERED=1 NM_DEADLINE={TRAIN_END:.0f} {fr["env"]} CUDA_VISIBLE_DEVICES={gpu} {pr}{PP}:$PYTHONPATH python simple_trainer.py mcmc --data-dir {fr.get("data") or D} '   # (unbuffered: the splat counts reach the log as they happen)
+                   f'--data-factor 1 --result-dir {res} --max-steps {N} --eval-steps {N} --save-steps {N} --ply-steps {_ply} --save-ply '
                    f'--steps-scaler {fr["scaler"]:.8f} --disable-viewer {fr["grid"]} {DEPTH} --strategy.cap-max {cap}{po} {fr["flags"]}' + (' --disable-video' if SPEED or FAST else ''))   # no fly-through video
             if fr['notes']: say(name, 'recipe notes:', fr['notes'])
     say(cmd); return dict(name=name, gpu=gpu, res=res, kind=kind, t=time.time(), steps=steps, snap=-1,

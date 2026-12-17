@@ -1,0 +1,25 @@
+# Read-only look inside our GridShare machine (by label), with the by-hand key: the fixed commands of v3/aic_debug.sh.
+name: gs-look
+on:
+  workflow_dispatch:
+    inputs: { label: { description: "label", default: "venue5090" } }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: colab/real_scenes/v3 }
+      - env: { GPU_API: "${{ secrets.GPU_API }}", HF_TOKEN: "${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}", LB: "${{ inputs.label }}" }
+        run: |
+          pip -q install huggingface_hub; python3 - <<'PY' 2>/dev/null
+          import os, re, subprocess, sys
+          sys.path.insert(0, 'colab/real_scenes/v3'); import rent_gpu as g
+          from huggingface_hub import HfApi
+          h = HfApi(token=os.environ['HF_TOKEN']); k = g.manual_key(h, h.whoami()['name'] + '/namma-v3-out'); os.chmod(k, 0o600)
+          m = next((x for x in g.machines() if x.get('label') == os.environ['LB'] and x.get('status') == 'running'), None); print('running:', bool(m), 'cost Rs', m and m.get('total_cost_inr')); assert m
+          m = g.api('GET', f"/v1/instances/{m['id']}")[1]
+          s = ['ssh', '-i', k, '-p', str(m['ssh']['port']), '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', f"HostKeyAlias={m['ssh']['host_key_alias']}", '-o', 'CheckHostIP=no', 'root@relay.gridshare.in', 'bash -s']
+          o = subprocess.run(s, input=open('colab/real_scenes/v3/aic_debug.sh').read(), capture_output=True, text=True, timeout=240)
+          print(re.sub(r'https?://\S*(X-Amz|token|sig)\S*', '<link hidden>', o.stdout + o.stderr)[-9000:])
+          PY

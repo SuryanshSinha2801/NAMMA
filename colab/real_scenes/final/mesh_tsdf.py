@@ -46,8 +46,12 @@ def extract(tsdf, wt, col, lo, R, vox, cams_world, min_faces=500):
     ijk = np.clip(np.round(v / vox - 0.5).astype(int), 0, np.array(tsdf.shape) - 1)
     c = col[ijk[:, 0], ijk[:, 1], ijk[:, 2]]
     m = trimesh.Trimesh((lo + v + 0.5 * vox) @ R, f, vertex_colors=np.clip(c, 0, 255).astype(np.uint8), process=False)
-    parts = m.split(only_watertight=False)
-    m = trimesh.util.concatenate([p for p in parts if len(p.faces) >= min_faces]) if len(parts) > 1 else m
+    # loose bits: one connected-components call instead of trimesh's split, which builds every piece as its own mesh (17 Dec: a noisy
+    # venue model hung here for the full 30-minute limit on a paid machine and left no mesh)
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    nv = len(m.vertices); ft = np.asarray(m.faces); e = np.concatenate([ft[:, :2], ft[:, 1:]]); _, lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(nv, nv)), directed=False)
+    big = np.bincount(lab[ft[:, 0]], minlength=lab.max() + 1) >= min_faces; keep = big[lab[ft[:, 0]]]
+    if keep.any() and not keep.all(): m.update_faces(keep); m.remove_unreferenced_vertices()
     fc = m.triangles_center; s = np.random.default_rng(0).choice(len(fc), min(20000, len(fc)), replace=False)
     near = cams_world[np.argmin(((fc[s, None] - cams_world[None]) ** 2).sum(-1), 1)]
     if (np.einsum('ij,ij->i', m.face_normals[s], near - fc[s]) > 0).mean() < 0.5: m.invert()   # normals face the free space

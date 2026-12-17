@@ -47,18 +47,31 @@ const rayAt = (sx, sy) => { const c = camC(); if (!c) return null; const a = c.e
   const d = [p.x - a.x, p.y - a.y, p.z - a.z], L = Math.hypot(d[0], d[1], d[2]) || 1; return { o: [a.x, a.y, a.z], d: [d[0] / L, d[1] / L, d[2] / L] }; };
 
 // ---- pins ----
-const pinsEl = $('nm-pins'), pinEl = new Map(); let goal = null, sel = null;
+const pinsEl = $('nm-pins'), pinEl = new Map(); let goal = null, sel = null; let pinSig = '', pinVer = 0;
 function drawPins() { const seen = new Set();
   pois.forEach((p) => { seen.add(p.id); let b = pinEl.get(p.id);
     if (!b) { b = document.createElement('button'); b.className = 'nm-pin'; b.innerHTML = '<span></span><i></i>'; pinsEl.appendChild(b); pinEl.set(p.id, b);
       b.onclick = (e) => { e.stopPropagation(); if (admin && panel) panel.edit(p.id); else if (p.category === 'help') openCard(p); else routeTo(p.id); }; }
-    b.firstChild.textContent = p.name; b.title = p.category === 'help' ? (p.name + ' — tap for help') : (p.note || p.name); b.classList.toggle('ai', p.source === 'ai'); b.classList.toggle('help', p.category === 'help'); });
-  pinEl.forEach((b, id) => { if (!seen.has(id)) { b.remove(); pinEl.delete(id); } }); }
-function placePins() { pinEl.forEach((b, id) => { const p = byId(id); const s = p && project(p.pos[0], p.pos[1], p.pos[2]);
-    const isGoal = !!(goal && goal.id === id); b.classList.toggle('goal', isGoal || (arrived && arrived.id === id)); b.classList.toggle('sel', sel === id);
-    if (!s || (s[2] > 30 && !isGoal)) { b.style.transform = 'translate(-9999px,0)'; return; }
-    b.classList.toggle('far', s[2] > 9 && !isGoal && sel !== id); b.style.opacity = isGoal ? 1 : Math.max(0.45, Math.min(1, 1.25 - s[2] / 20));
-    b.style.transform = `translate(${Math.round(s[0] - b.offsetWidth / 2)}px,${Math.round(s[1] - b.offsetHeight)}px)`; }); }
+    b.firstChild.textContent = p.name; b.title = p.category === 'help' ? (p.name + ' — tap for help') : (plainNote(p) || p.name); b.classList.toggle('ai', p.source === 'ai'); b.classList.toggle('help', p.category === 'help'); });
+  pinEl.forEach((b, id) => { if (!seen.has(id)) { b.remove(); pinEl.delete(id); } }); pinFresh(); }
+// 16 Dec (owner: "its lagging on phone even in fast"): measured on the hall tour at phone size, this function took 3.0-3.6 ms of
+// every frame on a laptop, four times the 3D engine's own 0.7 ms: each pin's size was read (offsetWidth) right after the pin
+// before it had been moved, so the browser laid the page out again for every pin, every frame, also while nothing moved.
+// Now a pin's size is measured once per look (label shown / hidden) and kept for 2 s; nothing is done while the camera, the
+// screen and the choice are as they were (never skipped in admin, where a pin is dragged); a pin is only written when it changed.
+const pinBox = (b, far) => { const k = far ? '_f' : '_n'; if (!b[k]) b[k] = [b.offsetWidth, b.offsetHeight]; return b[k]; };
+const pinPut = (b, t, o) => { if (b._t !== t) { b._t = t; b.style.transform = t; } if (o !== undefined && b._o !== o) { b._o = o; b.style.opacity = o; } };
+function pinFresh() { pinEl.forEach((b) => { b._n = b._f = null; }); pinVer++; }
+addEventListener('resize', pinFresh); setInterval(pinFresh, 2000);          // a restyle (the interface skin, a font) is picked up within 2 s
+function placePins() { const c = camC(); if (!c) return; const e = c.entity, q = e.getPosition(), f = e.forward;
+  const sig = [q.x, q.y, q.z, f.x, f.y, f.z, c.fov, innerWidth, innerHeight, goal && goal.id, arrived && arrived.id, sel, pinEl.size, pinVer].join();
+  if (sig === pinSig && !admin) return; pinSig = sig; const todo = [];
+  pinEl.forEach((b, id) => { const p = byId(id); const s = p && project(p.pos[0], p.pos[1], p.pos[2]);
+    const isGoal = !!(goal && goal.id === id); b.classList.toggle('goal', isGoal || !!(arrived && arrived.id === id)); b.classList.toggle('sel', sel === id);
+    if (!s || (s[2] > 30 && !isGoal)) { pinPut(b, 'translate(-9999px,0)'); return; }
+    const far = s[2] > 9 && !isGoal && sel !== id; b.classList.toggle('far', far); todo.push([b, s, far, isGoal]); });
+  todo.forEach((t) => { t[4] = pinBox(t[0], t[2]); });                     // every size first (a layout only for a pin not measured yet), then every move
+  todo.forEach(([b, s, far, isGoal, box]) => pinPut(b, `translate(${Math.round(s[0] - box[0] / 2)}px,${Math.round(s[1] - box[1])}px)`, isGoal ? 1 : +Math.max(0.45, Math.min(1, 1.25 - s[2] / 20)).toFixed(2))); }
 
 // ---- what can be done at a place, or where it leads (poi.link, core.safeLink; 10 Dec) ----
 // One bar with one button, shown on arrival; the same button sits in the route bar, so nobody has to walk first. A link to
@@ -145,8 +158,11 @@ const bar = $('nm-route'), rname = $('nm-rname'), rdist = $('nm-rdist'), rarr = 
 let R = null, arrived = null, lastPlan = 0, lastAt = null;
 // spoken turns (12 Dec): off until the visitor presses Voice; each instruction once, at most one every 2.5 s, the browser's own voice
 const rnext = $('nm-rnext'), rsay = $('nm-rsay'); let sayOn = store.get('nammaTurnVoice') === '1', sayKey = null, sayT = 0;
+// the device's own speech, with its best voice, in sentence-sized pieces; `done` once after the last piece
+function deviceSay(text, tag, rate = 1, done = null) { const sy = window.speechSynthesis; if (!sy) return false; const v = bestVoice(sy.getVoices(), tag), parts = sayParts(text);
+  try { sy.cancel(); parts.forEach((t, k) => { const u = new SpeechSynthesisUtterance(t); u.lang = v ? v.lang.replace('_', '-') : tag; if (v) u.voice = v; u.rate = rate; if (done && k === parts.length - 1) u.onend = done; sy.speak(u); }); } catch (e) {} return true; }
 function speakTurn(text) { const sy = window.speechSynthesis; if (!sayOn || !sy || !text) return true; if (Date.now() - sayT < 2500) return false; sayT = Date.now();   // false: too soon, try again
-  try { sy.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-IN'; u.rate = 1.05; sy.speak(u); } catch (e) {} return true; }
+  deviceSay(text, 'en-IN', 1.05); return true; }
 const sayUi = () => { rsay.classList.toggle('on', sayOn); rsay.setAttribute('aria-pressed', String(sayOn)); }; sayUi();
 rsay.onclick = (e) => { e.stopPropagation(); sayOn = !sayOn; store.set('nammaTurnVoice', sayOn ? '1' : '0'); sayUi(); sayT = 0; if (sayOn) speakTurn(rnext.textContent || 'Voice on'); else try { window.speechSynthesis.cancel(); } catch (x) {} };
 const ARRIVE = 1.0, BAND = 0.55;                                                           // metres: arrival distance, the band's width
@@ -159,8 +175,10 @@ function startRoute(t) { arrived = null; goal = t; R = null; lastPlan = 0; lastA
   if (st && st.cameraMode === 'anim' && !obstacles.length) { try { ownWalk = Date.now(); st.cameraMode = 'walk'; } catch (e) {} }
   if (R && R.pts && st && st.cameraMode !== 'walk') toast('Follow the line. Walk mode: the person button.', false, 3500);
   return true; }
+// the floor's height at a point of the walkable grid, or null
+const floorY = (x, z) => { if (!nav || !nav.floor) return null; const [ix, iz] = cellOf(nav, x, z); return walkable(nav, ix, iz) ? floorAt(nav, ix, iz) : null; };
 function fineOf(pts) { const out = []; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.25));
-    for (let k = i === 1 ? 0 : 1; k <= n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n + 0.04, a[2] + (b[2] - a[2]) * k / n]); } return out; }
+    for (let k = i === 1 ? 0 : 1; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[2] + (b[2] - a[2]) * k / n, y = floorY(x, z); out.push([x, (y == null ? a[1] + (b[1] - a[1]) * k / n : y) + 0.04, z]); } } return out; }   // on the floor under it: a straight line up a staircase follows the steps
 // one step of the route loop; false when the route had to be given up
 function tick(force) { if (!goal) return false; const c = camState(); if (!c) return true; const e = ends(goal), now = Date.now();
   const moved = !lastAt || Math.hypot(c.x - lastAt[0], c.z - lastAt[1]) > 0.25;
@@ -272,7 +290,7 @@ async function aiFind(text) { text = String(text || '').trim(); if (!text || !ai
 if (aiMeta && aiMeta.count) more = (s) => (s.length >= 3 && !parseSpatial(s) ? [{ ai: s, label: 'Find “' + esc(s) + '” with AI', size: aiEmbed ? 'looks through the filmed frames' : 'first use downloads a 65 MB model, then looks through the filmed frames', words: '' }] : []);
 // places the find agent marked on Kaggle (pois_ai.json): part of the tour unless the admin removed or re-placed them
 { const a = await getJson('./pois_ai.json'); ((a && a.pois) || []).forEach((p) => { if (p && p.id && Array.isArray(p.pos) && !byIdEarly(p.id) && !removed.includes(p.id))
-    { const poi = makePoi({ id: p.id, name: p.name, pos: p.pos, source: 'ai', category: 'other', thumb: p.thumb, confidence: p.confidence === 'high' ? 0.9 : p.confidence === 'medium' ? 0.7 : 0.4,
+    { const poi = makePoi({ id: p.id, name: p.name, pos: p.pos, source: 'ai', category: 'other', thumb: p.thumb, stand: p.stand, confidence: p.confidence === 'high' ? 0.9 : p.confidence === 'medium' ? 0.7 : 0.4,
         note: p.review ? 'found by AI in one view: check it' : 'found by AI' }, nav); pois.push(poi); index.insert({ id: poi.id, pos: poi.pos, poi }); } }); }
 function byIdEarly(id) { return pois.find((p) => p.id === id); }
 
@@ -316,8 +334,10 @@ q.addEventListener('input', () => { if (!q.value.trim() && ring) setRing(null); 
 function discPath(x, z, r, n) { const y = (navJ && navJ.floor_base || 0) + 0.02; let d = '', pen = false;
   for (let k = 0; k <= n; k++) { const a = k / n * Math.PI * 2, t = project(x + r * Math.cos(a), y, z + r * Math.sin(a)); if (!t || t[2] > 40) { pen = false; continue; }
     d += (pen ? 'L' : 'M') + t[0].toFixed(1) + ' ' + t[1].toFixed(1); pen = true; } return d; }
-function drawFloorMarks() { const qr = pathEl.querySelector('.qr'), ob = pathEl.querySelector('.ob');
-  if (qr) qr.setAttribute('d', ring ? discPath(ring.x, ring.z, ring.r, 72) : ''); if (ob) ob.setAttribute('d', obstacles.map((b) => discPath(b.x, b.z, b.r, 32)).join('')); }
+function drawFloorMarks() { if (!ring && !obstacles.length && drawFloorMarks.clear) return;                    // nothing marked: nothing to do (was two lookups and two writes every frame)
+  const qr = pathEl.querySelector('.qr'), ob = pathEl.querySelector('.ob');
+  if (qr) qr.setAttribute('d', ring ? discPath(ring.x, ring.z, ring.r, 72) : ''); if (ob) ob.setAttribute('d', obstacles.map((b) => discPath(b.x, b.z, b.r, 32)).join(''));
+  drawFloorMarks.clear = !ring && !obstacles.length; }
 
 // ---- choosing a place: the route, then the camera turns to it (walk mode) and the distance is said ----
 function faceTo(pos) { const v = window.viewer, m = v && v.state.cameraMode, w = m === 'fly' ? droneCtl() : window.nammaWalk, c = camState(); if (!v || !w || !w._targetAngles || !c || (m !== 'walk' && m !== 'fly')) return;
@@ -339,7 +359,9 @@ function startGlide() { const v = window.viewer, c = camState(); if (!goal || !R
   const drone = !!droneCtl() && (obstacles.length > 0 || v.state.cameraMode === 'fly'), w = window.nammaWalk;
   if (!drone && !(w && w._position && w._targetAngles)) return false;
   try { if (drone) { if (v.state.cameraMode !== 'fly') v.state.cameraMode = 'fly'; } else if (v.state.cameraMode !== 'walk') { ownWalk = Date.now(); v.state.cameraMode = 'walk'; } } catch (e) {}
-  const pts = [[c.x, 0, c.z]].concat(R.fine), s2 = [0]; for (let i = 1; i < pts.length; i++) s2.push(s2[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]));
+  // from where the visitor stands; from beyond the walkable floor (drone, overview, an old position outside) the walk begins at the
+  // route's first point, never in a straight line through a wall to it
+  const off = Math.hypot(R.fine[0][0] - c.x, R.fine[0][2] - c.z) > 0.6, pts = (off && !drone ? [] : [[c.x, 0, c.z]]).concat(R.fine), s2 = [0]; for (let i = 1; i < pts.length; i++) s2.push(s2[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]));
   const to = (goal.pos || [ends(goal)[0], 1, ends(goal)[1]]).slice(), e0 = ends(goal); let len = s2[s2.length - 1];
   // stop where a person stands to look at it: back along the route until 1.2 m from the thing, staying within the arrival distance
   for (let k = pts.length - 1; k > 0; k--) { const p = pts[k]; if (Math.hypot(p[0] - to[0], p[2] - to[2]) >= 1.2 || Math.hypot(p[0] - e0[0], p[2] - e0[1]) >= ARRIVE - 0.15) { len = s2[k]; break; } }
@@ -354,7 +376,10 @@ function glideStep() { const v = window.viewer, w = gl.drone ? droneCtl() : wind
   if (gl.drone) {                                                                           // the drone: eases to eye height, and its collision
     const y = gl.y0 + (gl.eyeY - gl.y0) * Math.min(1, e * 3);                               // mover is told where it is (else it pulls it back)
     w._position.set(q1.p[0], y, q1.p[2]); if (w._mover && typeof w._mover.reset === 'function') w._mover.reset(w._position); }
-  else { w._position.x = q1.p[0]; w._position.z = q1.p[2]; if (w._velocity) { w._velocity.x = 0; w._velocity.z = 0; } }
+  else { w._position.x = q1.p[0]; w._position.z = q1.p[2]; if (w._velocity) { w._velocity.x = 0; w._velocity.z = 0; }
+    // up a staircase with few pictures a second one move passes several steps, and the body was left inside them: never below the floor here (the
+    // viewer drops its collision while the feet are under a floor, _hold, and takes it back once they are above it)
+    const fy = floorY(q1.p[0], q1.p[2]); const up = fy != null && w.eyeHeight > 0 ? fy + w.eyeHeight + (w.hoverHeight || 0) : null; if (up != null && (w._position.y < up - 0.15 || (w._pendingCollision && Math.abs(w._position.y - up) > 0.15))) { w._position.y = up; if (w._velocity) w._velocity.y = 0; } }
   const ahead = gl.len - d > 1.0 ? along(gl.pts, gl.s, d + 1.0).p : gl.to, yaw = Math.atan2(-(ahead[0] - q1.p[0]), -(ahead[2] - q1.p[2])) * 180 / Math.PI;
   const cur = w._targetAngles.y, dy = ((yaw - cur) % 360 + 540) % 360 - 180; w._targetAngles.y = cur + dy * Math.min(1, dt * 5);
   const cy = camState(), near = gl.len - d < 1.5, pitch = near && cy ? Math.max(-35, Math.min(25, Math.atan2(gl.to[1] - cy.y, Math.hypot(gl.to[0] - q1.p[0], gl.to[2] - q1.p[2])) * 180 / Math.PI)) : -6;

@@ -1,0 +1,58 @@
+{
+ "n": 1,
+ "backend": "rent",
+ "source": "prep",
+ "prep": "venue-dpvo",
+ "kernel": "namma-rent",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "rent": {
+  "provider": "aic",
+  "min_vram_gb": 20,
+  "max_rate": 200,
+  "disk_gb": 150,
+  "carry": true,
+  "hard_min": 900,
+  "stall_min": 30,
+  "streams": 16,
+  "adopt": "namma-long-venue",
+  "adopt_wait_min": 20,
+  "destroy_on_fail": false,
+  "destroy_after": false,
+  "lost_min": 10,
+  "back_skip": [
+   "sfm_work/*",
+   "snapshot/*",
+   "reso/*"
+  ]
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "PREP_STOP": "1",
+  "RESOLVE": "1",
+  "FAST": "1",
+  "LONG": "1440",
+  "SFM_LIMIT_MIN": "240",
+  "DEADLINE_H": "11.0",
+  "SEQ_N": "12",
+  "SEQ_NEAR": "12",
+  "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128",
+  "RESOLVE_HOW": "chunks",
+  "CHUNK": "60",
+  "RESOLVE_MIN_PASS": "0.5"
+ },
+ "scene": "VENUE, VIDEO 1 ONLY (17 Dec 07:15, owner: fix the model of the longest video alone, faster and simpler to get right): its 1,298 frames on the placement of 17 Dec 06:47 (sfm_chunks.py, links of both videos, 85 % agree), refined by sfm_prior.py. Inputs 0.5 GB instead of 8 GB. Prep 'venue-v1-placed'.",
+ "how": "Sound only if the PASSES line says most close pairs of different passes share their points.",
+ "prep_name": "venue-v1-placed",
+ "places": "off",
+ "then": [
+  "RENT_VENUE_V1_TRAIN.json"
+ ],
+ "join": [
+  "venue-dpvo",
+  "venue-dpvo-v2"
+ ],
+ "join_loc": "20261217-0050/chunk_loc.npz",
+ "only_if_idle": false
+}

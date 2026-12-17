@@ -1,0 +1,30 @@
+{
+ "n": 1,
+ "backend": "kaggle",
+ "source": "prep",
+ "prep": "venue-full",
+ "video_too": "hf:clasher777/Raj:IMG_5306.MOV",
+ "video_token": "HF_VENUE_DATA",
+ "kernel": "namma-venue-v2",
+ "only_if_idle": true,
+ "places": "off",
+ "prep_name": "venue-dpvo-v2b",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "PREP_STOP": "1",
+  "LONG": "1440",
+  "RESOLVE": "1",
+  "RESOLVE_HOW": "dpvo",
+  "DPVO_EVERY": "6",
+  "DPVO_OFFSET": "90924",
+  "SEQ_N": "25",
+  "SEQ_NEAR": "12",
+  "SFM_LIMIT_MIN": "300"
+ },
+ "scene": "VENUE, video 2's cameras, on another Kaggle account (16 Dec 21:45: the owner reports the first account's GPU hours are over; the same job is still running there as namma-venue-look). Same settings; stored as prep 'venue-dpvo-v2b'. No training here.",
+ "how": "Sound only if the walk has no jumps and no standing-still steps."
+}

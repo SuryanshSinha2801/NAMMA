@@ -1,0 +1,48 @@
+{
+ "n": 2,
+ "backend": "rent",
+ "source": "prep",
+ "prep": "venue-chunks",
+ "kernel": "namma-rent",
+ "runner_env": {
+  "TOUR_FORMAT": "cply",
+  "TOUR_SH": "3"
+ },
+ "rent": {
+  "provider": "aic",
+  "min_vram_gb": 20,
+  "max_rate": 200,
+  "disk_gb": 150,
+  "carry": true,
+  "hard_min": 900,
+  "stall_min": 30,
+  "streams": 16,
+  "adopt": "namma-long-venue",
+  "adopt_wait_min": 20,
+  "destroy_on_fail": true,
+  "destroy_after": true,
+  "lost_min": 10,
+  "need_inr": 80
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "LONG": "1440",
+  "OBJECTS": "0",
+  "FAST_SPV": "45",
+  "FIT_H": "6.0",
+  "DEADLINE_H": "11.5",
+  "VARIANTS": "[[\"full\", 28000, 3000000, \"fbg+res0.5_0.6+dense\"]]",
+  "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128",
+  "MESH_CAMS": "40",
+  "MESH_VOXELS": "256",
+  "DROP_NO_POINTS": "1",
+  "REFINE_STEPS": "26",
+  "PLY_PARTS": "3",
+  "TRAIN_FLAGS": "--opacity-reg 0.0",
+  "MESH_FLOOR_MIN": "8"
+ },
+ "scene": "VENUE, BOTH videos on the solve that passes (prep 'venue-chunks': 2,196 frames, 232,851 points at 1.11 px, 0 jumps, 98.5 % of close pairs of different passes share their points): the recipe that held, 45 steps per view, up to 3 M splats.",
+ "how": "Judge by the tour itself: the six spots against their filmed pictures, then held-out PSNR / LPIPS against the first venue model (16.1 dB)."
+}

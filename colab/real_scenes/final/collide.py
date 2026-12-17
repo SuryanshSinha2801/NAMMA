@@ -73,14 +73,25 @@ def ground_clutter(vertices, faces, floor=0.0, step=STEP):
     return V[F][:, :, 1].max(1) < floor + step
 
 
+def jump(path):
+    """How far apart two filmed positions in a row may be and still be one walk: 3 m for a walk of keyframes metres apart, down
+    to 0.6 m where every filmed position is known (three times their usual step). 16 Dec, the venue: 2,180 positions 0.23 m
+    apart, 99 steps of 1.5 to 8.6 m between them (frames dropped for blur, the second video); joined by straight lines they ran
+    through the rows of seats, and the walk test tried to walk them."""
+    P = np.asarray(path, float).reshape(-1, 3)
+    if len(P) < 200: return 3.0                                                            # keyframes (120 at most) or a few points: as before
+    st = np.linalg.norm(np.diff(P[:, [0, 2]], axis=0), axis=1); st = st[st > 1e-6]
+    return float(np.clip(3 * np.median(st), 0.6, 3.0)) if len(st) else 3.0
+
+
 def dense(path, step=0.1):
-    """The walk sampled every `step` m (a jump over 3 m is a new place, not joined)."""
+    """The walk sampled every `step` m (a jump, see above, is a new place, not joined)."""
     P = np.asarray(path, float).reshape(-1, 3)
     if len(P) < 2: return P
-    out = [P[:1]]
+    out = [P[:1]]; far = jump(P)
     for a, b in zip(P[:-1], P[1:]):
         d = float(np.linalg.norm((b - a)[[0, 2]]))
-        if d > 3.0: out.append(b[None]); continue
+        if d > far: out.append(b[None]); continue
         k = max(1, int(np.ceil(d / step))); out.append(a + (b - a) * (np.arange(1, k + 1) / k)[:, None])
     return np.concatenate(out)
 
@@ -188,6 +199,63 @@ def prism(poly, top, floor=0.0):
     return trimesh.Trimesh(V, np.array(F, np.int64), process=False)
 
 
+def shape(poly, cells, floor=0.0):
+    """A thing standing in the room in its own shape (16 Dec, owner: boxes are "not correct ... it should depend on shape of the
+    objects"): its outline (n, 2) as its sides, each side as high as the thing is there, and on top its own height in every 5 cm
+    cell (`cells`: x0, z0, res, h[i][j] metres above the floor, 0 outside), with the step between two cells of different height.
+    Someone who jumps onto a sofa lands on its seat, not on a lid at the height of its back."""
+    import trimesh
+    P = np.asarray(poly, float); n = len(P); H = np.asarray(cells['h'], float); r = float(cells['res']); x0, z0 = float(cells['x0']), float(cells['z0'])
+    ni, nj = H.shape; V, F = [], []
+    def quad(a, b, c, d): k = len(V); V.extend([a, b, c, d]); F.extend([[k, k + 1, k + 2], [k, k + 2, k + 3]])
+    def at(p):                                                                             # the thing's height at a point of its outline: the nearest cell of it
+        i, j = int(np.clip((p[0] - x0) / r, 0, ni - 1)), int(np.clip((p[1] - z0) / r, 0, nj - 1))
+        if H[i, j] > 0: return float(H[i, j])
+        w = H[max(i - 2, 0):i + 3, max(j - 2, 0):j + 3]; return float(w[w > 0].max()) if (w > 0).any() else float(H.max())
+    hv = [at(p) for p in P]
+    for k in range(n):                                                                     # the sides
+        a, b = P[k], P[(k + 1) % n]; quad([a[0], floor, a[1]], [b[0], floor, b[1]], [b[0], hv[(k + 1) % n], b[1]], [a[0], hv[k], a[1]])
+    for i in range(ni):                                                                    # the top: runs of cells of one height along z
+        j = 0
+        while j < nj:
+            h = H[i, j]
+            if h <= 0: j += 1; continue
+            e = j
+            while e + 1 < nj and abs(H[i, e + 1] - h) < 1e-6: e += 1
+            xa, xb, za, zb = x0 + i * r, x0 + (i + 1) * r, z0 + j * r, z0 + (e + 1) * r; quad([xa, h, za], [xb, h, za], [xb, h, zb], [xa, h, zb]); j = e + 1
+    for i in range(ni):                                                                    # the steps between cells of different height (and down
+        for j in range(nj):                                                                # to the floor at the edge of the cells)
+            h = H[i, j]
+            if h <= 0: continue
+            for di, dj in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+                a_, b_ = i + di, j + dj; g = H[a_, b_] if 0 <= a_ < ni and 0 <= b_ < nj else 0.0
+                if h - g < 0.04: continue
+                lo_ = max(g, floor)
+                if di: xs = x0 + (i + (di > 0)) * r; quad([xs, lo_, z0 + j * r], [xs, lo_, z0 + (j + 1) * r], [xs, h, z0 + (j + 1) * r], [xs, h, z0 + j * r])
+                else: zs = z0 + (j + (dj > 0)) * r; quad([x0 + i * r, lo_, zs], [x0 + (i + 1) * r, lo_, zs], [x0 + (i + 1) * r, h, zs], [x0 + i * r, h, zs])
+    return trimesh.Trimesh(np.array(V, float), np.array(F, np.int64), process=False)
+
+
+def ground(fl, least=0.03):
+    """The floor of a place that is not on one level, as a surface to walk on (make_tour.floor_levels): `fl` = dict(x0, z0, res,
+    h[i][j] metres above y = 0). One continuous sheet (each corner the mean of the cells round it), only where it is above the
+    slab at y = 0; the tiers of a lecture hall come out as a ramp, which the walker goes up without jumping. None: flat."""
+    import trimesh
+    from scipy import ndimage
+    H = np.asarray(fl['h'], float); r = float(fl['res']); x0, z0 = float(fl['x0']), float(fl['z0']); ni, nj = H.shape
+    need = ndimage.binary_dilation(H > least, iterations=2)
+    if not need.any(): return None
+    Hp = np.pad(H, 1, mode='edge'); cor = (Hp[:-1, :-1] + Hp[1:, :-1] + Hp[:-1, 1:] + Hp[1:, 1:]) / 4      # (ni + 1, nj + 1)
+    ii, jj = np.nonzero(need); vid = -np.ones((ni + 1, nj + 1), np.int64); V = []
+    def vert(i, j):
+        if vid[i, j] < 0: vid[i, j] = len(V); V.append([x0 + i * r, cor[i, j], z0 + j * r])
+        return vid[i, j]
+    F = []
+    for i, j in zip(ii, jj):
+        a, b, c, d = vert(i, j), vert(i + 1, j), vert(i + 1, j + 1), vert(i, j + 1); F += [[a, c, b], [a, d, c]]   # facing up
+    return trimesh.Trimesh(np.array(V, float), np.array(F, np.int64), process=False)
+
+
 def fence(lo, hi, height, pad=0.45):
     """Four sides at the edge of the room box (`pad` m outside it, still on the floor slab): where the scan ends."""
     a, b = np.asarray(lo, float)[[0, 2]] - pad, np.asarray(hi, float)[[0, 2]] + pad
@@ -208,7 +276,7 @@ def sample(mesh_tri, step=0.08):
 
 
 # ---- the collision of a tour
-def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None, bound=None, objects=None):
+def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None, bound=None, objects=None, floor=None):
     """lo, hi: room box; walls: dict(walls=[[x0, z0, x1, z1]], open=[...], outline=...) or None; mesh: trimesh of the room
     (tour metres, cut to the box) or None; path: filmed camera positions (n, 3); mirrors: the admin's marked mirrors (pois.json
     `mirrors`: corners + inside, tour metres) or None: each one's glass is a solid box down to the floor and the room mesh seen only
@@ -231,8 +299,14 @@ def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None, bou
             mesh = mesh.copy(); mesh.update_faces(ok_); mesh.remove_unreferenced_vertices(); rep['raised_floor_faces'] = int(ok_.sum())
             if len(mesh.faces): parts.append(mesh)
         mesh = None
-        made = [prism(o['poly'], float(o['top'])) for o in objects if len(o.get('poly', [])) >= 3]
+        made = [shape(o['poly'], o['cells'], float(o.get('base', 0.0))) if o.get('cells') else prism(o['poly'], float(o['top']), float(o.get('base', 0.0))) for o in objects if len(o.get('poly', [])) >= 3]
+        # measured shapes (v3/exact_shapes.py): the treads of the stairs, and the ceiling (beams, panels, low parts), so that nobody
+        # jumps or flies out through the top
+        extra = [prism(o['poly'], float(o['top']), float(o.get('base', 0.0))) for k_ in ('steps', 'ceiling') for o in (walls or {}).get(k_) or []]
+        parts += extra; rep.update(steps=len((walls or {}).get('steps') or []), ceiling=len((walls or {}).get('ceiling') or []))
         parts += made; rep.update(objects=len(made), object_faces=int(sum(len(m_.faces) for m_ in made)))
+        g_ = ground(floor) if floor else None                                             # a place not on one level: its floor to walk on
+        if g_ is not None: parts.append(g_); rep.update(ground_faces=int(len(g_.faces)), ground_top=round(float(np.max(floor['h'])), 2))
     if mesh is not None and len(mesh.faces):
         V, F = np.asarray(mesh.vertices, float), np.asarray(mesh.faces, np.int64)
         bad = specks(V, F); cut = tunnel(V, F, path) & ~bad; low = ground_clutter(V, F) & ~bad & ~cut
@@ -340,9 +414,12 @@ def walk_test(tri, lo, hi, path, nav=None, places=(), radius=RADIUS, eye=EYE, me
         snags.append(dict(x=round(float(x), 2), z=round(float(z), 2), on=on, grade=grade, routes=1))
     def probe(x, z, floor, on):
         if stopped(occ, o, cell, x, z, floor, 0.10): add(x, z, on, 'blocked')
-        elif stopped(occ, o, cell, x, z, floor, radius - 0.05): add(x, z, on, 'tight')
+        elif radius - 0.05 > 0.10 and stopped(occ, o, cell, x, z, floor, radius - 0.05): add(x, z, on, 'tight')
     for p in d: probe(p[0], p[2], p[1] - eye, 'filmed walk')
-    routes = none = 0
+    routes = none = 0; near_walk = None
+    if len(d):                                                                             # a route cell (10 cm) right beside the filmed walk is judged at
+        from scipy.spatial import cKDTree                                                  # the walk: between rows of seats the way is 0.4 m wide, and a
+        near_walk = cKDTree(d[:, [0, 2]])                                                  # cell centre 8 cm off it "touched" the seats (16 Dec, the venue)
     if nav is not None and len(places) > 1:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import navgrid
         g = np.asarray(nav['grid']).astype(bool); fl = nav.get('floor'); cells = []
@@ -355,10 +432,31 @@ def walk_test(tri, lo, hi, path, nav=None, places=(), radius=RADIUS, eye=EYE, me
                 if r is None: none += 1; continue
                 for ix, iz in r:
                     x, z = nav['x0'] + (ix + 0.5) * nav['cell'], nav['z0'] + (iz + 0.5) * nav['cell']
+                    if near_walk is not None:
+                        dd_, kk_ = near_walk.query([x, z])
+                        if dd_ <= 0.15 and not stopped(occ, o, cell, d[kk_, 0], d[kk_, 2], d[kk_, 1] - eye, 0.10) and (radius - 0.05 <= 0.10 or not stopped(occ, o, cell, d[kk_, 0], d[kk_, 2], d[kk_, 1] - eye, radius - 0.05)): continue
                     probe(x, z, float(fl[iz, ix]) if fl is not None and np.isfinite(fl[iz, ix]) else 0.0, 'route')
     length = float(np.linalg.norm(np.diff(d[:, [0, 2]], axis=0), axis=1).sum()) if len(d) > 1 else 0.0
     nb = sum(1 for s in snags if s['grade'] == 'blocked')
     return dict(ok=not nb and not none, path_m=round(length, 1), routes=routes, routes_none=none, blocked=nb, tight=len(snags) - nb, snags=snags)
+
+
+def floor_of(tour):
+    """The floor of a place that is not on one level (make_tour.floor_levels, kept in shapes.json), or None."""
+    try: return json.load(open(f'{tour}/shapes.json')).get('floor')
+    except (OSError, ValueError): return None
+
+
+def body(occ, o, cell, floor=None):
+    """(nz, nx): something solid at body height (BODY_LO to BODY_HI) above the floor under each 5 cm column of `occ`."""
+    nz, nx, ny = occ.shape; fy = np.zeros((nz, nx))
+    if floor:
+        H = np.asarray(floor['h'], float); r = float(floor['res'])
+        xi = np.floor((o[0] + (np.arange(nx) + 0.5) * cell - floor['x0']) / r).astype(int); zi = np.floor((o[2] + (np.arange(nz) + 0.5) * cell - floor['z0']) / r).astype(int)
+        okx, okz = (xi >= 0) & (xi < H.shape[0]), (zi >= 0) & (zi < H.shape[1]); fy[np.ix_(okz, okx)] = H[np.ix_(xi[okx], zi[okz])].T
+    cs = np.concatenate([np.zeros((nz, nx, 1), np.int32), np.cumsum(occ, 2, dtype=np.int32)], 2)
+    y0 = np.clip(np.floor((fy + BODY_LO - o[1]) / cell).astype(int), 0, ny); y1 = np.clip(np.ceil((fy + BODY_HI - o[1]) / cell).astype(int), 0, ny)
+    return (np.take_along_axis(cs, y1[:, :, None], 2) - np.take_along_axis(cs, y0[:, :, None], 2))[:, :, 0] > 0
 
 
 def solid_map(tour, tri, lo, hi, snags=(), scale=3):
@@ -373,10 +471,10 @@ def solid_map(tour, tri, lo, hi, snags=(), scale=3):
     fl = json.load(open(ovj)).get('floor') or {}
     if not fl.get('px'): return None
     occ, o, cell = occupancy(np.asarray(tri, float), lo, hi)
-    y0, y1 = int((BODY_LO - o[1]) / cell), int(np.ceil((BODY_HI - o[1]) / cell)); body = occ[:, :, max(0, y0):y1].any(2)
+    body_ = body(occ, o, cell, floor_of(tour))                                             # above the floor under each cell (tiers: not from y = 0)
     img = Image.open(fpng).convert('RGB'); W, H = img.size[0] * scale, img.size[1] * scale; img = img.resize((W, H), Image.LANCZOS)
     k = fl['px'] * scale; P = lambda x, z: ((x - fl['x0']) * k, (z - fl['z0']) * k); d = ImageDraw.Draw(img, 'RGBA'); r = cell * k / 2
-    iz, ix = np.nonzero(body)
+    iz, ix = np.nonzero(body_)
     for a, b in zip(o[0] + (ix + 0.5) * cell, o[2] + (iz + 0.5) * cell):
         u, v = P(a, b)
         if -r <= u <= W + r and -r <= v <= H + r: d.rectangle([u - r, v - r, u + r, v + r], fill=(255, 40, 40, 105))
@@ -397,6 +495,11 @@ def places_of(tour):
         pj = json.load(open(f'{tour}/pois.json')); ps = pj.get('pois', pj) if isinstance(pj, dict) else pj
         out += [(str(p.get('name', 'place')), float(p['pos'][0]), float(p['pos'][2])) for p in ps if isinstance(p, dict) and p.get('pos')]
     except (OSError, ValueError, KeyError, TypeError): pass
+    try:                                                                                   # the AI's marks are places too: the assistant walks people to them
+        have = {n for n, _, _ in out}
+        for p in json.load(open(f'{tour}/pois_ai.json', encoding='utf-8')).get('pois', []):
+            if isinstance(p, dict) and p.get('pos') and p.get('name') not in have: at = p.get('stand') or [p['pos'][0], p['pos'][2]]; out.append((str(p.get('name', 'place')), float(at[0]), float(at[1])))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError): pass
     return out
 
 
@@ -422,7 +525,10 @@ def check(tour, say=print):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import navgrid
     lo, hi = box_of(tour); m = trimesh.load(f'{tour}/collision.glb', force='mesh')
     nav = navgrid.decode(json.load(open(f'{tour}/nav.json'))) if os.path.exists(f'{tour}/nav.json') else None
-    rep = walk_test(np.asarray(m.triangles, float), lo, hi, navgrid.camera_path(tour), nav, places_of(tour))
+    try: body_r = float(json.load(open(f'{tour}/walls.json')).get('body') or RADIUS)          # a hall of tiers: the thinner walker of make_tour.TIER_BODY
+    except (OSError, ValueError, TypeError): body_r = RADIUS
+    rep = walk_test(np.asarray(m.triangles, float), lo, hi, navgrid.camera_path(tour), nav, places_of(tour), radius=body_r)
+    if body_r != RADIUS: rep['body'] = body_r
     json.dump(rep, open(f'{tour}/collision_check.json', 'w'), indent=1)
     try: solid_map(tour, np.asarray(m.triangles, float), lo, hi, rep['snags'])
     except Exception as e: say('collision map not drawn:', type(e).__name__, str(e)[:120])

@@ -1,0 +1,46 @@
+{
+ "n": 1,
+ "backend": "rent",
+ "source": "prep",
+ "prep": "venue-joint-h2",
+ "kernel": "namma-rent",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "rent": {
+  "provider": "aic",
+  "min_vram_gb": 20,
+  "max_rate": 200,
+  "disk_gb": 150,
+  "carry": true,
+  "hard_min": 900,
+  "stall_min": 30,
+  "streams": 16,
+  "adopt": "namma-long-venue",
+  "adopt_wait_min": 20,
+  "destroy_on_fail": true,
+  "destroy_after": true,
+  "lost_min": 10,
+  "need_inr": 170
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "LONG": "1440",
+  "OBJECTS": "0",
+  "FAST_SPV": "77",
+  "FIT_H": "6.0",
+  "DEADLINE_H": "11.5",
+  "VARIANTS": "[[\"full\", 28000, 3000000, \"fbg+res0.5_0.6+dense\"]]",
+  "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128",
+  "MESH_CAMS": "40",
+  "MESH_VOXELS": "256",
+  "DROP_NO_POINTS": "1",
+  "REFINE_STEPS": "26",
+  "PLY_PARTS": "3",
+  "TRAIN_FLAGS": "--opacity-reg 0.0"
+ },
+ "scene": "VENUE, BOTH videos in one model, on a rented card: prep 'venue-joint-h2' (2,196 frames, 250,058 points at 1.05 px, 0 jumps). The recipe that held on video 1 (17 Dec 03:22): colour grid, dense start, half size for the first 60 %, depth loss, no opacity regulariser, clean-up every 26 steps, 77 steps per view, up to 3 M splats.",
+ "how": "Judge by the tour itself: the six spots against their filmed pictures, then held-out PSNR / LPIPS against the first venue model (16.1 dB)."
+}

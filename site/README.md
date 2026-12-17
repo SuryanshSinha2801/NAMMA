@@ -29,3 +29,7 @@ your account) and to open a pull request for you (only when you submit a tour to
 Source code: https://github.com/RazyAnas/NAMMA
 
 This folder is deployed by `scripts/site_deploy.py`, which also writes `gallery.json` from `gallery.src.json`.
+
+The moving room on the start page is drawn by `js/room.js` (WebGL 2, no library) and moved by `js/story.js`. Its points in `media/` come
+from a real tour's splat file: `scripts/room_points.py`. Font: Plus Jakarta Sans, SIL Open Font License (`fonts/OFL.txt`).
+To look at the site on a computer: `python scripts/site_look/serve_site.py`, then http://localhost:8472/ (sign-in works only on the Space).

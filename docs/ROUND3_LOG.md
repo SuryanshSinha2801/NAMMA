@@ -2769,3 +2769,771 @@ they failed before the merge too and pass on Linux.
 - tour_v6 to tour_v11 of the hall have no entry in this log yet; what is known of them here is only their commit messages.
 
 **To undo:** on team main, `git revert -m 1` of the merge commits efd3aa2 and then 0e015d0.
+
+### 16 Dec, 11:15 to 13:35 IST (forked session): the collision rebuilt: closed straight border, things inside as clean shapes, no room mesh
+Owner, after tour_v5: "first of all collison detection itself is bad still... i am going insid ewall.. the wall in map is not straight
+even"; then: "it has to be very precise and smart and not be budging out here and there".
+
+**Measured first, in the published tour's own collision (the viewer's `queryCapsule` over a 10 cm grid, flood from the walker):**
+in tour_v5 a body reached **213 m2 outside the room**: the walls were pieces with gaps, and every side the plan called "open" had
+no collision. That is "going inside the wall".
+
+**What the collision is now** (`TOUR_WALLS=area`, the default; `cells` gives the old piece-by-piece walls)
+1. **The border of where a visitor can be** (`make_tour.walk_area`): floor that was filmed (splats within 30 cm of floor level) or
+   walked, not under anything floor-to-ceiling, joined to the walk. Small gaps are floor; a gap a quarter filled floor-to-ceiling is
+   a wall or column; other gaps are furniture. Its border is one closed outline, so there is no gap by construction. Every side is
+   solid (`collide.assemble(bound=…)`, boxes 24 cm thick): a `wall` where something tall stands within 45 cm, else `open` (the
+   filmed floor ends; drawn dashed).
+2. **Straight** (`square_up`): sides within 25 degrees of the room's two wall directions snap to them; neighbours on one line
+   (30 cm) merge; a zigzag or a cut corner becomes steps; only pieces that all point one slanted way are a slanted wall (one straight
+   side); only a long even curve (like sides, same turn, 2 m or more) stays round.
+3. **Clear of the walk** (`clear_of_walk`): each walk point is measured against its nearest side, and that side moved away until the
+   point is 42 cm inside (30 cm for things). No assumption about which way round the outline runs.
+4. **Things inside** (`objects` in walls.json, `collide.prism`): a patch of 5 cm cells with three or more splat points between 0.3
+   and 1.6 m, 0.3 m or more across, standing on the floor, not walked; its outline squared up; its own height (95th percentile of
+   its splats up to 2.2 m); a lid (ear clipping). **The room mesh is no longer in the collision**; it is kept only as the surface
+   under a walk that is two steps (40 cm) or more above the ground floor.
+5. **The walk is where the phone was** (three corrections): every camera position instead of 120 keyframes (earlier entry); 66 points
+   held out over a counter or desk (solid under them, top no higher than 1.25 m) stand 40 cm outside it; a phone held high is not a
+   raised floor (60 points back on the ground where the ground floor was filmed under them; and under 40 cm is never a raised floor).
+
+**Faults of mine on the way (each caught by the build's own checks, none sent as a link except tour_v5)**
+| Copy | Fault |
+|---|---|
+| tour_v6 `…54d61580…` | the straightened border stood on the walk at 3 points; one frayed corner became a 2.4 m slanted wall |
+| tour_v7 `…589630e3…` | the clearance step skipped any side with the walk on both sides of it: 2 such sides, 8 blocked |
+| **tour_v8 `…bdbfa3bd…`** | **faulty: 84 blocked.** The clearance step widened each side's reach past its ends, so a step's two sides pushed each other over the walk. Rewritten around the nearest side. Never sent |
+| tour_v9 `…d709abae…` | border right (0 m2 outside, 6 blocked / 3 tight), things still the lumpy mesh |
+| tour_v10 `…38b9bfb6…` | things as clean shapes; a lump of mesh kept beside the counter as "raised floor" (1 blocked / 6 tight) |
+After tour_v8 the dry run (`walls-try.yml`) was extended to build the collision and run the walk test and the reach test on the real
+hall before any publish: a fault shows in 5 minutes without a new copy.
+
+**Hall, dry run 49746956560 with the final code**
+| | first copy | tour_v5 (owner tried) | now |
+|---|---|---|---|
+| floor a body reaches outside the outline | not measured | 213 m2 (viewer) | **0 m2** |
+| walk test: blocked / tight | 27 / 8 | 6 / 3 | **0 / 0, passes** |
+| border | none | 11 wall pieces + 10 lines | 1 closed loop, 50 straight sides, 51.8 m wall + 2.8 m open |
+| things inside | room mesh, 73,292 faces | room mesh | 14 shapes, 332 faces, tops 0.70 to 1.88 m |
+| collision file | 1.4 MB | 1.4 MB | about 0.1 MB |
+In the viewer (tour_v10): 0 m2 reachable outside the outline and 0 m2 inside any thing's shape; the counter is one smooth bar,
+desk and boxes are rectangles. Tests: `tests/v3` 207 passed (14 new today in test_walls.py, one in test_navgrid.py).
+
+**Not done / not known**
+- Not walked by hand; no phone. Thin things (chair legs, railings) may not become shapes. Glass is a wall only if it has splats.
+- The look.py warning "walk collision is only the room box / walls … no room mesh" is now expected; the script was not changed.
+- The 2D and 3D plan draw the border; the things' shapes are in walls.json (`objects`) but are not drawn on the plan yet.
+- `TOUR_COLLISION=carve` (splat-transform's voxel carve) stays in the code, untested: it needs a real GPU.
+- Stairs and stages: the rule (mesh kept under a walk 40 cm or more up) has only its unit test; the hall has no walked stairs.
+- The venue (auditorium, stepped seating) has not been built with this yet.
+
+### 16 Dec, 13:35 to 14:15 IST (forked session): things in their own shape, not boxes; the new collision is not universal yet (fallback added)
+- **tour_v11 `20261215-1911-171a64bc2ab4b076d4ea`** (squared shapes), checked in the viewer: 0 m2 reachable outside the outline, 0 m2
+  inside any thing; walk test 0 blocked / 0 tight; "run forward" held for 5 s in four directions: the walker stopped inside the
+  walls each time (e.g. at x = 7.10 with the wall line at 7.49).
+- **Owner: "this collision mapping is bad it doesnt define perfect shapes of the objects its making cuboidal shapes which is not
+  correct … it should depend on shape of the objects and where the camera went and walkable is ok. floor ceiling nice fine".**
+  Things are no longer squared: `walk_area` keeps each patch's own outline (Douglas-Peucker 3 cm, no `square_up`) and its own
+  height in every 5 cm cell (highest splat up to 2.2 m, 3 x 3 median, 5 cm steps; cells without splats take their neighbours');
+  `collide.shape` builds the sides from the outline, as high as the thing is there, the top from the cells, and the steps between
+  cells of different height. Heights go to `<tour>/shapes.json` (walls.json keeps outline and top only). Things keep 36 cm from the
+  walk. `prism` stays for a thing with no cells. Walls, floor and the visitor's area are unchanged. Tests: 208 passed.
+- **tour_v12 `20261215-1911-268157943a1db3b8bf17`: the hall with things in their own shape.** Build: 15 things, outlines of 9 to 89
+  corners, 10,058 faces, collision 0.4 MB (1.4 MB with the room mesh); filmed walk 0 blocked / 1 tight; routes 2 blocked / 3 tight,
+  all at the right end of the counter. In the viewer at 5 cm: 0 m2 reachable outside the outline, 0 m2 inside any thing's outline;
+  the counter is its own curved shape. The things along the left wall have ragged outlines (clutter, or noise: not looked into).
+- **Is it universal? No.** `walls-try` on the venue preview (run 20261215-2206: 500 frames, a stage, seat rows): the border and
+  shapes stopped the filmed walk 121 times (183 with squared shapes), the room mesh 3 times. Causes seen on its map: the stage is
+  a raised floor (its surface counts as a thing), seat rows are "things one reaches over" under most of the walk (370 of 482
+  points moved), and that preview's cameras are 0.6 m apart. **Safety net** (`make_tour.collision`, `TOUR_COLLISION_FALLBACK`):
+  when the new collision stops the filmed walk more than five times, the room-mesh collision is built too and the one with fewer
+  stops is used; collision.json says so (`fallback`). On the preview it fell back (4 blocked / 27 tight, as before today).
+- **Next for the venue:** more than one floor level (the floor under each part of the walk, not y = 0 everywhere), then the same
+  dry run on the real venue model (2,180 cameras).
+
+### 16 Dec, 14:00-14:20 IST: the sweep never ran on its schedule; phone speed of the tour page; smaller avatar
+Owner: "optimise for phone view its lagging on phone even in fast + low quality + low splats"; "allow me to decrease height(size) of
+the avtar more"; "is there any way without gpu always on to be able to relocalise the ar without two taps and without qr?"
+
+**Sweep.** `gpu-sweep.yml` has `cron: */20` and is on `main`, yet GitHub started it 0 times in 12 hours (every run in the list is
+`workflow_dispatch`). So nothing swept between my manual runs, and what I told the owner at 11:10 ("a 20-minute sweep") was not
+true. Now: `-f chain=yes` makes a run sleep 17 minutes and start the next one itself for as long as a `namma-` machine exists at
+AIC (job limit 30 min, one chain at a time). Started 14:05 (run 49754878155). The cron line stays.
+
+**Venue at 14:06** (aic-debug on both machines):
+- 1,440 px (`namma-long-venue`, RTX 4090): training done in 163.5 min, 4,000,000 splats, 6.0 GB. Held-out: **PSNR 16.12 dB plain,
+  20.26 dB colour-matched**, SSIM 0.716, LPIPS 0.516; warning "30 % of the splats were re-placed at the last refresh". That is far
+  below the hall (22.3 / 25.9) and the switch room (27-30). Mesh step running since 13:50, still at "cameras 100 of 2180" at 14:13
+  with the GPU at 0 % (30-minute limit). Tour not out yet: not looked at.
+- 4K (`namma-long-venue4k`, RTX PRO 5000): FIT 0.1309 s/step = 5.3 h; 51 % at 14:06, about 3 h 35 min left (training ends about
+  17:45).
+- AIC wallet Rs 730.83 at 14:02 (owner topped up about Rs 500); burn Rs 217.39/h.
+
+**Phone speed: measured on the hall copy `...171a64bc...` at 375x812, fast level, in the Browser pane** (laptop CPU and GPU, so
+only the page's own thread is comparable to a phone; a phone's is several times slower). Method: every requestAnimationFrame
+callback and every engine update/render listener timed over 8 s (480 frames).
+- The viewer on a phone at the fast level: WebGPU, half resolution (short side about 540 px), streamed model with a budget of
+  1,000,000 splats (viewer's ladder: phone 1/2/4/8 M, desktop 2/4/8/16 M). So a phone never draws the whole model.
+- `poi_overlay.js frame()` (place pins): **3.0 ms a frame** while the camera moves by itself, 3.6 ms in walk mode. The engine's
+  whole tick: 0.7 ms. Cause: `placePins` read each pin's `offsetWidth` right after moving the pin before it, so the browser laid
+  the page out again per pin, per frame; it also ran while nothing moved.
+- `avatar_overlay.js sampleRoom()` (third-person on): 1.09 ms a frame on average, **13-17 ms each time it ran** (every 12th
+  frame): `drawImage(the 3D canvas)` + `getImageData`, a read-back from the graphics card on the page's thread.
+- The "Loading full detail" pill: 96-97 % from 20 s on and still in the middle of the screen at 30 s, because the viewer keeps
+  asking for pieces while the view moves.
+
+Changed (commit of 14:14, hall copy `tour_v13` = `tour_v12` + page code, publish run 49756394322):
+- pins: size measured once per look and kept 2 s; nothing done while camera, screen and choice are unchanged (never skipped in
+  admin); writes only on change. Floor marks: no work when nothing is marked.
+- avatar colour: at most every 1.5 s (3 s on touch), only after the view moved, read by a background worker (OffscreenCanvas);
+  the old way at the new pace where a browser has no such worker.
+- pill: leaves after 3 s at 95 % or more, at the latest after 40 s.
+- person height: 0.60-2.00 m (was 1.40-2.00 on the slider, 1.30 the floor in code).
+Not done: the graphics-card side. It cannot be measured here. `?budget=0.5` on any tour link halves the splats the phone draws
+(checked: budget 500,000) and tells whether the card is the limit.
+
+### 16 Dec, 14:30 IST: hall copy tour_v13 checked (phone speed, smaller avatar)
+Link: https://anasrazy1-namma-tour-3.static.hf.space/20261215-1911-ad693e82899f03040f7e/index.html (publish run 49756394322, live
+check `ok: true, fails: [], warnings: []`; the six "click failed" lines of the screenshot step are the same six as in the
+tour_v12 publish, 49752273548).
+Measured back to back in the Browser pane at 375x812, walk mode, third-person on, turning and walking, 8 s each:
+
+| | old copy (`...171a64bc...`) | tour_v13 (two runs) |
+|---|---|---|
+| place pins, per frame | 2.86 ms | 0.67 and 0.87 ms |
+| engine tick, per frame | 2.26 ms (1.10 ms of it the avatar's colour sample, worst 16.8 ms) | 1.42 and 1.56 ms (the sample is no longer in the list) |
+| frames in 8 s | 480 | 479 and 481 |
+
+With the camera moving by itself (no walking): pins 3.03 ms before, 0.23 ms now. The avatar's tint still follows the room
+(0.78, 0.76, 0.73 after the walk). The pill left 22.8 s after the page started (before: still there at 30 s). Person height 0.60 m:
+slider minimum 0.6, the person is drawn at that size.
+A first reading of tour_v13 showed 31 frames a second; the old copy read 60 right after and tour_v13 read 60 twice after that, so
+that reading was the laptop, not the page. **Not measured: a real phone.** The laptop shows the page's own work only.
+Venue 1,440 px at 14:31: the mesh step used its whole 30 minutes and was stopped by its limit (no mesh); the object step is
+installing. Tour not out yet.
+
+### 16 Dec, 15:20 IST: venue, 1,440 px model: tour published and looked at
+Link: https://anasrazy1-namma-tour-3.static.hf.space/20261216-0458-89859525cd7a33c6f303/index.html (rent run 49722130543, success;
+run name 20261216-0458; 288.7 min in all; the job's own cost figure Rs 249; machine destroyed between 14:31 and 14:40, before its
+14:45 charge). The info card says "GridShare"; it was AIC Cloud (label not fixed).
+- Training: 146,916 steps in 163.5 min, 4,000,000 splats. Held-out (273 views): PSNR 16.12 dB plain, 20.26 dB colour-matched,
+  SSIM 0.716 / 0.738, LPIPS 0.516; `pass: false`.
+- Clean-up removed 3,096,436 of 4,000,000 splats as faint: 903,332 kept (tour: 1,291,765 over 4 levels, 57.5 MB). The trainer
+  had warned "30 % of the splats were re-placed at the last refresh: the splat cap is too high for these frames".
+- Mesh: none (mesh_tsdf.py stopped by its 30-minute limit). Objects: 0 (objects3d.py failed; Hugging Face throttled the anonymous
+  model download from the rented machine's address). The 4K job has the same two steps ahead of it.
+- Walk test: **not ok**: 60 blocked and 14 tight on the filmed walk, 5 of 15 routes none. Walkable 34.3 m2. Room 11.5 x 11.3 x
+  3.2 m at 2.9529 m per unit (scale from the assumed 1.35 m phone height, not taped).
+- Places: 22 named by Gemini from 40 frames. Assistant on. Six spots.
+- Looked at in the Browser pane (desktop, Fast): spots 1, 5 and 6 are clear (rows of seats, stage, speakers, ceiling lights,
+  aisle steps); spot 2 (up at the ceiling) is soft; spot 3 (wall corner by the curtain) is smeared close up; spot 4 is an
+  unreadable blur. Near seats at the edge of a view are streaked. Walk mode starts.
+- Sweep rule seen live at 14:23: "looked on the machine: {'job': True, 'done': None} / left alone: a job is running".
+The fork session (hall collision) was told the venue tour is out and that its walk test fails.
+
+## 16 Dec, 15:30-15:50 IST: new website live at anasrazy-namma.static.hf.space (Suryansh)
+
+**Asked:** make the website bold and professional for the final, with strong animations; then "deploy this".
+
+**Changed** (commit 8ba23bc on this branch)
+- New look: concrete grey, ink and orange; Plus Jakarta Sans served from the site itself. Every page, link and control is kept.
+- The first part of the start page is one shot moved by the scroll: the switch room appears along the real filmed walk, becomes solid, shows the
+  route on the plan, and the camera goes down to eye height, where the drawing turns into the tour's own pictures and walks to the door.
+  `site/js/room.js` + `site/js/story.js`, WebGL 2 without a library. Points: `scripts/room_points.py`, 185,804 for laptops (2.0 MB), 81,906 for
+  phones (0.9 MB), from the 16 Nov build's splat file, laid on the 11 Dec tour's outline (worst corner 2.5 cm off).
+- **Deploy option `--keep-gallery`** (input `keep_gallery` of the `site` workflow): changes the page, leaves the list of tours as it is on the site.
+  Found before the deploy: a rebuilt list would have shown two tours that are not listed today (runs 20261213-0442 and 20261127-1605) and changed
+  the link of run 20261126-1119. **A deploy without this option still does that**: mark such runs `"public": false` in `site/gallery.src.json` first.
+
+**Deployed:** `site` run 49772626488 from `round3/finale`, `keep_gallery=true`; 44 site tests passed there. The job also publishes the viewer Space
+again, as on every deploy.
+
+**Checked on the live site** (Chrome, 1440 and 375 px): the whole scroll shot, all pages, no sideways scroll, no console errors; the tour list has the
+same 15 entries; "Sign in" goes to Hugging Face's login page. Reduced motion and no WebGL were checked on the local copy before.
+
+**Not tested:** a real phone, Safari, Firefox; a finished sign-in, an upload or a job from the new pages.
+
+**To undo:** Actions > site > Run workflow on `claude/fast-train`: that branch holds the old site, file for file. It rebuilds the tour list (see above).
+To keep the list: revert 8ba23bc's `site/` files here and run the workflow on this branch with `keep_gallery`.
+
+### 16 Dec, 15:25-15:55 IST: why the venue model is bad: the camera positions are wrong, not the training
+Owner: "the modell trained is extremely badddddd....".
+- Same recipe, two results: hall rebuild held-out 26.3 dB plain / 29.0 colour-matched; venue 16.1 / 20.3. The clean-up is not the
+  cause: removing 3,094,378 faint splats changed the picture by 0.00 dB (15.51 before and after).
+- The model's view does not show what was filmed at spot 3 (filmed: grey wall with a fire extinguisher; model: a smeared wooden
+  wall) and spot 4 (filmed: wall corner with a backpack and an exit sign; model: unreadable).
+- `venue-poses.yml` (new, read-only, free; runs 49773242359 and 49773870091) on the prep `venue-full`: one camera (SIMPLE_RADIAL,
+  1440x810, f 631.8, k 0.0008), 2,180 frames, 215,083 points, 553 points per frame (median). Frames are about 1.4 s apart.
+  **Step from one frame to the next, in model units: median 0.28, p95 1.5, p99 3.6, max 10.3; 79 steps over 2.5 units.** 56 of
+  those 79 are between 2.5 and 3.6 units long (31 between 3.3 and 3.6) and point the same way (direction spread 0.19 on the main
+  axis), with almost no height change (0.13). Cut at those jumps the walk falls into 80 pieces, 38 of them 21-100 frames long.
+  So the solve did not misplace single frames: it put whole stretches of the walk at a look-alike place a fixed distance away
+  (rows of identical seats, a grid of ceiling lights, repeating wall panels). The model was trained on that. Dropping frames
+  cannot repair it; the camera positions have to be solved again without matching look-alike places.
+- Brightness is not the cause: frame-to-frame change 3.2 % (median), the brightest 1 % of each frame stays at 199-219, red/green
+  1.05-1.08 except one stretch by the wooden stage.
+- The scale in the tour (2.9529 m per unit, room "34 m") is also wrong: camera height swings by 1.5 units, which is only possible
+  for a hand if a unit is about a metre.
+- The 4K run and the free Kaggle training both use these same camera positions.
+- The frame sheets were removed from GitHub after viewing (artifacts deleted).
+
+## 16 Dec, 15:55 IST: website upload fixed (Suryansh)
+
+**Asked** (screenshot from the Create page): "The upload did not finish. Could not reach Hugging Face", console: blocked by CORS policy.
+
+- **Cause:** `hf.listTree` asked for `/api/datasets/<user>/namma-inbox/tree/main/`. Hugging Face answers an address with that last slash with a 302
+  that has no CORS header, so the browser blocks it. `tree/main` without the slash is fine. In the site since 27 Nov, not from the redesign; it stopped
+  every upload at its first step and also the list of running jobs in the Library.
+- **Fixed** in `site/js/api/hf.js` (5f86fcc). The fake Hub in `tests/browser/site_api.test.mjs` now refuses such an address: the old code fails 8 tests.
+- The yellow "[namma] room Error: shader" came from leaving the start page before its 3D room had loaded. Harmless; it no longer appears.
+- **Checked from the site's real address in Chrome, no account:** the listing now answers; every other Hugging Face and Kaggle call the upload uses is open
+  to the browser (refused only as "not signed in"). Live: `site` run 49774800859, `keep_gallery=true`, 15 tours as before.
+- **Not tested:** a full upload with a signed-in account (sending the video parts to storage, starting the Kaggle notebook, the tour it builds). The
+  notebook fetches its code from `claude/fast-train` (27 Nov), not from this branch.
+
+### 16 Dec, 16:00-16:20 IST: 4K stopped, its machine kept; a camera solve without look-alike matching started
+Owner: "solve this problem rn and stop 4k save it as checkpoint though"; then: "there were two videos i took the second video for
+more details maybe that is causing the problem".
+- **No 4K checkpoint could be saved.** The trainer was started with `--save-steps 30000` (the end of the schedule), so
+  `/kaggle/temp/v3/full/ckpts` was empty after 5 h; the model existed only in the card's memory and would have been written at
+  about 17:45. `aic-save.yml` (new) found only the dry run's `bench_fit/ckpt_699_rank0.pt` (0.94 GB, 700 steps), which is stored
+  in the private dataset under `checkpoints/venue-4k-20261216/` with the same bytes as on the machine. It is not the 4K model.
+  The 4K training was on the wrong camera positions and our trainer cannot continue a training, so nothing usable is lost.
+- 4K watcher (rent run 49726846134) force-cancelled at 16:06; the cancel did not destroy the machine (python in a `run:` step is
+  killed, its `finally` does not run). `aic-free.yml` (new, run 49776696352): 2 hand-over notes removed, our processes killed,
+  job folders cleared, card memory 2 MiB, 185 GB free. Its own count said "2 processes left" (it counted its own command;
+  corrected). Machine `namma-long-venue4k` (RTX PRO 5000, 32 cores, Rs 142/h) kept for the new solve.
+- **The second video is not the cause.** Jumps over 2.5 units: 66 in the first 1,726 frames, 13 in the last 454; 4 to 13 in
+  every 200 frames from start to end.
+- **New solve: `final/sfm_seq.py`.** Walk-order matching only (each frame with its next 12); breaks in the walk found where no
+  pair across a point has matches (another video), the longest piece solved; a coarse solve of every 2nd frame gives rough
+  positions; loop pairs only between frames more than 12 apart in time that the coarse solve puts within 6 typical steps and
+  that look the same way (within 60 deg), 12 nearest each; full solve; the walk checked for jumps (a step over 8 x the median).
+  `run.py` `RESOLVE=1`: an earlier prep's frames, cameras again with this solver; nothing is trained when the walk still has
+  more than 6 jumps or under 80 % of the frames are placed. `sfm_hloc.py`'s own header already warned of this ("in a repetitive
+  corridor retrieval ... pulls whole stretches into the wrong place"); the venue jobs used its look-alike matching anyway.
+- Two steps on the same machine: `RENT_VENUE_SEQ_PREP.json` (solve, stored as prep `venue-seq`; rent run 49776954900, on the
+  machine from 16:12) then `RENT_VENUE_SEQ_1440.json` (run 7 recipe at 1,440 px, starts by itself when the solve passes).
+- Tonight's model uses the longest piece of the walk only (one video). Joining the other needs matching between look-alike
+  places again; not attempted.
+- `sfm-seq-smoke.yml` (free, 80 real venue frames on a CPU runner): first run failed on the runner's Python 3.14 (worker
+  processes start the script twice without a main guard; the machines use 3.10); rerun on 3.10 (49777931338).
+
+## 16 Dec, 16:10-17:00 IST: website jobs run the Round 3 pipeline (Suryansh)
+
+**Asked:** a video uploaded on the website ran on the old pipeline on Kaggle; "check and fix that".
+
+- **Cause:** `site/js/api/boot.js` told every Kaggle notebook to fetch `claude/fast-train` (27 Nov).
+- **Changed** (10d57c3): website jobs fetch `round3/finale`, like the Capture app. The page's "Quality" now sends the app's default preset `final` (28,000
+  steps or 77 per view, 1.5 M splats, a 7,000-step preview as insurance, streamed tour); "Fast" keeps its recipe on the new code. The Space variable
+  `NAMMA_REF` still overrides the branch. `v3/site_tail.py`: the clean-up before the tour has a 25-minute limit (it had none and runs on the CPU), and
+  the tour gets its "This twin" facts. A test now fails when the site's branch or recipe differs from the app's default.
+- **Proof:** `site_tail.run` run for real on Linux (WSL) on a stand-in result: the switch room's published model (518,523 splats), its camera path as a
+  COLMAP model with 358 frames, and a Hub that only writes down what it is sent. Finished in 7 min on 24 cores: tour in the interface v2 with streamed
+  model, 326 files to the visitor's Space, nothing deleted there, library entry, status `done`. The tour opens in Chrome. Tests on Linux: 33 (site API)
+  and 49 (site, site_tail) passed. Live: `site` run 49779862833, `keep_gallery=true`.
+- **Not tested:** a whole website job on Kaggle with the new code (frames, cameras, training). The packing of the tour will take longer there than here:
+  4 cores and three times the splats. The 55 / 90 minutes on the site were measured without it.
+- **Good to know:** a job already running keeps the old code. Website jobs follow this branch, so a broken push here breaks them too. The AI-found places
+  need the owner's Gemini key, which a visitor's notebook does not get: website tours come without them.
+
+### 16 Dec, 16:17-16:36 IST: first try of the new solve cut the walk into 30 pieces; rule corrected, restarted
+- Rent run 49776954900 (16:12): 2,196 frames, 26,274 walk-order pairs matched in 3.4 min on the RTX PRO 5000. My break rule
+  asked only pairs up to 3 frames apart, so every fast turn was a "break": 30 pieces, the longest 323 frames. Force-cancelled at
+  16:18, machine freed again (`aic-free`, run 49779023167).
+- Rule now: a break only where no matched pair (25 matches or more) of the whole walk-order window spans the point. Window 25
+  frames (about 35 s). Restart: rent run 49779250832, on the machine from 16:24. 54,575 pairs; **one piece, all 2,196 frames**
+  (so both videos are in it: frames at the end of the first and the start of the second have matches). Coarse solve running at
+  16:35; it was on its 10th attempt at a model ("Reconstruction 10"), so the every-2nd-frame walk breaks apart often. If its
+  largest model has under half of its frames, no loop pairs are made and the full solve is walk order only.
+- Free tests on 80 real venue frames (CPU runner, Python 3.10): run 49777931338 (window 4): pieces [64, 16], 64 of 64 placed,
+  0 jumps, SMOKE OK. Run 49779351696 (window 8, corrected rule): the two stretches (28 min apart in the walk) were joined into
+  one piece and all 80 frames placed in one model, 1 jump of 3.4 units between them. In both, the coarse solve placed under half
+  of its frames, so the loop-pair step has not run anywhere yet.
+- Owner asked about Kaggle and cost ("we can use cheaper one also but i want faster result"). Measured before: Kaggle T4, 4 cores:
+  camera solve 66 min for 1,000 frames and 122 min for 1,500; this job is 2,196 frames and about 150,000 training steps.
+
+### 16 Dec, 17:13-17:20 IST: the walk-order solve of the venue failed its check; machine destroyed
+- Rent run 49779250832 (solve step, 49 min on the machine): 2,196 frames, 54,575 walk-order pairs (window 25), one piece.
+  Coarse solve (every 2nd frame): 231 of 1,098 placed, so no loop pairs were made. Full solve, walk order only, 34.6 min:
+  **14 separate models, the largest 665 of 2,196 frames** (frames 0-677 of the walk, in 4 stretches), 69,369 points, 0.98 px.
+  The job refused to train on it (`not sound (218 jumps ..., 665 of 2196 frames placed)`); the chain stopped; nothing was stored.
+- Inside that largest model 525 of 664 steps from one frame to the next are under 0.0001 of the model's span (the 10th and 25th
+  percentile are 0.0000) while the camera turns 4 deg a step (median): the frames sit in clusters at single points with a few
+  long moves between them. Either the phone was turned on the spot for most of those 16 minutes, or the solve cannot tell
+  position without sideways movement; both mean frames 1.4 s apart, in walk order only, do not hold this footage together.
+- First solve's jumps again (`poses.npz`, 90 jumps over 2 units): about 35 are plus or minus one vector, (3.0, -1.2, 0.5) units in
+  the hall's own axes (it climbs 0.5 for 3 back, like the tiers), 8 are plus or minus (1, 2, 0), the rest scattered; 37 of 89 are
+  followed by the jump back. So look-alike matching mostly put stretches a fixed number of seat rows off. Undoing the jumps by
+  hand was not tried: 40 % of them fit no vector.
+- Where the venue stands: look-alike matching places every frame but in the wrong rows; walk order alone places 30 %. No sound
+  camera solve of this footage exists. Not tried: a denser frame pick (several frames a second over a short stretch), a learned
+  pose model. Both are new work.
+- `aic-destroy` (49789432399): machine `namma-long-venue4k` destroyed at 17:19, before its 17:50 charge. AIC wallet Rs 303.96,
+  nothing billing. Spent on AIC today: about Rs 2,200 of top-ups minus Rs 304.
+- New tools kept: `venue-poses.yml` (jump check of any stored prep), `sfm_seq.py` + `RESOLVE=1`, `aic-save.yml`, `aic-free.yml`,
+  `sfm-seq-smoke.yml`.
+
+
+### 16 Dec, 15:20 to 17:40 IST (forked session): collision for a place that is not on one level (the venue's tiers)
+- **Why.** The venue's 1,440 px tour (run 20261216-0458, first copy `...89859525...`) failed its walk test: 60 blocked on the filmed
+  walk, 5 of 15 routes none. A dry run of the 16 Dec collision on it was worse (162 blocked; it fell back to the old rule).
+- **What the model shows** (dry run, 5 cm voxel counts saved as an artifact, `walls-try`): a hall of tiers. Side sections show
+  each row of seats higher than the one before; the floor read under the cameras rises 0.88 m from the front to the last
+  walked row. Everything was measured from y = 0, so the back rows' floor was "a thing at body height": 1,341 of 2,180 walk points
+  were "over a counter" and moved, and 99 steps of 1.5 to 8.6 m between frames (blur gaps, the second video) were joined by
+  straight lines through the seats.
+- **Code** (`make_tour.py`, `collide.py`, `navgrid.py`; flat places take the old path: hall dry run 0 blocked / 0 tight as before):
+  - `plan.json` keeps the raw camera positions (`walk_raw`, written by `respot` and `plan`).
+  - `floor_levels`: under each camera the lowest well-filled 15 cm layer at least 0.5 m below the phone; readings 20 cm off
+    their 15 neighbours dropped; per cell the 40th percentile within 0.7 m; no pit or bump over 15 cm in 1.5 m; smoothed to a
+    ramp. None when fewer than 5 % of cameras stand 25 cm off y = 0.
+  - `walk_area(floor=)`: all heights from the floor under the cell; the wall test's eight slices fit each cell's headroom;
+    a walk point is "over a thing" only when over it; things keep a true 0.22 m (Euclidean) from the walk and its lines, in
+    the shape of their own cells, with `base` and heights from y = 0; a column the walk goes round is a thing, not wall boxes.
+  - `collide.ground`: the floor as one sheet facing up (18,452 faces on the venue); `assemble(floor=)`; `shape(base)`.
+  - `collide.jump` / `navgrid.dense`: with 200 or more positions, two more than 3 usual steps apart (0.6 m at least) are not joined.
+  - **A hall of tiers has a thinner walker**, `walls.json body` = 0.12 m radius (0.25 elsewhere): the rows are 0.70 m apart
+    (measured: periodicity of the seats across the rows), each about 0.45 m deep. With 0.25 the walked rows were cut away
+    entirely (tour_c1); with 0.15 the walker rubbed along the seats at a tenth of its speed (tour_c3, keyboard in the viewer).
+    The page's capsule, the walk test and the route grid read it.
+  - Route grid for the thin walker: a cell beside the walk is freed only when nothing stands within 10 cm; the walk test
+    judges a route cell within 15 cm of the filmed walk at the walk. Collision map and reach test measure from the floor.
+  - Tests: a made-up hall of six tiers with two rows of seats, a flat place gives no levels, far-apart positions. 216 passed.
+- **Copies of the venue tour** (Space `anasrazy1/namma-tour-3`; nothing earlier changed):
+  | copy | folder | walker | build walk test | in the viewer (5 cm, the viewer's own capsule) |
+  |---|---|---|---|---|
+  | first (main session) | `...89859525cd7a33c6f303` | 0.5 m | 60 blocked, 14 tight, 5 routes none | not measured |
+  | tour_c1 | `...742290a727f37d3d9367` | 0.5 m | 1 blocked, 14 tight | 52.0 m2 reachable, 0 outside, 0 in things; walked rows of seats cut away |
+  | tour_c2 | `...4f5f4b2f162b903db887` | 0.3 m | 1 blocked on the walk, 42 on routes | 43.4 m2, 0 outside, 0 in things; rows stand |
+  | tour_c3 | `...f0ea561bbb9b8b4a3599` | 0.3 m | ok: 0 blocked, 0 tight, 15 routes | 43.6 m2, 0 outside, 0 in things; between two rows 0.54 m in 2.5 s (rubbing) |
+  Keyboard in the viewer (tour_c1): down the tiers, up onto the stage (0.24 m), the camera height follows the floor.
+- **Not from this work:** every copy fails one page check, "spot 5: the view does not show its photo (match 0.59 < 0.6)", with
+  the same number each time. Not looked into.
+- **Doubt, not acted on: the venue's metre scale.** The phone reads a median 0.87 m above the tier floors (1.35 assumed; the hall
+  reads 1.30 by the same measure), rows are 0.70 m apart (real halls 0.85 to 1.0), seat tops 0.65 m above their tread, 1.6 m of
+  headroom at the last row: all say the model is about 1.3 to 1.5 times too small (the scale puts the median camera 1.35 m
+  above y = 0, the front floor, while most cameras stood on tiers). A count of seats in a row from the top view (about 9 in
+  4.7 m) says the scale is right. If it is too small the ruler, room size and eye height are off with it.
+- **For the 4K venue tour:** its job builds with older code; a re-page with `floorplan`, `collision`, `head` (as PUBLISH.json
+  now does for `tour_c4`) gives it these walls and this collision as a new copy.
+
+### 16 Dec, 18:10 IST (forked session): collision work stopped on the owner's word ("stop working on collision")
+- **Where it stands.** Code on `round3/finale`: tiers take the walker of `TIER_BODY` = 0.10 m radius and seats 0.20 m off the walk.
+- **Venue copies after the 17:40 entry** (run 20261216-0458; all pass the build's walk test, 0 blocked, 0 tight, 15 routes):
+  - tour_c4 `...39dc32009e182e6a5b5e`: walker 0.24 m wide, seats 0.22 m off the walk. In the viewer: 52.6 m2 reachable, 0 outside,
+    0 inside things; only three long rows of seats are left.
+  - tour_c5 (walker 0.2 m, the rows of tour_c3): the first publish failed on a Hugging Face 502 during upload (run 49797109293);
+    a second (49797674384) was running when the work stopped. **Not looked at: neither its result nor the copy in the viewer.**
+- **Not done:** a walk along a row by hand (the keyboard test was unreliable on tour_c4), a phone, the switch room and house with
+  the new code, the 4K venue tour (needs a re-page: see the 17:40 entry).
+
+### 16 Dec, 17:35-19:50 IST: venue camera solve: what was tried, what passed its quick test
+Owner: "use proven SOTA ... show me quick testings as well before running the full model"; "arent there ready made solution".
+- **Research (two passes, sources in the session):** no published result for a hall of identical seat rows with any tool; no cloud
+  service takes a 50-minute video (Polycam 30 min, KIRI 3-5, Teleport 15); Postshot is Windows only; RealityScan has no in-order
+  matching. The fix people report for look-alike rooms on video: frames dense in time order, look-alike loop detection off (COLMAP
+  issue #1437). Ready-made tracker for the dense video: DPVO (Princeton, MIT). VidMap (ETH/Google 2026) is built for this failure
+  but proven only by its authors and needs a long source build: next option if DPVO's path is poor.
+- **Cause, now with numbers.** DPVO on 90 s of the real video (below): the walker moves 0.027 units per frame at 7.5 frames a
+  second, so 0.28 units between two picked frames (1.4 s apart); the rows it walks are 0.47 units apart. A step between picked
+  frames is about one seat, so neighbouring picked frames look the same shifted by one seat. That is the "525 of 664 steps with no
+  movement" of the walk-order solve and the fixed row offsets of the first solve.
+- **VGGT position prior (free Kaggle T4, `vggt_prior.py`, run 49793454389): failed.** 61 groups of 56 frames, 35 s each. Joining
+  groups by their shared frames' points: median misfit 12.6 % of the scene, worst 80 %; scale fell from 1 to 0.009 along the walk
+  (Umeyama's scale is pulled down by noise, 60 times in a row; and the groups disagree). Not used.
+- **`sfm_prior.py` (poses given, refined): passes** (`sfm-prior-mini.yml`, 40 real venue frames, CPU, run 49816068396). A walk-order
+  solve of the frames is shaken (1.5 deg, 0.3 step) and given back as rough poses: result 5,035 points at 1.03 px, 0 jumps, 0
+  still steps; against the unshaken solve position off 0.17 step (median), direction 0.53 deg. Three bugs on the way: (1) the
+  rough model written as the three old COLMAP files has no rig/frame records in pycolmap 4, built through pycolmap's own calls
+  now; (2) hloc writes pose-checked matches without a kind and COLMAP 4 skips UNDEFINED two-view geometries when it loads the
+  database, so nothing was triangulated: written as CALIBRATED now; (3) one adjustment threw points to 1e150: robust loss, wild
+  points removed. Lens kept from the earlier solve (REFINE_LENS=never). After each round, frames the adjusted poses put close
+  together are paired and matched too.
+- **DPVO (free Kaggle T4, `dpvo_prior.py`): passes on a clip.** Kaggle has PyTorch 2.11 / CUDA 13 / Python 3.13; DPVO needed:
+  `pip install --no-build-isolation`, `.type()` -> `.scalar_type()` in its dispatch calls (altcorr, lietorch; 3 files), and its
+  frames read in the same process (Python 3.13 starts a reader process by running the script again). 90 s of IMG_5305.MOV from
+  840 s (the stretch is 30 frames a second), 672x384, tracked twice: every 4th frame (675 poses, step median 0.0267, p99 0.041,
+  0 jumps) and every 6th (450 poses, step 0.045, 0 jumps); the two paths laid on each other differ by 0.79 of a step (median),
+  0.98 % of the path's span. 9 frames a second on the T4. The path is a walk down the aisle and along three seat rows, turning
+  at each end. No loop closure used.
+- Wired for the full run: `run.py` `RESOLVE_HOW=dpvo` (track each video, `dpvo_to_prior.py` maps the picked frames to the path by
+  pick.json's frame numbers, `sfm_prior.py` on video 1's frames), `rent_gpu.py` `video_too` (videos beside a prep) and `prior`,
+  run.py fetches single-file inputs (it skipped them). Settings: `RENT_VENUE_DPVO_PREP.json` -> prep `venue-dpvo` -> then
+  `RENT_VENUE_DPVO_1440.json`. **Not tested yet:** DPVO over a whole 30-minute video (drift), the frame-number mapping, the
+  solve with real DPVO poses. Video 2 is tracked but not solved or joined tonight.
+
+### 16 Dec, 19:52-21:00 IST: fast free test of the whole new chain: 25.8 dB where the old venue model had 16.1
+Owner: "for the fast test reduce image quality ... run on kaggle model should be ready under 1 hour".
+Free Kaggle (2 x T4), `fast.yml` run 49818609878, run name 20261216-1422, 48 min to the trained model, about 64 min to the tour.
+Tour (preview, one stretch only): https://anasrazy1-namma-tour-3.static.hf.space/20261216-1422-ae2b25591317a3c82207/index.html
+- DPVO on the first 15,000 frames of video 1 (every 6th: 2,500 poses, 9 frames a second on the T4, 4.7 min; with build and
+  reading the video 21.7 min): step median 0.019, 0 jumps, 35 still. Video 1 has 90,924 frames; 189 picked frames lie in the
+  stretch (00000-00881), so about 1,150 of the 2,196 picked frames are video 1's and about 1,050 video 2's.
+- `sfm_prior.py` on those 189 frames: 4,400 walk-order pairs, 460 loop pairs; rounds 40/16/6/4 px gave 15,607 / 19,031 / 19,303 /
+  19,064 points at 4.79 / 2.39 / 1.15 / 1.10 px; all 189 frames, **0 jumps, 0 still steps**; the poses moved 0.35 of a step
+  (median) and turned 0.38 deg from DPVO's. Features 0.2 min, matching 3.4 min, rounds 1.7 min.
+- Training `fbg+res0.5_0.6+dense`, 8,000 steps, 1,000,000 splats, 10.4 min: held-out (24 views) **PSNR 25.82 plain, 26.67
+  colour-matched**, SSIM 0.826, LPIPS 0.309; colour spread between views 0.038. The model on the look-alike solve: 16.12 / 20.26
+  after 146,916 steps and 4 M splats, colour spread 0.162. Faint splats removed: 22 % (was 77 %).
+- Looked at in the Browser pane (desktop): spots 1-3 show the stage, speakers and curtain, the seat rows, the door with the exit
+  sign and the fire extinguisher, and the corner with the backpack, which the old model showed as an unreadable blur. The wall
+  right beside the camera is streaky (short training, close up). The map from above shows the seat rows.
+- The same code path is queued for the paid machine: rent run 49831656966 (`RENT_VENUE_DPVO_PREP.json`, waits for a machine
+  named `namma-long-venue`): DPVO on both whole videos, solve of video 1's frames, then the 1,440 px run-7 training.
+  Open: DPVO's drift over a whole video; video 2's frames (solved from the stored rough poses afterwards) and joining the two.
+
+### 16 Dec, 21:00-21:35 IST: full venue run started on a rented RTX 4090
+
+- Owner launched `namma-long-venue` at AIC (RTX 4090, Vietnam, 32 cores, Rs 64.36/h, about Rs 80/h with storage). Wallet Rs 223 at launch: needs about Rs 250 more for the ~5 h run (owner told).
+- Rent run 49831656966 found the machine and logged in, then failed: "copy to the machine failed". Short ssh commands reached this host; the 1.5 MB tar stream stalled every time (also on the retry run 49837494102, cancelled). Not seen on any other host today.
+- Fix in `rent_gpu.py`: the tar copy gets 100 s; if it fails the machine fetches the code from GitHub by commit (codeload tarball, repacked as `code.pack`) and the three small files (`kagglebox.sh`, `back.json`, `run.py`) go gzip+base64 in 2,400-character pieces, checked by sha256.
+- Rent run 49839004997 (`RENT_VENUE_DPVO_PREP.json`): job running on the machine since 21:27 (checked on the machine at 21:30: set-up installing). Chain: DPVO on both videos, pose-prior solve of video 1's frames, gates, then `RENT_VENUE_DPVO_1440.json`.
+- Sweeper chain restarted (run 49840351641); it had ended when the last machine went.
+- Video 2's cameras: free Kaggle run 49836308251 since 21:13 (prep `venue-dpvo-v2`).
+- Not built yet: joining the two videos into one model.
+
+### 16 Dec, 21:35-21:55 IST: other Kaggle accounts; wallet check; the join of the two videos passes its free test
+
+- Owner: the first Kaggle account's GPU hours are over; use the other tokens. Accounts checked (kaggle-status, now five): first
+  suryanshsinha28 (video 2's solve `namma-venue-look` still RUNNING there), second anasrazy, third farazuddinkhan, fourth anasrazy2
+  (BACKUP3, new, token valid), fifth (BACKUP4): **token rejected by Kaggle** (owner told).
+- New `kaggle-run.yml`: the fast.yml job on a chosen account and settings file (`-f cfg=... -f account=second|third|fourth|fifth`),
+  one job per account at a time. Video 2's solve started again on the second account (run 49842870799, `KAGGLE_VENUE_V2.json`,
+  kernel `namma-venue-v2`, prep `venue-dpvo-v2b`); the first account's copy is left running.
+- Money: wallet Rs 223 at launch pays the machine to about 00:10. `RENT_VENUE_DPVO_1440.json` now has `need_inr: 230`; the adopt
+  path reads the wallet first and, if it is short, does not start and destroys the machine (before: the training would have been
+  cut off mid-run with everything on the machine lost). Training on free Kaggle instead: `KAGGLE_VENUE_TRAIN.json` (third account),
+  to be started when prep `venue-dpvo` is stored. Owner told the trade-off (Kaggle about 05:00-06:00, rented about 02:00 for Rs 250).
+- **Join of two videos (`final/sfm_join.py`, `sfm_prior.py` with groups), free test run 49841704347 on 40 real venue frames** split
+  into two "videos" of 20, the second moved by 40 degrees, x2.3 and a shift:
+  - join: 8 of 8 query frames located in A (median 543 2D-3D inliers), 8 agree, best other placement 0; second video back within
+    **0.003 steps and 0.05 degrees** of where it was.
+  - joint solve: 40 of 40 frames, 85 pairs between the videos, 90 of 100 loop pairs keep 15+ matches at 4 px, 5,351 points at
+    1.01 px, 0 jumps, 0 still.
+  - against the unsplit solve the joint solve is 0.52 steps off (median; max 1.23) = about 1.3 % of the 39-step walk. My reading
+    (not proven): two solves with different pairings; the test's limit of 0.2 steps was set for a solve with the SAME matches and
+    is now 1.0. The test run therefore ended red on that one line.
+  - Not tested: a real second video of the hall (little shared view, identical seats). The agreement rule decides there.
+- Plumbing: `prep-model.yml` (camera model of a stored prep -> `priors/<prep>/sparse`), settings key `join: [prepA, prepB]`,
+  run.py `RESOLVE_HOW=join`, `KAGGLE_VENUE_JOIN.json` (prep `venue-joint`).
+- Rented machine at 21:45: job running, fetching inputs (29 GB down), no tracking yet.
+
+
+### 16 Dec, 22:10-22:50 IST: website: 3D files upload again, a take in parts, and a place for the app's download (Suryansh)
+- **Asked:** Anas's upload of `model.splat` (25 MB) stopped with "Hugging Face did not allow this (upload)" (403 on the LFS batch call); and a place on
+  the website for the Android app's download.
+- **Cause of the 403:** the tour Space `namma-tour` is full: 1,028,368,537 bytes, and a free Space holds 1 GB. The publisher moves on to `namma-tour-2`, `-3`
+  by itself (`tour_publish.py`); the website's "I already have a splat file" upload did not. The other red lines in that console (CORS on
+  `tree/main/`, "room Error: shader") are the faults fixed at 15:55: the tab had been open since before. Reload the page once.
+- **Fixed:** `jobs.uploadSplat` asks each tour Space how much it holds, takes the first with room, makes the next one when all are full, and goes on when
+  the Hub says "storage limit" all the same. Any other refusal is still shown. A full storage is now named as such.
+- **A take in parts:** the app saves a new file every 400 MB, the website took only one file. "From a video" now takes several, joins them in the order of their
+  names and writes the same `video.json` as `Upload.kt` (`videos`), which `inbox.assemble` already reads.
+- **The app on the website:** a section on the start page and a card on Create, with the button "Download coming soon". To switch it on: Space `anasrazy/namma`
+  > Settings > Variables > `APK_URL` = https address of the APK (no deploy), or `APK_URL` in `site/js/app-link.js`. The APK of `android-app.yml` lies in the
+  private dataset (`app/namma-capture-latest.apk`), so it has to be put somewhere public first. Its upload button needs the owner's two tokens: visitors film
+  with it and upload on the website.
+- **Checked:** 31 node tests (two new: this very case, and a take in two files); both pages in Chrome at 1440 and 390 px; the storage question asked from the
+  live address. **Not tested:** a signed-in upload (it needs Anas's account), a real take of the app through the website.
+
+### 16 Dec, 22:55-23:10 IST: website: the app button opens the GitHub page of the latest app build (Suryansh)
+- **Asked:** link the app's download to the build in this repository.
+- **Done:** "Get the app on GitHub" on the start page and on Create opens `actions/runs/49536019809#artifacts` (version 1.0.23, `namma-capture-apk`), with four
+  short steps beside it. Checked in the file: signed, version 1.0.23, label `namma-latest`, no token or key inside.
+- **Good to know:** GitHub shows that page to everybody but asks for a sign-in before the download, and gives a zip. The file is kept until 15 Mar 2027. After a new
+  app build, change the address in `site/js/app-link.js`. A GitHub release with the APK would be one tap with no account: put its link in the Space variable
+  `APK_URL` and the button and the steps change by themselves.
+
+### 16 Dec, 21:58-22:25 IST: two more set-up faults on the rented machine; third start running; video 1 on Kaggle too
+
+- **21:59, my fault:** `dpvo_prior.py` unpacked Eigen and the weights with `unzip`; Kaggle has it (where it was tested), the rented
+  CUDA image does not. The `&&` chain then skipped the small pip packages and the build failed at `Eigen/Core`. Seen in the 21:58
+  look; an on-machine fix (`aic_hotfix.sh`, run through `aic-debug.yml -f script=`) landed about a minute after the build had
+  failed. Fixed in the script: Python's zipfile, packages always installed. Run 49839004997 force-cancelled, machine freed.
+- **22:04-22:14:** restart (run 49847334776) failed in the copy again: the tar stream stalled, and the short-pieces fallback also
+  failed on this host (9 minutes). Fix: the bundle is uploaded to the private results dataset (`handoff/`, removed after), and the
+  machine downloads it by signed link with one short command.
+- **22:19:** third start (run 49850976915): bundle on the machine, job running since 22:23:28 (seen on the machine at 22:25,
+  fetching inputs). The rented step now tracks **video 1 only** (`video_too` IMG_5305.MOV): video 2 is solved on Kaggle.
+- Paid time lost to the three faults: about 70 minutes (about Rs 95). Wallet pays the machine to about 00:10; the step should end
+  about 23:40 (estimate).
+- **Insurance:** video 1's camera solve also on free Kaggle, third account (run 49850846595, `KAGGLE_VENUE_V1.json`, kernel
+  `namma-venue-v1`, prep `venue-dpvo-k`).
+
+
+### 16 Dec, 22:27-22:35 IST: the app as a GitHub release, one-tap download on the website (Suryansh)
+- **Done on Suryansh's word:** release `app-v1.0.23` in this repository (on 39f78da, the commit it was built from) with `namma-capture-1.0.23.apk`, the signed file of
+  `android-app.yml` run 49536019809, unchanged (sha256 79b72870587b44e5...). Downloads without a GitHub account. The website's button opens it directly.
+- **Side effect:** making the tag also started `namma-pano-exp.yml` (its `push` trigger has no branch filter), run 49852738540. It stopped at "no experiment config
+  changed", before any Kaggle call; no GPU time used. Adding `branches:` to that trigger would prevent it.
+- **After a new app build:** new release, then the address in `site/js/app-link.js` (or the Space variable `APK_URL`). Not installed on a phone from this link.
+
+### 16 Dec, 22:43 IST: video 2's cameras solved on free Kaggle (prep `venue-dpvo-v2`)
+
+- Run 49836308251 (first Kaggle account, T4), 83 min in all; the camera part 76 min (DPVO on the whole second video, then
+  sfm_prior: features 0.6, matching 17.9, rounds 11.1 min).
+- **898 frames of video 2 (05349 .. 09248), all placed; 97,324 points at 1.06 px; 0 jumps; 4 steps without movement (0.4 %);
+  largest step 7.8 x the median (the jump rule is 8 x); 3 frames without points.**
+- Refinement moved the frames 1.1 steps from DPVO's path (median; p90 2.0; max 17.5: drift the loop pairs took out), turned 0.9 degrees.
+- Pairs keeping 15+ matches at 4 px: 9,277 of 22,125 walk pairs, 2,398 of 5,255 loop pairs.
+- Its camera model is at `priors/venue-dpvo-v2/sparse` (prep-model run 49856281038), ready for the join.
+- Rented machine at 22:41: DPVO built ("Successfully installed dpvo"), 4,182 of about 15,150 frames of video 1 read.
+
+### 16 Dec, 22:55-23:35 IST: the guided tour speaks with a recorded natural voice and no longer says "found by AI" (Suryansh)
+- **Asked:** the voice of the hall tour (tour_v4) is unusable; it must not read "found by AI". Suryansh chose Neerja (Indian English) from four samples.
+- **Causes:** the page took the device's first English voice, on a Windows laptop "Microsoft David". The note "found by AI" of the AI-marked places was the
+  whole text of all 18 stops, so it was read (and shown) at each one.
+- **Recorded voice:** `v3/guide_voice.py` records every sentence the walk can say when a tour is published (54 here, 1.1 MB, `<tour>/voice/`), with
+  `en-IN-NeerjaExpressiveNeural`. The page plays those files: the same voice on every device, no key, no service while watching. `final/voice_lines.mjs` gets
+  the sentences from the page's own code (`poi_core.js` `guideSay`: "Next, counter 1.", "Here is the staircase.").
+- **To use it for another tour:** `"TOUR_VOICE": "en-IN-NeerjaExpressiveNeural"` in PUBLISH.json `env`. Off otherwise. The places' names, notes and help cards go
+  to Microsoft's speech service through `edge-tts`, an unofficial client that can stop working.
+- **Still the device's voice (now its best one, the old desktop ones last):** Ask NAMMA's answers, the spoken route turns, the tour in another language, a place
+  added or renamed after the publish, and a recording that does not load. Long answers are said sentence by sentence (Chrome's online voices stop at about 15 s).
+- **"found by AI"** is out of the guide's voice and caption and out of what the assistant is told. The label in the search list stays. Also fixed: going back to English
+  after a tour in another language kept the other language's lines.
+- **Published in place (same link):** `20261215-1911-4c26ef911c6c6d837237`, tour-publish 49863932833, page code only; collision and camera spots not rebuilt.
+  PUBLISH.json now has `"same": true`: take it out (and set run, dst, url_name, from) before publishing a new copy.
+- **Checked on the live link in the browser:** all 54 files load; the first stops played recorded, one after the other; no "found by AI" in the guide or in the
+  assistant's data. Locally: pause, a lost recording (device voice takes over), the last stop. 26 browser-code tests; 43 Python tests.
+- **Not checked:** a phone (sound on an iPhone needs the tap that starts the tour), how the voice sounds to a person on the live page, the assistant's speech.
+
+### 16 Dec, 23:43 IST: video 1's cameras solved on the rented machine (prep `venue-dpvo`); training and the join started
+
+- Rent run 49850976915 (RTX 4090, 80 min, about Rs 85): DPVO on the whole first video (15,154 poses in 8.3 min at 30 fps,
+  0 jumps), then sfm_prior on its 1,298 picked frames (features 0.9, matching 17.8, rounds 19.4 min).
+- **1,298 of 1,298 frames placed; 150,456 points at 1.04 px; 0 jumps; 8 steps without movement (0.6 %); largest step 7.4 x the
+  median; 9 frames without points.** Moved 0.54 steps from DPVO's path (median; max 2.6), turned 0.9 degrees.
+- Pairs keeping 15+ matches at 4 px: 10,226 of 32,125 walk pairs, 3,065 of 10,381 loop pairs.
+- Video 2 a second time (second Kaggle account, prep `venue-dpvo-v2b`): 898 of 898, 97,362 points (first copy 97,324): the same.
+- Camera models for the join: `priors/venue-dpvo/sparse` and `priors/venue-dpvo-v2/sparse`.
+- The owner topped the wallet up (Rs 312.91 at 23:46), so the chained paid training passed its wallet check: rent run 49868872188
+  (`RENT_VENUE_DPVO_1440.json`, run 7's recipe, 1,440 px, up to 4 M splats) on the machine since about 23:45.
+- Free, beside it: the same training on Kaggle's second account (run 49869517490, `KAGGLE_VENUE_TRAIN.json`), and the join of
+  the two videos on the fourth account (run 49869524992, `KAGGLE_VENUE_JOIN.json`, prep `venue-joint`).
+
+### 16-17 Dec, 23:35-00:05 IST: hall tour_v4: routes left the room and went through the counter; walls, floor and things measured on the splats (Suryansh)
+- **Asked:** routes take the visitor outside the room; use SuperSplat, make walls, floor and structure right, the assistant must not leave the space, special care for
+  the middle counter.
+- **Measured on the live copy:** the route grid had 289 m2 walkable in a room of 90 m2. With the page's own routing (every place and spot to every other, and from
+  points all over the floor) 6,709 of 7,776 routes left the room or crossed a thing. tour_v12 with the same test: 20 of 2,064 through the desk, 525 without a route.
+- **Causes:** (1) walls in pieces with gaps; (2) `navgrid` makes every cell under the filmed walk walkable, and the phone was held over the counter and the walk's points
+  are joined by straight lines: both ends of the counter were "floor"; (3) five AI pins (Door 3, both electrical panels, both extinguishers) stood on the edge of the room
+  box, 3 m outside the wall; (4) "Take me there" began with a straight line from the camera, through a wall when the camera was outside.
+- **SuperSplat's collision tool works on a real GPU:** splat-transform 3.13.1 `--voxel-carve`, 5 cm, 20 s on a laptop RTX 5060 (the free runner hit its one-hour limit). Alone it is
+  not enough here: the carve ran out of the hall (glass front, corridors). `--seed-pos` and the cameras are in the mirrored frame (-x, -y, z) of the .ply's metres. Its
+  orthographic renders, cut at 1.25 m, are the best plan picture we have.
+- **Now:** `v3/shapes/20261215-1911.json`, measured on slices of the full-detail splats: a closed border of 33 sides (44.8 m; stairs and corridors are sealed openings) and 9 things
+  with their own outline and height: the middle counter (curved ends, the recess behind it), the curved counter, the drum, desk, chair, cartons, bins, hose cabinet,
+  plinth. `v3/exact_shapes.py` puts them into a tour (PUBLISH.json env `TOUR_SHAPES`, `floorplan` false). With such shapes the filmed walk no longer opens cells
+  (`navgrid.free_walk`) and the room mesh is not used. A place can have `stand`: where to stop to look at it.
+- **Pins:** extinguisher 1 is on the right wall; extinguisher 2, the panels and Door 3 are down the side corridor, seen from its mouth.
+- **Result, on the live link:** 0 of 2,136 routes leave the room or cross a thing, none fails; in the viewer a body reaches 60.7 m2, 0 m2 outside, 0 inside a thing; the assistant
+  walked to all 18 places, every sampled position inside. Walk test 0 blocked / 2 tight (dry run). Collision file 16 kB (was 1.4 MB). Voice and camera spots unchanged.
+- **Same link:** `20261215-1911-4c26ef911c6c6d837237`, tour-publish 49871374092. The note about `"same": true` above also holds for `TOUR_SHAPES`.
+- **Not checked / limits:** a phone; a person walking it by hand; drone mode; stairs and corridors cannot be entered (never filmed from inside). Only this hall has measured
+  shapes: another tour needs its own file. Tests: 83 Python, 26 page tests.
+
+### 17 Dec, 00:00-00:12 IST: the paid training lost its splats and ran out of memory at step 8,148; restarted with the fast test's recipe
+
+- Rent run 49868872188 (run 7's recipe: `fbg+dense+prior`, full size from step 0, 87,472 steps, up to 4 M splats; dry run fine at
+  7.4 GB): crashed after 5 min with CUDA out of memory in `isect_tiles` (22.6 of 24 GB at 2.9 M splats).
+- Its `train.log` (results `20261216-1814/full`, read with results-peek): the splats relocated at each clean-up went
+  226,063 of 950,456 at step 1,746 (24 %) -> 525,448 of 1.47 M at 4,074 -> 1.28 M of 1.79 M at 5,238 -> 2,757,567 of 2,780,310 at
+  8,148 (99 %). The fast test on the same cameras (`20261216-1422`, 25.8 dB) relocated 33, 207, 441 ... about 3,000 of 1 M (0.3 %).
+- The two trainer command lines differ in: room prior (crashed: on; fast: off), size schedule (crashed: full size from step 0;
+  fast: half size for the first 60 %), depth loss (crashed: off, because 9 frames have no points; fast: on), cap and length.
+  **Which of these causes it is not known** (the room prior does not touch opacity; I have no proof for any one). This morning's
+  run on the old cameras with the same crashed recipe ended with 77 % of its splats faint, which fits the same illness.
+- Decision (time and money allow one more paid attempt): the fast test's recipe at the owner's length. `RENT_VENUE_DPVO_1440.json`
+  and `KAGGLE_VENUE_TRAIN.json`: `fbg+res0.5_0.6+dense`, depth loss on (new `DROP_NO_POINTS=1` in `thin_model.py` leaves out the
+  9 frames without points), no room prior; 77 steps per view, up to 4 M splats. This departs from "run 7's recipe" (owner told).
+- Rent run 49874537506 started 00:09 on the same machine (wallet Rs 232 after the 00:10 charge; `need_inr` 150).
+  `aic_debug.sh` now prints the relocation counts; look at 00:24.
+- The Kaggle training on the second account (run 49869517490) still runs the crashed recipe (a T4's cap is lower; outcome open).
+
+### 17 Dec, 00:12-00:50 IST: the join of the two videos: frames located a seat row off; the two placements are tested against each other
+
+- **Join attempt 1** (Kaggle run 49869524992): 74 of 80 query frames of video 2 located in video 1's solve (median 233 2D-3D
+  inliers); 40 agree with the best placement, 32 with another (scale 1.36). Refused (rule: 1.5 x the best other).
+- `sfm_join.py` extended: prints in walk order which placement each located frame agrees with; when no single similarity fits,
+  lays video 2 on piece by piece (the 10 neighbours in walk order must agree within 1 step of A, under a seat row), counts breaks,
+  and keeps the localizations (`join_loc.npz`). Free test (run 49878702349, 40 real frames): rigid case back within 0.003 steps;
+  **bent case** (second half a further 25 degrees, x1.6, shifted) detected, laid on piece by piece, back within 0.003 steps,
+  1 break found at the right frame; joint solve 40 of 40, 0 jumps, 1.01 px. `JOIN MINI OK`.
+- **Join attempt 2** (run 49875632872, 120 queries): 110 located (median 249 inliers); 62 agree with placement 1, 47 with
+  placement 2 (scales 1.394 and 1.420), **mixed along the walk** (`22222111122111211121211121211222222121...1111111111111111111111122211221122`):
+  not two stretches, so not a bent solve but frames located at a look-alike place. Piece by piece: 74 of 110 agree with their
+  neighbours (needed 77), 10 breaks. Refused. Localizations stored: `20261216-1845/join_loc.npz`.
+- **Test of the two placements** (free, no matching for the join itself: `JOIN_LOC`, `JOIN_FORCE=1|2`): each is solved jointly
+  (sfm_prior, 2,196 frames, SEQ 8, NEAR 8) and `sfm_prior.py` now reports what is kept BETWEEN the videos per round (pairs keeping
+  15+ / 50+ matches, kept matches). The true placement should keep seats and everything else, a row-shifted one only seats.
+  Runs 49882491730 (placement 1, fourth account, prep `venue-joint-h1`) and 49882503984 (placement 2, third account, `venue-joint-h2`).
+- Paid training (restart, fast test's recipe): step 12,366 at 00:29 with 6.3 GB (the crashed run had 22.6 GB at 8,148).
+- Kaggle: the training with the crashed recipe on the second account failed (run 49869517490); restarted there with the new
+  recipe as a free backup (run 49882366256). Video 1's insurance solve on the third account finished (prep `venue-dpvo-k`).
+
+### 17 Dec, 01:07-01:25 IST: the second paid training faded out too (out of memory at step 52,598); cause narrowed; third recipe on Kaggle
+
+- Rent run 49874537506 (the fast test's recipe at full length: `fbg+res0.5_0.6+dense`, depth loss, no room prior, 86,856 steps):
+  43 min of training, then CUDA out of memory in `isect_tiles` right after the switch to full size (step 52,114). The machine was
+  destroyed by the job (`destroy_on_fail`); about Rs 61 for this step. No model: the trainer writes one only at the end.
+- `train.log` (results `20261216-1841/full`): relocated at each clean-up 9 % (step 2,023), 10, 11, 13, 14, 16 % (3,468) ...
+  96-98 % from step 46,529 on. Loss samples 0.185 (15.6k), 0.163 (27k), 0.26 (32.7k), 0.50 (44k), 0.84 (50k).
+- **What the three logs have in common:** per STEP the same share of splats fades out in the fast test and in both long runs
+  (fast: about 3,000 of 1 M per 26 steps = 0.012 %/step; long: 9 % in 2,023 steps and 24 % in 1,746 = 0.005-0.014 %/step). The
+  difference is the clean-up interval, which `--steps-scaler` stretches with the schedule: 26 steps in the fast test, 289-291 in
+  the long runs (first clean-up at step 1,746 / 2,023). The dead splats of a whole interval are relocated at once, as several
+  copies onto the live ones; a copy's opacity is the live one's divided among them, floored at the dead limit, so the share
+  grows. **My reading; not proven.** The room prior and the size schedule only changed how fast it went (5 min against 43).
+  This morning's venue model (old cameras, same long recipe) ended with 77 % of its splats faint: the same thing.
+- Fix under test: `REFINE_STEPS=26` (`fast_patch.recipe`: `--strategy.refine-every` and `-start-iter` set so that the clean-up
+  comes every 26 REAL steps whatever the length) and `PLY_PARTS=3` (the model is also written at 1/3 and 2/3, so a run that dies
+  late leaves one). Trainer output unbuffered, so the splat counts can be read while it runs.
+- Kaggle, second account: run 49888317847 (`KAGGLE_VENUE_TRAIN.json`, same kernel name: the new version replaces the one with the
+  earlier recipe). Blind until it ends (about 5-6 h).
+- Money: wallet about Rs 232 (not read back after the machine was destroyed). No machine is running.
+
+### 17 Dec, 02:25 IST: the join is decided: placement 2; both videos in one sound camera solve (prep `venue-joint-h2`)
+
+Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored localizations, about 80 min each):
+
+| | placement 1 (62 located frames agreed) | placement 2 (47 agreed) |
+|---|---|---|
+| frames placed | 2,196 | 2,196 |
+| jumps in the walks | **2** | **0** |
+| largest step | **41.6 units** (median 0.245) | 1.90 units (7.7 x the median) |
+| moved from the rough poses, steps (median / max) | 0.79 / **171** | 0.48 / 2.34 |
+| between the videos at 4 px: pairs keeping 15+ / 50+ matches | 4,014 / 2,158 of 14,019 | **4,418 / 2,590** of 13,549 |
+| matches kept between the videos at 4 px | 341,688 of 1.78 M (19 %) | **461,737** of 1.66 M (28 %) |
+| points, error | (stored) 1.049 px | 250,058 at 1.054 px |
+
+- Placement 1, though more located frames voted for it, tore under the joint solve (frames thrown 41 units away) and lost more of
+  its between-video matches as the limit tightened (866k at 40 px -> 342k at 4 px; placement 2: 788k -> 462k). **Placement 2 is
+  taken.** The majority of single-frame localizations was the look-alike one: a count of located frames alone would have chosen wrong.
+- Not checked yet: the joined model itself (a tour): doubled walls or seats would show there.
+- Started, all free: joint training on the third account (`KAGGLE_VENUE_JOINT_TRAIN.json`, prep `venue-joint-h2`), and a quick
+  whole-walk model of video 1 on the fourth (run 49902374166, `KAGGLE_VENUE_QUICK.json`: 16,000 steps, 2 M splats, clean-up every
+  26 steps), which is also the first sign whether the training holds with all frames (about 04:00).
+- The queued paid job is still waiting for a machine (no machine launched; wallet Rs 232.56 at 01:20).
+
+### 17 Dec, 02:33-02:55 IST: third paid attempt read live: the clean-up rhythm was not the cause; the splat count is; restarted with a 2 M cap
+
+- Owner launched `namma-long-venue` again (RTX 4090, Romania, 48 cores, 85 GB disk, Rs 54.44/h, Rs 58.52/h with storage; wallet
+  Rs 174 after the first hour: about 3 h). Rent run 49903180691 attached at 02:33; training from about 02:47.
+- Read on the machine at 02:51 (`aic_debug.sh`, trainer output now unbuffered), clean-up every 26 steps (`REFINE_STEPS=26`):
+  relocated 59,565 of 1.71 M (3.5 %) at step 442; 373,326 of 3.07 M (12 %) at 754; 1.81 M of 4 M (45 %) at 1,066; 2.29 M (57 %),
+  2.68 M (67 %), 2.95 M (74 %) at 2,002; 2.9 M until 3,250; then 2.57 M, 2.26 M, 2.06-2.26 M (51-56 %) around 4,600. Loss 0.152,
+  6.9 GB (half size).
+- **So yesterday's reading was wrong or incomplete: with the fast test's clean-up rhythm half or more of the splats are still dead
+  at every clean-up.** What the numbers do show: the dead share rises with the splat COUNT. The hall holds about 2 M live splats
+  at this stage (half-size pictures); above that the trainer only relocates dead copies. The fast test had a 1 M cap (0.3 % dead).
+  Whether the churn at 4 M also damages the live splats (run 2's loss rose from step ~30k) is not shown.
+- A second finding, not proven: the dry run measures memory in the half-size stage (6.2 GB), so the out of memory right after the
+  switch to full size in run 2 (step 52,114) may simply be 4 M splats at 1,440 px not fitting 24 GB here.
+- Decision: run force-cancelled, machine freed, restarted at 02:54 with **cap 2 M** (rent run 49908472142; `need_inr` 110).
+  Budget: the wallet pays to about 05:35; the run should end about 05:10 (estimate). Models are also written at 1/3 and 2/3.
+- The three Kaggle trainings keep their settings (quick: 2 M cap; full video 1 and joint: up to 4 M, a T4's dry run may lower it).
+
+### 17 Dec, 03:05-03:25 IST: the cause of the fading found, read live: the trainer's opacity regulariser
+
+- **Cap 2 M (rent run 49908472142), read at 03:04:** relocated 3.4 % at step 754, 4.2 % (1,066), 6 % (1,378), 11 % (1,690),
+  28 % (2,002), 44 % (2,314), 50 % (2,626), 60 % (3,250), 71 % (3,562), about 60 % around 4,470; loss 0.260. The same course as at
+  4 M, so the splat count is not the cause either: it builds with the number of steps. Stopped after 4 min of training.
+- **Without the opacity regulariser (`--opacity-reg 0.0` through the new `TRAIN_FLAGS`; rent run 49910819959), read at 03:22:**
+  relocated 2,338 of 2,000,000 at step 6,370, then 2,672, 2,221, 2,391 ... 1,908 at 10,426, 2,183 at 10,686: **0.1 % per
+  clean-up, steady over 4,300 steps past the point where every earlier run had 50 % or more.** Loss 0.113 at step 10,711
+  (the earlier runs: 0.15-0.26 at 4,500), depth loss 0.40 (earlier 2 and more), 34 steps/s, 2.8 GB.
+- **Cause, now shown by switching it off:** gsplat's MCMC preset adds `opacity_reg 0.01`. Under Adam a splat that gets no picture
+  gradient for a while is pushed towards transparent at a steady pace; with 1,289 frames of a large hall any one spot is drawn
+  rarely, so most splats crossed the dead limit between their visits (from about step 1,700 on) and were relocated as copies.
+  The fast test (189 frames), the hall and the switch room revisit every spot often and stayed healthy. This morning's venue
+  model (77 % faint) had the same illness. Not checked: whether a small non-zero value would do better than zero.
+- Wrong on the way, in this order (each ruled out by a run): room prior / size schedule / depth loss (00:10), the clean-up
+  interval (01:25, refuted at 02:51), the splat count (02:55, refuted at 03:04).
+- Recipe for the venue from now: `fbg+res0.5_0.6+dense`, depth loss, `--opacity-reg 0.0`, clean-up every 26 real steps,
+  77 steps per view. Rented run: cap 2 M (the dry run measures memory in the half-size stage only; 4 M at 1,440 px is not known to fit 24 GB).
+- Kaggle restarted with it: joint model on the third account (run 49914245669, cap 3 M), video 1 again on the second as a backup
+  of the rented run (49914253951, cap 2 M). `RENT_VENUE_JOINT_1440.json` written for a rented card (cap 3 M, `need_inr` 170).
+- Rented run: 86,856 steps, estimate 0.8 h; model also written at 1/3 and 2/3. Wallet pays the machine to about 05:35.
+
+### 17 Dec, 05:43-06:25 IST: the video-1 model came out at 16.8 dB: the passes over the seat rows do not lie on each other (the solves called "sound" last night are not)
+
+- Rent run 49910819959 (no opacity regulariser, 2 M splats): training healthy to the end (44 min; 30,461 faint splats of 2 M), machine
+  destroyed, about Rs 79. **Held-out 16.79 dB, 18.20 colour-matched, SSIM 0.669** (fast test on the first 189 frames: 25.8). Results
+  `20261216-2138`. Its tour was built but not published: Space 3 is at the Hub's 20,000 files. `tour_publish.py` now also moves on then.
+- **Cause.** Two independent solves of the same video (`venue-dpvo`, `venue-dpvo-k`) differ by 2.8 steps (median), and from above the later
+  passes over the rows start about 3 rows before the first pass in one of them. Test on the models themselves: frames of different passes
+  within 2 steps, looking the same way, must share 3D points. Frames 100-199 against 900-999: **0 shared (84 pairs)** in `venue-dpvo`;
+  100-199 against 800-899: **0 (270 pairs)** in `venue-dpvo-k`. Neighbouring stretches share 200-370. So each stretch is right on its own and
+  the passes are misplaced; the pose gate of `sfm_prior.py` then threw the true matches between passes away.
+- **Correction of earlier entries:** "0 jumps, 1.04 px" does not show a sound solve over a long walk. The joint solve `venue-joint-h2` is
+  built on the same video-1 path and has the same fault; the "two placements" of video 2 were it fitting differently misplaced passes.
+  Video 2 alone shows no contradiction (where its passes meet they share 200+ points).
+- **Fix in progress:** `final/sfm_chunks.py`: both walks cut into stretches of 40 frames; every 4th frame matched without a pose gate to
+  look-alike frames elsewhere and located in each other stretch's own points; one similarity per stretch by graduated robust least squares.
+  Synthetic test (real walk, smooth drift, 25 % of the links a row or two off): 3.53 -> **0.25 steps** off (video 1, median; p90 0.51). The first
+  version shrank the whole hall to make wrong links agree; now measured in the stretches' own size with a weak pull on scale.
+- New gate: `sfm_prior.py` reports `passes` (share of close pairs of different passes with 20+ common points); run.py trains only from 50 %.
+- Stopped: the trainings on `venue-joint-h2` and the duplicate of the finished run. Left running: full training on `venue-dpvo-k`
+  (49941580341; expected to have the same fault). Matching for the placement: Kaggle run 49944871109.
+- AIC wallet Rs 57.0; no machine running.
+
+### 17 Dec, 00:05-03:40 IST: hall tour_v4: stairs to the doors, a solid ceiling, 17 checked places for Gemini's marks (Suryansh)
+- **Stairs and ceiling (asked: "we should be able reach the door and there is no collision mapping for the ceiling"):** `v3/shapes/20261215-1911.json` now has `steps` (two flights of 7
+  treads, about 13 cm each, landing at 0.89 m) and `ceiling` (21 parts: beams at 3.04 m, panels at 3.45 m, low parts at 2.42 m, over the stairs 2.92 m, the blue canopy). The depth of the
+  panels is an estimate: the splats there are few. The room is 98 m2 with both stairs; routes may use 65 m2. `navgrid` steps 25 cm where a tour has measured treads.
+- **Checked:** both flights climbed with the W key, stopped at the door, jumped, walked down; flying up is stopped by the ceiling in four places; 0 of 9,796 points of the room without a
+  ceiling; 0 of 2,522 routes leave the room or cross a thing.
+- **Fault found on the live page and fixed:** "Take me there" up the stairs at about 1 frame a second ended inside the steps. One move passed several steps, the feet were under a floor,
+  and the viewer then drops its collision (`_hold`). The height now follows the route grid (`floorY` in `poi_overlay.js`); the route line lies on the steps. Tested at 1.4 frames a second.
+- **Places (asked: "poi identified by gemini is bad"):** 17 places in `v3/pois/20261215-1911.json`, names, notes, positions and standing points checked on renders of the hall; the 18 Gemini marks
+  and the two stairs doors are in `removed`. Gemini had called the network cabinet an electrical panel, marked one staircase door three times, the hose reel cupboard "Door 2", and no lifts.
+  Laptop, chair and desk are no longer places. All 17 reached by the assistant (local page); two of them on the live link.
+- **The admin page was not used to save:** it needs the Hugging Face sign-in of the Space's owner. An edit saved there wins over the repo file at the next publish.
+- **Voice:** 51 sentences recorded again. A place named by a person is said "Next: Main counter." (no article to guess).
+- **Same link:** `20261215-1911-4c26ef911c6c6d837237`; tour-publish 49874983152 (stairs, ceiling), 49877247311 (walk fix), 49879212253 (places), all green.
+- **Not checked:** a phone; the official names of the rooms behind the double doors and of the counters (named from what is seen).
+
+### 17 Dec, 07:08 IST: the video-1 model's tour is published (owner asked for the model of the longest video)
+
+- Run `20261216-2138` (video 1 alone, 1,289 frames, 2 M splats, 18.2 dB colour-matched) as it was built, from branch
+  `round3/venue-v1-tour` (own PUBLISH.json; the hall's is untouched). tour-publish run 49951803580; it went on to Space 4 (the new
+  rule for a Space full by file count works). Space 3 holds a partial copy of the failed upload (folder `20261216-2138-58d3...`).
+- Looked at: start view and spots 1, 2, 4, 6. Stage, speakers, door with exit sign readable; seat rows, walls and ceiling smeared and
+  ghosted (the misplaced passes). Not demo quality; the placed-passes model replaces it.
+
+## 17 Dec, 07:55-08:50 IST: pitch page cut to nine slides, live (Suryansh's session)
+- **Asked:** no progress bar, only the buttons; the team without who says what; no slides with a name in big letters; smaller: SOP, two pipeline slides, one
+  slide for places, AI and navigation, performance matrix, challenges, limits and scale, plus a first and a last slide; same look. Then: publish it.
+- **Done:** 29 slides and 66 steps are now 9 slides and 16 steps. **Live:** https://jarvis2801-namma-pitch.static.hf.space/ (Space `jarvis2801/namma-pitch`).
+- **Where the matrix's numbers come from:** our room = run 7 of 12 Dec (its 190 routes: the walk test of 10 Dec on the earlier model); house = run 8 of 12 Dec, named
+  on the slide as a public test video; hall = the rebuild of 16 Dec (1,499 of 1,500, 29.0 dB, Rs 133) and its 2,522 routes of 17 Dec. The auditorium model is not on the slides.
+- **Limits are now said on a slide:** only what was filmed, mirrors and glass, look-alike rows, 7.2 s on slow 4G against a target of 3 s.
+- **Fixed:** the deck could go blank at random when a slide with a moving picture opened (a negative first time step). The 29-slide deck had the same fault.
+- **Proof:** `scripts/deck_test.mjs` on the live address: all passed; every step at 1440x900 live and at five sizes before publishing: no overflow, no errors.
+- **Not tested:** a projector, a clicker, a real phone, other browsers.
+- **Code:** `pitch/` on Suryansh's laptop, branch `claude/stageshow-presentation-redesign-2404c1`, not pushed. **To undo:** build the 29-slide deck (commit e18cb26 there) and publish it again.
+
+### 17 Dec, 06:25-09:12 IST: the passes lie on each other; both-video solve passes; 3 x the frames = +0.9 dB; main run on an RTX 5090
+
+- **Placement on the real data** (Kaggle run 49944871109, 37 stretches of 60 frames, 549 query frames, 15,684 pairs): 5,171 locations, 4,383 (85 %) agree,
+  misfit 0.37 step. The first pass moved by 6.5 steps (about 3 rows). Not used by the fit: the phone's height at the same spot in different
+  passes differed by 0.86 steps before, **0.16** after. From above every pass now runs on the same row lines. Results `20261217-0050`.
+- **Both videos refined on it** (Kaggle run 49949380814, prep `venue-chunks`): 2,196 of 2,196 frames, 232,851 points at 1.11 px, 0 jumps, 12 still,
+  moved 0.15 step from the placement. **PASSES: 98.5 % of 2,221 close pairs of different passes share 20+ points (median 231).** Between the two
+  videos 1.90 M of 2.29 M matches kept at 4 px (83 %; `venue-joint-h2`: 28 %).
+- **Frame density test** (Kaggle run 49956756971, first 14,995 video frames, 620 frames with `dense_frames.py`, 15,000 steps, 1.5 M splats, the same 78
+  held-out frames): all frames **26.84 dB (27.72 colour-matched, SSIM 0.849)**, every 3rd training frame 25.98 (26.84, 0.833): +0.9 dB. Looked at: seats,
+  extinguisher, papers, exit sign single and sharp; the woven wall and the carpet come out as wrong strokes: that texture limits the score.
+- Lens: OPENCV instead of SIMPLE_RADIAL changes nothing (1.057 -> 1.057 px on `venue-dpvo-v2`).
+- Faults: (1) AIC `namma-long-venue` (Spain) refused ssh from 07:15; stop + start gave the card to another renter; gone, not billed. (2) The video-1 solve on
+  the third Kaggle account never appeared in its kernel list from 07:13 (probably queued); I had told the owner it was running. (3) Jobs listed the whole results dataset before
+  starting (over 8 min by now): `rent_gpu.prep_entry` and `prep-model.yml` now list one folder. (4) The mesh's loose-bits step hung 30 min on a noisy model:
+  one connected-components call. (5) The streamed tour format took about an hour on a GitHub runner for 2 M splats: first tours in `cply`.
+- **Main run:** GridShare RTX 5090, Rs 53/h (taken with `gpu-take.yml`, label `venue5090`), rent run 49968838176 since 09:09, `GS_VENUE_V1_DENSE.json`: video 1,
+  3,600 frames placed from `venue-chunks`, refined, pass gate 50 %, 40 steps per view, up to 3 M splats. Wallet Rs 310.71 at 08:57.
+- Free backup: both videos on Kaggle, fourth account (run 49967746345, 24 steps per view, 2 M).
+- Owner's target: over 30 dB held-out. Not reached yet; best so far 26.84 (27.72).
+

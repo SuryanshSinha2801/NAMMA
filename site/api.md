@@ -63,6 +63,10 @@ Stages: `uploading` (site only: a video whose upload did not finish) -> `uploade
 
 Source: https://huggingface.co/docs/hub/spaces-oauth and https://huggingface.co/docs/hub/spaces-sdks-static
 
+- A free Space holds 1 GB, old versions of its files included (`GET /api/spaces/<id>?expand[]=usedStorage`). Over that the LFS batch call
+  answers 403. `jobs.uploadSplat` therefore asks first and goes on to `namma-tour-2`, `-3`, ... (16 Dec; `v3/tour_publish.py` does the same).
+- Space variable `APK_URL` (Settings > Variables): the address of the Android app's APK. The buttons read it (`site/js/app-link.js`); without it they download
+  the APK of the GitHub release named there.
 - Space `README.md`: `hf_oauth: true`, `hf_oauth_scopes` (`openid profile` are always added), `hf_oauth_expiration_minutes`
   (default 480, at most 43200). The page then finds `window.huggingface.variables.OAUTH_CLIENT_ID` and `OAUTH_SCOPES`.
 - A live static Space (`huggingfacejs-static-variables.static.hf.space`, read on 27 Nov 2026) has exactly these variables:
@@ -82,7 +86,9 @@ Scopes this code needs: `read-repos` and `write-repos` (private datasets, commit
 ## Hub calls (the ones `Hub.kt` makes)
 
 - `GET /api/whoami-v2`; `POST /api/repos/create` `{ type, name, private, sdk }` (409 = exists); `GET /api/<type>s/<repo>` (404 = missing)
-- `GET /<type>s/<repo>/resolve/main/<path>`; `GET /api/<type>s/<repo>/tree/main/<path>` (next page in the `Link` header)
+- `GET /<type>s/<repo>/resolve/main/<path>`; `GET /api/<type>s/<repo>/tree/main/<path>` (next page in the
+  `Link` header; for the top folder `tree/main` WITHOUT a slash at the end: `tree/main/` is redirected without CORS headers and the
+  browser blocks it, found 16 Dec 2026)
 - Large file: `POST /<type>s/<repo>.git/info/lfs/objects/batch` `{ operation: 'upload', transfers: ['basic','multipart'],
   hash_algo: 'sha256', ref: { name: 'main' }, objects: [{ oid, size }] }`. No `actions.upload` = already stored. With
   `header.chunk_size`: PUT each chunk to `header['1'], header['2'], ...`, read each `ETag`, then POST `{ oid, parts:
@@ -156,10 +162,11 @@ first 2 minutes after the push, when Kaggle can still show the previous version'
 
 `bootScript({ ref, hfUser, job, preset, hfToken })` returns a Python script that:
 
-1. sets `os.environ`: `NAMMA_REF` (default `claude/fast-train`; the Space variable `NAMMA_REF` overrides it),
+1. sets `os.environ`: `NAMMA_REF` (default `round3/finale`, the Capture app's branch; the Space variable `NAMMA_REF` overrides it),
    `SOURCE=hf:<user>/namma-inbox:<job>/video.json`, `INBOX_JOB`, `INBOX_REPO`, `RESULTS_REPO=<user>/namma-v3-out`,
    `TOUR_SPACE=<user>/namma-tour`, `SITE_JOB=1`, `HF_TOKEN`, and the preset's variables (`PRESETS`, a copy of
-   `v3/PIPELINE.json` presets `fast` and `quality`; the test fails when they differ);
+   `v3/PIPELINE.json` presets `fast`, `quality` and `final`, with their `runner_env`; the test fails when they differ). The page's
+   "Quality" sends `final`, the app's default;
 2. `git clone --depth 1 -b <ref> https://github.com/RazyAnas/NAMMA /kaggle/working/NAMMA`, reads
    `colab/real_scenes/v3/run.py` from it, deletes the clone (`/kaggle/working` is uploaded as the job's result) and runs the
    source as `__main__`, as if `run.py` had been pushed with the settings in front (`gh_run.py`);

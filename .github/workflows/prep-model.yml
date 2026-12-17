@@ -1,0 +1,62 @@
+# Free: takes the camera model (cameras.bin, images.bin, points3D.bin) out of a stored prep's shards and puts it beside the
+# priors as priors/<name>/sparse/ in the private results dataset, where a join job (run.py RESOLVE_HOW=join) fetches it. Counts only.
+name: prep-model
+on:
+  workflow_dispatch:
+    inputs:
+      name: { description: "prep name", required: true }
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/final
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          NAME: ${{ inputs.name }}
+        run: |
+          pip -q install huggingface_hub numpy 2>&1 | tail -1
+          python3 - <<'PY'
+          import os, sys, tarfile, json
+          import numpy as np
+          from huggingface_hub import HfApi, snapshot_download
+          sys.path.insert(0, 'colab/real_scenes/final'); import thin_model
+          tok = os.environ['HF_TOKEN']; name = os.environ['NAME']; hf = HfApi(token=tok); repo = hf.whoami()['name'] + '/namma-v3-out'
+          from huggingface_hub import hf_hub_download   # only this folder: listing the whole dataset takes minutes
+          for x in hf.list_repo_tree(repo, path_in_repo=f'prep/{name}', recursive=True, repo_type='dataset'):
+              if x.path.endswith(('.tar', '.json')): hf_hub_download(repo, x.path, repo_type='dataset', token=tok, local_dir='dl')
+          parts = sorted(os.path.join(dp, f) for dp, _, fs in os.walk('dl') for f in fs if f.endswith('.tar')); assert parts, 'no such prep'
+          class Cat:
+              def __init__(s, ps): s.ps = list(ps); s.f = None
+              def read(s, n=-1):
+                  out = b''
+                  while n < 0 or len(out) < n:
+                      if s.f is None:
+                          if not s.ps: break
+                          s.f = open(s.ps.pop(0), 'rb')
+                      b = s.f.read(n - len(out) if n >= 0 else -1)
+                      if not b: s.f.close(); s.f = None; continue
+                      out += b
+                  return out
+          found = {}; n_img = 0
+          with tarfile.open(fileobj=Cat(parts), mode='r|') as tf:
+              for mem in tf:
+                  b = os.path.basename(mem.name)
+                  if mem.isfile() and b in ('cameras.bin', 'images.bin', 'points3D.bin'):
+                      d = os.path.dirname(mem.name); os.makedirs('m/' + d, exist_ok=True); open(f'm/{d}/{b}', 'wb').write(tf.extractfile(mem).read()); found.setdefault(d, []).append(b)
+                  elif mem.isfile() and os.path.dirname(mem.name) == 'images': n_img += 1
+          print('shards', len(parts), '| frames in the prep', n_img, '| models found:', {d: sorted(v) for d, v in found.items()})
+          full = [d for d, v in found.items() if len(v) == 3]; assert full, 'no complete camera model in this prep'
+          d = sorted(full, key=lambda x: (0 if x.rstrip('/').endswith('sparse/0') else 1, len(x)))[0]
+          cams, ims, pts = thin_model.read_model('m/' + d); nm = sorted(i['name'] for i in ims.values())
+          print('taken:', d, '| cameras', len(cams), '| frames with a pose', len(ims), f'({nm[0]} .. {nm[-1]})', '| points', len(pts))
+          for f in sorted(os.listdir('dl/prep/' + name)) if os.path.isdir('dl/prep/' + name) else []:
+              if f in ('sfm_report.json', 'prep.json'):
+                  j = json.load(open(f'dl/prep/{name}/{f}')); j = j.get('sfm', j) if f == 'prep.json' else j
+                  print(f, {k: j.get(k) for k in ('frames', 'registered', 'points', 'jumps', 'still', 'videos', 'pairs_between_videos', 'mean_reproj_px', 'look_alike_by') if k in j})
+          hf.upload_folder(folder_path='m/' + d, path_in_repo=f'priors/{name}/sparse', repo_id=repo, repo_type='dataset', commit_message=f'camera model of prep {name}')
+          print(f'MODEL STORED as priors/{name}/sparse')
+          PY

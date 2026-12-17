@@ -57,14 +57,17 @@ async function hubError(res, what) {
   if (!detail) {
     try { const j = await res.json(); detail = String(j.error_description || j.error || j.message || ''); } catch { /* not json */ }
   }
-  const s = res.status;
-  const text = s === 401 ? 'Your Hugging Face sign-in has ended. Sign in again.'
+  const s = res.status, full = /storage (limit|quota)|quota exceeded/i.test(detail);
+  const text = full ? 'This storage on Hugging Face is full.'
+    : s === 401 ? 'Your Hugging Face sign-in has ended. Sign in again.'
     : s === 403 ? `Hugging Face did not allow this (${what}). Sign in again and allow what it asks for.`
     : s === 404 ? `Hugging Face could not find this (${what}).`
     : s === 429 ? 'Hugging Face is getting too many requests. Wait a minute and try again.'
     : s >= 500 ? 'Hugging Face has a problem right now. Try again in a minute.'
     : `Hugging Face refused this (${what}): ${detail.slice(0, 160) || s}`;
-  return fail(text, s, detail);
+  const e = fail(text, s, detail);
+  e.full = full;                                                        // the caller may go on to another repo (jobs.js)
+  return e;
 }
 
 // ------------------------------------------------------------------------------------------------------------ bytes
@@ -433,6 +436,15 @@ export const hf = {
     return res.status !== 404;
   },
 
+  /** Bytes a repo holds, old versions of its files included (that is what counts for its limit), or null when it does not
+   *  exist or the Hub does not say. -> { exists, used } */
+  async usedStorage(type, id) {
+    const res = await hub('GET', `${apiPath(type, id)}?expand[]=usedStorage`, { what: id, allow: [404] });
+    if (res.status === 404) return { exists: false, used: 0 };
+    const n = Number((await res.json()).usedStorage);
+    return { exists: true, used: Number.isFinite(n) ? n : null };
+  },
+
   /** A small text file, or null when it does not exist. */
   async readText(type, repo, path) {
     const res = await hub('GET', `${webPath(type, repo)}/resolve/main/${encPath(path)}`, { what: path, allow: [404] });
@@ -450,7 +462,9 @@ export const hf = {
    *  [] when the path does not exist. { recursive: true } lists everything below. */
   async listTree(type, repo, path = '', { recursive = false } = {}) {
     const out = [];
-    let next = `${apiPath(type, repo)}/tree/main/${encPath(path)}${recursive ? '?recursive=true' : ''}`;
+    // no slash at the end: the Hub answers tree/main/ with a redirect that has no CORS header, and the browser then blocks the call
+    const below = encPath(path);
+    let next = `${apiPath(type, repo)}/tree/main${below ? `/${below}` : ''}${recursive ? '?recursive=true' : ''}`;
     while (next) {
       const res = await hub('GET', next, { what: 'listing files', allow: [404] });
       if (res.status === 404) break;

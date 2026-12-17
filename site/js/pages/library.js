@@ -23,7 +23,7 @@ function jobRow(j) {
   return h('li', { class: failed ? 'row row--bad' : 'row' },
     h('div', { class: 'row__main' },
       h('a', { class: 'row__title', href: `#/job/${encodeURIComponent(id)}` }, String(j.title || 'Untitled')),
-      h('p', { class: 'row__meta' }, [STAGE_TEXT[j.stage] || String(j.stage || ''), j.preset ? `${j.preset} setting` : '', fmtDate(j.created)].filter(Boolean).join(' · ')),
+      h('p', { class: 'row__meta' }, [STAGE_TEXT[j.stage] || String(j.stage || ''), j.preset ? `${j.preset === 'final' ? 'quality' : j.preset} setting` : '', fmtDate(j.created)].filter(Boolean).join(' · ')),
       failed && j.reason ? h('p', { class: 'row__reason' }, String(j.reason)) : null),
     h('a', { class: 'btn btn--line btn--sm', href: `#/job/${encodeURIComponent(id)}` }, 'See progress', icon('arrow', 18)));
 }

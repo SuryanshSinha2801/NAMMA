@@ -1,0 +1,30 @@
+# Stops ONE GridShare machine by the first 8 characters of its id (17 Dec: an empty machine the owner launched on the website), and
+# prints the provider's answer. Never one of our own running jobs (label namma-...).
+name: gpu-stop-id
+on:
+  workflow_dispatch:
+    inputs: { id: { description: "first 8 characters of the id", required: true } }
+jobs:
+  stop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - env: { GPU_API: "${{ secrets.GPU_API }}", ID: "${{ inputs.id }}" }
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.error
+          I = os.environ['ID'].strip(); assert len(I) >= 8
+          def api(m, p, b=None):
+              r = urllib.request.Request('https://gridshare.in' + p, method=m, data=json.dumps(b).encode() if b is not None else None, headers={'Authorization': 'Bearer ' + os.environ['GPU_API'], 'User-Agent': 'namma-stop', 'Content-Type': 'application/json'})
+              try: x = urllib.request.urlopen(r, timeout=60); t = x.read().decode(); return x.status, (json.loads(t) if t.strip() else {})
+              except urllib.error.HTTPError as e: return e.code, e.read().decode(errors='replace')[:200]
+              except Exception as e: return 0, type(e).__name__
+          def get():
+              L = api('GET', '/v1/instances/')[1]; L = L if isinstance(L, list) else next((v for v in L.values() if isinstance(v, list)), []) if isinstance(L, dict) else []
+              return next((m for m in L if str(m.get('id', '')).startswith(I)), None)
+          m = get(); assert m and not str(m.get('label', '')).startswith('namma-'), 'no such machine, or one of our jobs'
+          print('before:', m.get('status'), 'cost', m.get('total_cost_inr'), flush=True)
+          for k in range(6):
+              c, b = api('DELETE', f"/v1/instances/{m['id']}"); print('DELETE ->', c, b if not isinstance(b, dict) else sorted(b)[:8], flush=True); time.sleep(6); n = get(); print('now:', n and n.get('status'), flush=True)
+              if not n or n.get('status') not in ('running', 'starting'): break
+          PY

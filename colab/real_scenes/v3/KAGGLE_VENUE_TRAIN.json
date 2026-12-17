@@ -1,0 +1,29 @@
+{
+ "n": 4,
+ "backend": "kaggle",
+ "source": "prep",
+ "prep": "venue-dpvo",
+ "kernel": "namma-venue-train2",
+ "only_if_idle": false,
+ "places": "off",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "LONG": "1440",
+  "OBJECTS": "0",
+  "FAST_SPV": "77",
+  "VARIANTS": "[[\"full\", 28000, 2000000, \"fbg+res0.5_0.6+dense\"]]",
+  "MESH_CAMS": "40",
+  "MESH_VOXELS": "256",
+  "DROP_NO_POINTS": "1",
+  "REFINE_STEPS": "26",
+  "PLY_PARTS": "3",
+  "TRAIN_FLAGS": "--opacity-reg 0.0"
+ },
+ "scene": "VENUE on the new camera positions (prep 'venue-dpvo', video 1's frames), on FREE Kaggle (16 Dec, owner: use the other Kaggle accounts): the owner's recipe (run 7: 1,440 px, colour grid on, dense start, room prior, 77 steps per training view), up to 4 M splats; the dry run shortens the schedules to what a T4 session holds. Then mesh and tour. [17 Dec 00:15: run 7's recipe with the room prior and full size from step 0 lost its splats on these cameras (99 % relocated by step 8,148, then out of memory); now the recipe of the fast test that worked on them (25.8 dB): colour grid, dense start, half size for the first 60 % of the steps, depth loss (9 frames without points left out), no room prior; 77 steps per view, up to 4 M splats.; 17 Dec 01:25: that run faded out too, more slowly (9 % of the splats relocated at the first clean-up, 96 % by step 46,529, out of memory at 52,598). Now the same recipe with the splat clean-up every 26 real steps, as in the fast test (REFINE_STEPS=26), and the model also written at 1/3 and 2/3 of the schedule.] [17 Dec 03:25: the cause of the fading is the trainer's opacity regulariser: without it (--opacity-reg 0) the rented run relocates 0.1 % per clean-up (about 2,000 of 2 M) from step 6,370 to 10,686, loss 0.113.]",
+ "how": "Judge by the tour itself: the six spots against their filmed pictures, then held-out PSNR / LPIPS against the first venue model (16.1 dB)."
+}

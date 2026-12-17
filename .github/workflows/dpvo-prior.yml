@@ -1,0 +1,46 @@
+# DPVO on the venue's dense video, on a free Kaggle T4 (16 Dec; see final/dpvo_prior.py): by default a 90-second clip tracked at two
+# frame spacings that must agree. Result: priors/<name>/ in the private results dataset and a one-day artifact. Numbers only here.
+name: dpvo-prior
+on:
+  workflow_dispatch:
+    inputs:
+      video: { description: "repo:file of the video", default: "clasher777/Raj:IMG_5305.MOV" }
+      clip: { description: "start,seconds or all", default: "840,90" }
+      every: { description: "every k-th video frame (one or two values)", default: "4,6" }
+      loop: { description: "1 = DPV-SLAM proximity loop closure", default: "0" }
+      name: { description: "folder under priors/", default: "venue-dpvo-test" }
+concurrency: { group: dpvo-prior, cancel-in-progress: false }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            colab/real_scenes/v3
+            colab/real_scenes/final
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q kaggle==2.2.5 six huggingface_hub
+      - env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_TOKEN_BACKUP }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          VENUE: ${{ secrets.HF_VENUE_DATA }}
+          VIDEO: ${{ inputs.video }}
+          CLIP: ${{ inputs.clip }}
+          EVERY: ${{ inputs.every }}
+          LOOP: ${{ inputs.loop }}
+          NAME: ${{ inputs.name }}
+        run: python colab/real_scenes/v3/dpvo_gh.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dpvo-prior
+          path: |
+            out/dpvo.png
+            out/dpvo_report.json
+            out/path_k*.npz
+          retention-days: 1
+          if-no-files-found: ignore

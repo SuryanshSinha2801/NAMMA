@@ -1,0 +1,53 @@
+{
+ "n": 3,
+ "backend": "rent",
+ "source": "prep",
+ "prep": "venue-full",
+ "kernel": "namma-rent",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "rent": {
+  "provider": "aic",
+  "min_vram_gb": 20,
+  "max_rate": 200,
+  "disk_gb": 150,
+  "carry": true,
+  "hard_min": 900,
+  "stall_min": 30,
+  "streams": 16,
+  "adopt": "namma-long-venue",
+  "adopt_wait_min": 20,
+  "destroy_on_fail": false,
+  "destroy_after": false,
+  "lost_min": 10,
+  "back_skip": [
+   "sfm_work/*",
+   "snapshot/*",
+   "reso/*"
+  ]
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "PREP_STOP": "1",
+  "RESOLVE": "1",
+  "FAST": "1",
+  "LONG": "1440",
+  "SFM_LIMIT_MIN": "240",
+  "DEADLINE_H": "11.0",
+  "SEQ_N": "25",
+  "SEQ_NEAR": "12",
+  "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128",
+  "RESOLVE_HOW": "dpvo",
+  "DPVO_EVERY": "6"
+ },
+ "scene": "VENUE, cameras again (16 Dec): DPVO follows each dense video (every 6th frame), its path gives rough poses for the picked frames of prep 'venue-full', sfm_prior.py refines them against real matches (a match must agree with the poses). Video 1's frames tonight; stored as prep 'venue-dpvo'.",
+ "how": "Sound only if the walk has no jumps and no standing-still steps; else nothing is trained.",
+ "prep_name": "venue-dpvo",
+ "places": "off",
+ "then": [
+  "RENT_VENUE_DPVO_1440.json"
+ ],
+ "video_too": "hf:clasher777/Raj:IMG_5305.MOV",
+ "video_token": "HF_VENUE_DATA"
+}

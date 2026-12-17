@@ -1,0 +1,46 @@
+# Read-only and free: the camera model of a stored prep as one small file (poses, points, tracks) plus thumbnails of its frames, in a
+# one-day artifact, to check whether separate passes over the same rows lie on each other. No link, no secret printed.
+name: model-pull
+on:
+  workflow_dispatch:
+    inputs:
+      name: { description: "prep name", required: true }
+      thumbs: { description: "1 = also thumbnails", default: "" }
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: colab/real_scenes/final }
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          NAME: ${{ inputs.name }}
+          TH: ${{ inputs.thumbs }}
+        run: |
+          pip -q install huggingface_hub numpy pillow
+          python3 - <<'PY'
+          import io, os, subprocess, sys, glob, numpy as np
+          from PIL import Image
+          from huggingface_hub import HfApi, snapshot_download
+          sys.path.insert(0, 'colab/real_scenes/final'); import thin_model
+          tok = os.environ['HF_TOKEN']; n = os.environ['NAME']; repo = HfApi(token=tok).whoami()['name'] + '/namma-v3-out'
+          snapshot_download(repo, repo_type='dataset', token=tok, local_dir='dl', allow_patterns=[f'prep/{n}/shards/*.tar'])
+          os.makedirs('x'); subprocess.run(f'cat $(ls dl/prep/{n}/shards/*.tar | sort) | tar xf - -C x', shell=True, check=True)
+          d = os.path.dirname(sorted(glob.glob('x/**/images.bin', recursive=True), key=len)[0]); cams, ims, pts = thin_model.read_model(d)
+          ids = sorted(ims, key=lambda i: ims[i]['name']); ix = {i: k for k, i in enumerate(ids)}; pk = list(pts)
+          tr = np.concatenate([np.stack([np.full(len(pts[p]['track']), j), [ix[int(a)] for a in pts[p]['track'][:, 0]]], 1) for j, p in enumerate(pk)]).astype(np.int32)
+          os.makedirs('o'); np.savez_compressed('o/model.npz', names=np.array([ims[i]['name'] for i in ids]), qt=np.array([ims[i]['qt'] for i in ids]), xyz=np.array([pts[p]['xyz'] for p in pk], np.float32), tr=tr,
+                                                cam=np.array(next(iter(cams.values()))[3]))
+          print('frames', len(ids), 'points', len(pk), 'observations', len(tr))
+          try:
+              import shutil; from huggingface_hub import hf_hub_download; shutil.copy(hf_hub_download(repo, '20261216-1845/join_loc.npz', repo_type='dataset', token=tok), 'o/join_loc.npz')
+              [shutil.copy(hf_hub_download(repo, '20261217-0050/' + f, repo_type='dataset', token=tok), 'o/' + f) for f in ('chunk_loc.npz', 'prior_chunks.npz')]
+          except Exception as e: print('no join_loc', type(e).__name__)
+          if os.environ['TH']:
+              for i in ids:
+                  f = glob.glob('x/**/images/' + ims[i]['name'], recursive=True)
+                  if f: im = Image.open(f[0]); im.draft('RGB', (480, 270)); im.convert('RGB').resize((256, 144)).save('o/' + ims[i]['name'], quality=70)
+          PY
+      - uses: actions/upload-artifact@v4
+        with: { name: model, path: o/*, retention-days: 1 }

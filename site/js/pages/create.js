@@ -1,11 +1,12 @@
 // Create (#/create, needs sign-in): "From a video" (upload, then start the user's Kaggle job) and "I already have a splat file".
 import { h, replace, icon, extLink, notice, progressBar, toast, errText, fmtBytes, fmtDuration, session as tabStore } from '../ui.js';
+import { appButton, appSteps } from '../app-link.js';
 
 const VIDEO_EXT = /\.(mp4|mov)$/i;
 const SPLAT_EXT = /\.(compressed\.ply|ply|sog|splat)$/i;
 const PRESETS = [
   ['fast', 'Fast', 'About 55 minutes. Good for most rooms.'],
-  ['quality', 'Quality', 'About 90 minutes. Sharper details.'],
+  ['final', 'Quality', 'About 90 minutes. Sharper details.'],
 ];
 const TIPS = [
   'Walk slowly. No fast turns.',
@@ -28,26 +29,27 @@ function titleFromFile(name) {
   return name.replace(/\.[a-z0-9.]+$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 80);
 }
 
-/** A file picker that is also a drop target. onFile(file | null). */
-function dropZone({ accept, test, hint, wrong, onFile }) {
-  const input = h('input', { type: 'file', class: 'sr-only', accept, id: nextId('file') });
+/** A file picker that is also a drop target. onFile(file, info), or with `multiple` onFile([files in the order of their names], info). */
+function dropZone({ accept, test, hint, wrong, onFile, multiple = false }) {
+  const input = h('input', { type: 'file', class: 'sr-only', accept, multiple, id: nextId('file') });
   const info = h('p', { class: 'drop__info' }, hint);
   const zone = h('label', { class: 'drop', for: input.id }, input,
     h('span', { class: 'drop__icon' }, icon('upload', 26)),
     h('span', { class: 'drop__title' }, 'Choose a file or drop it here'), info);
-  const take = (file) => {
-    if (!file) return;
-    if (!test.test(file.name)) {
+  const take = (list) => {
+    const files = [...(list || [])].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })).slice(0, multiple ? undefined : 1);
+    if (!files.length) return;
+    if (!files.every((f) => test.test(f.name))) {
       toast(wrong, 'error');
       return;
     }
     zone.classList.add('drop--has');
-    onFile(file, info);
+    onFile(multiple ? files : files[0], info);
   };
-  input.addEventListener('change', () => take(input.files && input.files[0]));
+  input.addEventListener('change', () => take(input.files));
   for (const ev of ['dragenter', 'dragover']) zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add('drop--over'); });
   for (const ev of ['dragleave', 'drop']) zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove('drop--over'); });
-  zone.addEventListener('drop', (e) => take(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]));
+  zone.addEventListener('drop', (e) => take(e.dataTransfer && e.dataTransfer.files));
   return { root: zone, input };
 }
 
@@ -85,7 +87,7 @@ function consentBox() {
 // --------------------------------------------------------------------------------------------------------- from a video
 function videoForm(ctx) {
   const { jobs, kaggle } = ctx.api;
-  let file = null;
+  let files = null;        // one video, or the parts of one take in order
   let jobId = null;        // set once the upload is finished, so a failed start can be tried again without a new upload
   let keyUser = '';
 
@@ -99,15 +101,17 @@ function videoForm(ctx) {
   const out = h('div', { class: 'form__out' });
   const hint = h('p', { class: 'field__help', role: 'status' }, '');
 
-  const drop = dropZone({ accept: '.mp4,.mov,video/mp4,video/quicktime', test: VIDEO_EXT, hint: 'MP4 or MOV from your phone', wrong: 'Please choose an MP4 or MOV video.',
-    onFile: async (f, info) => {
-      file = f;
+  const drop = dropZone({ accept: '.mp4,.mov,video/mp4,video/quicktime', test: VIDEO_EXT, multiple: true, hint: 'MP4 or MOV from your phone. A take saved in parts: choose all of them together.', wrong: 'Please choose MP4 or MOV videos only.',
+    onFile: async (list, info) => {
+      files = list;
       jobId = null;
-      info.textContent = `${f.name} · ${fmtBytes(f.size)} · reading the length...`;
-      if (!title.value.trim()) title.value = titleFromFile(f.name);
-      const seconds = await videoSeconds(f);
-      if (file !== f) return;
-      info.textContent = `${f.name} · ${fmtBytes(f.size)} · ${seconds ? fmtDuration(seconds) : 'length not readable in this browser'}`;
+      const name = list.length > 1 ? `${list.length} parts of one take` : list[0].name, bytes = fmtBytes(list.reduce((s, f) => s + f.size, 0));
+      info.textContent = `${name} · ${bytes} · reading the length...`;
+      if (!title.value.trim() && list.length === 1) title.value = titleFromFile(list[0].name);
+      let seconds = 0;
+      for (const f of list) { const s = await videoSeconds(f); if (!s) { seconds = 0; break; } seconds += s; }
+      if (files !== list) return;
+      info.textContent = `${name} · ${bytes} · ${seconds ? fmtDuration(seconds) : 'length not readable in this browser'}`;
       hint.textContent = seconds && seconds < 60 ? 'This video is short. 2 to 4 minutes per room gives a better tour.'
         : seconds > 600 ? 'This video is long. 2 to 4 minutes per room is enough.' : '';
     } });
@@ -176,7 +180,7 @@ function videoForm(ctx) {
   async function submit(e) {
     e.preventDefault();
     const problems = [];
-    if (!file) problems.push('Choose a video.');
+    if (!files) problems.push('Choose a video.');
     if (!title.value.trim()) problems.push('Give the tour a name.');
     if (!key.value.trim()) problems.push('Paste your Kaggle key.');
     if (!consent.input.checked) problems.push('Tick the box that you have the right to share this place.');
@@ -202,7 +206,7 @@ function videoForm(ctx) {
         bar.done();
         step = 'upload';
         bar.set(0, 'Uploading the video');
-        jobId = await jobs.create(file, { title: title.value.trim(), preset: preset() }, (fraction, text) => bar.set(fraction, text || 'Uploading the video'));
+        jobId = await jobs.create(files.length > 1 ? files : files[0], { title: title.value.trim(), preset: preset() }, (fraction, text) => bar.set(fraction, text || 'Uploading the video'));
         if (jobId == null || jobId === '') throw new Error('The upload finished without a job number.');
         jobId = String(jobId);
         bar.set(1, 'Uploaded');
@@ -220,7 +224,7 @@ function videoForm(ctx) {
             h('button', { type: 'submit', class: 'btn btn--primary' }, 'Try to start again'),
             h('a', { class: 'btn btn--line', href: `#/job/${encodeURIComponent(jobId)}` }, 'Open the job page')));
       } else if (step === 'upload') {
-        replace(out, notice('error', 'The upload did not finish. ', text, ' Press "Upload and start" again with the same file: it continues where it stopped.'));
+        replace(out, notice('error', 'The upload did not finish. ', text, ' Press "Upload and start" again with the same video: it continues where it stopped.'));
       } else {
         replace(out, notice('error', 'The storage in your Hugging Face account could not be prepared. ', text));
       }
@@ -320,6 +324,13 @@ export function render(ctx) {
   const tips = h('aside', { class: 'tips', 'aria-labelledby': 'tips-title' },
     h('h2', { id: 'tips-title', class: 'tips__title' }, icon('video', 20), 'How to film'),
     h('ul', { class: 'tips__list' }, TIPS.map((t) => h('li', null, t))));
+  const app = h('aside', { class: 'app-card', 'aria-labelledby': 'app-title' },
+    h('h2', { id: 'app-title', class: 'tips__title' }, icon('phone', 20), 'Film with our Android app'),
+    h('p', null, 'It locks the picture, talks you through every lap and checks the video at the end.'),
+    appButton(),
+    h('ol', { class: 'app-steps' }, (appSteps() || []).map((t) => h('li', null, t))),
+    h('p', { class: 'app-card__small' }, 'Your video is then on the phone in Movies/NAMMA. A long take is saved in parts: choose all of them here together.'));
+  const side = h('div', { class: 'create__side' }, app, tips);
   const buttons = tabs.map((t) => h('button', { type: 'button', class: 'tab', role: 'tab', id: `tab-${t.id}`, 'aria-controls': 'create-panel' }, icon(t.icon, 18), t.label));
   const built = {};
 
@@ -332,7 +343,7 @@ export function render(ctx) {
     built[t.id] = built[t.id] || t.build();
     panel.setAttribute('aria-labelledby', `tab-${t.id}`);
     replace(panel, built[t.id]);
-    tips.hidden = t.id !== 'video';
+    side.hidden = t.id !== 'video';
     if (focus) buttons[i].focus();
   }
   buttons.forEach((b, i) => {
@@ -350,5 +361,5 @@ export function render(ctx) {
   return h('section', { class: 'wrap page' },
     h('h1', { class: 'title title--page' }, h('span', null, 'Make a tour'), h('span', { class: 'title__dim' }, 'from your own video')),
     h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'How do you want to start?' }, buttons),
-    h('div', { class: 'create' }, panel, tips));
+    h('div', { class: 'create' }, panel, side));
 }

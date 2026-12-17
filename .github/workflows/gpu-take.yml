@@ -1,0 +1,36 @@
+# Takes one GridShare card at once, with our by-hand public key in it, under a label a job can adopt ("adopt_label"). Refuses a dearer one.
+name: gpu-take
+on:
+  workflow_dispatch:
+    inputs:
+      vram: { description: "least GPU memory, GB", default: "30" }
+      max: { description: "highest price, Rs an hour", default: "60" }
+      label: { description: "label", default: "venue5090" }
+jobs:
+  take:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - env: { GPU_API: "${{ secrets.GPU_API }}", V: "${{ inputs.vram }}", M: "${{ inputs.max }}", LB: "${{ inputs.label }}" }
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.error
+          PUB = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDAUbPBblI44HOe8ttDAbPvWHM6bOJTbYgV0HZ7dQssQ namma-by-hand'
+          def api(m, p, b=None):
+              r = urllib.request.Request('https://gridshare.in' + p, method=m, data=json.dumps(b).encode() if b is not None else None, headers={'Authorization': 'Bearer ' + os.environ['GPU_API'], 'User-Agent': 'namma-take', 'Content-Type': 'application/json'})
+              try: x = urllib.request.urlopen(r, timeout=90); t = x.read().decode(); return x.status, (json.loads(t) if t.strip() else {})
+              except urllib.error.HTTPError as e: return e.code, e.read().decode(errors='replace')[:260]
+              except Exception as e: return 0, type(e).__name__
+          t0 = time.time(); w = api('GET', '/buyers/wallet')[1]; print('wallet Rs', isinstance(w, dict) and w.get('total_inr', w.get('balance_inr')), flush=True)
+          while time.time() - t0 < 540:
+              c, m = api('POST', '/v1/instances/', dict(image='gridshare/ubuntu:latest', label=os.environ['LB'], gpu_count=1, min_vram_gb=int(os.environ['V']), disk_gb=120, ssh_pubkey=PUB, env={}, exposed_ports=[]))
+              print(round(time.time() - t0), 's POST ->', c, m if not isinstance(m, dict) else {k: m.get(k) for k in ('status', 'rate_per_hr_inr', 'detail')}, flush=True)
+              if isinstance(m, dict) and m.get('id'):
+                  if float(m.get('rate_per_hr_inr') or 0) > float(os.environ['M']): print('too dear, given back:', api('DELETE', f"/v1/instances/{m['id']}")[0], flush=True); time.sleep(20); continue
+                  for _ in range(40):
+                      n = api('GET', f"/v1/instances/{m['id']}")[1]
+                      if isinstance(n, dict) and n.get('status') in ('running', 'error', 'stopped'): break
+                      time.sleep(6)
+                  print('TAKEN:', str(m['id'])[:8], n.get('status'), 'Rs', n.get('rate_per_hr_inr'), flush=True); break
+              time.sleep(10)
+          PY

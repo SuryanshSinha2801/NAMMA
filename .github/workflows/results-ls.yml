@@ -1,0 +1,26 @@
+# Read-only: the newest run folders of the private results dataset and what is in one of them (names, sizes), one folder at a time
+# (listing the whole dataset takes minutes). Also a run's small reports. No links.
+name: results-ls
+on:
+  workflow_dispatch:
+    inputs: { run: { description: "run folder or a prefix such as 20261217-04", required: true } }
+jobs:
+  ls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - env: { HF_TOKEN: "${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}", P: "${{ inputs.run }}" }
+        run: |
+          pip -q install huggingface_hub; python3 - <<'PY'
+          import os, json
+          from huggingface_hub import HfApi, hf_hub_download
+          t = os.environ['HF_TOKEN']; h = HfApi(token=t); repo = h.whoami()['name'] + '/namma-v3-out'; p = os.environ['P']
+          top = sorted(x.path for x in h.list_repo_tree(repo, repo_type='dataset') if x.path.startswith(p)); print('runs:', top[-12:], flush=True)
+          for r in top[-3:]:
+              for x in h.list_repo_tree(repo, path_in_repo=r, repo_type='dataset'):
+                  kids = list(h.list_repo_tree(repo, path_in_repo=x.path, repo_type='dataset')) if not hasattr(x, 'size') else []
+                  print(' ', x.path, getattr(x, 'size', f'({len(kids)} entries)'), [k.path.split('/')[-1] for k in kids[:14]] if 0 < len(kids) <= 40 else '', flush=True)
+              for f in ('full/metrics.json', 'github_run.json', 'tour/tour.json'):
+                  try: print('   >', f, open(hf_hub_download(repo, f'{r}/{f}', repo_type='dataset', token=t)).read()[:900].replace('\n', ' '), flush=True)
+                  except Exception as e: pass
+          PY

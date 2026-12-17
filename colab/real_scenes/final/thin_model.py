@@ -48,7 +48,8 @@ def write_model(d, cams, ims, pts):
 
 def thin(src, dst, k):
     cams, ims, pts = read_model(src)
-    order = sorted(ims, key=lambda i: ims[i]['name']); keep = set(order[::k])
+    order = sorted(ims, key=lambda i: ims[i]['name']); lo, hi = os.environ.get('KEEP_FROM', ''), os.environ.get('KEEP_TO', '~')      # frame names, inclusive (17 Dec: video 1 alone out of the solve of both videos)
+    order = [i for i in order if lo <= ims[i]['name'] <= hi]; keep = set(order[::k])
     ims2 = {i: ims[i] for i in order if i in keep}; pts2 = {}
     for pid, p in pts.items():
         t = p['track'][np.isin(p['track'][:, 0], list(keep))]
@@ -56,6 +57,8 @@ def thin(src, dst, k):
     for im in ims2.values():                                                                    # unlink dropped points
         p = im['p2']['p']; gone = (p >= 0) & ~np.isin(p, np.fromiter(pts2.keys(), np.int64, len(pts2)))
         im['p2']['p'][gone] = -1
+    if os.environ.get('DROP_NO_POINTS') == '1':                                                  # 17 Dec: the trainer's depth loss needs points in every frame; a few frames of a
+        ims2 = {i: im for i, im in ims2.items() if (im['p2']['p'] >= 0).any()}                    # long walk without any are left out rather than the depth loss (no point refers to them)
     write_model(dst, cams, ims2, pts2)
     no_pts = sum(1 for im in ims2.values() if not (im['p2']['p'] >= 0).any())
     return dict(images_in=len(ims), images=len(ims2), points_in=len(pts), points=len(pts2), every=k, frames_without_points=no_pts,

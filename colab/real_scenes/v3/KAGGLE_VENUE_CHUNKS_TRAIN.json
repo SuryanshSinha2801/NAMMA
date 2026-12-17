@@ -1,0 +1,31 @@
+{
+ "n": 2,
+ "backend": "kaggle",
+ "source": "prep",
+ "prep": "venue-chunks",
+ "kernel": "namma-venue-chunks-train",
+ "runner_env": {
+  "TOUR_FORMAT": "cply",
+  "TOUR_SH": "3"
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "LONG": "1440",
+  "OBJECTS": "0",
+  "FAST_SPV": "24",
+  "VARIANTS": "[[\"full\", 28000, 2000000, \"fbg+res0.5_0.6+dense\"]]",
+  "MESH_CAMS": "40",
+  "MESH_VOXELS": "256",
+  "DROP_NO_POINTS": "1",
+  "REFINE_STEPS": "26",
+  "PLY_PARTS": "3",
+  "TRAIN_FLAGS": "--opacity-reg 0.0",
+  "MESH_FLOOR_MIN": "8"
+ },
+ "scene": "VENUE, BOTH videos on the solve that passes (prep 'venue-chunks': 2,196 frames, 232,851 points at 1.11 px, 0 jumps, 98.5 % of close pairs of different passes share their points): the recipe that held, 24 steps per view (a T4 in about 3 h), up to 2 M splats.",
+ "how": "Judge by the tour itself: the six spots against their filmed pictures, then held-out PSNR / LPIPS against the first venue model (16.1 dB).",
+ "only_if_idle": false,
+ "places": "off"
+}

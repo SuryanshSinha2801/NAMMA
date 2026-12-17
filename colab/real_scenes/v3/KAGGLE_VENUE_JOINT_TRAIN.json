@@ -1,0 +1,29 @@
+{
+ "n": 2,
+ "backend": "kaggle",
+ "source": "prep",
+ "prep": "venue-joint-h2",
+ "kernel": "namma-venue-joint-train",
+ "only_if_idle": false,
+ "places": "off",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "LONG": "1440",
+  "OBJECTS": "0",
+  "FAST_SPV": "77",
+  "VARIANTS": "[[\"full\", 28000, 3000000, \"fbg+res0.5_0.6+dense\"]]",
+  "MESH_CAMS": "40",
+  "MESH_VOXELS": "256",
+  "DROP_NO_POINTS": "1",
+  "REFINE_STEPS": "26",
+  "PLY_PARTS": "3",
+  "TRAIN_FLAGS": "--opacity-reg 0.0"
+ },
+ "scene": "VENUE, BOTH videos in one model (17 Dec 02:30), on free Kaggle: prep 'venue-joint-h2' (2,196 frames, 250,058 points at 1.05 px, 0 jumps; placement 2 of the join, the one whose joint solve stayed whole and kept more matches between the videos). The fast test's recipe with the clean-up every 26 real steps, 77 steps per view as far as a T4 session holds, up to 4 M splats; the model also written at 1/3 and 2/3. [17 Dec 03:25: the cause of the fading is the trainer's opacity regulariser: without it (--opacity-reg 0) the rented run relocates 0.1 % per clean-up (about 2,000 of 2 M) from step 6,370 to 10,686, loss 0.113.]",
+ "how": "Judge by the tour itself: the six spots against their filmed pictures, then held-out PSNR / LPIPS against the first venue model (16.1 dB)."
+}

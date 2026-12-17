@@ -99,7 +99,7 @@ if (AG && AG.url) {
   const sideOf = (c, pos) => { const dx = pos[0] - c.x, dz = pos[2] - c.z, d = Math.hypot(dx, dz), fl = Math.hypot(c.fx, c.fz) || 1, f = (dx * c.fx + dz * c.fz) / (d * fl || 1), r = (dx * -c.fz + dz * c.fx) / (d * fl || 1);
     return `${+M(d).toFixed(1)} m, ${d < 0.8 ? 'right here' : f > 0.71 ? 'ahead' : f < -0.71 ? 'behind them' : r > 0 ? 'to their right' : 'to their left'}`; };
   // everything the tour has a position for: the places (the visitor's, the admin's, the ones found by AI) and the object layer's things
-  const allThings = () => { const out = pois.map((p) => ({ name: p.name, kind: p.category === 'help' ? 'help point' : p.source === 'ai' ? 'found by AI' : 'place', pos: p.pos, note: p.note || '' }));
+  const allThings = () => { const out = pois.map((p) => ({ name: p.name, kind: p.category === 'help' ? 'help point' : 'place', pos: p.pos, note: plainNote(p) }));
     for (const x of (typeof obs !== 'undefined' && obs) || []) { if (!x.lo || !x.hi || !x.label || /^object \d+$/i.test(x.label)) continue;
       out.push({ name: x.label, kind: 'object', pos: [(x.lo[0] + x.hi[0]) / 2, (x.lo[1] + x.hi[1]) / 2, (x.lo[2] + x.hi[2]) / 2], note: x.size || '' }); }
     return out; };
@@ -143,7 +143,7 @@ if (AG && AG.url) {
   const TOOLS = [{ functionDeclarations: [
     { name: 'things_near', description: 'What is near a place, or around the visitor: every place and thing the tour has a position for within a radius, with its distance and height. Answers from the tour\'s own data at once; nothing moves. Use it for "what is near / next to / around X" and "what is around me".',
       parameters: { type: 'OBJECT', properties: { of: { type: 'STRING', description: 'a place name from PLACES, or "me"' }, radius_m: { type: 'NUMBER', description: 'metres, default 4' } }, required: ['of'] } },
-    { name: 'find_things', description: 'Search the whole tour for a thing by name ("is there a fire extinguisher", "where are the lifts"): all places, the things found by AI, the object layer and, where the tour has it, the filmed views themselves. Nothing moves. A thing found in the filmed views is pinned.',
+    { name: 'find_things', description: 'Search the whole tour for a thing by name ("is there a fire extinguisher", "where are the lifts"): all places, the things marked in it, the object layer and, where the tour has it, the filmed views themselves. Nothing moves. A thing found in the filmed views is pinned.',
       parameters: { type: 'OBJECT', properties: { query: { type: 'STRING', description: 'the thing, in English, 1-3 words' } }, required: ['query'] } },
     { name: 'peek', description: 'Look somewhere WITHOUT moving the visitor\'s view: you get a picture of it and they keep seeing what they were looking at. Give "place" to look at one of the PLACES (from where the visitor stands, or from the filmed walk beside it when it is far), or "degrees" to look around the visitor (180 = behind them, 90 = their right, -90 = their left) and "up" to tilt (60 = up at the ceiling, -60 = down at the floor).',
       parameters: { type: 'OBJECT', properties: { place: { type: 'STRING' }, degrees: { type: 'NUMBER' }, up: { type: 'NUMBER' } } } },
@@ -252,7 +252,7 @@ if (AG && AG.url) {
     const B = SC.tour && SC.tour.room_box, W = SC.walls || {};
     const space = B ? `SPACE (measured on the 3D model; ${scale.taped ? 'scale set from a taped length' : 'scale estimated, not taped'}): the filmed space is about ${metres(B[1][0] - B[0][0])} x ${metres(B[1][2] - B[0][2])} m; the floor is height 0 and the ceiling is about ${metres(CEIL)} m above it.${SC.tour.nav && SC.tour.nav.walkable_m2 ? ' Floor a person can walk on: about ' + Math.round(SC.tour.nav.walkable_m2) + ' m2.' : ''}${Array.isArray(W.walls) ? ' The plan has ' + W.walls.length + ' wall sections' + (Array.isArray(W.open) && W.open.length ? ' and ' + W.open.length + ' sides that are open or were not filmed' : '') + '.' : ''} ${pois.length} places are marked${typeof obs !== 'undefined' && obs && obs.length ? ' and ' + obs.length + ' objects are outlined' : ''}.\n` : '';
     const where = c ? ` The visitor stands at x ${c.x.toFixed(1)}, z ${c.z.toFixed(1)}, facing (${(c.fx / (Math.hypot(c.fx, c.fz) || 1)).toFixed(2)}, ${(c.fz / (Math.hypot(c.fx, c.fz) || 1)).toFixed(2)}) in x, z.` : '';
-    const places = pois.map((p) => `- ${p.name} (${p.category})${side(p)}${p.note ? ': ' + p.note : ''}${p.card ? ' | help card: ' + p.card.replace(/\s+/g, ' ').slice(0, 240) : ''}`).join('\n') || '- none yet';
+    const places = pois.map((p) => `- ${p.name} (${p.category})${side(p)}${plainNote(p) ? ': ' + plainNote(p) : ''}${p.card ? ' | help card: ' + p.card.replace(/\s+/g, ' ').slice(0, 240) : ''}`).join('\n') || '- none yet';
     const spots = (o.spots || []).map((s, i) => `${i + 1}. ${s.title}`).join('\n') || 'none';
     const rule = lang && lang !== 'auto' ? `Always reply in ${lang}, in its own script.` : 'Reply in the language of the visitor\'s LATEST message, whatever the place or earlier messages: English if they wrote English, Hindi in Devanagari, Kannada in Kannada script, and so on; Hinglish if they write Hinglish.';   // 30 Nov: an English question got a Hindi answer
     return `You are NAMMA, a friendly guide inside a photoreal 3D tour of a real place that was filmed with a phone. The visitor walks around it in their browser.
@@ -326,8 +326,7 @@ ${space}PLACES:\n${places}\nSPOTS:\n${spots}\nVISITOR:${where} ${near ? `nearest
   // ---- voice, in the browser: speech recognition listens, the device's voices speak (no key, no cost) ----
   const synth = window.speechSynthesis, SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const hush = () => { try { if (synth) synth.cancel(); } catch (e) {} };
-  const voiceFor = (tag) => { const vs = synth ? synth.getVoices() : [], p = tag.split('-')[0];
-    return vs.find((v) => v.lang.replace('_', '-').toLowerCase() === tag.toLowerCase()) || vs.find((v) => v.lang.toLowerCase().startsWith(p)) || null; };
+  const voiceFor = (tag) => bestVoice(synth ? synth.getVoices() : [], tag);
   if (synth) { synth.getVoices(); synth.onvoiceschanged = () => synth.getVoices(); }
   // the language an answer is written in, from its script (for "Same as I speak" when speaking it)
   const scriptTag = (t) => (/[ऀ-ॿ]/.test(t) ? (/(?:आहे|नाही|आणि)/.test(t) ? 'mr-IN' : 'hi-IN') : /[ಀ-೿]/.test(t) ? 'kn-IN' : /[஀-௿]/.test(t) ? 'ta-IN'
@@ -336,7 +335,7 @@ ${space}PLACES:\n${places}\nSPOTS:\n${spots}\nVISITOR:${where} ${near ? `nearest
   const noVoiceSaid = {};
   function speak(text) { if (!synth) return; hush(); const tag = TAG[langI.value] || scriptTag(text), v = voiceFor(tag);
     if (!v && !tag.startsWith('en')) { if (!noVoiceSaid[tag]) { noVoiceSaid[tag] = 1; say('act', 'This device has no voice for ' + nameOf(tag) + ', so answers are shown as text.'); } return; }
-    const u = new SpeechSynthesisUtterance(text.slice(0, 900)); u.lang = tag; if (v) u.voice = v; synth.speak(u); }
+    deviceSay(text.slice(0, 900), tag); }
   let rec = null, listening = null;
   mic.onclick = async () => {
     if (listening) { listening.stop(); return; } if (rec) { if (rec.state === 'recording') rec.stop(); return; } hush();
