@@ -549,7 +549,7 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             if quick:                                                              # ours to correct, not a reason to go on or to lose the machine
                 LAST['quick_fail'] = True; say(f'this step failed after {mins:.0f} min, a set-up fault: the machine stays for a corrected run and the '
                                                'chain stops here (the sweeper destroys the machine if no job follows within 45 min)')
-            gone = LAST.get('lost') or (not quick and (R.get('destroy_after') or (bad and R.get('destroy_on_fail', True))))
+            gone = (LAST.get('lost') and not R.get('not_ours')) or (not quick and (R.get('destroy_after') or (bad and R.get('destroy_on_fail', True))))
             if gone: aic_destroy(AD, say)
             elif quick: pass
             else: say('the machine stays: the next step runs on it')

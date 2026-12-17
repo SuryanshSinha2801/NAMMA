@@ -28,7 +28,8 @@
    "sfm_work/pairs*",
    "sfm_work/sfm/*",
    "snapshot/*"
-  ]
+  ],
+  "not_ours": true
  },
  "env": {
   "NAMMA_REF": "round3/finale",
