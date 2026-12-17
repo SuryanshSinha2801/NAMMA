@@ -218,7 +218,8 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 export function safeLink(s) { s = String(s == null ? '' : s).trim(); if (!s || s.length > 500 || /[\s<>"'`\\]/.test(s)) return '';
   if (/^https:\/\/[\w-]/i.test(s) || /^upi:\/\/pay\?/i.test(s) || /^tel:\+?[\d-]{3,}$/i.test(s) || /^mailto:[^@:]+@[\w.-]+$/i.test(s)) return s;
   return /^\.\.?\/[\w\-./?=&%#~]*$/.test(s) ? s : ''; }
-export const linkKind = (l) => (!l ? '' : /^\.\.?\//.test(l) ? 'area' : /^upi:/i.test(l) ? 'pay' : /^tel:/i.test(l) ? 'call' : /^mailto:/i.test(l) ? 'mail' : 'web');
+// An area's tour may live in another tour Space (a Space holds 1 GB): its full address is an area too, not an outside page.
+export const linkKind = (l) => (!l ? '' : /^\.\.?\//.test(l) || /^https:\/\/[\w-]*namma-tour[\w-]*\.static\.hf\.space\//i.test(l) ? 'area' : /^upi:/i.test(l) ? 'pay' : /^tel:/i.test(l) ? 'call' : /^mailto:/i.test(l) ? 'mail' : 'web');
 // the words on its button: the admin's own, else by what the link does
 export const linkText = (p) => { const l = safeLink(p && p.link); if (!l) return ''; const t = String(p.linkLabel || '').trim().slice(0, 24);
   return t || { area: 'Go there', pay: 'Pay', call: 'Call', mail: 'Email', web: 'Open' }[linkKind(l)]; };

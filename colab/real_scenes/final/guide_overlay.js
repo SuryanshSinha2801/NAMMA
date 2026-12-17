@@ -9,7 +9,7 @@
 {
   const stopsOf = () => pois.filter(isStop);
   // order: from the way in (an exit, else the nearest place), then always the nearest place on foot that is left
-  const ordered = () => { const left = stopsOf(); if (left.length < 2) return left; const c = camState(), out = [];
+  const ordered = () => { const left = stopsOf(); if (left.length < 2) return left; if (left.every(isDoor)) return []; const c = camState(), out = [];
     let at = left.find((p) => p.category === 'exit') || left.slice().sort((a, b) => (c ? Math.hypot(a.pos[0] - c.x, a.pos[2] - c.z) - Math.hypot(b.pos[0] - c.x, b.pos[2] - c.z) : 0))[0];
     while (at) { out.push(at); left.splice(left.indexOf(at), 1); const A = ends(at);
       at = left.map((p) => { const d = walkFrom(A, p); return [p, d == null ? 1e3 + Math.hypot(p.pos[0] - A[0], p.pos[2] - A[1]) : d]; }).sort((a, b) => a[1] - b[1]).map((x) => x[0])[0]; }
@@ -102,7 +102,7 @@
   const api2 = window.nammaGuide = { start, stop, pause: () => pause(true), resume: () => pause(false), next: () => B('next').click(), stops: () => ordered().map((p) => ({ id: p.id, name: p.name, text: textOf(p) })),
     state: () => ({ on, paused, ended, i, n: list.length, place: list[i] ? list[i].name : null, caption: pEl.textContent, sound, via, says: list[i] ? sayAt(i) : null }), begin: (o2) => start(o2) };
   // the welcome card offers it, under "Start exploring"
-  const go1 = $('nm-hgo'), n0 = stopsOf().length;
+  const go1 = $('nm-hgo'), n0 = ordered().length;
   if (go1 && n0 >= 2) { const b = document.createElement('button'); b.id = 'nm-hgo2'; b.className = 'nm-pill'; b.textContent = `Guided tour · ${n0} places · about ${minutes(ordered())} min`; b.onclick = () => api2.begin();
     go1.insertAdjacentElement('afterend', b); }
   if (qs.get('tour') === '1') { let n = 0; const w = setInterval(() => { if ((window.viewer && window.viewer.state.loaded) || n++ > 200) { clearInterval(w); setTimeout(() => api2.begin(), 1200); } }, 200); }

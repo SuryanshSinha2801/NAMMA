@@ -107,7 +107,7 @@ OVERLAY = """<style>
   #nm-msl b{font:700 16px Arial,sans-serif;color:var(--nm-light)} #nm-msl span{display:flex;gap:6px} body.nm-measuring canvas{cursor:crosshair}
   #nm-act{position:fixed;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 92px);transform:translateX(-50%);z-index:13;display:none;align-items:center;gap:12px;padding:8px 8px 8px 16px;border-radius:18px;max-width:calc(100vw - 24px);pointer-events:auto}
   #nm-act span{display:flex;flex-direction:column;min-width:0} #nm-act b{font:700 14px Arial,sans-serif;color:var(--nm-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
-  #nm-act small{font:12px Arial,sans-serif;color:var(--nm-dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw} #nm-act small:empty{display:none}
+  #nm-act small{font:12px Arial,sans-serif;color:var(--nm-dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw} #nm-act small:empty{display:none} body:has(#nm-act[style*="flex"]) #nm-strip{display:none!important}
   #nm-act .nm-pill{height:40px;padding:0 18px;font-size:14px;white-space:nowrap} #nm-actgo,#nm-rlink{background:var(--nm-acc);color:#1a1208;font-weight:700} #nm-actgo:hover,#nm-rlink:hover{background:#f2bd88;color:#1a1208}
   #nm-hcard{position:fixed;left:0;top:0;z-index:12;display:none;flex-direction:column;gap:6px;width:min(300px,86vw);max-height:46vh;padding:12px 14px;pointer-events:auto;transform:translate(-9999px,0)}
   #nm-hcard h2{margin:0;padding-right:22px;font:700 15px Arial,sans-serif;color:var(--nm-text)}
@@ -500,7 +500,7 @@ OVERLAY = """<style>
       const r = window.nammaPoi && window.nammaPoi.route && window.nammaPoi.route(), to = r && r.goal && r.goal.id ? 'to=' + encodeURIComponent(r.goal.id) : '';
       location.href = './ar.html' + (ok ? (to ? '?' + to : '') : '?demo=1' + (to ? '&' + to : '')); }; }
   { const t0 = Date.now(), k = setInterval(() => { const v = window.viewer; if (window.nammaNoGfx && window.nammaNoGfx()) { clearInterval(k); return; }
-      if ((v && v.state && v.state.loaded) || Date.now() - t0 > 120000) { clearInterval(k); openHelp(); } }, 300); }
+      if ((v && v.state && v.state.loaded) || Date.now() - t0 > 120000) { clearInterval(k); if (!/[?&]at=/.test(location.search)) openHelp(); } }, 300); }   // not for someone who came in through a door
   addEventListener('keydown', (e) => { const v = window.viewer; if (e.shiftKey && e.code === 'KeyH' && !(v && v.state && v.state.loaded) && !/INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '')) openHelp(); });
   // objects (objects3d.py): search by name / description, and click an object in the 3D view to see what it is
   const obs = o.objects || [], find = document.getElementById('nm-find'), q = document.getElementById('nm-q'), hits = document.getElementById('nm-hits'), card = document.getElementById('nm-card');

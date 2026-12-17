@@ -180,6 +180,8 @@ test('places: pois.json entries', () => {
   for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'http://plain', '//evil.example', '../a b', 'https://x"onclick', '../<s>', '', null, 'x'.repeat(600)]) assert.equal(C.safeLink(bad), '', String(bad).slice(0, 30));
   const stairs = C.makePoi({ name: 'Stairs', pos: [1, 0, 1], link: '../floor-2/index.html?at=Stairs', linkLabel: '  Go to Floor 2  ' }, nav);
   assert.equal(stairs.link, '../floor-2/index.html?at=Stairs'); assert.equal(C.linkText(stairs), 'Go to Floor 2'); assert.equal(C.linkKind(stairs.link), 'area');
+  assert.equal(C.linkKind('https://x-namma-tour-4.static.hf.space/a/index.html?at=door'), 'area', 'a tour in another tour Space: same tab, not an outside page');
+  for (const out of ['https://namma-tour.example/a', 'https://evil.example/x-namma-tour-4.static.hf.space/']) assert.equal(C.linkKind(out), 'web', out);
   assert.equal(C.makePoi({ name: 'x', pos: [1, 0, 1], link: 'javascript:alert(1)', linkLabel: 'Pay' }, nav).link, ''); assert.equal(C.linkText({ link: 'javascript:alert(1)', linkLabel: 'Pay' }), '', 'no button without a link the page may open');
   assert.equal(C.linkText({ link: 'upi://pay?pa=a@b' }), 'Pay'); assert.equal(C.linkText({ link: 'https://x.example' }), 'Open'); assert.ok(C.poiWords(stairs).includes('go to floor 2'));
 });

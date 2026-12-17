@@ -79,12 +79,35 @@ function placePins() { const c = camC(); if (!c) return; const e = c.entity, q =
 // that tour's ?at=<place> puts them beside its end of the stairs. Pay / book / call open outside; the tour stays as it was.
 const act = $('nm-act'), actGo = $('nm-actgo'), rlink = $('nm-rlink'); let actP = null;
 function openLink(p) { const l = safeLink(p && p.link), k = linkKind(l); if (!l) return false;
-  if (k === 'web') window.open(l, '_blank', 'noopener'); else location.href = l; return true; }
+  if (k === 'web') window.open(l, '_blank', 'noopener'); else if (k === 'area') passDoor(l, linkText(p)); else location.href = l; return true; }
+// through a door: the view goes dark, then the next area's tour opens in this tab. Back in the browser brings this page as it was, so the dark is taken off again.
+const veil = document.createElement('div'); veil.id = 'nm-veil'; veil.setAttribute('role', 'status');
+veil.style.cssText = 'position:fixed;inset:0;z-index:24;display:none;align-items:center;justify-content:center;background:#111;color:#e0dcdd;font:600 16px Arial,sans-serif;opacity:0;transition:opacity 280ms ease'; document.body.appendChild(veil);
+const veilOn = (text) => { veil.textContent = text; veil.style.display = 'flex'; void veil.offsetWidth; veil.style.opacity = 1; }, veilOff = () => { veil.style.opacity = 0; setTimeout(() => { if (veil.style.opacity === '0') veil.style.display = 'none'; }, 320); };
+let passing = false; addEventListener('pageshow', (e) => { if (e.persisted) { passing = false; veilOff(); } });
+function passDoor(l, text) { if (passing) return; passing = true; hideAct(); veilOn(text + ' …'); if (document.pointerLockElement) document.exitPointerLock(); setTimeout(() => { location.href = l; }, 300); }
 function showAct(p) { const t = linkText(p); if (!act || !t) return; actP = p; act.querySelector('b').textContent = p.name; act.querySelector('small').textContent = 'You are here' + (p.note ? ' · ' + String(p.note).slice(0, 80) : '');
-  actGo.textContent = t + (linkKind(safeLink(p.link)) === 'area' ? ' →' : ''); act.style.display = 'flex'; }
+  actGo.textContent = t + (isDoor(p) ? ' →' : ''); act.style.display = 'flex'; }
+const isDoor = (p) => linkKind(safeLink(p && p.link)) === 'area';
 function hideAct() { actP = null; if (act) act.style.display = 'none'; }
-if (act) { actGo.onclick = (e) => { e.stopPropagation(); if (actP) openLink(actP); }; $('nm-actx').onclick = (e) => { e.stopPropagation(); hideAct(); }; }
+if (act) { actGo.onclick = (e) => { e.stopPropagation(); if (actP) openLink(actP); }; $('nm-actx').onclick = (e) => { e.stopPropagation(); doorNo = actP; hideAct(); }; }
 if (rlink) rlink.onclick = (e) => { e.stopPropagation(); if (goal) openLink(goal); };
+// A door to another area: the same bar comes up by itself as the visitor walks up to it, no route needed. Near (DOOR_IN metres),
+// looking towards it, and with no wall in between; it goes when they turn away or leave. Enter goes through too, as the mouse
+// may be steering the view. Closed with its x, it stays away until they have left the door.
+const DOOR_IN = 3.2, DOOR_OUT = 3.8; let doorP = null, doorNo = null;
+function doorSeen(c, p) { const w = window.nammaWalk, col = w && (w.collision || w._collision || w._pendingCollision); if (!col || typeof col.queryRay !== 'function') return true;
+  const d = [p.pos[0] - c.x, p.pos[1] - c.y, p.pos[2] - c.z], L = Math.hypot(d[0], d[1], d[2]) || 1;
+  try { const h = col.queryRay(c.x, c.y, c.z, d[0] / L, d[1] / L, d[2] / L, L); return !h || !Number.isFinite(h.x) || Math.hypot(h.x - c.x, h.y - c.y, h.z - c.z) > L - 0.7; } catch (e) { return true; } }
+function doorNear() { const st = window.viewer && window.viewer.state, c = camState(), h = $('nm-help'); if (!st || !c || admin || passing || st.cameraMode === 'anim' || document.body.classList.contains('nm-touring') || (h && h.style.display === 'flex')) return null;
+  const f = Math.hypot(c.fx, c.fz) || 1; let best = null, bd = Infinity;
+  pois.forEach((p) => { if (!isDoor(p)) return; const dx = p.pos[0] - c.x, dz = p.pos[2] - c.z, d = Math.hypot(dx, dz), on = doorP === p; if (doorNo === p && M(d) > DOOR_OUT) doorNo = null;
+    if (M(d) > (on ? DOOR_OUT : DOOR_IN) || d >= bd || Math.abs(p.pos[1] - c.y) > 2.2 || (dx * c.fx + dz * c.fz) / ((d || 1) * f) < (on ? (M(d) < 1.6 ? -0.3 : 0.35) : 0.5) || !doorSeen(c, p)) return; best = p; bd = d; });
+  return best === doorNo ? null : best; }
+if (act) { setInterval(() => { const p = doorNear(); if (p === doorP) return;
+    if (p) { doorP = p; showAct(p); act.querySelector('small').textContent = matchMedia('(pointer: coarse)').matches ? 'Tap to go through' : 'Click, or press Enter'; }
+    else { if (actP === doorP) hideAct(); doorP = null; } }, 200);
+  addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.repeat || !doorP || actP !== doorP || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test((e.target || {}).tagName || '')) return; e.preventDefault(); openLink(doorP); }); }
 
 // ---- measure (10 Dec): two taps in the 3D view, the distance between them ----
 // A tap lands where its ray meets the room's solid shape (the collision mesh the walker stands on: collision.queryRay), so a
@@ -442,14 +465,16 @@ function removePoi(id) { const p = byId(id); if (!p) return false; index.remove(
 // ---- arriving from another area of the venue: ?at=<place id, or its name> puts the visitor beside that place, in walk mode,
 // with their back to it (they have just come out of those stairs / that door) ----
 { const at = qs.get('at'), p = at ? (byId(at) || pois.find((x) => x.name.toLowerCase() === at.toLowerCase())) : null;
-  if (p) { let n = 0; const k = setInterval(() => { const v = window.viewer, st = v && v.state, w = window.nammaWalk; if (++n > 600) return clearInterval(k);
+  // until they stand there the view stays dark (the filmed walk showed for a second)
+  if (p) { let n = 0; veilOn(''); const k = setInterval(() => { const v = window.viewer, st = v && v.state, w = window.nammaWalk;
+      if (++n > 3000) { veilOff(); return clearInterval(k); }                                    // 10 minutes: a big model on a slow line
       if (!document.body.classList.contains('namma-show') || !st || !w || !w._position) return;
-      if (st.cameraMode !== 'walk') { try { ownWalk = Date.now(); st.cameraMode = 'walk'; } catch (e) {} return; }
+      veil.textContent = 'Stepping in …'; if (st.cameraMode !== 'walk') { try { ownWalk = Date.now(); st.cameraMode = 'walk'; } catch (e) {} return; }
       clearInterval(k); setTimeout(() => { try { const e = ends(p), s = nav ? snap(nav, e[0], e[1], 1) : null;
         w._position.x = e[0]; w._position.z = e[1]; if (s && nav.floor) w._position.y = feet(s.ix, s.iz) + (w.eyeHeight || 1.3) + (w.hoverHeight || 0.2) + 0.05;
         if (w._velocity) { w._velocity.x = 0; w._velocity.z = 0; }
         const dx = e[0] - p.pos[0], dz = e[1] - p.pos[2]; if (w._targetAngles && Math.hypot(dx, dz) > 0.05) w._targetAngles.y = Math.atan2(-dx, -dz) * 180 / Math.PI;
-        window.nammaAt = p.id; toast(`You are at ${p.name}`, true, 3500); } catch (er) { console.warn(er); } }, 700); }, 200); } }
+        window.nammaAt = p.id; toast(`You are at ${p.name}`, true, 3500); } catch (er) { console.warn(er); } setTimeout(veilOff, 350); }, 700); }, 200); } }
 // ---- a link straight to a route: ?to=<place id, or its name> (the AR page's "Show me in 3D", a shared link) ----
 { const to = qs.get('to'), p = to ? (byId(to) || pois.find((x) => x.name.toLowerCase() === to.toLowerCase())) : null;
   if (p) { let n = 0; const k = setInterval(() => { if (++n > 600) return clearInterval(k); if (!document.body.classList.contains('namma-show') || !window.viewer) return; clearInterval(k);
