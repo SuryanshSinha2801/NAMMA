@@ -124,7 +124,7 @@ def video_facts(url):
 def prep_entry(repo, name, token):
     """An earlier prep run's shards -> what run.py fetches and unpacks (frames + cameras, in the layout REUSE reads)."""
     from huggingface_hub import HfApi
-    files = sorted(f for f in HfApi(token=token).list_repo_files(repo, repo_type='dataset') if f.startswith(f'prep/{name}/shards/') and f.endswith('.tar'))
+    files = sorted(x.path for x in HfApi(token=token).list_repo_tree(repo, path_in_repo=f'prep/{name}/shards', repo_type='dataset') if x.path.endswith('.tar'))   # (17 Dec: only that folder; listing the whole dataset, every run's pictures, took over 8 min)
     assert files, f'no prep run named {name} in the results dataset'
     return dict(dir=f'namma-prep-{name}', tar=hf_links(repo, files, token)), len(files)
 
