@@ -57,7 +57,7 @@ room (run `20261127-1605`); "new copy" = `tour_r3team`, the copy built on `round
 | "Find ... with AI" (in-browser model, 65 MB on first use) | `poi_overlay.js` | on | on |
 | Admin mode `?admin=1`: add places and help cards, obstacles, walkable area, collision editor | `poi_overlay.js`, `v3/collision_editor.html` | on | on (tools shown only in admin mode since the UX pass) |
 | On-site AR page, two-tap lock, guidance, demo mode | `ar_page.html`, `ar_core.js` | older AR page | on (10 Dec version; not run on a phone) |
-| **Doors between tours** (17 Dec): a button comes up as the visitor walks to a door that leads to another tour; they arrive at its twin door | `pois.json` (`link`), `poi_overlay.js` (not in this branch yet, see 17 Dec, 14:10) | no | hall and auditorium only |
+| **Doors between tours** (17 Dec): a button comes up as the visitor walks to a door that leads to another tour; they arrive at its twin door | `pois.json` (`link`), `poi_overlay.js` | no | hall and auditorium only |
 | Ruler, taped scale, accuracy sheet | `poi_overlay.js` (10 Dec) | no | on (scale 1.107, provisional) |
 | "About this 3D model" build log (minutes, frames, dB, cost) | `make_tour.py`, `tour.json` (10 Dec) | no | on |
 | Picture quality Auto / Low / Balanced / High, slow-device governor | `make_tour.py` | on | on |
@@ -3592,6 +3592,7 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
   the bar at phone size. Place tests 25 of 25.
 - **Slow point:** the first entry to the auditorium took 34 s live (one 166 MB file); back to the hall 15 s.
 - **Not tested:** a real phone; a slow connection; other browsers. The Python tests were not run.
-- **OPEN, mind this:** the code (`poi_core.js`, `poi_overlay.js`, `guide_overlay.js`, `make_tour.py`) is on Suryansh's laptop, branch `claude/3d-tour-door-nav-6765fe`, not in this branch.
-  Until it is, a page update ("head") of either tour from here takes the buttons off again. A newer auditorium copy has its own link: the hall's doors still lead to this one.
+- **Code in this branch since 17 Dec, 14:40 (7416346, asked for):** `poi_core.js`, `poi_overlay.js`, `guide_overlay.js`, `make_tour.py`, and a link test. A page update ("head") from here keeps the buttons.
+  Every changed line is in both live pages. Browser-side tests 84 of 84; Python tour, wall, collision and route tests 110 pass, 1 fails with and without this change on
+  Suryansh's laptop (`test_prism_and_ear_clip`). No page was rebuilt from this branch yet. A newer auditorium copy has its own link: the hall's doors still lead to this one.
 - **To undo:** put back both files from the Space commit before it: hall `390380c5e3`; auditorium `d7a6435ec5` (it had no `pois.json` then).
