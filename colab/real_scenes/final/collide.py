@@ -191,12 +191,36 @@ def ear_clip(P):
 
 def prism(poly, top, floor=0.0):
     """A thing standing in the room as a closed shape: its outline (n, 2) in room metres from `floor` up to `top`, with a lid
-    (someone who jumps onto a table lands on it). Flat straight sides: nothing bulges."""
+    (someone who jumps onto a table lands on it). Flat straight sides: nothing bulges. `top`: one height, or one per corner (a ramp,
+    a floor that leans)."""
     import trimesh
     P = np.asarray(poly, float); n = len(P)
-    V = np.r_[np.c_[P[:, 0], np.full(n, floor), P[:, 1]], np.c_[P[:, 0], np.full(n, top), P[:, 1]]]
+    V = np.r_[np.c_[P[:, 0], np.full(n, floor), P[:, 1]], np.c_[P[:, 0], np.broadcast_to(np.asarray(top, float), n), P[:, 1]]]
     F = [[i, (i + 1) % n, n + (i + 1) % n] for i in range(n)] + [[i, n + (i + 1) % n, n + i] for i in range(n)] + [[n + a, n + b, n + c] for a, b, c in ear_clip(P)]
     return trimesh.Trimesh(V, np.array(F, np.int64), process=False)
+
+
+def extrude(profile, line, base=0.0):
+    """A section pushed along a line (17 Dec: a row of seats, which no upright outline describes: the back leans over the legs).
+    `profile`: closed [[t, y], ...], t metres to the left of the line's direction in (x, z), y metres above `base`; `line`:
+    [x0, z0, x1, z1]; `base`: the floor under it, one height or one for each end of the line."""
+    import trimesh
+    Q = np.asarray(profile, float); n = len(Q); a, b = np.asarray(line[:2], float), np.asarray(line[2:], float); e = (b - a) / np.linalg.norm(b - a)
+    t = np.array([-e[1], e[0]]); b0, b1 = np.broadcast_to(np.asarray(base, float), 2)
+    V = np.concatenate([np.c_[(p + Q[:, :1] * t)[:, 0], y0 + Q[:, 1], (p + Q[:, :1] * t)[:, 1]] for p, y0 in ((a, b0), (b, b1))])
+    cap = ear_clip(Q); F = [[i, (i + 1) % n, n + (i + 1) % n] for i in range(n)] + [[i, n + (i + 1) % n, n + i] for i in range(n)]
+    F += [[i, j, k] for i, j, k in cap] + [[n + i, n + k, n + j] for i, j, k in cap]
+    return trimesh.Trimesh(V, np.array(F, np.int64), process=False)
+
+
+def outside(segs, outline, off, more=0.0):
+    """Each side of a closed outline moved `off` m outwards (and `more` m longer at both ends): a wall box on the result has its
+    face on the line, not its middle (measured shapes are the faces of the walls as seen)."""
+    P = np.asarray(outline, float); way = np.sign(np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])); out = []
+    for s in segs:
+        a, b = np.array(s[:2], float), np.array(s[2:], float); e = (b - a) / max(np.linalg.norm(b - a), 1e-9); n = way * np.array([e[1], -e[0]]) * off
+        out.append([*(a - e * more + n), *(b + e * more + n)])
+    return out
 
 
 def shape(poly, cells, floor=0.0):
@@ -281,12 +305,13 @@ def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None, bou
     (tour metres, cut to the box) or None; path: filmed camera positions (n, 3); mirrors: the admin's marked mirrors (pois.json
     `mirrors`: corners + inside, tour metres) or None: each one's glass is a solid box down to the floor and the room mesh seen only
     through it (the fake room 3DGS learns behind a mirror) is cut (final/mirror.py). -> (list of trimesh parts, report dict)."""
-    rep = dict(rule='seen', radius=RADIUS, walls_plan=0, walls_boxed_m=0.0, walls_by_mesh_m=0.0, open_freed_m=0.0, door_cuts=0,
+    rep = dict(rule='seen', radius=float((walls or {}).get('body') or RADIUS), walls_plan=0, walls_boxed_m=0.0, walls_by_mesh_m=0.0, open_freed_m=0.0, door_cuts=0,
                specks_faces=0, tunnel_faces=0, floor_faces=0, mesh_faces=0, mirrors=0, mirror_faces=0)
     mir = []
     if mirrors:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import mirror
         mir = [mirror.frame(m['corners'], m['inside']) for m in mirrors]
+    if walls and walls.get('exact'): import navgrid as ng_; g_ = ng_.grown([*lo, *hi], walls); lo, hi = np.array(g_[:3]), np.array(g_[3:])   # (the fence stays outside the border)
     parts = [slab(lo, hi)] + fence(lo, hi, height); pts = None
     if bound and objects is not None:
         # 16 Dec: with the border and the things inside as clean shapes, the lumpy room mesh is no longer the collision. Only where
@@ -299,10 +324,10 @@ def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None, bou
             mesh = mesh.copy(); mesh.update_faces(ok_); mesh.remove_unreferenced_vertices(); rep['raised_floor_faces'] = int(ok_.sum())
             if len(mesh.faces): parts.append(mesh)
         mesh = None
-        made = [shape(o['poly'], o['cells'], float(o.get('base', 0.0))) if o.get('cells') else prism(o['poly'], float(o['top']), float(o.get('base', 0.0))) for o in objects if len(o.get('poly', [])) >= 3]
+        made = [extrude(o['profile'], o['line'], o.get('base', 0.0)) if o.get('profile') else shape(o['poly'], o['cells'], float(o.get('base', 0.0))) if o.get('cells') else prism(o['poly'], float(o['top']), float(o.get('base', 0.0))) for o in objects if len(o.get('poly', [])) >= 3]
         # measured shapes (v3/exact_shapes.py): the treads of the stairs, and the ceiling (beams, panels, low parts), so that nobody
         # jumps or flies out through the top
-        extra = [prism(o['poly'], float(o['top']), float(o.get('base', 0.0))) for k_ in ('steps', 'ceiling') for o in (walls or {}).get(k_) or []]
+        extra = [prism(o['poly'], o['top'], float(o.get('base', 0.0))) for k_ in ('steps', 'ceiling') for o in (walls or {}).get(k_) or []]
         parts += extra; rep.update(steps=len((walls or {}).get('steps') or []), ceiling=len((walls or {}).get('ceiling') or []))
         parts += made; rep.update(objects=len(made), object_faces=int(sum(len(m_.faces) for m_ in made)))
         g_ = ground(floor) if floor else None                                             # a place not on one level: its floor to walk on
@@ -323,7 +348,9 @@ def assemble(lo, hi, walls, mesh, path, height=2.5, say=print, mirrors=None, bou
         gv, gf = mirror.glass_box(m, floor=float(min(lo[1], 0.0))); parts.append(trimesh.Trimesh(gv, gf, process=False)); rep['mirrors'] += 1
     if bound:                                                                              # 16 Dec: the border of where a visitor can be (make_tour.walk_area),
         segs = [list(map(float, s)) for s in bound if np.hypot(s[2] - s[0], s[3] - s[1]) >= 0.05]   # every side solid, wall or end of the filmed floor: closed by
-        parts += [wall_box(s, height, BOUND_THICK) for s in segs]                               # how it is made, so no gap to walk out through
+        pad = (walls or {}).get('pad')                                                     # measured faces (17 Dec): the box behind the face, `pad` m in front of it
+        boxes = segs if pad is None else outside(segs, walls['outline'], BOUND_THICK / 2 - float(pad), float(pad))
+        parts += [wall_box(s, height, BOUND_THICK) for s in boxes]                               # how it is made, so no gap to walk out through
         rep.update(rule='area', walls_plan=len(segs), bound_m=round(float(sum(np.hypot(s[2] - s[0], s[3] - s[1]) for s in segs)), 2))
     elif walls:
         segs = [list(map(float, s)) for s in walls.get('walls', [])]; rep['walls_plan'] = len(segs)
@@ -524,6 +551,8 @@ def check(tour, say=print):
     import trimesh
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import navgrid
     lo, hi = box_of(tour); m = trimesh.load(f'{tour}/collision.glb', force='mesh')
+    try: g_ = navgrid.grown([*lo, *hi], json.load(open(f'{tour}/walls.json'))); lo, hi = np.array(g_[:3]), np.array(g_[3:])
+    except (OSError, ValueError): pass
     nav = navgrid.decode(json.load(open(f'{tour}/nav.json'))) if os.path.exists(f'{tour}/nav.json') else None
     try: body_r = float(json.load(open(f'{tour}/walls.json')).get('body') or RADIUS)          # a hall of tiers: the thinner walker of make_tour.TIER_BODY
     except (OSError, ValueError, TypeError): body_r = RADIUS

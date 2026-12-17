@@ -46,25 +46,63 @@ def sample_triangles(tri, step):
     return np.concatenate(out) if out else np.zeros((0, 3))
 
 
-def free_walk(walls, path, clear=0.30):
+def in_poly(poly, q):
+    """Which of the points q (n, 2) are inside a closed outline."""
+    A = np.asarray(poly, float); ins = np.zeros(len(q), bool)
+    for a, b in zip(A, np.roll(A, -1, 0)):
+        if a[1] != b[1]: ins ^= ((a[1] > q[:, 1]) != (b[1] > q[:, 1])) & (q[:, 0] < (b[0] - a[0]) * (q[:, 1] - a[1]) / (b[1] - a[1]) + a[0])
+    return ins
+
+
+def grown(box, walls):
+    """The room box, made big enough for a measured border (17 Dec: the auditorium stands 26 degrees askew in its box, and the box
+    cut both rear corners off the stage)."""
+    box = [float(v) for v in box]
+    if not (isinstance(walls, dict) and walls.get('exact') and walls.get('outline')): return box
+    P = np.asarray(walls['outline'], float); a, b = P.min(0), P.max(0)
+    return [min(box[0], a[0]), box[1], min(box[2], a[1]), max(box[3], b[0]), box[4], max(box[5], b[1])]
+
+
+def floor_under(walls, q):
+    """Height of the measured floor (walls.json `steps`: tiers, a stage, a ramp) under the points q (n, 2); 0 where there is none.
+    A step with one height per corner is a plane."""
+    q = np.asarray(q, float).reshape(-1, 2); y = np.zeros(len(q))
+    for o in walls.get('steps') or []:
+        P = np.asarray(o['poly'], float); ins = in_poly(P, q)
+        if not ins.any(): continue
+        if np.ndim(o['top']) == 0: h = np.full(int(ins.sum()), float(o['top']))
+        else: h = np.c_[q[ins], np.ones(int(ins.sum()))] @ np.linalg.lstsq(np.c_[P, np.ones(len(P))], np.asarray(o['top'], float), rcond=None)[0]
+        y[ins] = np.maximum(y[ins], h)
+    return y
+
+
+def free_walk(walls, path, clear=None):
     """The filmed walk where a person could stand, for a tour with measured shapes (walls.json `exact`, v3/exact_shapes.py). The
     phone was held out over the counter and the walk's points are joined by straight lines, and every cell under the walk is made
     walkable: so routes went through the counter (16 Dec). Where the shapes are measured, they decide: the walk is sampled every
-    10 cm and what is inside a thing, outside the border or within `clear` of either is left out."""
-    P = np.asarray(path, float).reshape(-1, 3)
+    10 cm and what is inside a thing, outside the border or within `clear` (the walker's radius and 5 cm) of either is left out, and so is a spot
+    beside a rise no one walks up (a stage front: the way up is its steps)."""
+    P = np.asarray(path, float).reshape(-1, 3); body = float(walls.get('body') or RADIUS); clear = body + 0.05 if clear is None else clear
     if not len(P): return P
     P = dense(P, 0.1); q = P[:, [0, 2]]
     def near(poly):                                                                       # (inside, distance to the nearest side)
-        A = np.asarray(poly, float); B = np.roll(A, -1, 0); ins = np.zeros(len(q), bool); dist = np.full(len(q), np.inf)
+        A = np.asarray(poly, float); B = np.roll(A, -1, 0); dist = np.full(len(q), np.inf)
         for a, b in zip(A, B):
             e = b - a; t = np.clip(((q - a) @ e) / max(float(e @ e), 1e-12), 0, 1); dist = np.minimum(dist, np.hypot(*(q - (a + t[:, None] * e)).T))
-            if a[1] != b[1]: ins ^= ((a[1] > q[:, 1]) != (b[1] > q[:, 1])) & (q[:, 0] < (b[0] - a[0]) * (q[:, 1] - a[1]) / (b[1] - a[1]) + a[0])
-        return ins, dist
+        return in_poly(A, q), dist
     ins, dist = near(walls['outline']); ok = ins & (dist >= clear)
     for o in walls.get('objects', []):
-        if float(o['top']) <= Y_LO or float(o.get('base', 0)) >= Y_HI: continue            # stepped over, or above the head
+        if float(o['top']) <= Y_LO or float(np.max(o.get('base', 0))) >= Y_HI: continue            # stepped over, or above the head
         ins, dist = near(o['poly']); ok &= ~ins & (dist >= clear)
-    P = P[ok].copy(); P[:, 1] = EYE                                                        # the measured floor is flat: a phone held low is not a pit
+    if walls.get('levels'):
+        here = floor_under(walls, q)
+        for a in np.arange(8) * np.pi / 4: ok &= np.abs(floor_under(walls, q + clear * np.array([np.cos(a), np.sin(a)])) - here) <= 0.25
+        # two ends with a thing between them are not one walk: at least
+        k = 0                                                                              # 0.65 m apart, so that `dense` does not join them through it
+        for a, b in zip(*(np.flatnonzero(np.diff(np.r_[False, ~ok, False].astype(int)) == v) for v in (1, -1))):
+            a, b = int(a), int(b) - 1
+            while a > 0 and b < len(P) - 1 and np.hypot(*(P[a - 1] - P[b + 1])[[0, 2]]) < 0.65 and k < len(P): ok[a - 1] = ok[b + 1] = False; a -= 1; b += 1; k += 1
+    P = P[ok].copy(); P[:, 1] = EYE + (floor_under(walls, P[:, [0, 2]]) if walls.get('levels') else 0.0)   # above the measured floor: a phone held low is not a pit
     return P
 
 
@@ -234,11 +272,15 @@ def write(tour):
     import trimesh
     if os.path.exists(f'{tour}/plan.json'): box = json.load(open(f'{tour}/plan.json'))['box']
     else: rb = json.load(open(f'{tour}/tour.json'))['room_box']; box = list(rb[0]) + list(rb[1])     # a published tour (no plan.json)
-    try: body = float(json.load(open(f'{tour}/walls.json')).get('body') or RADIUS)          # a hall of tiers: the thinner walker (make_tour.TIER_BODY)
-    except (OSError, ValueError, TypeError): body = RADIUS
+    try: w = json.load(open(f'{tour}/walls.json'))
+    except (OSError, ValueError): w = {}
+    box = grown(box, w)
+    try: body = float(w.get('body') or RADIUS)                                             # a hall of tiers: the thinner walker (make_tour.TIER_BODY)
+    except (AttributeError, ValueError, TypeError): body = RADIUS
     try: stairs = bool(json.load(open(f'{tour}/walls.json')).get('steps'))                  # measured treads: 25 cm deep, 13 cm high, so the step
     except (OSError, ValueError, AttributeError): stairs = False                          # after the next (26 cm up) is within the body's radius
-    m = trimesh.load(f'{tour}/collision.glb', force='mesh'); nav = build(np.asarray(m.triangles, float), box, camera_path(tour), radius=body if body >= RADIUS else max(body, 0.15), y_lo=0.25 if stairs else Y_LO)   # routes keep 15 cm from things at least
+    fine = body < RADIUS and isinstance(w, dict) and bool(w.get('exact'))                  # measured rows of seats: the way between two is 0.35 m, so 5 cm cells
+    m = trimesh.load(f'{tour}/collision.glb', force='mesh'); nav = build(np.asarray(m.triangles, float), box, camera_path(tour), radius=body if body >= RADIUS or fine else max(body, 0.15), y_lo=0.25 if stairs else Y_LO, cell=0.05 if fine else CELL)   # routes keep 15 cm from things at least
     if not nav['grid'].any(): return None
     json.dump(encode(nav), open(out, 'w'))
     return dict(cells=[nav['w'], nav['h']], walkable_m2=round(float(nav['grid'].sum()) * nav['cell'] ** 2, 1), walked_cells=nav['walked'],
