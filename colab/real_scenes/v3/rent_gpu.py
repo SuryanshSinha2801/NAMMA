@@ -289,9 +289,10 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             e, vi = video_entry(repo_, path_, vtok, probe=False); f.append(e); info['videos'] = vi
         if cfg.get('prior'):                                          # rough camera positions for the solve's loop pairs (final/vggt_prior.py; run.py RESOLVE)
             f.append(dict(dir='namma-prior', files=[['prior.npz', hf_links(res_repo, [f"priors/{cfg['prior']}/prior.npz"], tok)[0]]])); info['prior'] = cfg['prior']
+        if cfg.get('pick_from'): f.append(dict(dir='namma-pick', files=[['pick.json', hf_links(res_repo, [f"prep/{cfg['pick_from']}/pick.json"], tok)[0]]]))   # the first run's candidate list (final/dense_frames.py)
         if cfg.get('join'):                                           # two videos' own camera solves, to be laid onto each other (final/sfm_join.py; run.py RESOLVE_HOW=join).
             f.append(dict(dir='namma-join', files=[[f'{t_}_{b_}', hf_links(res_repo, [f'priors/{nm_}/sparse/{b_}'], tok)[0]]   # The models are put there by the prep-model workflow
-                                                   for t_, nm_ in zip('ab', cfg['join']) for b_ in ('cameras.bin', 'images.bin', 'points3D.bin')])); info['join'] = cfg['join']
+                                                   for t_, nm_ in zip('ab'[:len(cfg['join'])], cfg['join']) for b_ in ('cameras.bin', 'images.bin', 'points3D.bin')])); info['join'] = cfg['join']
         if cfg.get('join_loc'): f.append(dict(dir='namma-join', files=[['join_loc.npz', hf_links(res_repo, [str(cfg['join_loc'])], tok)[0]]]))   # the located frames of an earlier join run
         return f, info
     seen_once = False; fetch, info = links(); seen_once = True; say('inputs the machine fetches itself:', info); assert fetch, 'nothing to fetch: name a video (source hf:...) or a prep run'
