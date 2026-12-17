@@ -304,6 +304,7 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
     elif MAN or (PROV == 'aic' and R.get('adopt')):
         open(key, 'wb').write(open(manual_key(hf, res_repo), 'rb').read()); os.chmod(key, 0o600)
         if MAN: say('MACHINE STARTED BY HAND: this job cannot stop it. Destroy it at the provider when the job has finished.')
+    elif PROV == 'gridshare' and R.get('adopt_label'): open(key, 'wb').write(open(manual_key(hf, res_repo), 'rb').read()); os.chmod(key, 0o600)
     else:
         subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', label, '-f', key], check=True); pub = open(key + '.pub').read().strip()
     SSH = lambda port, alias: ['ssh', '-i', key, '-p', str(port), '-o', f'HostKeyAlias={alias}', '-o', 'CheckHostIP=no', '-o', 'StrictHostKeyChecking=accept-new',
@@ -390,6 +391,16 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
                 if subprocess.run(ssh + ['nvidia-smi -L'], capture_output=True, text=True).returncode == 0: break
                 time.sleep(15)
             else: raise AssertionError('the machine runs but does not accept our login')
+        elif PROV == 'gridshare' and R.get('adopt_label'):                                         # 17 Dec: a GridShare machine the owner launched on the website (our public key pasted into its Terminal);
+            for k in range(int(R.get('adopt_wait_min', 30)) * 2):                                     # found by its label through the API, so this job can also watch its cost and stop it at the end
+                m = next((x for x in machines() if x.get('label') == R['adopt_label'] and x.get('status') == 'running' and float(x.get('rate_per_hr_inr') or 999) <= R['max_rate']), None)
+                if m:
+                    m = api('GET', f"/v1/instances/{m['id']}")[1]; ssh = SSH(m['ssh']['port'], m['ssh']['host_key_alias'])
+                    if subprocess.run(ssh + ['nvidia-smi -L'], capture_output=True, text=True).returncode == 0: break
+                if k % 10 == 0: say('waiting for the machine launched by hand:', 'running, but it does not take our key yet' if m else 'none running')
+                time.sleep(30)
+            else: raise AssertionError('no machine launched by hand could be used')
+            iid = m['id']; rate = float(m.get('rate_per_hr_inr') or 0); sshs = ' '.join(ssh); t_run = time.time(); say('machine launched by hand taken over:', brief(m))
         else:
             st, k = api('POST', '/buyers/ssh-keys/', dict(label=label, public_key=pub)); kid = k.get('id') if isinstance(k, dict) else None; say('ssh key added:', st)
             need = float(R.get('need_min') or 60)                                                     # minutes of machine this job needs at the very least

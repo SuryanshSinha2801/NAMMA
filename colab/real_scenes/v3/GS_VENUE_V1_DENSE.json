@@ -17,7 +17,9 @@
   "stall_min": 30,
   "streams": 12,
   "min_balance": 12,
-  "wait_min": 20
+  "wait_min": 20,
+  "adopt_label": "ubuntu",
+  "adopt_wait_min": 30
  },
  "env": {
   "NAMMA_REF": "round3/finale",
