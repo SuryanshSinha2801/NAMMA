@@ -248,6 +248,10 @@ rep = dict(lens=LENS_REP, frames=N, registered=len(rec.images), points=len(rec.p
            jumps=int((stp > JUMP * med).sum()) if med > 0 else None, jump_rule=f'a step over {JUMP:g} x the median step', still=int((stp < 0.02 * med).sum()),
            moved_from_rough_steps=dict(median=round(float(np.median(moved)), 2), p90=round(float(np.percentile(moved, 90)), 2), max=round(float(moved.max()), 2)),
            turned_from_rough_deg=dict(median=round(float(np.median(turned)), 2), p90=round(float(np.percentile(turned, 90)), 2)), matcher_mp=bool(mc['model'].get('mp')))
+try:                                                                                     # 17 Dec: with unevenly spaced, denser frames a brisk step is over 8 x the median without any fault (29 "jumps" in a solve whose passes agreed
+    r_ = np.linalg.norm(np.diff(X, axis=0), axis=1) * sa; same_ = G0[reg][1:] == G0[reg][:-1]; n_ = np.linalg.norm(np.diff(C1, axis=0), axis=1)        # to 100 %): a real jump is a step the rough path (the dense video's own motion) does not have
+    rep['jumps_against_path'] = int(((n_ > JUMP * med) & (n_ > 2.5 * r_ + 2 * med) & same_).sum()); print('JUMPS', rep['jumps'], 'over the old rule,', rep['jumps_against_path'], 'that the tracked path does not have', flush=True)
+except Exception as e: print('jumps against the path not checked:', str(e)[:120], flush=True)
 try:                                                                                     # 17 Dec: do separate passes over the same spot see the SAME points? A solve with 0 jumps and 1 px had passes rows
     import scipy.sparse as sp_                                                           # apart that shared none (0 of 270 such pairs), and its model came out at 16.8 dB
     pi_ = {pid: k for k, pid in enumerate(rec.points3D)}; ii_, jj_ = [], []

@@ -329,8 +329,11 @@ if REUSE:
         _still = (RS.get('still') or 0) / max(RS['frames'], 1); assert _still <= float(os.environ.get('RESOLVE_MAX_STILL', '0.25')), f"the new camera solve has {RS.get('still')} of {RS['frames']} steps with no movement at all: seats matched to their neighbours; not training on it"
         _ps = RS.get('passes') or {}; _need = float(os.environ.get('RESOLVE_MIN_PASS', '0.5'))      # 17 Dec: passes over the same spot must share their points
         assert not _ps.get('pairs') or _ps['pairs'] < 30 or (_ps.get('share_20_points') or 0) >= _need, f"separate passes do not lie on each other: only {_ps.get('share_20_points')} of {_ps['pairs']} close pairs share 20 points (needed {_need}); not training on it"
-        assert RS.get('jumps') is not None and RS['jumps'] <= mj and RS['registered'] >= 0.8 * RS['frames'], \
-            f"the new camera solve is not sound ({RS.get('jumps')} jumps in the walk, {RS['registered']} of {RS['frames']} frames placed): not training on it"
+        for _f in ('sfm.npz', 'sfm_report.json'):                 # kept whatever the checks below say (17 Dec: a good solve of 3,600 frames was lost with its machine)
+            if os.path.exists(f'{W}/reso/{_f}'): os.makedirs(f'{O}/solve', exist_ok=True); shutil.copy(f'{W}/reso/{_f}', f'{O}/solve/{_f}')
+        sh(f'cd {W}/reso && tar cf {O}/solve/sfm.tar sfm'); _j = RS.get('jumps_against_path', RS.get('jumps'))
+        assert _j is not None and _j <= mj and RS['registered'] >= 0.8 * RS['frames'], \
+            f"the new camera solve is not sound ({_j} jumps in the walk, {RS['registered']} of {RS['frames']} frames placed): not training on it"
     n = take(int(os.environ.get('THIN', '1')))['frames']
     if os.path.isdir(f'{R0}/images_full'):                                                  # 15 Dec: the same frames at the video's own size
         os.makedirs(f'{DFULL}/images', exist_ok=True); k_ = 0
