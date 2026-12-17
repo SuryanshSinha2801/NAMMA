@@ -2,7 +2,10 @@
 name: aic-look
 on:
   workflow_dispatch:
-    inputs: { name: { description: "machine name", required: true } }
+    inputs:
+      name: { description: "machine name", required: true }
+      script: { description: "a script of this repository to run there (empty = only look)", default: "" }
+      file: { description: "one file of this repository to put in /root first", default: "" }
 jobs:
   look:
     runs-on: ubuntu-latest
@@ -10,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { sparse-checkout: colab/real_scenes }
-      - env: { AICLOUD_GPU_API: "${{ secrets.AICLOUD_GPU_API }}", NM: "${{ inputs.name }}" }
+      - env: { AICLOUD_GPU_API: "${{ secrets.AICLOUD_GPU_API }}", NM: "${{ inputs.name }}", SC: "${{ inputs.script }}", FL: "${{ inputs.file }}" }
         run: |
           python3 - <<'PY'
           import json, os, re, subprocess, sys, time
@@ -24,7 +27,10 @@ jobs:
           print(json.dumps({k: v for k, v in m.items() if not H.search(k) and not isinstance(v, (dict, list))}, default=str)[:1500]); print('has its own key:', bool(m.get('ssh_private_key')))
           if not m.get('ssh_private_key'): sys.exit('no login for us')
           open('k', 'w').write(m['ssh_private_key'].strip() + '\n'); os.chmod('k', 0o600)
-          c = 'nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total --format=csv,noheader; uptime; nproc; free -g | sed -n 2p; df -h / | tail -1; ps -eo comm,pcpu,pmem,etime --sort=-pcpu | head -8; nvidia-smi --query-compute-apps=process_name,used_memory --format=csv,noheader; ls -la /root /workspace 2>/dev/null | awk \'{print $5,$6,$7,$8,$9}\' | head -30; df -h /dev/shm | tail -1; echo ==JOB; tail -4 /root/w/out/log.txt; grep -vE "https?://|it/s|s/it" /root/w/out/run.log | cut -c1-260 | tail -14; ls /kaggle/temp/v3/warm_in/images_full 2>/dev/null | wc -l; for f in /kaggle/temp/v3/bench_fit.log /kaggle/temp/v3/full.log; do [ -f $f ] && (echo $f; tr "\\r" "\\n" < $f | grep -E "WARM|Error|rror:" | tail -8; tail -c 200 $f | tr "\\r" "\\n" | tail -1); done'
-          r = subprocess.run(['ssh', '-i', 'k', '-p', str(m['ssh_port']), '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=25', f"root@{m['ssh_host']}", c], capture_output=True, text=True, timeout=90)
+          c = 'nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total --format=csv,noheader; uptime; nproc; free -g | sed -n 2p; df -h / | tail -1; ps -eo comm,pcpu,pmem,etime --sort=-pcpu | head -8; nvidia-smi --query-compute-apps=process_name,used_memory --format=csv,noheader; ls -la /root /workspace 2>/dev/null | awk \'{print $5,$6,$7,$8,$9}\' | head -30; df -h /dev/shm | tail -1; echo ==JOB; tail -4 /root/w/out/log.txt; grep -vE "https?://|it/s|s/it" /root/w/out/run.log | cut -c1-260 | tail -14; tail -3 /kaggle/keep4k/log.txt 2>/dev/null | cut -c1-300; ls /kaggle/temp/v3/warm_in/images_full 2>/dev/null | wc -l; for f in /kaggle/temp/v3/bench_fit.log /kaggle/temp/v3/full.log; do [ -f $f ] && (echo $f; tr "\\r" "\\n" < $f | grep -E "WARM|Error|rror:" | tail -8; tail -c 200 $f | tr "\\r" "\\n" | tail -1); done'
+          import base64
+          sc, fl = os.environ['SC'], os.environ['FL']; ok = re.compile(r'colab/real_scenes/[\w/]+\.(sh|py)'); assert all(not x or ok.fullmatch(x) for x in (sc, fl))
+          if sc: c = (f"echo {base64.b64encode(open(fl, 'rb').read()).decode()} | base64 -d > /root/{os.path.basename(fl)}; " if fl else '') + f"echo {base64.b64encode(open(sc, 'rb').read()).decode()} | base64 -d | bash"
+          r = subprocess.run(['ssh', '-i', 'k', '-p', str(m['ssh_port']), '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=25', f"root@{m['ssh_host']}", c], capture_output=True, text=True, timeout=200)
           print(r.returncode, r.stdout, r.stderr[-200:]); os.remove('k')
           PY
