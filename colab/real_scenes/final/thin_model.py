@@ -48,7 +48,8 @@ def write_model(d, cams, ims, pts):
 
 def thin(src, dst, k):
     cams, ims, pts = read_model(src)
-    order = sorted(ims, key=lambda i: ims[i]['name']); keep = set(order[::k])
+    order = sorted(ims, key=lambda i: ims[i]['name']); lo, hi = os.environ.get('KEEP_FROM', ''), os.environ.get('KEEP_TO', '~')      # frame names, inclusive (17 Dec: video 1 alone out of the solve of both videos)
+    order = [i for i in order if lo <= ims[i]['name'] <= hi]; keep = set(order[::k])
     ims2 = {i: ims[i] for i in order if i in keep}; pts2 = {}
     for pid, p in pts.items():
         t = p['track'][np.isin(p['track'][:, 0], list(keep))]
