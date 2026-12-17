@@ -33,7 +33,7 @@
             Left as `null` for the standalone case.
         -->
         <script type="application/json" id="sse-bootstrap">
-{"contentUrl": "./lod/lod-meta.json", "settingsUrl": "./settings.json?v=c567e7fc", "collisionUrl": "./collision.glb?v=1a8492f54191"}
+{"contentUrl": "./lod/h3/lod-meta.json", "settingsUrl": "./settings.json?v=c567e7fc", "collisionUrl": "./collision.glb?v=1a8492f54191"}
         </script>
 
         <script type="module">
@@ -1600,6 +1600,8 @@ function addPoi(p, quiet) { const poi = makePoi(p, nav); const old = byId(poi.id
 function removePoi(id) { const p = byId(id); if (!p) return false; index.remove(id); pois.splice(pois.indexOf(p), 1); if (!removed.includes(id)) removed.push(id); if (goal && goal.id === id) stopRoute(); if (admin) { dirty = true; keep(); } changed(); return true; }
 // ---- arriving from another area of the venue: ?at=<place id, or its name> puts the visitor beside that place, in walk mode,
 // with their back to it (they have just come out of those stairs / that door) ----
+// the two coarsest levels are only for the first seconds: close by they smear. After loading, level 1 (the phone model) is the coarsest
+{ let g = null; setInterval(() => { try { const v = window.viewer; if (!v || !v.state || !v.state.loaded || !window.app) return; g = g || app.root.findComponents('gsplat')[0]; if (g && g.lodRangeMax !== 1) g.lodRangeMax = 1; } catch (e) {} }, 250); }
 { const at = qs.get('at'), p = at ? (byId(at) || pois.find((x) => x.name.toLowerCase() === at.toLowerCase())) : null;
   // until they stand there the view stays dark (the filmed walk showed for a second)
   if (p) { let n = 0, got = -1, seen = 0; veilOn('Loading the room …'); const k = setInterval(() => { const v = window.viewer, st = v && v.state, w = window.nammaWalk;
@@ -1616,7 +1618,7 @@ function removePoi(id) { const p = byId(id); if (!p) return false; index.remove(
         const dx = e[0] - p.pos[0], dz = e[1] - p.pos[2]; if (w._targetAngles && Math.hypot(dx, dz) > 0.05) w._targetAngles.y = Math.atan2(-dx, -dz) * 180 / Math.PI;
         window.nammaAt = p.id; toast(`You are at ${p.name}`, true, 3500); } catch (er) { console.warn(er); }
         // streamed model: the picture stays until the pieces around the visitor are sharp, 12 s at most
-        veil.textContent = 'Sharpening the view …'; const t1 = Date.now(); let ok = 0; const hold = setInterval(() => { const dt = Date.now() - t1; if (dt > 1500 && window.ld === 0) ok++; else ok = 0; if (ok > 2 || dt > 12000 || (window.ld == null && dt > 600)) { clearInterval(hold); veilOff(); } }, 200); }, 700); }, 200); } }
+        veil.textContent = 'Sharpening the view …'; const t1 = Date.now(); let ok = 0, busy = false; const hold = setInterval(() => { const dt = Date.now() - t1; if (window.ld > 0) busy = true; if (window.ld === 0 && (busy || dt > 5000)) ok++; else ok = 0; if (ok > 2 || dt > 15000 || (window.ld == null && dt > 600)) { clearInterval(hold); veilOff(); } }, 200); }, 700); }, 200); } }
 // ---- a link straight to a route: ?to=<place id, or its name> (the AR page's "Show me in 3D", a shared link) ----
 { const to = qs.get('to'), p = to ? (byId(to) || pois.find((x) => x.name.toLowerCase() === to.toLowerCase())) : null;
   if (p) { let n = 0; const k = setInterval(() => { if (++n > 600) return clearInterval(k); if (!document.body.classList.contains('namma-show') || !window.viewer) return; clearInterval(k);
