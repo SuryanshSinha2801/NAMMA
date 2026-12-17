@@ -3480,3 +3480,18 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
   (49941580341; expected to have the same fault). Matching for the placement: Kaggle run 49944871109.
 - AIC wallet Rs 57.0; no machine running.
 
+### 17 Dec, 00:05-03:40 IST: hall tour_v4: stairs to the doors, a solid ceiling, 17 checked places for Gemini's marks (Suryansh)
+- **Stairs and ceiling (asked: "we should be able reach the door and there is no collision mapping for the ceiling"):** `v3/shapes/20261215-1911.json` now has `steps` (two flights of 7
+  treads, about 13 cm each, landing at 0.89 m) and `ceiling` (21 parts: beams at 3.04 m, panels at 3.45 m, low parts at 2.42 m, over the stairs 2.92 m, the blue canopy). The depth of the
+  panels is an estimate: the splats there are few. The room is 98 m2 with both stairs; routes may use 65 m2. `navgrid` steps 25 cm where a tour has measured treads.
+- **Checked:** both flights climbed with the W key, stopped at the door, jumped, walked down; flying up is stopped by the ceiling in four places; 0 of 9,796 points of the room without a
+  ceiling; 0 of 2,522 routes leave the room or cross a thing.
+- **Fault found on the live page and fixed:** "Take me there" up the stairs at about 1 frame a second ended inside the steps. One move passed several steps, the feet were under a floor,
+  and the viewer then drops its collision (`_hold`). The height now follows the route grid (`floorY` in `poi_overlay.js`); the route line lies on the steps. Tested at 1.4 frames a second.
+- **Places (asked: "poi identified by gemini is bad"):** 17 places in `v3/pois/20261215-1911.json`, names, notes, positions and standing points checked on renders of the hall; the 18 Gemini marks
+  and the two stairs doors are in `removed`. Gemini had called the network cabinet an electrical panel, marked one staircase door three times, the hose reel cupboard "Door 2", and no lifts.
+  Laptop, chair and desk are no longer places. All 17 reached by the assistant (local page); two of them on the live link.
+- **The admin page was not used to save:** it needs the Hugging Face sign-in of the Space's owner. An edit saved there wins over the repo file at the next publish.
+- **Voice:** 51 sentences recorded again. A place named by a person is said "Next: Main counter." (no article to guess).
+- **Same link:** `20261215-1911-4c26ef911c6c6d837237`; tour-publish 49874983152 (stairs, ceiling), 49877247311 (walk fix), 49879212253 (places), all green.
+- **Not checked:** a phone; the official names of the rooms behind the double doors and of the counters (named from what is seen).
