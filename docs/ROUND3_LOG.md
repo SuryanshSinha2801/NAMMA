@@ -3625,3 +3625,17 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
   file by its old cache number. To take only the doors away, remove them from the page that is live now.
 - **Doors checked again with this collision (live, left door; both doors on an identical local copy):** arrival on the floor at 0.82-0.83 m, facing the stage, no button until the visitor turns round; the button at both doors.
   On a 1.1 MB/s line the auditorium took 112 s to load.
+
+### 17 Dec, 15:00-15:25 IST: the same measured collision on the sharper auditorium tour (run `20261217-1405`), live (Suryansh's session)
+
+- **Asked:** put the collision of run `20261217-1320` on the sharper copy (Space `namma-tour-5`) and publish it, fast.
+- **Done:** the same camera solve, but this tour's room box starts elsewhere: its coordinates are shifted by 0.238 m (x) and 0.072 m (z). The shapes were moved by that and the collision, route grid and
+  walls built again. **Do not copy `collision.glb` or `nav.json` from one of these tours to another: they would be 25 cm off.**
+- **Changed live, in place, same link:** the same nine files as in the entry on run `20261217-1320`, `index.html` with the same small edits (eye height fix, 2.0 m limit, collision cache number). The picture settings of this copy are
+  untouched. Workflow run 50024115158, branch `claude/venue-collision-1405`.
+- **Proof:** the two filmed paths differ by that shift alone (to 0.1 mm); 60,000 of this model's splats lie 1.35 cm (median) from the other model with the shift, and 5 cm more in any direction is worse. The build's walk
+  test: 0 blocked (the tour had 17). The published collision and page walked in a desktop browser with the other model as the picture: aisles, seven row gaps both ways, stage, walls, curtains, all six spots.
+  The collision, route and wall files on the live link were compared with the tested ones: equal.
+- **Not tested:** the live link with its own 270 MB model (the laptop's line was too slow); a phone. **No doors here:** the hall's doors still lead to run `20261217-1320`.
+- **Code:** the shapes file of this run is only on Suryansh's laptop (the one of `20261217-1320`, moved by the shift above).
+- **To undo:** put back the nine files from the Space commit before it, `8e687bc613`.
