@@ -11,6 +11,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import frames, t
 os.environ.setdefault('FRAME_EXACT', '1')
 
 
+def pick_list(f): return json.loads(bytes(np.load(f)['json'])) if str(f).endswith('.npz') else json.load(open(f))      # (a small text file has no storage link: kept as npz)
+
+
 def qrot(q):
     w, x, y, z = q
     return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
@@ -55,7 +58,7 @@ def read(video, want, out, long_side):
 
 
 def main(video, pickf, pathf, model, out, n, last=10 ** 9):
-    t0 = time.time(); pk = json.load(open(pickf)); at, sharp = pk['at'], pk['sharp']; z = np.load(pathf); fr, Cp, Rp = z['frame'].astype(int), z['C'], z['R']; last = min(int(last), int(fr[-1]))
+    t0 = time.time(); pk = pick_list(pickf); at, sharp = pk['at'], pk['sharp']; z = np.load(pathf); fr, Cp, Rp = z['frame'].astype(int), z['C'], z['R']; last = min(int(last), int(fr[-1]))
     _, ims, _ = thin_model.read_model(model); S = {}
     for im in ims.values():
         c = int(os.path.splitext(im['name'])[0])

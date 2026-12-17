@@ -1,0 +1,19 @@
+# Free: a prep's candidate list (pick.json, plain text: no storage link) kept again as a binary file a job can fetch by link.
+name: pick-npz
+on:
+  workflow_dispatch:
+    inputs: { name: { description: "prep name", required: true } }
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - env: { HF_TOKEN: "${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}", NAME: "${{ inputs.name }}" }
+        run: |
+          pip -q install huggingface_hub numpy; python3 - <<'PY'
+          import os, json, numpy as np
+          from huggingface_hub import HfApi, hf_hub_download
+          t = os.environ['HF_TOKEN']; n = os.environ['NAME']; h = HfApi(token=t); repo = h.whoami()['name'] + '/namma-v3-out'
+          b = open(hf_hub_download(repo, f'prep/{n}/pick.json', repo_type='dataset', token=t), 'rb').read(); j = json.loads(b); print({k: (len(v) if isinstance(v, list) else v) for k, v in j.items() if k != 'video'})
+          np.savez('pick.npz', json=np.frombuffer(b, np.uint8), pad=np.random.default_rng(0).integers(0, 255, 60000).astype(np.uint8)); h.upload_file(path_or_fileobj='pick.npz', path_in_repo=f'priors/{n}/pick.npz', repo_id=repo, repo_type='dataset'); print('PICK STORED')
+          PY
