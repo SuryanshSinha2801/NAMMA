@@ -13,7 +13,8 @@ def main(video, pickf, model, out):
     full, small = f'{out}/images_full', f'{out}/images'; os.makedirs(full, exist_ok=True); os.makedirs(small, exist_ok=True)
     at = dense_frames.pick_list(pickf)['at']; cams, ims, _ = thin_model.read_model(model); want = {int(at[int(os.path.splitext(i['name'])[0])]): i['name'] for i in ims.values()}
     cw, ch = (int(x) for x in next(iter(cams.values()))[1:3]); have = sorted(f for f, n in want.items() if os.path.exists(f'{full}/{n}')); test = have[2:4]; have = [f for f in have[:-4] if f not in test]
-    q = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,color_transfer,color_space,color_primaries,color_range:stream_side_data=rotation', '-of', 'json', video], capture_output=True, text=True).stdout)['streams'][0]
+    r = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_streams', '-of', 'json', video], capture_output=True, text=True); assert r.stdout.strip(), f'ffprobe: {r.stderr[-300:]} size {os.path.getsize(video)}'
+    q = json.loads(r.stdout)['streams'][0]; q = {k: q.get(k) for k in ('width', 'height', 'color_transfer', 'color_space', 'color_primaries', 'color_range', 'codec_name', 'pix_fmt', 'side_data_list')}
     w, h = q['width'], q['height']; say(q, '| wanted', len(want), 'already made', len(have)); assert q.get('color_transfer') == 'arib-std-b67', 'not the HLG video this was written for'
     rot = int(next((s['rotation'] for s in q.get('side_data_list', []) if 'rotation' in s), 0)) % 360; assert rot in (0, 180), f'rotation {rot}'
     order = sorted(set(want) - set(have)); size = w * h * 3                                # p010: 1.5 samples a pixel, 2 bytes each
