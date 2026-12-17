@@ -1,8 +1,8 @@
 {
- "n": 1,
+ "n": 2,
  "backend": "rent",
  "source": "prep",
- "prep": "venue-v1-placed",
+ "prep": "venue-v1-placed-k",
  "kernel": "namma-rent",
  "runner_env": {
   "TOUR_FORMAT": "lod"
@@ -42,6 +42,6 @@
   "TRAIN_FLAGS": "--opacity-reg 0.0",
   "MESH_FLOOR_MIN": "8"
  },
- "scene": "VENUE, VIDEO 1 ONLY (17 Dec 07:15, owner: fix the model of the longest video alone, faster and simpler to get right): its 1,298 frames on the placement of 17 Dec 06:47 (sfm_chunks.py, links of both videos, 85 % agree), refined by sfm_prior.py. Inputs 0.5 GB instead of 8 GB. TRAINING: 1,440 px, 77 steps per view, up to 3 M splats, colour grid, dense start, depth loss, no opacity regulariser, clean-up every 26 steps.",
+ "scene": "VENUE, VIDEO 1 ONLY on the placed passes, from the free Kaggle solve (prep 'venue-v1-placed-k', run 49952995799): the recipe that held (no opacity regulariser, clean-up every 26 steps, 77 steps per view), up to 3 M splats. Started by hand once the PASSES line has been read.",
  "how": "Judge by the tour itself: the six spots against their filmed pictures, then held-out PSNR / LPIPS against the first venue model (16.1 dB)."
 }
