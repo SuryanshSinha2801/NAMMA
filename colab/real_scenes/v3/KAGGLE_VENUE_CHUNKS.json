@@ -1,0 +1,32 @@
+{
+ "n": 1,
+ "backend": "kaggle",
+ "source": "prep",
+ "prep": "venue-full",
+ "join": [
+  "venue-dpvo",
+  "venue-dpvo-v2"
+ ],
+ "kernel": "namma-venue-chunks",
+ "only_if_idle": false,
+ "places": "off",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "PREP_STOP": "1",
+  "LONG": "1440",
+  "RESOLVE": "1",
+  "RESOLVE_HOW": "chunks",
+  "SEQ_N": "8",
+  "SEQ_NEAR": "10",
+  "SFM_LIMIT_MIN": "300",
+  "RESOLVE_MIN_PASS": "0.0"
+ },
+ "scene": "VENUE, both videos: the stretches of the walks placed onto each other (sfm_chunks.py), then all 2,196 frames refined together. Prep 'venue-chunks'.",
+ "how": "Sound only if the PASSES line says most close pairs of different passes share their points.",
+ "prep_name": "venue-chunks",
+ "join_loc": "FILL/chunk_loc.npz"
+}

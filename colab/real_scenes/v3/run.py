@@ -317,6 +317,8 @@ if REUSE:
         sfm_min = round((time.time() - t_sfm) / 60, 1); say(f'cameras solved again in {sfm_min} min:', json.dumps({k: v for k, v in RS.items() if k != 'camera_params'}))
         mj = int(os.environ.get('RESOLVE_MAX_JUMPS', '6'))
         _still = (RS.get('still') or 0) / max(RS['frames'], 1); assert _still <= float(os.environ.get('RESOLVE_MAX_STILL', '0.25')), f"the new camera solve has {RS.get('still')} of {RS['frames']} steps with no movement at all: seats matched to their neighbours; not training on it"
+        _ps = RS.get('passes') or {}; _need = float(os.environ.get('RESOLVE_MIN_PASS', '0.5'))      # 17 Dec: passes over the same spot must share their points
+        assert not _ps.get('pairs') or _ps['pairs'] < 30 or (_ps.get('share_20_points') or 0) >= _need, f"separate passes do not lie on each other: only {_ps.get('share_20_points')} of {_ps['pairs']} close pairs share 20 points (needed {_need}); not training on it"
         assert RS.get('jumps') is not None and RS['jumps'] <= mj and RS['registered'] >= 0.8 * RS['frames'], \
             f"the new camera solve is not sound ({RS.get('jumps')} jumps in the walk, {RS['registered']} of {RS['frames']} frames placed): not training on it"
     n = take(int(os.environ.get('THIN', '1')))['frames']

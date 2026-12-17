@@ -220,7 +220,7 @@ shutil.rmtree(out / 'sfm', ignore_errors=True); (out / 'sfm').mkdir(parents=True
 
 pos = {n: i for i, n in enumerate(names)}
 # 3. report: jumps in the walk, and how far the poses moved from the rough ones (after laying one onto the other)
-P = centres(rec); reg = [i for i, n in enumerate(names) if n in P]; C1 = np.array([P[names[i]][0] for i in reg]); R1 = np.array([P[names[i]][1] for i in reg])
+IDS = {im.name: iid for iid, im in rec.images.items()}; P = centres(rec); reg = [i for i, n in enumerate(names) if n in P]; C1 = np.array([P[names[i]][0] for i in reg]); R1 = np.array([P[names[i]][1] for i in reg])
 stp = np.linalg.norm(np.diff(C1, axis=0), axis=1) / np.maximum(np.diff(reg), 1); stp = stp[G0[reg][1:] == G0[reg][:-1]]; med = float(np.median(stp))   # (the step from one video's last frame to the other's first is not part of a walk)
 X = C0[reg]; U, _, Vt = np.linalg.svd(np.einsum('nij,nkj->ik', R1, R0[reg])); Sg = np.eye(3); Sg[2, 2] = np.sign(np.linalg.det(U) * np.linalg.det(Vt)) or 1.0; Ra = U @ Sg @ Vt
 Xr = X @ Ra.T; mx, my = Xr.mean(0), C1.mean(0); sa = float(np.sqrt(((C1 - my) ** 2).sum() / max(((Xr - mx) ** 2).sum(), 1e-12))); moved = np.linalg.norm(sa * (Xr - mx) + my - C1, axis=1) / (med or 1e-9)
@@ -231,6 +231,17 @@ rep = dict(frames=N, registered=len(rec.images), points=len(rec.points3D), look_
            jumps=int((stp > JUMP * med).sum()) if med > 0 else None, jump_rule=f'a step over {JUMP:g} x the median step', still=int((stp < 0.02 * med).sum()),
            moved_from_rough_steps=dict(median=round(float(np.median(moved)), 2), p90=round(float(np.percentile(moved, 90)), 2), max=round(float(moved.max()), 2)),
            turned_from_rough_deg=dict(median=round(float(np.median(turned)), 2), p90=round(float(np.percentile(turned, 90)), 2)), matcher_mp=bool(mc['model'].get('mp')))
+try:                                                                                     # 17 Dec: do separate passes over the same spot see the SAME points? A solve with 0 jumps and 1 px had passes rows
+    import scipy.sparse as sp_                                                           # apart that shared none (0 of 270 such pairs), and its model came out at 16.8 dB
+    pi_ = {pid: k for k, pid in enumerate(rec.points3D)}; ii_, jj_ = [], []
+    for k, i in enumerate(reg):
+        for p2 in rec.images[IDS[names[i]]].points2D:
+            if p2.has_point3D(): ii_.append(k); jj_.append(pi_[p2.point3D_id])
+    A_ = sp_.csr_matrix((np.ones(len(ii_)), (ii_, jj_)), shape=(len(reg), len(pi_))); A_.data[:] = 1; S_ = (A_ @ A_.T).toarray(); D_ = np.linalg.norm(C1[:, None] - C1[None], axis=2); F_ = R1[:, :, 2]
+    ra_ = np.array(reg); far_ = (np.abs(ra_[:, None] - ra_[None]) > 100) | (G0[ra_][:, None] != G0[ra_][None]); cl_ = np.triu((D_ < 2 * med) & (F_ @ F_.T > 0.9) & far_, 1); sh_ = S_[cl_]
+    rep['passes'] = dict(pairs=int(cl_.sum()), share_20_points=round(float(np.mean(sh_ >= 20)), 3) if len(sh_) else None, median_shared=int(np.median(sh_)) if len(sh_) else None, rule='frames of different passes (over 100 frames apart, or the two videos) within 2 steps, looking the same way')
+    print('PASSES', json.dumps(rep['passes']), flush=True)
+except Exception as e: print('passes not checked:', str(e)[:150], flush=True)
 try:
     cam_ = next(iter(rec.cameras.values())); rep.update(mean_reproj_px=round(rec.compute_mean_reprojection_error(), 3), camera=str(cam_.model), camera_params=[round(float(x), 4) for x in cam_.params])
 except Exception as e: rep['report_error'] = str(e)[:100]
