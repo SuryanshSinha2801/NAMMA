@@ -16,6 +16,21 @@
 
 ---
 
+## Final round: Techfest, IIT Bombay, 17 December 2026
+
+Team Tron: Anas Razy, Farazuddin Khan, Raj Kamal Bhakat, Suryansh Sinha
+
+| What | Link |
+| --- | --- |
+| Auditorium tour (the venue) | [Open](https://anasrazy1-namma-tour-5.static.hf.space/20261217-1405-86f73892667d7dc0384e/index.html?budget=6&showcollision=0&hpr=1) |
+| Hall tour | [Open](https://anasrazy1-namma-tour-3.static.hf.space/20261215-1911-4c26ef911c6c6d837237/index.html?showcollision=0) |
+| Switch room tour | [Open](https://anasrazy1-namma-tour.static.hf.space/20261211-1840-9517976a921baf7719ac/index.html) |
+| Website | [anasrazy-namma.static.hf.space](https://anasrazy-namma.static.hf.space) |
+| Presentation | [jarvis2801-namma-pitch.static.hf.space](https://jarvis2801-namma-pitch.static.hf.space/) |
+| Raw videos | [Hugging Face dataset](https://huggingface.co/datasets/anasrazy/namma-final-submission/tree/main/raw_videos) |
+| Android app | [APK 1.0.23](https://github.com/RazyAnas/NAMMA/releases/download/app-v1.0.23/namma-capture-1.0.23.apk) |
+| Auditorium code | [`colab/real_scenes/auditorium`](colab/real_scenes/auditorium) |
+
 ## What it does
 
 Open a link and you are standing inside a real room, filmed on a phone and rebuilt as a photorealistic 3D model. No install, no sign-in, any modern browser, laptop or phone.

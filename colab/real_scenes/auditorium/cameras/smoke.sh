@@ -1,0 +1,2 @@
+cd /w; export OMP_NUM_THREADS=4; . sfm/bin/activate; python export.py $1 4 || exit 1; deactivate; . gs/bin/activate; cd gsplat/examples; sed -i 's/num_workers=4,/num_workers=10,/' simple_trainer.py
+python simple_trainer.py mcmc --data-dir $1/ds --data-factor 1 --result-dir $1/out --max-steps 7000 --eval-steps 7000 --save-steps 7000 --opacity-reg 0.0 --scale-reg 0.01 --use-fused-bilagrid --strategy.cap-max 1000000 --strategy.refine-stop-iter 6000 --no-normalize-world-space --disable-viewer --disable-video --test-every 8
