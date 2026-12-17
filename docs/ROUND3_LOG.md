@@ -3515,3 +3515,25 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
 - **Proof:** `scripts/deck_test.mjs` on the live address: all passed; every step at 1440x900 live and at five sizes before publishing: no overflow, no errors.
 - **Not tested:** a projector, a clicker, a real phone, other browsers.
 - **Code:** `pitch/` on Suryansh's laptop, branch `claude/stageshow-presentation-redesign-2404c1`, not pushed. **To undo:** build the 29-slide deck (commit e18cb26 there) and publish it again.
+
+### 17 Dec, 06:25-09:12 IST: the passes lie on each other; both-video solve passes; 3 x the frames = +0.9 dB; main run on an RTX 5090
+
+- **Placement on the real data** (Kaggle run 49944871109, 37 stretches of 60 frames, 549 query frames, 15,684 pairs): 5,171 locations, 4,383 (85 %) agree,
+  misfit 0.37 step. The first pass moved by 6.5 steps (about 3 rows). Not used by the fit: the phone's height at the same spot in different
+  passes differed by 0.86 steps before, **0.16** after. From above every pass now runs on the same row lines. Results `20261217-0050`.
+- **Both videos refined on it** (Kaggle run 49949380814, prep `venue-chunks`): 2,196 of 2,196 frames, 232,851 points at 1.11 px, 0 jumps, 12 still,
+  moved 0.15 step from the placement. **PASSES: 98.5 % of 2,221 close pairs of different passes share 20+ points (median 231).** Between the two
+  videos 1.90 M of 2.29 M matches kept at 4 px (83 %; `venue-joint-h2`: 28 %).
+- **Frame density test** (Kaggle run 49956756971, first 14,995 video frames, 620 frames with `dense_frames.py`, 15,000 steps, 1.5 M splats, the same 78
+  held-out frames): all frames **26.84 dB (27.72 colour-matched, SSIM 0.849)**, every 3rd training frame 25.98 (26.84, 0.833): +0.9 dB. Looked at: seats,
+  extinguisher, papers, exit sign single and sharp; the woven wall and the carpet come out as wrong strokes: that texture limits the score.
+- Lens: OPENCV instead of SIMPLE_RADIAL changes nothing (1.057 -> 1.057 px on `venue-dpvo-v2`).
+- Faults: (1) AIC `namma-long-venue` (Spain) refused ssh from 07:15; stop + start gave the card to another renter; gone, not billed. (2) The video-1 solve on
+  the third Kaggle account never appeared in its kernel list from 07:13 (probably queued); I had told the owner it was running. (3) Jobs listed the whole results dataset before
+  starting (over 8 min by now): `rent_gpu.prep_entry` and `prep-model.yml` now list one folder. (4) The mesh's loose-bits step hung 30 min on a noisy model:
+  one connected-components call. (5) The streamed tour format took about an hour on a GitHub runner for 2 M splats: first tours in `cply`.
+- **Main run:** GridShare RTX 5090, Rs 53/h (taken with `gpu-take.yml`, label `venue5090`), rent run 49968838176 since 09:09, `GS_VENUE_V1_DENSE.json`: video 1,
+  3,600 frames placed from `venue-chunks`, refined, pass gate 50 %, 40 steps per view, up to 3 M splats. Wallet Rs 310.71 at 08:57.
+- Free backup: both videos on Kaggle, fourth account (run 49967746345, 24 steps per view, 2 M).
+- Owner's target: over 30 dB held-out. Not reached yet; best so far 26.84 (27.72).
+
