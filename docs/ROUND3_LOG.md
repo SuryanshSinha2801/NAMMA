@@ -3537,3 +3537,13 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
 - Free backup: both videos on Kaggle, fourth account (run 49967746345, 24 steps per view, 2 M).
 - Owner's target: over 30 dB held-out. Not reached yet; best so far 26.84 (27.72).
 
+
+## 17 Dec, 13:25-13:34 IST: pitch page: a tenth slide with the harder problems, live (Suryansh's session)
+- **Asked:** put the problems met on the way on the pitch page, with their solutions from this log: doppelgangers, mirrors, holes in unfilmed spots, big models, floaters.
+- **Done:** new slide "The harder ones" after "Challenges we solved"; the rest of the deck is unchanged. **Live:** https://jarvis2801-namma-pitch.static.hf.space/#harder
+- **Numbers on it, all from this log:** 98.5 % = close views of different passes that share 20+ points (prep `venue-chunks`, 17 Dec); 22 to 37 dB = the painted spot, run 18 (a hole we cut,
+  clip from the same video); 77 to 1.5 % = faint splats of the venue model before and after the opacity regulariser was switched off (30,461 of 2 M); 24 % = floater clean-up, run 17.
+- **Say it right if asked:** a marked mirror becomes solid in the collision (tests pass), but no tour has a marked mirror yet; the drawn reflection was tried and dropped. The 98.5 % is
+  the camera solve, not a finished venue model.
+- **Proof:** `deck_test.mjs` on the live address: all passed; the slide at five sizes: no overflow, no errors. **Not tested:** a projector, a clicker, a real phone.
+- **Code:** `pitch/` is now in git: `SuryanshSinha2801/NAMMA`, branch `claude/namma-pitch-site-problems-b8695e`, fbf429b. **To undo:** take `harder` out of `pitch/src/deck/slides.ts`, build, publish.
