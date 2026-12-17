@@ -1,8 +1,8 @@
 {
- "n": 1,
+ "n": 2,
  "backend": "rent",
  "source": "prep",
- "prep": "venue-chunks-r",
+ "prep": "venue-chunks",
  "kernel": "namma-rent",
  "runner_env": {
   "TOUR_FORMAT": "lod"
@@ -21,7 +21,7 @@
   "destroy_on_fail": true,
   "destroy_after": true,
   "lost_min": 10,
-  "need_inr": 90
+  "need_inr": 80
  },
  "env": {
   "NAMMA_REF": "round3/finale",
@@ -42,6 +42,6 @@
   "TRAIN_FLAGS": "--opacity-reg 0.0",
   "MESH_FLOOR_MIN": "8"
  },
- "scene": "VENUE, both videos on the placed passes (prep 'venue-chunks-r'); the recipe that held: no opacity regulariser, clean-up every 26 steps, up to 3 M splats.",
+ "scene": "VENUE, BOTH videos on the solve that passes (prep 'venue-chunks': 2,196 frames, 232,851 points at 1.11 px, 0 jumps, 98.5 % of close pairs of different passes share their points): the recipe that held, 45 steps per view, up to 3 M splats.",
  "how": "Judge by the tour itself: the six spots against their filmed pictures, then held-out PSNR / LPIPS against the first venue model (16.1 dB)."
 }

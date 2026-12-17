@@ -46,14 +46,16 @@
   "RESOLVE_HOW": "denser",
   "RESOLVE_MIN_PASS": "0.5",
   "DENSE_N": "3600",
-  "ROUNDS": "30,10,4"
+  "ROUNDS": "10,4"
  },
- "scene": "VENUE, VIDEO 1 with 3 x the frames, in one job on a rented RTX 5090: about 3,600 frames placed from the DPVO path and the placement of 17 Dec 06:47 (sfm_chunks.py), refined together, pass check (50 %), then the recipe that held: 40 steps per view, up to 3 M splats.",
+ "scene": "VENUE, VIDEO 1 with 3 x the frames, in one job on a rented RTX 5090: about 3,600 frames placed from the DPVO path and the joint solve 'venue-chunks' (98.5 % of close pairs of different passes share their points), refined together, pass check (50 %), then the recipe that held: 40 steps per view, up to 3 M splats.",
  "how": "Sound only if PASSES says most close pairs of different passes share their points.",
  "places": "off",
  "only_if_idle": false,
  "video_too": "hf:clasher777/Raj:IMG_5305.MOV",
  "video_token": "HF_VENUE_DATA",
  "pick_from": "venue-full",
- "placed": "20261217-0050/prior_chunks.npz"
+ "join": [
+  "venue-chunks"
+ ]
 }
