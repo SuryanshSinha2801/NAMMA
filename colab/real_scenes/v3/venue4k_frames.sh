@@ -8,4 +8,4 @@ pkill -f /root/w/code/kagglebox.sh; pkill -f 'python -u run.py'; pkill -f dense_
 [ -d $K/images_full ] || mv /kaggle/temp/v3/warm_in/images_full $K/images_full
 cp /root/frames_fast4k.py $K/code/; cd $K; ls images_full | wc -l; ls -la $K | cut -c1-120; df -h / | tail -1
 nohup python3 $K/code/frames_fast4k.py $K/video.mov $K/pick.npz $K/warm/sparse/0 $K > $K/log.txt 2>&1 < /dev/null &
-sleep 45; cat $K/log.txt | cut -c1-600; top -bn1 | head -12 | tail -6
+sleep 75; cat $K/log.txt | cut -c1-600; top -bn1 | head -12 | tail -6

@@ -18,8 +18,14 @@ def main(video, pickf, model, out):
     w, h = q['width'], q['height']; say(q, '| wanted', len(want), 'already made', len(have)); assert q.get('color_transfer') == 'arib-std-b67', 'not the HLG video this was written for'
     rot = int(next((s['rotation'] for s in q.get('side_data_list', []) if 'rotation' in s), 0)) % 360; assert rot in (0, 180), f'rotation {rot}'
     order = sorted(set(want) - set(have)); size = w * h * 3                                # p010: 1.5 samples a pixel, 2 bytes each
-    def pick(k): return f'eq(n,{k[0]})' if len(k) == 1 else f'if(lt(n,{k[len(k) // 2]}),{pick(k[:len(k) // 2])},{pick(k[len(k) // 2:])})'
-    open(f'{out}/chain', 'w').write("select='" + pick(order) + "',hwdownload,format=p010le"); vf = frames.HDR_TO_SDR.format(curve=os.environ.get('HDR_CURVE', 'hable'))
+    pts = sorted(int(x.split(',')[0]) for x in subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts', '-of', 'csv=p=0', video], capture_output=True, text=True).stdout.split() if x.split(',')[0].lstrip('-').isdigit())
+    tb = json.loads(r.stdout)['streams'][0]['time_base'].split('/'); tb = int(tb[0]) / int(tb[1]); say(len(pts), 'video frames, times read'); assert order[-1] < len(pts)
+    def pick(k): return f'eq(pts,{pts[k[0]]})' if len(k) == 1 else f'if(lt(pts,{pts[k[len(k) // 2]]}),{pick(k[:len(k) // 2])},{pick(k[len(k) // 2:])})'
+    NR = int(os.environ.get('NR') or 4); parts = [[int(x) for x in c] for c in np.array_split(order, NR)]; test = set(test)
+    for c in parts:                                                                        # one frame the first way made, in every part: the same picture must come out
+        mid = [f for f in have if c[0] < f < c[-1]]
+        if mid: test.add(mid[len(mid) // 2]); c.append(mid[len(mid) // 2]); c.sort()
+    total = sum(len(c) for c in parts); vf = frames.HDR_TO_SDR.format(curve=os.environ.get('HDR_CURVE', 'hable'))
     assert vf.startswith('zscale=t=linear'); vf = vf.replace('zscale=t=linear', 'zscale=tin=arib-std-b67:pin=2020:min=2020_ncl:rin=limited:t=linear', 1) + (',hflip,vflip' if rot == 180 else '') + ',format=bgr24'
     gate = threading.BoundedSemaphore(60); bad = []; done = [0]
 
@@ -34,15 +40,19 @@ def main(video, pickf, model, out):
             cv2.imwrite(f'{full}/{n}', im, [cv2.IMWRITE_JPEG_QUALITY, 95]); done[0] += 1
         except Exception as e: bad.append(f'{fr}: {type(e).__name__} {str(e)[:300]}')
         finally: gate.release()
-    p = subprocess.Popen(['ffmpeg', '-v', 'error', '-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda', '-extra_hw_frames', '4', '-noautorotate', '-i', video, '-filter_script:v', f'{out}/chain', *(frames.exact_flags() or ['-vsync', '0']),
-                          '-frames:v', str(len(order)), '-f', 'rawvideo', '-pix_fmt', 'p010le', '-'], stdout=subprocess.PIPE, stderr=open(f'{out}/err', 'w'), bufsize=size)
-    with ThreadPoolExecutor(int(os.environ.get('NP') or max(4, (os.cpu_count() or 8) - 3))) as ex:
-        for k, fr in enumerate(order):
+    def reader(c, i):
+        open(f'{out}/chain{i}', 'w').write("select='" + pick(c) + "',format=p010le"); t = max(0.0, (pts[c[0]] - pts[0]) * tb - 1.0)
+        p = subprocess.Popen(['ffmpeg', '-v', 'error', '-threads', str(max(4, (os.cpu_count() or 8) // NR)), '-ss', f'{t:.3f}', '-copyts', '-noautorotate', '-i', video, '-filter_script:v', f'{out}/chain{i}', '-vsync', '0',
+                              '-frames:v', str(len(c)), '-f', 'rawvideo', '-pix_fmt', 'p010le', '-'], stdout=subprocess.PIPE, stderr=open(f'{out}/err{i}', 'w'), bufsize=size)
+        for k, fr in enumerate(c):
             b = p.stdout.read(size)
-            if len(b) < size or bad: break
+            if len(b) < size or bad: bad.append(f'part {i}: stopped at {k} of {len(c)}: ' + open(f'{out}/err{i}').read()[-300:]); break
             gate.acquire(); ex.submit(convert, fr, b)
-            if k % 100 == 0: say(f'{k} of {len(order)} read, {done[0]} converted')
-    p.kill(); assert not bad and done[0] == len(order), f'{done[0]} of {len(order)}: {bad[:2]} {open(out + "/err").read()[-400:]}'
+            if k % 100 == 0: say(f'part {i}: {k} of {len(c)} read; {done[0]} of {total} converted')
+        p.kill()
+    with ThreadPoolExecutor(int(os.environ.get('NP') or max(4, (os.cpu_count() or 8) - 4))) as ex:
+        T = [threading.Thread(target=reader, args=(c, i)) for i, c in enumerate(parts)]; [t.start() for t in T]; [t.join() for t in T]
+    assert not bad and done[0] == total, f'{done[0]} of {total}: {bad[:3]}'
     def down(n): cv2.imwrite(f'{small}/{n}', cv2.resize(cv2.imread(f'{full}/{n}'), (cw, ch), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 95]); return 1
     with ThreadPoolExecutor(24) as ex: n = sum(ex.map(down, want.values()))
     assert n == len(want); open(f'{out}/DONE', 'w').write(json.dumps([n, w, h])); say('ALL FRAMES', n, w, h)

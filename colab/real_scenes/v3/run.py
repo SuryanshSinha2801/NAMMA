@@ -257,8 +257,14 @@ WARM = os.environ.get('WARM') == '1'        # 17 Dec: a finished model trained f
 if WARM:
     import warm_start
     _t4 = time.time(); _wi = f'{W}/warm_in'; _src = f'{INP}/namma-warm'; shutil.copytree(f'{_src}/sparse', f'{_wi}/sparse'); os.environ['WARM_PLY'] = f'{_src}/full/model.ply'; assert os.path.getsize(os.environ['WARM_PLY']) > 1e6
-    _v = sorted(glob.glob(f'{INP}/namma-in-video/*'))[0]; _r = warm_start.frames_4k(_v, f'{INP}/namma-pick/pick.npz', f'{_wi}/sparse/0', _wi, int(os.environ.get('LONG_FULL') or 3840), LONG)
-    os.remove(_v)                            # our own downloaded copy (15 GB): room for the training on a small disk
+    _k4 = os.environ.get('KEEP4K') or ''                                                  # frames being made on this machine already (final/frames_fast4k.py)
+    if _k4:
+        while not os.path.exists(f'{_k4}/DONE'):
+            assert not os.path.exists(f'{_k4}/FAILED'), 'the 4K frames failed: ' + open(f'{_k4}/FAILED').read(); assert time.time() - _t4 < 1500, 'the 4K frames are not ready after 25 min'; time.sleep(5)
+        _r = json.load(open(f'{_k4}/DONE')); [os.symlink(f'{_k4}/{_d}', f'{_wi}/{_d}') for _d in ('images_full', 'images')]
+    else:
+        _v = sorted(glob.glob(f'{INP}/namma-in-video/*'))[0]; _r = warm_start.frames_4k(_v, f'{INP}/namma-pick/pick.npz', f'{_wi}/sparse/0', _wi, int(os.environ.get('LONG_FULL') or 3840), LONG)
+        os.remove(_v)                        # our own downloaded copy (15 GB): room for the training on a small disk
     os.environ['WARM_WORKERS'] = str(warm_start.workers()); os.environ['WARM_OUT'] = f'{O}/warm_report.json'
     say(f'frames of the stored cameras read again: {_r[0]} at {_r[1]}x{_r[2]} in {(time.time() - _t4) / 60:.1f} min; loader workers', os.environ['WARM_WORKERS'])
 
