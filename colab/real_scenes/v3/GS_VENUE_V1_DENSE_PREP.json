@@ -1,0 +1,56 @@
+{
+ "n": 1,
+ "backend": "rent",
+ "source": "prep",
+ "prep": "venue-dpvo",
+ "kernel": "namma-rent",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "rent": {
+  "provider": "gridshare",
+  "min_vram_gb": 20,
+  "max_rate": 200,
+  "disk_gb": 150,
+  "carry": true,
+  "hard_min": 900,
+  "stall_min": 30,
+  "streams": 16,
+  "adopt_wait_min": 20,
+  "destroy_on_fail": false,
+  "destroy_after": false,
+  "lost_min": 10,
+  "back_skip": [
+   "sfm_work/*",
+   "snapshot/*",
+   "reso/*"
+  ]
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "PREP_STOP": "1",
+  "RESOLVE": "1",
+  "FAST": "1",
+  "LONG": "1440",
+  "SFM_LIMIT_MIN": "240",
+  "DEADLINE_H": "11.0",
+  "SEQ_N": "10",
+  "SEQ_NEAR": "8",
+  "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128",
+  "RESOLVE_HOW": "denser",
+  "RESOLVE_MIN_PASS": "0.5",
+  "DENSE_N": "3600",
+  "ROUNDS": "10,4"
+ },
+ "scene": "VENUE, VIDEO 1 with about 3 x the frames (3,600 of its 5,300 sharpest-in-window candidates), placed from the DPVO path and the solved frames of 'venue-v1-placed-k', refined together. Prep 'venue-v1-dense'.",
+ "how": "Sound only if PASSES says most close pairs of different passes share their points.",
+ "prep_name": "venue-v1-dense",
+ "places": "off",
+ "join": [
+  "venue-v1-placed-k"
+ ],
+ "only_if_idle": false,
+ "video_too": "hf:clasher777/Raj:IMG_5305.MOV",
+ "video_token": "HF_VENUE_DATA",
+ "pick_from": "venue-full"
+}
