@@ -1,0 +1,43 @@
+# A machine of ours that AIC Cloud lists as running but that refuses ssh (17 Dec 07:15): tries its port, then stop + start through
+# the API, and waits for ssh. Never prints an address, port or key.
+name: aic-revive
+on:
+  workflow_dispatch:
+    inputs:
+      name: { description: "the machine's name", default: "namma-long-venue" }
+jobs:
+  revive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: colab/real_scenes/v3 }
+      - env: { AICLOUD_GPU_API: "${{ secrets.AICLOUD_GPU_API }}", NAME: "${{ inputs.name }}" }
+        run: |
+          python3 - <<'PY' 2>/dev/null
+          import os, socket, sys, time
+          sys.path.insert(0, 'colab/real_scenes/v3'); import rent_gpu as g
+          n = os.environ['NAME']; assert n.startswith('namma-')
+          def rec():
+              m = next((x for x in g.aic_list() if x.get('display_name') == n and x.get('status') not in ('destroyed', 'deleted')), None)
+              for f in ('ssh_host', 'public_ipaddr', 'ssh_port'):
+                  if m and m.get(f): print(f'::add-mask::{m[f]}')
+              return m
+          def up(m):
+              try:
+                  s = socket.create_connection((m['ssh_host'], int(m['ssh_port'])), 10); b = s.recv(20); s.close(); return b.startswith(b'SSH')
+              except Exception as e: return False
+          m = rec(); print('listed as', m and m.get('status'), '| ssh answers:', bool(m) and up(m), flush=True)
+          if m and not up(m):
+              for act in ('stop', 'start'):
+                  r = g.aic('POST', f"/api/v1/cloud-gpu/{m['id']}/{act}", {}); print(act, '->', r[0], str(r[1])[:120].replace(str(m.get('ssh_host')), '*'), flush=True)
+                  for _ in range(18):
+                      time.sleep(10); k = rec(); st = k and k.get('status')
+                      if (act == 'stop' and st in ('stopped', 'exited')) or (act == 'start' and st == 'running' and up(k)): break
+                  print('  now', st, '| ssh answers:', bool(k) and up(k), flush=True)
+              for _ in range(24):
+                  k = rec()
+                  if k and up(k): break
+                  time.sleep(10)
+              print('RESULT: listed as', k and k.get('status'), '| ssh answers:', bool(k) and up(k), flush=True)
+          PY
