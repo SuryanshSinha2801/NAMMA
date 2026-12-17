@@ -3617,7 +3617,9 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
 - **Not tested:** a real phone; other browsers. The stage wings stay closed (seen from inside they are smears).
 - **Not done:** the floater clean-up and the seat patch of the older copy. Pressing Walk while the opening film is over a seat puts the visitor on top of that seat.
 - **Watch out:** the stored copy of this tour in the results dataset still has the old collision: a republish from it takes this away.
-- **Code:** `collide.py`, `navgrid.py`, `make_tour.py`, `exact_shapes.py`, two shape files and tests are on Suryansh's laptop, not pushed; the branch above has only the built files.
+- **Code in this branch (826b178, asked for):** `collide.py`, `navgrid.py`, `make_tour.py`, `exact_shapes.py`, the shapes of both runs (`v3/shapes/`) and tests. A tour built or re-paged from here gets the
+  eye-height fix; the 2.0 m limit is only in the live page (`venue-tour.yml` has `eyemax`). `tests/v3` on Suryansh's laptop: 223 pass, 21 fail; the same 21 fail without this change (219 pass).
+  The scripts that fitted the shapes onto the new model are not in the repo. The branch `claude/venue-collision` has only the built files.
 - **To undo:** put back the nine files from the Space commit before it, `980ddeb930` (keeps the doors).
   **Careful with the undo of the doors entry above:** its auditorium commit `d7a6435ec5` is older than this work. Its `index.html` also drops the eye-height fix and limit, and asks for the collision
   file by its old cache number. To take only the doors away, remove them from the page that is live now.
