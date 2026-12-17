@@ -1,19 +1,30 @@
-name: venue-link
+name: venue-publish
 on:
   push:
     branches: [claude/venue-look]
 permissions: {contents: read}
 jobs:
-  look:
+  tour:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - env: {VENUE: "${{ secrets.HF_VENUE_DATA }}"}
+      - uses: actions/checkout@v4
+        with: {ref: main, path: main, sparse-checkout: "colab/real_scenes\nscripts"}
+      - env: {HF_TOKEN: "${{ secrets.HUGGINGFACE_WRITE_TOKEN }}", HF_SPACE_TOKEN: "${{ secrets.HUGGINGFACE_FINE_TOKEN }}"}
         run: |
-          set -eo pipefail
-          pip -q install huggingface_hub requests; python3 link.py
+          set -eo pipefail; set -a; . ./job.env; set +a; unset SAVE
+          pip -q install huggingface_hub requests numpy pillow; python3 publish.py
           tar cf o.tar out; openssl rand -hex 32 > key; openssl enc -aes-256-ctr -pbkdf2 -in o.tar -out o.enc -pass file:key
           openssl pkeyutl -encrypt -pubin -inkey pub.pem -in key -out key.enc; rm key o.tar
       - uses: actions/upload-artifact@v4
         with: {name: links, path: "*.enc", retention-days: 1}
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - env: {HF_TOKEN: "${{ secrets.HUGGINGFACE_WRITE_TOKEN }}"}
+        run: |
+          set -eo pipefail; set -a; . ./job.env; set +a
+          pip -q install huggingface_hub requests; python3 publish.py
