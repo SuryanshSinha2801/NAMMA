@@ -236,13 +236,16 @@ def publish(api, user, results_repo, run, tour_dir, say=print, url_path=None):
             import copy_tour; say('automatic object labels:', copy_tour.drop_objects(tour_dir))
         except Exception as e: say('automatic object labels left as they were:', type(e).__name__, str(e)[:120])
     skip = ['plan.json'] + (['pois.json'] if kept is None else [])
-    for k in range(1, 10):                         # a full free Space (1 GB) spills over to namma-tour-2, -3, ... (old links stay)
+    k0 = int(os.environ.get('TOUR_SPACE_FROM') or 4)   # 17 Dec: Spaces 1-3 are full (1 GB, 1 GB, 20,000 files); trying each again cost a new tour about 15 minutes
+    if not os.environ.get('TOUR_FOLDER') and sp.endswith('/namma-tour') and k0 > 1: sp += f'-{k0}'; api.create_repo(sp, repo_type='space', space_sdk='static', private=False, exist_ok=True)
+    else: k0 = 1
+    for k in range(k0, 12):                         # a full free Space (1 GB) spills over to namma-tour-2, -3, ... (old links stay)
         try:
             lfs_rules(api, sp); remember(rapi, sp, folder, results_repo, url_path or f'{run}/tour_url.txt')    # for --verify / roll back
             api.upload_folder(folder_path=tour_dir, path_in_repo=folder, repo_id=sp, repo_type='space', ignore_patterns=skip, delete_patterns=['walkpath.json']); break
         except Exception as e:
             full_ = 'Storage limit' in str(e) or 'too many files' in str(e) or 'limit of 20000 files' in str(e)   # 17 Dec: Space 3 reached the Hub's 20,000 files per repository; the venue's tour was built and not published
-            if not full_ or k == 9: raise
+            if not full_ or k == 11: raise
             sp = f"{sp.split('/')[0]}/namma-tour-{k + 1}"; say('Space full, publishing to the next Space, number', k + 1)
             api.create_repo(sp, repo_type='space', space_sdk='static', private=False, exist_ok=True)
     root_files(api, sp, say)
