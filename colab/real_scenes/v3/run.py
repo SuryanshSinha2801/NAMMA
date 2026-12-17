@@ -279,6 +279,21 @@ if REUSE:
             _pri = f"{W}/prior/prior_v{os.environ.get('DPVO_VIDEO', '1')}.npz"; shutil.copy(f'{W}/prior/prior_split.json', f'{O}/prior_split.json'); HOW = 'prior'
             os.makedirs(f'{O}/dpvo', exist_ok=True)                 # the paths and every video's rough poses come back with the results (small): the other video is solved from them later
             for _f in glob.glob(f'{W}/prior/prior_v*.npz') + _pp: shutil.copy(_f, f"{O}/dpvo/{os.path.basename(os.path.dirname(_f)) + '_' if _f in _pp else ''}{os.path.basename(_f)}")
+        if HOW in ('locate', 'chunks'):                      # 17 Dec: the passes of the walk(s) onto each other, stretch by stretch (final/sfm_chunks.py): locate = matches only
+            _j = f'{INP}/namma-join'; _ms = []
+            for _t in 'ab':
+                if os.path.exists(f'{_j}/{_t}_images.bin'):
+                    os.makedirs(f'{W}/join_in/{_t}', exist_ok=True); _ms.append(f'{W}/join_in/{_t}')
+                    for _b in ('cameras.bin', 'images.bin', 'points3D.bin'): shutil.copy(f'{_j}/{_t}_{_b}', f'{W}/join_in/{_t}/{_b}')
+            os.makedirs(f'{W}/chunks', exist_ok=True); _gv = f'grep --line-buffered -v -E "it/s|s/it"'
+            if os.path.exists(f'{_j}/join_loc.npz'): shutil.copy(f'{_j}/join_loc.npz', f'{W}/chunks/chunk_loc.npz'); say('located frames of an earlier run are used: no matching again')
+            else: sh(f'cd {W} && PYTHONUNBUFFERED=1 NAMMA_INPUT={INP} {E} {F}/sfm_chunks.py locate {R0}/images {W}/chunks {" ".join(_ms)} 2>&1 | {_gv}')
+            assert os.path.exists(f'{W}/chunks/chunk_loc.npz'), 'no located frames (see the lines above)'; shutil.copy(f'{W}/chunks/chunk_loc.npz', f'{O}/chunk_loc.npz')
+            sh(f'cd {W} && PYTHONUNBUFFERED=1 {E} {F}/sfm_chunks.py solve {W}/chunks {" ".join(_ms)} 2>&1')
+            for _f in ('chunk_report.json', 'prior_chunks.npz'):
+                if os.path.exists(f'{W}/chunks/{_f}'): shutil.copy(f'{W}/chunks/{_f}', f'{O}/{_f}')
+            if HOW == 'locate': CLK.note(done=True, minutes=round((time.time() - T0) / 60)); say('LOCATE DONE'); raise SystemExit(0)
+            assert os.path.exists(f'{W}/chunks/prior_chunks.npz'), 'the stretches could not be placed'; _pri = f'{W}/chunks/prior_chunks.npz'; HOW = 'prior'
         if HOW == 'join':                                    # 16 Dec: two videos, each solved on its own: the second is laid onto the first (final/sfm_join.py),
             _j = f'{INP}/namma-join'                         # then all frames are refined together, tied to each other wherever the videos overlap
             assert os.path.exists(f'{_j}/a_images.bin') and os.path.exists(f'{_j}/b_images.bin'), 'RESOLVE_HOW=join needs both solves (settings: "join": ["<prep of video 1>", "<prep of video 2>"])'

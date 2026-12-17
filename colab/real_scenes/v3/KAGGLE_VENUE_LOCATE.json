@@ -1,0 +1,29 @@
+{
+ "n": 1,
+ "backend": "kaggle",
+ "source": "prep",
+ "prep": "venue-full",
+ "join": [
+  "venue-dpvo",
+  "venue-dpvo-v2"
+ ],
+ "kernel": "namma-venue-locate",
+ "only_if_idle": true,
+ "places": "off",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "PREP_STOP": "1",
+  "LONG": "1440",
+  "RESOLVE": "1",
+  "RESOLVE_HOW": "locate",
+  "SEQ_N": "8",
+  "SEQ_NEAR": "8",
+  "SFM_LIMIT_MIN": "300"
+ },
+ "scene": "VENUE, both videos: every 4th frame located in every other stretch (~60 frames) of the walks that looks like it (final/sfm_chunks.py locate): the data for placing the passes onto each other. No solve, no training.",
+ "how": "Read the CHUNKS line; the placement itself is worked out from chunk_loc.npz."
+}
