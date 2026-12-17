@@ -3592,7 +3592,11 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
   the bar at phone size. Place tests 25 of 25.
 - **Slow point:** the first entry to the auditorium took 34 s live (one 166 MB file); back to the hall 15 s.
 - **Not tested:** a real phone; a slow connection; other browsers. The Python tests were not run.
-- **Code in this branch since 17 Dec, 14:40 (7416346, asked for):** `poi_core.js`, `poi_overlay.js`, `guide_overlay.js`, `make_tour.py`, and a link test. A page update ("head") from here keeps the buttons.
-  Every changed line is in both live pages. Browser-side tests 84 of 84; Python tour, wall, collision and route tests 110 pass, 1 fails with and without this change on
+- **Code in this branch since 17 Dec, 14:16 (7416346, asked for):** `poi_core.js`, `poi_overlay.js`, `guide_overlay.js`, `make_tour.py`, and a link test. A page update ("head") from here keeps the buttons.
+  When it was added, every changed line was in both live pages. Browser-side tests 84 of 84; Python tour, wall, collision and route tests 110 pass, 1 fails with and without this change on
   Suryansh's laptop (`test_prism_and_ear_clip`). No page was rebuilt from this branch yet. A newer auditorium copy has its own link: the hall's doors still lead to this one.
+- **Fault found and fixed here at 14:26, NOT live yet:** on a line so slow that the download takes over 2 minutes, someone coming through a door saw a plain black screen until it ended
+  (seen live at 0.15 MB/s: over 5 minutes). The page drops its own loading circle after 120 s and the door's dark cover hid the rest. Now the cover says "Loading the room … N %", and its 10-minute limit
+  counts only while nothing arrives. Proof: a local copy with the model at 1 MB/s: the number from 120 s, inside the door at 157 s. Opening a tour by its plain link was never affected.
+- **Doors with the measured collision** (the other session's publish, run 50012614610): checked live after it: arrival at the right door on the floor, the button at both doors.
 - **To undo:** put back both files from the Space commit before it: hall `390380c5e3`; auditorium `d7a6435ec5` (it had no `pois.json` then).

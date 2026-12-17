@@ -466,8 +466,11 @@ function removePoi(id) { const p = byId(id); if (!p) return false; index.remove(
 // with their back to it (they have just come out of those stairs / that door) ----
 { const at = qs.get('at'), p = at ? (byId(at) || pois.find((x) => x.name.toLowerCase() === at.toLowerCase())) : null;
   // until they stand there the view stays dark (the filmed walk showed for a second)
-  if (p) { let n = 0; veilOn(''); const k = setInterval(() => { const v = window.viewer, st = v && v.state, w = window.nammaWalk;
-      if (++n > 3000) { veilOff(); return clearInterval(k); }                                    // 10 minutes: a big model on a slow line
+  if (p) { let n = 0, got = -1; veilOn(''); const k = setInterval(() => { const v = window.viewer, st = v && v.state, w = window.nammaWalk;
+      if (st && st.progress !== got) { got = st.progress; n = 0; }                                // still arriving: a big model on a slow line
+      if (++n > 3000) { veilOff(); return clearInterval(k); }                                    // 10 minutes with nothing new
+      // the page's own loading circle goes away after 2 minutes (make_tour.head): on a line slower than that the dark says how far it is
+      if (document.body.classList.contains('namma-show') && st && !st.loaded) veil.textContent = 'Loading the room … ' + Math.round(st.progress || 0) + ' %';
       if (!document.body.classList.contains('namma-show') || !st || !w || !w._position) return;
       veil.textContent = 'Stepping in …'; if (st.cameraMode !== 'walk') { try { ownWalk = Date.now(); st.cameraMode = 'walk'; } catch (e) {} return; }
       clearInterval(k); setTimeout(() => { try { const e = ends(p), s = nav ? snap(nav, e[0], e[1], 1) : null;
