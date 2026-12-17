@@ -38,7 +38,8 @@
   "SEQ_N": "8",
   "SEQ_NEAR": "10",
   "SFM_TORCH": "torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu128",
-  "RESOLVE_HOW": "chunks"
+  "RESOLVE_HOW": "chunks",
+  "CHUNK": "60"
  },
  "scene": "VENUE, both videos: the stretches of the walks placed onto each other (sfm_chunks.py), then all 2,196 frames refined together. Prep 'venue-chunks-r'.",
  "how": "Sound only if the PASSES line says most close pairs of different passes share their points.",
@@ -51,5 +52,6 @@
   "venue-dpvo",
   "venue-dpvo-v2"
  ],
- "join_loc": "FILL/chunk_loc.npz"
+ "join_loc": "20261217-0050/chunk_loc.npz",
+ "only_if_idle": false
 }

@@ -95,7 +95,7 @@ jobs:
           PY
           JOIN_LOC=outk/join_loc.npz JOIN_FORCE=2 JOIN_A_LIST=a.txt python colab/real_scenes/final/sfm_join.py fr2 outf outA b_bent.npz 2>&1 | grep -E "taken from|placement 2 taken|^JOIN OK|Traceback|Error|File |assert" | cut -c1-300
           test -s outf/prior_join.npz && echo "JOIN FROM STORED LOCATIONS, PLACEMENT 2: OK"
-          SFM_MP=0 python colab/real_scenes/final/sfm_prior.py fr2 out2 outj/prior_join.npz outA 4 4 2>&1 | grep -v -E "it/s|s/it|%\|" | grep -E "rough model|round [0-9]|BETWEEN|ROUND|did not take|nothing triangulated|^frames|^SFM|Traceback|Error|File |assert" | cut -c1-900 | tail -40
+          SFM_MP=0 python colab/real_scenes/final/sfm_prior.py fr2 out2 outj/prior_join.npz outA 4 4 2>&1 | grep -v -E "it/s|s/it|%\|" | grep -E "PASSES|passes not|rough model|round [0-9]|BETWEEN|ROUND|did not take|nothing triangulated|^frames|^SFM|Traceback|Error|File |assert" | cut -c1-900 | tail -40
           python3 -c "
           import json, numpy as np
           r = json.load(open('out2/sfm_report.json')); print('JOINT REPORT', {k: r[k] for k in ('frames', 'registered', 'points', 'walk_pairs', 'loop_pairs', 'videos', 'pairs_between_videos', 'jumps', 'still', 'step_median', 'moved_from_rough_steps', 'frames_without_points', 'mean_reproj_px')})

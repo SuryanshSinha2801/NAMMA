@@ -29,7 +29,7 @@
   "FAST_DEPS": "1",
   "LONG": "1440",
   "OBJECTS": "0",
-  "FAST_SPV": "77",
+  "FAST_SPV": "45",
   "FIT_H": "6.0",
   "DEADLINE_H": "11.5",
   "VARIANTS": "[[\"full\", 28000, 3000000, \"fbg+res0.5_0.6+dense\"]]",

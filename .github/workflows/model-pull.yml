@@ -35,6 +35,7 @@ jobs:
           print('frames', len(ids), 'points', len(pk), 'observations', len(tr))
           try:
               import shutil; from huggingface_hub import hf_hub_download; shutil.copy(hf_hub_download(repo, '20261216-1845/join_loc.npz', repo_type='dataset', token=tok), 'o/join_loc.npz')
+              [shutil.copy(hf_hub_download(repo, '20261217-0050/' + f, repo_type='dataset', token=tok), 'o/' + f) for f in ('chunk_loc.npz', 'prior_chunks.npz')]
           except Exception as e: print('no join_loc', type(e).__name__)
           if os.environ['TH']:
               for i in ids:
