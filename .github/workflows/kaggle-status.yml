@@ -28,6 +28,6 @@ jobs:
               r = subprocess.run(['kaggle', *a], capture_output=True, text=True); return (r.stdout + r.stderr).strip()
           print('account', u)
           print(kg('kernels', 'list', '--mine', '--sort-by', 'dateRun', '--page-size', '6', '--csv')[-1200:])
-          for k in ("namma-venue-look", "namma-venue-v2", "namma-venue-join"):
+          for k in ("namma-venue-v1-backup", "namma-venue-chunks-train"):
               print(k, '->', kg('kernels', 'status', f'{u}/{k}')[-160:])
           PY
