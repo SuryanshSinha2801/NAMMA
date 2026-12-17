@@ -50,4 +50,7 @@ for n in 'ab':
     if n=='a':
         a="const hi = window.nammaLow ? (window.nammaLowState.step ? 3 : 2) : 1, lo = window.nammaLow ? 1 : 0;"; assert s.count(a)==1; s=s.replace(a,"const hi = window.nammaLow ? 3 : 1, lo = 0;")
     for a,b in (('if(ls.getItem("nammaLow")!=="1"){','if(ls.getItem("nammaLow")!=="2"){'),('ls.setItem("nammaLow","1");','ls.setItem("nammaLow","2");')): assert s.count(a)==1,(n,a); s=s.replace(a,b)
+    # Fast off on a phone is for this visit only: stored as "balanced" it made the next visit start with the slow sorted drawing
+    a="try { localStorage.setItem('nammaLevel', to); sessionStorage.removeItem('nammaAuto'); } catch (e) {}\n"; assert s.count(a)==1,n; s=s.replace(a,"if (!window.nammaLow) try { localStorage.setItem('nammaLevel', to); sessionStorage.removeItem('nammaAuto'); } catch (e) {}\n")
+    for a,b in (('if(ls.getItem("nammaLow")!=="2"){','if(ls.getItem("nammaLow")!=="3"){'),('ls.setItem("nammaLow","2");','ls.setItem("nammaLow","3");')): assert s.count(a)==1,(n,a); s=s.replace(a,b)
     open(f'{out}/{n}.html','w').write(s)
