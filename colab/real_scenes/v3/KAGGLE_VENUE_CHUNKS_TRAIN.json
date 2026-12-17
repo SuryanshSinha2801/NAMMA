@@ -5,7 +5,8 @@
  "prep": "venue-chunks",
  "kernel": "namma-venue-chunks-train",
  "runner_env": {
-  "TOUR_FORMAT": "lod"
+  "TOUR_FORMAT": "cply",
+  "TOUR_SH": "3"
  },
  "env": {
   "NAMMA_REF": "round3/finale",

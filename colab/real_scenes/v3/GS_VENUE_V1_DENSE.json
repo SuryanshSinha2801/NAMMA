@@ -5,7 +5,8 @@
  "prep": "venue-dpvo",
  "kernel": "namma-rent",
  "runner_env": {
-  "TOUR_FORMAT": "lod"
+  "TOUR_FORMAT": "cply",
+  "TOUR_SH": "3"
  },
  "rent": {
   "provider": "gridshare",
