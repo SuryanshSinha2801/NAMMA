@@ -1,0 +1,22 @@
+name: venue-look
+on:
+  push:
+    branches: [claude/venue-look]
+permissions: {contents: read}
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: {fail-fast: false, matrix: {f: [IMG_5305.MOV, IMG_5306.MOV]}}
+    steps:
+      - uses: actions/checkout@v4
+      - env: {VENUE: "${{ secrets.HF_VENUE_DATA }}"}
+        run: |
+          set -eo pipefail
+          df -h / /mnt | cat; sudo mkdir -p /mnt/v && sudo chmod 777 /mnt/v
+          pip -q install huggingface_hub hf_xet numpy opencv-python-headless; sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null
+          python3 probe.py ${{ matrix.f }}
+          tar cf o.tar out; openssl rand -hex 32 > key; openssl enc -aes-256-ctr -pbkdf2 -in o.tar -out o.enc -pass file:key
+          openssl pkeyutl -encrypt -pubin -inkey pub.pem -in key -out key.enc; rm key o.tar
+      - uses: actions/upload-artifact@v4
+        with: {name: "look-${{ matrix.f }}", path: "*.enc", retention-days: 1}
