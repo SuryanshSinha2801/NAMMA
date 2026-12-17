@@ -33,6 +33,9 @@ jobs:
           os.makedirs('o'); np.savez_compressed('o/model.npz', names=np.array([ims[i]['name'] for i in ids]), qt=np.array([ims[i]['qt'] for i in ids]), xyz=np.array([pts[p]['xyz'] for p in pk], np.float32), tr=tr,
                                                 cam=np.array(next(iter(cams.values()))[3]))
           print('frames', len(ids), 'points', len(pk), 'observations', len(tr))
+          try:
+              import shutil; from huggingface_hub import hf_hub_download; shutil.copy(hf_hub_download(repo, '20261216-1845/join_loc.npz', repo_type='dataset', token=tok), 'o/join_loc.npz')
+          except Exception as e: print('no join_loc', type(e).__name__)
           if os.environ['TH']:
               for i in ids:
                   f = glob.glob('x/**/images/' + ims[i]['name'], recursive=True)

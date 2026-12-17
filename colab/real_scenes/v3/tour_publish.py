@@ -241,7 +241,8 @@ def publish(api, user, results_repo, run, tour_dir, say=print, url_path=None):
             lfs_rules(api, sp); remember(rapi, sp, folder, results_repo, url_path or f'{run}/tour_url.txt')    # for --verify / roll back
             api.upload_folder(folder_path=tour_dir, path_in_repo=folder, repo_id=sp, repo_type='space', ignore_patterns=skip, delete_patterns=['walkpath.json']); break
         except Exception as e:
-            if 'Storage limit' not in str(e) or k == 9: raise
+            full_ = 'Storage limit' in str(e) or 'too many files' in str(e) or 'limit of 20000 files' in str(e)   # 17 Dec: Space 3 reached the Hub's 20,000 files per repository; the venue's tour was built and not published
+            if not full_ or k == 9: raise
             sp = f"{sp.split('/')[0]}/namma-tour-{k + 1}"; say('Space full, publishing to the next Space, number', k + 1)
             api.create_repo(sp, repo_type='space', space_sdk='static', private=False, exist_ok=True)
     root_files(api, sp, say)
