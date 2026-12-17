@@ -258,6 +258,7 @@ if WARM:
     import warm_start
     _t4 = time.time(); _wi = f'{W}/warm_in'; _src = f'{INP}/namma-warm'; shutil.copytree(f'{_src}/sparse', f'{_wi}/sparse'); os.environ['WARM_PLY'] = f'{_src}/full/model.ply'; assert os.path.getsize(os.environ['WARM_PLY']) > 1e6
     _v = sorted(glob.glob(f'{INP}/namma-in-video/*'))[0]; _r = warm_start.frames_4k(_v, f'{INP}/namma-pick/pick.npz', f'{_wi}/sparse/0', _wi, int(os.environ.get('LONG_FULL') or 3840), LONG)
+    os.remove(_v)                            # our own downloaded copy (15 GB): room for the training on a small disk
     os.environ['WARM_WORKERS'] = str(warm_start.workers()); os.environ['WARM_OUT'] = f'{O}/warm_report.json'
     say(f'frames of the stored cameras read again: {_r[0]} at {_r[1]}x{_r[2]} in {(time.time() - _t4) / 60:.1f} min; loader workers', os.environ['WARM_WORKERS'])
 

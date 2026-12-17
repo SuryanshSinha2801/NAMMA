@@ -1,0 +1,61 @@
+{
+ "n": 1,
+ "backend": "rent",
+ "source": "warm",
+ "kernel": "namma-rent",
+ "runner_env": {
+  "TOUR_FORMAT": "cply",
+  "TOUR_SH": "3"
+ },
+ "rent": {
+  "provider": "aic",
+  "min_vram_gb": 20,
+  "max_rate": 100,
+  "disk_gb": 60,
+  "carry": true,
+  "hard_min": 125,
+  "stall_min": 20,
+  "streams": 16,
+  "adopt": "claude-gpu-instance",
+  "adopt_wait_min": 5,
+  "destroy_on_fail": false,
+  "destroy_after": false,
+  "lost_min": 10,
+  "back_skip": [
+   "images/*",
+   "images_full/*",
+   "sfm_work/matches*",
+   "sfm_work/pairs*",
+   "sfm_work/sfm/*",
+   "snapshot/*"
+  ]
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "LONG": "1440",
+  "OBJECTS": "0",
+  "FAST_SPV": "16",
+  "FIT_H": "0.7",
+  "DEADLINE_H": "1.5",
+  "VARIANTS": "[[\"full\", 28000, 4000000, \"fbg+full+warm\"]]",
+  "MESH_CAMS": "40",
+  "MESH_VOXELS": "256",
+  "DROP_NO_POINTS": "1",
+  "REFINE_STEPS": "26",
+  "PLY_PARTS": "3",
+  "TRAIN_FLAGS": "--opacity-reg 0.0",
+  "MESH_FLOOR_MIN": "8",
+  "LONG_FULL": "3840"
+ },
+ "places": "off",
+ "only_if_idle": false,
+ "video_too": "hf:clasher777/Raj:IMG_5305.MOV",
+ "video_token": "HF_VENUE_DATA",
+ "pick_from": "venue-full",
+ "warm": "20261217-0446",
+ "own_tour": false,
+ "scene": "VENUE, VIDEO 1, the best model (20261217-0446) trained further on the same 3,589 frames at 3,840 px: its cameras and 3 M splats are the start, up to 4 M, about 50 minutes of training on the owner's RTX 4090 at AIC Cloud.",
+ "how": "Better only if the held-out detail at full size (warm_report before_*, metrics fullsize_*) rises and the 1,440 px score does not fall."
+}
