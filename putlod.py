@@ -10,7 +10,7 @@ if '[putlod' in msg:
     api2.upload_folder(folder_path=p,path_in_repo=f'{F}/lod',repo_id=sp,repo_type='space',commit_message='Auditorium: best model in streamed chunks (not used yet)')
 if '[switch]' in msg:
     sha=lambda f:hashlib.sha256(open(f,'rb').read()).hexdigest()
-    want={'index.html':'695186716047dad5ab3fefe701e3ad5bd7cfbc5f216ce49b0e30e5a1c406fab9','settings.json':'b20e53738a4dd791bf6027c51a67ee9b62ff7ed88ab89ac340acfea33705522c'}
+    want={'index.html':'81b11fdbc3b18b7ae228f228d3d7e34964e2b3573096a28eb9a66dfd41cd63d7','settings.json':'2074054843bc4bf59859c6059718f8625f356cff5030d04174ae7b87cc294d2e'}
     for k,v in want.items(): assert sha(hf_hub_download(sp,f'{F}/{k}',repo_type='space',token=os.environ['HF_SPACE_TOKEN'],local_dir='chk'))==v,k+' changed by someone else: not touched'
     t=json.load(open(hf_hub_download(sp,f'{F}/tour.json',repo_type='space',token=os.environ['HF_SPACE_TOKEN'],local_dir='chk'))); t['format']='lod'; json.dump(t,open('page1405/tour.json','w'),indent=1)
     ops=[CommitOperationAdd(f'{F}/{f}',f'page1405/{f}') for f in ('index.html','settings.json','tour.json','pois.json')]
