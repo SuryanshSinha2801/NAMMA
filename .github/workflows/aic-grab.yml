@@ -1,0 +1,60 @@
+# Copy a finishing model off a by-hand AIC machine the moment it is written (17 Dec: the paid hour may end before the normal
+# collection). Waits for the final .ply, pulls it over many connections, stores it in the private results dataset under rescue/<label>/,
+# then keeps taking the small result files (scores, levelling, cameras) until the job ends or the machine is gone. Read-only there.
+name: aic-grab
+on:
+  workflow_dispatch:
+    inputs: { name: { required: true, description: "machine name" }, label: { required: true, description: "folder under rescue/" } }
+jobs:
+  grab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: colab/real_scenes/v3 }
+      - env: { AICLOUD_GPU_API: "${{ secrets.AICLOUD_GPU_API }}", HF_TOKEN: "${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}", NM: "${{ inputs.name }}", LB: "${{ inputs.label }}" }
+        run: |
+          pip -q install huggingface_hub
+          python3 -u - <<'PY'
+          import os, re, subprocess, sys, time
+          from concurrent.futures import ThreadPoolExecutor
+          sys.path.insert(0, 'colab/real_scenes/v3'); import rent_gpu as g
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ['HF_TOKEN']); repo = api.whoami()['name'] + '/namma-v3-out'; dst = 'rescue/' + re.sub(r'[^\w.-]', '', os.environ['LB'])
+          T = lambda: time.strftime('%H:%M:%S', time.gmtime())
+          m = next(x for x in g.aic_list() if x.get('display_name') == os.environ['NM'] and x.get('status') == 'running'); m = dict(m, **(g.aic('GET', f"/api/v1/cloud-gpu/{m['id']}")[1].get('instance') or {}))
+          for k in ('ssh_host', 'public_ipaddr', 'ssh_port'):
+              if m.get(k): print(f'::add-mask::{m[k]}')
+          open('k', 'w').write(m['ssh_private_key'].strip() + '\n'); os.chmod('k', 0o600)
+          ssh = ['ssh', '-i', 'k', '-p', str(m['ssh_port']), '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', '-o', 'ServerAliveInterval=10', f"root@{m['ssh_host']}"]
+          def sh(c, t=60):
+              try: return subprocess.run(ssh + [c], capture_output=True, text=True, timeout=t).stdout
+              except subprocess.TimeoutExpired: return ''
+          def pull(path, size, to, N=20):
+              part = -(-size // N); t = time.time()
+              def one(i):
+                  for _ in range(3):
+                      with open(f'{to}.{i}', 'wb') as f: subprocess.run(ssh + [f'dd if={path} bs=1M iflag=skip_bytes,count_bytes skip={i * part} count={part} status=none'], stdout=f, timeout=900)
+                      if os.path.getsize(f'{to}.{i}') == min(part, size - i * part): return
+              with ThreadPoolExecutor(N) as ex: list(ex.map(one, range(N)))
+              with open(to, 'wb') as o:
+                  for i in range(N): o.write(open(f'{to}.{i}', 'rb').read()); os.remove(f'{to}.{i}')
+              ok = os.path.getsize(to) == size; print(T(), f'pulled {size / 1e6:.0f} MB in {time.time() - t:.0f} s =', round(size / 1e6 / (time.time() - t), 1), 'MB/s, whole:', ok); return ok
+          pull('/kaggle/temp/input/namma-warm/full/model.ply', 200_000_000, 'test'); os.remove('test')
+          got = False; last = ''; gone = 0
+          while gone < 8:
+              o = sh("ls /kaggle/temp/v3/full/ply/*.ply /kaggle/working/*/full/model.ply /kaggle/working/full/model.ply 2>/dev/null | while read f; do echo \"P $(stat -c '%s %Y' $f) $f\"; done; echo N $(date +%s); ls /root/w/out/DONE 2>/dev/null; tail -c 160 /kaggle/temp/v3/full.log | tr '\\r' '\\n' | tail -1")
+              if 'N ' not in o: gone += 1; print(T(), 'no answer', gone); time.sleep(10); continue
+              gone = 0; now = int(re.search(r'^N (\d+)', o, re.M)[1]); P = [(int(a), int(b), c) for a, b, c in re.findall(r'^P (\d+) (\d+) (\S+)$', o, re.M)]; P = [p for p in P if p[0] > 3e8 and now - p[1] > 6]
+              if P and not got:
+                  s, _, f = max(P, key=lambda p: p[1]); print(T(), 'model written:', f.split('/')[-1], s)
+                  if pull(f, s, 'model.ply'):
+                      api.upload_file(path_or_fileobj='model.ply', path_in_repo=f'{dst}/full/model.ply', repo_id=repo, repo_type='dataset'); got = True; print(T(), 'MODEL SAFE')
+              r = subprocess.run(ssh + ["cd /kaggle; find working temp/v3/full/stats temp/v3/full/cfg.yml temp/v3/full.log -type f -size -60M -not -path '*/images*' 2>/dev/null | tar czf - -T - 2>/dev/null"], capture_output=True, timeout=240)
+              if len(r.stdout) > 1000:
+                  open('small.tgz', 'wb').write(r.stdout); n = len(subprocess.run(['tar', 'tzf', 'small.tgz'], capture_output=True, text=True).stdout.split()); key = f'{n} files {len(r.stdout) // 100000}'
+                  if got and key != last: api.upload_file(path_or_fileobj='small.tgz', path_in_repo=f'{dst}/small.tgz', repo_id=repo, repo_type='dataset'); last = key; print(T(), 'small files safe:', key)
+              if '/root/w/out/DONE' in o and got: print(T(), 'the job has ended'); break
+              print(T(), o.strip().split('\n')[-1][-110:] if not got else ''); time.sleep(12)
+          os.remove('k'); print('GRAB ENDED, model safe:', got)
+          PY
