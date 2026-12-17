@@ -261,6 +261,9 @@ if WARM:
     if _k4:
         while not os.path.exists(f'{_k4}/DONE'):
             assert not os.path.exists(f'{_k4}/FAILED'), 'the 4K frames failed: ' + open(f'{_k4}/FAILED').read(); assert time.time() - _t4 < 1500, 'the 4K frames are not ready after 25 min'; time.sleep(5)
+        if os.path.exists(f'{_k4}/plan.json'):                                            # the paid time changed while the frames were made: another length of training
+            _p = json.load(open(f'{_k4}/plan.json')); os.environ.update({k: str(v) for k, v in _p.items()}); say('plan for the paid time:', _p)
+            if 'DEADLINE_H' in _p: CLK.deadline_h = float(_p['DEADLINE_H'])
         _r = json.load(open(f'{_k4}/DONE')); [os.symlink(f'{_k4}/{_d}', f'{_wi}/{_d}') for _d in ('images_full', 'images')]
     else:
         _v = sorted(glob.glob(f'{INP}/namma-in-video/*'))[0]; _r = warm_start.frames_4k(_v, f'{INP}/namma-pick/pick.npz', f'{_wi}/sparse/0', _wi, int(os.environ.get('LONG_FULL') or 3840), LONG)
