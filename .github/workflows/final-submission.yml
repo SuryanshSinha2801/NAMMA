@@ -1,5 +1,5 @@
-# Techfest final submission: one PRIVATE Hugging Face dataset (<hf user>/namma-final-submission) with the raw videos and, from a
-# private draft release, the demo video, AR demo and documents. Never changes who can see it. Prints names and sizes only.
+# Techfest final submission: one public Hugging Face dataset (<hf user>/namma-final-submission) with the raw videos, for the judges
+# (owner's yes, 17 Dec 2026). Prints names and sizes only.
 name: final-submission
 on:
   push:

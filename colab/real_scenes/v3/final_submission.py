@@ -1,9 +1,11 @@
-"""Raw videos of the final -> the private dataset <hf user>/namma-final-submission (see final-submission.yml). Skips what is there."""
+"""Raw videos of the final -> the dataset <hf user>/namma-final-submission (see final-submission.yml).
+Public since 17 Dec 2026, 21:55 IST (owner's yes: the judges must be able to open it). Skips what is there."""
 import os, subprocess, sys
 from huggingface_hub import HfApi, hf_hub_download
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import inbox
 what = sys.argv[1]; T = os.environ['HF_TOKEN']; api = HfApi(token=T); me = api.whoami()['name']; repo = f'{me}/namma-final-submission'; box = f'{me}/namma-inbox'
 api.create_repo(repo, repo_type='dataset', private=True, exist_ok=True)
+if api.dataset_info(repo).private: print('files before opening:', api.list_repo_files(repo, repo_type='dataset')); api.update_repo_settings(repo, repo_type='dataset', private=False)
 NAME = dict(venue1='raw_videos/auditorium_video_1_IMG_5305.MOV', venue2='raw_videos/auditorium_video_2_IMG_5306.MOV',
             hall='raw_videos/hall.mp4', switchroom='raw_videos/switch_room.mp4')[what]
 if NAME in api.list_repo_files(repo, repo_type='dataset'): sys.exit(print('already there:', NAME))
