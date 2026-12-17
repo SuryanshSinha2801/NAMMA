@@ -3619,3 +3619,7 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
 - **Watch out:** the stored copy of this tour in the results dataset still has the old collision: a republish from it takes this away.
 - **Code:** `collide.py`, `navgrid.py`, `make_tour.py`, `exact_shapes.py`, two shape files and tests are on Suryansh's laptop, not pushed; the branch above has only the built files.
 - **To undo:** put back the nine files from the Space commit before it, `980ddeb930` (keeps the doors).
+  **Careful with the undo of the doors entry above:** its auditorium commit `d7a6435ec5` is older than this work. Its `index.html` also drops the eye-height fix and limit, and asks for the collision
+  file by its old cache number. To take only the doors away, remove them from the page that is live now.
+- **Doors checked again with this collision (live, left door; both doors on an identical local copy):** arrival on the floor at 0.82-0.83 m, facing the stage, no button until the visitor turns round; the button at both doors.
+  On a 1.1 MB/s line the auditorium took 112 s to load.
