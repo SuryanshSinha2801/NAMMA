@@ -1,0 +1,29 @@
+{
+ "n": 1,
+ "backend": "kaggle",
+ "source": "prep",
+ "prep": "venue-dpvo-k",
+ "kernel": "namma-venue-train-k",
+ "only_if_idle": false,
+ "places": "off",
+ "runner_env": {
+  "TOUR_FORMAT": "lod"
+ },
+ "env": {
+  "NAMMA_REF": "round3/finale",
+  "FAST": "1",
+  "FAST_DEPS": "1",
+  "LONG": "1440",
+  "OBJECTS": "0",
+  "FAST_SPV": "77",
+  "VARIANTS": "[[\"full\", 28000, 2000000, \"fbg+res0.5_0.6+dense\"]]",
+  "MESH_CAMS": "40",
+  "MESH_VOXELS": "256",
+  "DROP_NO_POINTS": "1",
+  "REFINE_STEPS": "26",
+  "PLY_PARTS": "3",
+  "TRAIN_FLAGS": "--opacity-reg 0.0"
+ },
+ "scene": "VENUE, video 1 on the OTHER solve of the same walk (prep 'venue-dpvo-k', Kaggle's insurance solve; 17 Dec 06:00). In 'venue-dpvo' the later passes over the seat rows lie about 3 rows from the first pass (camera paths compared: 2.8 steps median between the two solves), which the 16.8 dB model was trained on; in this one the passes meet at the back wall. FULL: the recipe that held (no opacity regulariser, clean-up every 26 steps, 77 steps per view, 2 M splats).",
+ "how": "Judge by the tour itself: the six spots against their filmed pictures, then held-out PSNR / LPIPS against the first venue model (16.1 dB)."
+}
