@@ -57,7 +57,7 @@ room (run `20261127-1605`); "new copy" = `tour_r3team`, the copy built on `round
 | "Find ... with AI" (in-browser model, 65 MB on first use) | `poi_overlay.js` | on | on |
 | Admin mode `?admin=1`: add places and help cards, obstacles, walkable area, collision editor | `poi_overlay.js`, `v3/collision_editor.html` | on | on (tools shown only in admin mode since the UX pass) |
 | On-site AR page, two-tap lock, guidance, demo mode | `ar_page.html`, `ar_core.js` | older AR page | on (10 Dec version; not run on a phone) |
-| **Doors between tours** (17 Dec): a button comes up as the visitor walks to a door that leads to another tour; they arrive at its twin door | `pois.json` (`link`), `poi_overlay.js` | no | hall and auditorium only |
+| **Doors between tours** (17 Dec): a button comes up as the visitor walks to a door that leads to another tour; they arrive at its twin door | `pois.json` (`link`), `poi_overlay.js` | no | hall and auditorium only (the hall leads to the sharper auditorium, run `20261217-1405`, since 17 Dec 15:25) |
 | Ruler, taped scale, accuracy sheet | `poi_overlay.js` (10 Dec) | no | on (scale 1.107, provisional) |
 | "About this 3D model" build log (minutes, frames, dB, cost) | `make_tour.py`, `tour.json` (10 Dec) | no | on |
 | Picture quality Auto / Low / Balanced / High, slow-device governor | `make_tour.py` | on | on |
@@ -3639,3 +3639,16 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
 - **Not tested:** the live link with its own 270 MB model (the laptop's line was too slow); a phone. **No doors here:** the hall's doors still lead to run `20261217-1320`.
 - **Code:** the shapes file of this run is only on Suryansh's laptop (the one of `20261217-1320`, moved by the shift above).
 - **To undo:** put back the nine files from the Space commit before it, `8e687bc613`.
+
+### 17 Dec, 15:25-15:45 IST: the hall's doors lead to the sharper auditorium, live (Suryansh's session)
+
+- **Asked:** connect the hall's doors to the sharper auditorium (run `20261217-1405`), both ways, and publish.
+- **Done, in place, same links:** hall (Space `namma-tour-3`): only the two links in `pois.json`. Auditorium (Space `namma-tour-5`): `pois.json` with the two exit doors (those of run `20261217-1320`, moved by that tour's
+  shift of 0.238 / 0.072 m) and the door code in `index.html`, with the fix of 14:26 for slow lines ("Loading the room ... N %" instead of a black screen), live here for the first time.
+  Workflow run 50025577557, branch `claude/door-link-1405`.
+- **The older auditorium** (run `20261217-1320`) is unchanged: its exits still lead to the hall, but the hall no longer leads to it.
+- **Proof:** live loop in a desktop browser: hall, auditorium, hall, auditorium, hall, through all four doors with Enter; each arrival on the floor at the twin door. In that loop the auditorium's 270 MB model was replaced by
+  the older 166 MB one from the laptop (the line gave 0.27 MB/s); pages, places, collision and links were the live ones.
+- **Not tested:** the 270 MB model over the network; a phone. Going back into the hall took 56 s on that slow line.
+- **Slow point:** one 270 MB file: at 1 MB/s the auditorium takes about 4.5 minutes to open. A streamed copy (`lod`) would fix that.
+- **To undo:** auditorium: `index.html` from Space commit `24a4fe3797` (keeps the collision) and delete its `pois.json`; hall: `pois.json` from `c0a5f85cdb` (doors to the older auditorium).
