@@ -123,18 +123,21 @@ def solve(out, models):
     for a, b in seq:
         e = np.concatenate([np.where(ch == a)[0][-4:], np.where(ch == b)[0][:4]]); X = anch(C[e], R[e], np.full(len(e), step[0] / s0[a])).reshape(-1, 3); sa += [a] * len(X); sb += [b] * len(X); sx.append(X)
     sa, sb, sx = np.array(sa), np.array(sb), np.concatenate(sx); n = len(q); ii, jj = np.repeat(ci, 4), np.repeat(cj, 4); fi, fj = Xi.reshape(-1, 3), Xj.reshape(-1, 3); ww = np.sqrt(np.minimum(w, 200) / 100)
-    raw = lambda p: (to(p, fi, ii) - to(p, fj, jj)).reshape(n, 12) / u / 2
+    # measured in the stretches' OWN size (divided by the scale of the pair), with a weak pull of every scale to its start: else the
+    # cheapest way to make wrong links agree is to shrink the hall (seen in the synthetic test: scales fell to 0.3)
+    raw = lambda p: (to(p, fi, ii) - to(p, fj, jj)).reshape(n, 12) / np.exp((p[7 * ci] + p[7 * cj]) / 2)[:, None] / u / 2
     SEQW = float(E_('CHUNK_SEQ_W', '3'))
-    nr = n * 12 + len(sa) * 3 + 7; Sp = lil_matrix((nr, 7 * K), dtype=np.int8)
+    SCW = float(E_('CHUNK_SCALE_W', '25')); nr = n * 12 + len(sa) * 3 + K + 7; Sp = lil_matrix((nr, 7 * K), dtype=np.int8)
     for k in range(n):
         for c in (ci[k], cj[k]): Sp[k * 12:k * 12 + 12, 7 * c:7 * c + 7] = 1
     for k in range(len(sa)):
         for c in (sa[k], sb[k]): Sp[n * 12 + 3 * k:n * 12 + 3 * k + 3, 7 * c:7 * c + 7] = 1
+    for c in range(K): Sp[n * 12 + 3 * len(sa) + c, 7 * c] = 1
     ref = int(np.bincount(ci[vc[ci] == 0]).argmax()); Sp[nr - 7:, 7 * ref:7 * ref + 7] = 1; p = np.zeros(7 * K)
     for lim in [float(x) for x in E_('CHUNK_GNC', '40,25,15,10,6,4,2.5,1.5,1').split(',')]:     # from "everything counts" to "only what agrees within a step"
         for _ in range(4):
             g = (lim ** 2 / (lim ** 2 + (raw(p) ** 2).sum(1)))[:, None] * ww[:, None]             # Geman-McClure weights
-            f = lambda p: np.concatenate([(raw(p) * g).ravel(), (SEQW * (to(p, sx, sa) - to(p, sx, sb)) / u).ravel(), 100 * p[7 * ref:7 * ref + 7]])
+            f = lambda p: np.concatenate([(raw(p) * g).ravel(), (SEQW * (to(p, sx, sa) - to(p, sx, sb)) / np.exp((p[7 * sa] + p[7 * sb]) / 2)[:, None] / u).ravel(), SCW * p[::7], 100 * p[7 * ref:7 * ref + 7]])
             p = least_squares(f, p, jac_sparsity=Sp, method='trf', max_nfev=8, x_scale='jac').x
     e = np.sqrt((raw(p) ** 2).sum(1)); ok = e < 2.5; P = p.reshape(K, 7)
     sg = np.linalg.norm(to(p, sx, sa) - to(p, sx, sb), axis=1) / u; bend = [round(float(np.median(sg[(sa == a)])), 2) for a, _ in seq]

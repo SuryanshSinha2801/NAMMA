@@ -8,7 +8,7 @@
   "venue-dpvo-v2"
  ],
  "kernel": "namma-venue-locate",
- "only_if_idle": true,
+ "only_if_idle": false,
  "places": "off",
  "runner_env": {
   "TOUR_FORMAT": "lod"
