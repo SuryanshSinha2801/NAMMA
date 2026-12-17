@@ -11,8 +11,14 @@ if osn.startswith('mac'): gpu=''
 # a quick try first: the graphics chip must really work
 if gpu=='' and st(f'{light} -d 2% try.ply') : raise SystemExit('no')
 if gpu=='' and st(f'try.ply -H 3 -i 1 try.sog'): say('graphics chip does not work here, stopping: the Linux job goes on'); raise SystemExit(1)
-for n,p in (('l2','30%'),('l3','8%')):
-    assert st(f'-g cpu {light} -d {p} {n}.ply')==0
-os.makedirs('lod'); assert st(f'{gpu} {full if gpu=='' else ''} {'-l 0' if gpu=='' else ''} {light} -l {1 if gpu=='' else 0} l2.ply -l {2 if gpu=='' else 1} l3.ply -l {3 if gpu=='' else 2} -H 3 -i 1 --lod-chunk-count 16 lod/lod-meta.json')==0
+sh=os.environ['SH']; a=full if sh=='3' else light
+assert st(f'-g cpu {full} -H {sh} l0.ply')==0
+if sh=='3':
+    for n,p in (('l1','30%'),('l2','8%'),('l3','2.5%')): assert st(f'-g cpu {"l0.ply" if n=="l1" else "l1.ply"} -d {dict(l1="30%",l2="28%",l3="8%")[n]} {n}.ply')==0
+else:
+    assert st(f'-g cpu {light} -H 2 l1.ply')==0
+    for n,p in (('l2','30%'),('l3','8%')): assert st(f'-g cpu l1.ply -d {p} {n}.ply')==0
+os.makedirs('lod'); assert st(f'l0.ply -l 0 l1.ply -l 1 l2.ply -l 2 l3.ply -l 3 -H {sh} -i 4 --lod-chunk-count 64 lod/lod-meta.json')==0
+osn=f'sh{sh}'
 fs=[os.path.join(d,f) for d,_,x in os.walk('lod') for f in x]; say(len(fs),'files',sum(map(os.path.getsize,fs))//10**6,'MB')
 api.upload_folder(folder_path='lod',path_in_repo=f'20261217-1530/lod-{osn}',repo_id=repo,repo_type='dataset'); say('stored')

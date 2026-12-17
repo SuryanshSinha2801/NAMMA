@@ -6,8 +6,8 @@ permissions: {contents: read}
 jobs:
   lod:
     if: ${{ contains(github.event.head_commit.message, '[lod]') }}
-    strategy: {fail-fast: false, matrix: {os: [macos-latest, ubuntu-latest, macos-15-intel]}}
-    runs-on: ${{ matrix.os }}
+    strategy: {fail-fast: false, matrix: {sh: ['2', '3']}}
+    runs-on: macos-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -15,5 +15,5 @@ jobs:
         with: {python-version: '3.12'}
       - uses: actions/setup-node@v4
         with: {node-version: 22}
-      - env: {HF_TOKEN: "${{ secrets.HUGGINGFACE_WRITE_TOKEN }}", OSN: "${{ matrix.os }}"}
+      - env: {HF_TOKEN: "${{ secrets.HUGGINGFACE_WRITE_TOKEN }}", OSN: macos, SH: "${{ matrix.sh }}"}
         run: pip -q install huggingface_hub && npm i -g --no-audit --no-fund @playcanvas/splat-transform@3.10.3 >/dev/null 2>&1 && python -u chunks.py
