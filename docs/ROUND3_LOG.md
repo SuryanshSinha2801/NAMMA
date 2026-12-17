@@ -3458,3 +3458,25 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
   of the rented run (49914253951, cap 2 M). `RENT_VENUE_JOINT_1440.json` written for a rented card (cap 3 M, `need_inr` 170).
 - Rented run: 86,856 steps, estimate 0.8 h; model also written at 1/3 and 2/3. Wallet pays the machine to about 05:35.
 
+### 17 Dec, 05:43-06:25 IST: the video-1 model came out at 16.8 dB: the passes over the seat rows do not lie on each other (the solves called "sound" last night are not)
+
+- Rent run 49910819959 (no opacity regulariser, 2 M splats): training healthy to the end (44 min; 30,461 faint splats of 2 M), machine
+  destroyed, about Rs 79. **Held-out 16.79 dB, 18.20 colour-matched, SSIM 0.669** (fast test on the first 189 frames: 25.8). Results
+  `20261216-2138`. Its tour was built but not published: Space 3 is at the Hub's 20,000 files. `tour_publish.py` now also moves on then.
+- **Cause.** Two independent solves of the same video (`venue-dpvo`, `venue-dpvo-k`) differ by 2.8 steps (median), and from above the later
+  passes over the rows start about 3 rows before the first pass in one of them. Test on the models themselves: frames of different passes
+  within 2 steps, looking the same way, must share 3D points. Frames 100-199 against 900-999: **0 shared (84 pairs)** in `venue-dpvo`;
+  100-199 against 800-899: **0 (270 pairs)** in `venue-dpvo-k`. Neighbouring stretches share 200-370. So each stretch is right on its own and
+  the passes are misplaced; the pose gate of `sfm_prior.py` then threw the true matches between passes away.
+- **Correction of earlier entries:** "0 jumps, 1.04 px" does not show a sound solve over a long walk. The joint solve `venue-joint-h2` is
+  built on the same video-1 path and has the same fault; the "two placements" of video 2 were it fitting differently misplaced passes.
+  Video 2 alone shows no contradiction (where its passes meet they share 200+ points).
+- **Fix in progress:** `final/sfm_chunks.py`: both walks cut into stretches of 40 frames; every 4th frame matched without a pose gate to
+  look-alike frames elsewhere and located in each other stretch's own points; one similarity per stretch by graduated robust least squares.
+  Synthetic test (real walk, smooth drift, 25 % of the links a row or two off): 3.53 -> **0.25 steps** off (video 1, median; p90 0.51). The first
+  version shrank the whole hall to make wrong links agree; now measured in the stretches' own size with a weak pull on scale.
+- New gate: `sfm_prior.py` reports `passes` (share of close pairs of different passes with 20+ common points); run.py trains only from 50 %.
+- Stopped: the trainings on `venue-joint-h2` and the duplicate of the finished run. Left running: full training on `venue-dpvo-k`
+  (49941580341; expected to have the same fault). Matching for the placement: Kaggle run 49944871109.
+- AIC wallet Rs 57.0; no machine running.
+
