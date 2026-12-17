@@ -1,0 +1,2 @@
+date -u +%T; du -sm /kaggle/temp/input 2>/dev/null; a=$(du -sb /kaggle/temp 2>/dev/null | cut -f1); sleep 20; b=$(du -sb /kaggle/temp 2>/dev/null | cut -f1); echo "downloading at $(( (b-a)/20/1000 )) kB/s"
+tail -3 /kaggle/working/*.log /root/w/out/run.log 2>/dev/null | cut -c1-200; ps -eo etimes,args | grep -E "curl|pip|tar x" | grep -v grep | sed 's#https://[^ ]*#<link>#g' | cut -c1-110 | head -8
