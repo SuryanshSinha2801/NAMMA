@@ -215,6 +215,23 @@ for k, E in enumerate(ROUNDS):
         if new:
             match_features.main(mc, write_pairs(out / f'pairs_more{k}.txt', new), feats, matches=matches); loops |= new; pairs |= new; write_pairs(pfile, pairs)
         print(f'  after round {k}: {len(new)} more loop pairs from the adjusted poses (now {len(loops)})', flush=True)
+if os.environ.get('LENS_MODEL') == 'OPENCV' and rec is not None and len(rec.points3D) > 100:
+    # 17 Dec: the venue is filmed with the ultra-wide lens (about 97 degrees across), and one radial term was all the solve had. The same
+    # solve goes on with two radial and two tangential terms, the lens free, shared by all frames; kept only if the error falls.
+    try:
+        t2 = time.time(); e0 = float(rec.compute_mean_reprojection_error()); keep_ = str(out / 'before_lens'); shutil.rmtree(keep_, ignore_errors=True); os.makedirs(keep_); rec.write(keep_)
+        for c_ in rec.cameras.values(): f0, x0, y0, k0 = [float(v) for v in c_.params][:4]; c_.model = pycolmap.CameraModelId.OPENCV; c_.params = [f0, f0, x0, y0, k0, 0.0, 0.0, 0.0]
+        for it in range(3):
+            bo = pycolmap.BundleAdjustmentOptions(); bo.refine_focal_length = True; bo.refine_extra_params = True; bo.refine_principal_point = it > 0
+            try: bo.loss_function_type = pycolmap.LossFunctionType.CAUCHY
+            except Exception: pass
+            pycolmap.bundle_adjustment(rec, bo); rec.filter_all_points3D([4.0, 3.0, 2.5][it], 1.5)
+        e1 = float(rec.compute_mean_reprojection_error()); cam1 = [round(float(v), 5) for v in next(iter(rec.cameras.values())).params]
+        LENS_REP = dict(before_px=round(e0, 3), after_px=round(e1, 3), points=len(rec.points3D), params=cam1, kept=e1 < e0, minutes=round((time.time() - t2) / 60, 1))
+        if not e1 < e0: rec = pycolmap.Reconstruction(keep_)
+        print('LENS', json.dumps(LENS_REP), flush=True)
+    except Exception as e: LENS_REP = dict(failed=str(e)[:200]); rec = pycolmap.Reconstruction(keep_); print('LENS not refined:', str(e)[:200], flush=True)
+else: LENS_REP = None
 T['rounds'] = time.time(); assert rec is not None and len(rec.points3D) > 100, 'no points could be triangulated from the rough poses'
 shutil.rmtree(out / 'sfm', ignore_errors=True); (out / 'sfm').mkdir(parents=True); rec.write(str(out / 'sfm'))
 
@@ -226,7 +243,7 @@ X = C0[reg]; U, _, Vt = np.linalg.svd(np.einsum('nij,nkj->ik', R1, R0[reg])); Sg
 Xr = X @ Ra.T; mx, my = Xr.mean(0), C1.mean(0); sa = float(np.sqrt(((C1 - my) ** 2).sum() / max(((Xr - mx) ** 2).sum(), 1e-12))); moved = np.linalg.norm(sa * (Xr - mx) + my - C1, axis=1) / (med or 1e-9)
 turned = np.degrees(np.arccos(np.clip((np.einsum('nij,nij->n', R1, np.einsum('ij,njk->nik', Ra, R0[reg])) - 1) / 2, -1, 1)))
 ks = list(T); mins = {k: round((T[k] - T[ks[i - 1]]) / 60, 2) for i, k in enumerate(ks) if i}
-rep = dict(frames=N, registered=len(rec.images), points=len(rec.points3D), look_alike_by='given poses (sfm_prior)', minutes=mins, pairs=len(pairs), walk_pairs=len(seq), loop_pairs=len(loops),
+rep = dict(lens=LENS_REP, frames=N, registered=len(rec.images), points=len(rec.points3D), look_alike_by='given poses (sfm_prior)', minutes=mins, pairs=len(pairs), walk_pairs=len(seq), loop_pairs=len(loops),
            rounds=rounds, models=1, videos=int(G0.max()) + 1, pairs_between_videos=sum(1 for a_, b_ in loops if G0[pos[a_]] != G0[pos[b_]]) if G0.any() else 0, step_median=round(med, 4), step_p99=round(float(np.percentile(stp, 99)), 4), step_max=round(float(stp.max()), 4),
            jumps=int((stp > JUMP * med).sum()) if med > 0 else None, jump_rule=f'a step over {JUMP:g} x the median step', still=int((stp < 0.02 * med).sum()),
            moved_from_rough_steps=dict(median=round(float(np.median(moved)), 2), p90=round(float(np.percentile(moved, 90)), 2), max=round(float(moved.max()), 2)),
