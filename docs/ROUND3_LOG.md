@@ -3503,3 +3503,15 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
   rule for a Space full by file count works). Space 3 holds a partial copy of the failed upload (folder `20261216-2138-58d3...`).
 - Looked at: start view and spots 1, 2, 4, 6. Stage, speakers, door with exit sign readable; seat rows, walls and ceiling smeared and
   ghosted (the misplaced passes). Not demo quality; the placed-passes model replaces it.
+
+## 17 Dec, 07:55-08:50 IST: pitch page cut to nine slides, live (Suryansh's session)
+- **Asked:** no progress bar, only the buttons; the team without who says what; no slides with a name in big letters; smaller: SOP, two pipeline slides, one
+  slide for places, AI and navigation, performance matrix, challenges, limits and scale, plus a first and a last slide; same look. Then: publish it.
+- **Done:** 29 slides and 66 steps are now 9 slides and 16 steps. **Live:** https://jarvis2801-namma-pitch.static.hf.space/ (Space `jarvis2801/namma-pitch`).
+- **Where the matrix's numbers come from:** our room = run 7 of 12 Dec (its 190 routes: the walk test of 10 Dec on the earlier model); house = run 8 of 12 Dec, named
+  on the slide as a public test video; hall = the rebuild of 16 Dec (1,499 of 1,500, 29.0 dB, Rs 133) and its 2,522 routes of 17 Dec. The auditorium model is not on the slides.
+- **Limits are now said on a slide:** only what was filmed, mirrors and glass, look-alike rows, 7.2 s on slow 4G against a target of 3 s.
+- **Fixed:** the deck could go blank at random when a slide with a moving picture opened (a negative first time step). The 29-slide deck had the same fault.
+- **Proof:** `scripts/deck_test.mjs` on the live address: all passed; every step at 1440x900 live and at five sizes before publishing: no overflow, no errors.
+- **Not tested:** a projector, a clicker, a real phone, other browsers.
+- **Code:** `pitch/` on Suryansh's laptop, branch `claude/stageshow-presentation-redesign-2404c1`, not pushed. **To undo:** build the 29-slide deck (commit e18cb26 there) and publish it again.
