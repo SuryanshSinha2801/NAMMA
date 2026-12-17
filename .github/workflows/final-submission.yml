@@ -1,0 +1,23 @@
+# Techfest final submission: one PRIVATE Hugging Face dataset (<hf user>/namma-final-submission) with the raw videos and, from a
+# private draft release, the demo video, AR demo and documents. Never changes who can see it. Prints names and sizes only.
+name: final-submission
+on:
+  push:
+    branches: [claude/final-submission]
+    paths: [colab/real_scenes/v3/final_submission.py]
+jobs:
+  raw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: { what: [venue1, venue2, hall, switchroom] }
+    steps:
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /usr/share/swift; df -h / | tail -1
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: colab/real_scenes/v3 }
+      - run: pip install -q huggingface_hub hf_xet && (which ffprobe || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null))
+      - env:
+          VENUE: ${{ secrets.HF_VENUE_DATA }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+        run: python colab/real_scenes/v3/final_submission.py ${{ matrix.what }}
