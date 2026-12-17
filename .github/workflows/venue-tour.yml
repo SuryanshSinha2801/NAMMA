@@ -1,0 +1,66 @@
+# The tour of a stored run whose own tour build is stuck in the view-by-view clean-up (17 Dec: 3,600 frames, 3 M splats on a runner
+# without a graphics card). The model, mesh and cameras from the private results dataset, pictures from a prep (only the frames it has),
+# make_tour plan + build without that clean-up, published as a new tour. No link is printed.
+name: venue-tour
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: "results folder", required: true }
+      prep: { description: "prep with the pictures", default: "venue-dpvo" }
+      format: { description: "cply (quick) or lod (streamed)", default: "cply" }
+      url: { description: "name of the private link file", default: "tour_url.txt" }
+jobs:
+  tour:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN || secrets.HUGGINGFACE_WRITE_TOKEN }}
+          HF_SPACE_TOKEN: ${{ secrets.HUGGINGFACE_FINE_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          RUN: ${{ inputs.run }}
+          PREP: ${{ inputs.prep }}
+          TOUR_FORMAT: ${{ inputs.format }}
+          TOUR_SH: "3"
+          URLF: ${{ inputs.url }}
+        run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q huggingface_hub numpy opencv-python-headless pillow imageio tqdm plyfile scipy trimesh fast-simplification typing_extensions "git+https://github.com/rmbrualla/pycolmap@cc7ea4b7301720ac29287dbe450952511b32125e"
+          sed -i "s/np.uint64(-1)/np.uint64(np.iinfo(np.uint64).max)/" $(python -c "import importlib.util as u; print(u.find_spec('pycolmap').submodule_search_locations[0])")/scene_manager.py
+          git clone -q --depth 1 -b v1.5.3 https://github.com/nerfstudio-project/gsplat gsplat && touch gsplat/examples/datasets/__init__.py
+          mkdir -p st && (cd st && npm init -y >/dev/null && npm i -s --no-audit --no-fund playcanvas@2.23.2 @playcanvas/supersplat-viewer@1.42.0 @playcanvas/splat-transform@3.10.1 | tail -1)
+          python3 - <<'PY'
+          import json, os, shutil, subprocess, sys, time
+          from huggingface_hub import HfApi, hf_hub_download
+          t0 = time.time(); say = lambda *a: print(f'[{(time.time() - t0) / 60:5.1f} min]', *a, flush=True)
+          V, FIN = 'colab/real_scenes/v3', 'colab/real_scenes/final'; sys.path[:0] = [V, FIN]; import thin_model, make_tour, tour_publish
+          tok = os.environ['HF_TOKEN']; api = HfApi(token=tok); user = api.whoami()['name']; repo = f'{user}/namma-v3-out'; R = os.environ['RUN']; O = os.path.abspath('out'); D = os.path.abspath('data')
+          for x in api.list_repo_tree(repo, path_in_repo=R, recursive=True, repo_type='dataset'):
+              if hasattr(x, 'size') and x.path.split('/')[1] in ('full', 'mesh', 'sparse', 'norm.json', 'budget.json', 'sfm_report.json', 'dense_report.json', 'v3_summary.json') and not x.path.endswith(('model.splat', 'model_filtered.ply', 'mesh.ply')):
+                  hf_hub_download(repo, x.path, repo_type='dataset', token=tok, local_dir='dl')
+          shutil.move(f'dl/{R}', O); say('model fetched:', sorted(os.listdir(f'{O}/full')))
+          os.makedirs('x'); P = sorted(x.path for x in api.list_repo_tree(repo, path_in_repo=f"prep/{os.environ['PREP']}/shards", repo_type='dataset') if x.path.endswith('.tar'))
+          for p in P: hf_hub_download(repo, p, repo_type='dataset', token=tok, local_dir='dl')
+          subprocess.run('cat ' + ' '.join('dl/' + p for p in P) + ' | tar xf - -C x', shell=True, check=True); img = next(dp for dp, _, f in os.walk('x') if os.path.basename(dp) == 'images')
+          cams, ims, pts = thin_model.read_model(f'{O}/sparse/0'); have = set(os.listdir(img)); keep = {i for i, m in ims.items() if m['name'] in have}; say(len(keep), 'of', len(ims), 'frames have a picture here')
+          ims2 = {i: m for i, m in ims.items() if i in keep}; import numpy as np; pts2 = {}
+          for k, p in pts.items():
+              t = p['track'][np.isin(p['track'][:, 0], list(keep))]
+              if len(t) >= 2: pts2[k] = dict(p, track=t)
+          for m in ims2.values():
+              q = m['p2']['p']; q[(q >= 0) & ~np.isin(q, np.fromiter(pts2, np.int64, len(pts2)))] = -1
+          os.makedirs(f'{D}/sparse'); thin_model.write_model(f'{D}/sparse/0', cams, ims2, pts2); shutil.rmtree(f'{O}/sparse/0'); shutil.copytree(f'{D}/sparse/0', f'{O}/sparse/0'); os.symlink(os.path.abspath(img), f'{D}/images'); os.symlink(os.path.abspath(img), f'{O}/images')
+          if os.path.exists(f'{O}/norm.json'): shutil.copy(f'{O}/norm.json', f'{D}/norm.json')        # the trainer's own normalisation, not one from fewer frames
+          ex = os.path.abspath('gsplat/examples'); sh = lambda c: subprocess.run(c, shell=True, check=True)
+          sh(f'python {FIN}/make_tour.py plan {ex} {D} {O} {O}/tour'); say('planned')
+          sh(f'python {FIN}/make_tour.py build {O} {O}/tour st/node_modules/@playcanvas/supersplat-viewer/public {os.path.abspath("st/node_modules/.bin/splat-transform")}'); say('built')
+          if os.environ.get('GEMINI_API_KEY'):
+              try: subprocess.run(f'timeout 420 python {FIN}/gemini_places.py {O} {O}/tour 40', shell=True, check=True)
+              except Exception as e: say('no named places:', type(e).__name__)
+          j = lambda f: json.load(open(f)) if os.path.exists(f) else None
+          try: make_tour.write_build_log(f'{O}/tour', j(f'{O}/budget.json'), j(f'{O}/full/metrics.json'))
+          except Exception as e: say('build log skipped', type(e).__name__)
+          tour_publish.publish(api, user, repo, R, f'{O}/tour', say, url_path=f"{R}/{os.environ['URLF']}"); say('PUBLISHED')
+          PY
