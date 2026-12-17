@@ -1,0 +1,14 @@
+name: venue-find
+on:
+  push:
+    branches: [claude/venue-look]
+permissions: {contents: read}
+jobs:
+  find:
+    if: ${{ contains(github.event.head_commit.message, '[find]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - env: {HF_TOKEN: "${{ secrets.HUGGINGFACE_WRITE_TOKEN }}"}
+        run: pip -q install huggingface_hub && python -u find.py
