@@ -1,0 +1,226 @@
+/* The live tour's interface v2 (colab/real_scenes/final/ui_skin.css): one dark material, one hairline, one accent. */
+.tw {
+  & .ss-stage {
+    overflow: hidden;
+    background: none;
+  }
+
+  .tw-window {
+    position: absolute;
+    left: 96px;
+    top: 44px;
+    width: 928px;
+    height: 698px;
+    box-shadow: 0 0 0 1px rgb(40 36 30 / 0.12), 0 30px 60px -28px rgb(40 36 30 / 0.45);
+  }
+  .tw-phone {
+    position: absolute;
+    left: 20px;
+    top: 24px;
+  }
+
+  .tw-view {
+    position: relative;
+    overflow: hidden;
+    background: #b9b3a5;
+  }
+  .tw-walk,
+  .tw-band {
+    position: absolute;
+    max-width: none;
+  }
+
+  .tw-band {
+    opacity: 0;
+    transition: opacity 0.35s ease;
+  }
+  .tw-band[data-show] {
+    opacity: 1;
+    transition-duration: 0.1s;
+  }
+  .tw-band__fill { fill: rgb(255 255 255 / 0.34); }
+  .tw-band__edge { fill: none; stroke: #fff; stroke-width: 3; }
+  .tw-band__arrow { fill: #fff; }
+
+  .tw-pin {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    opacity: 0;
+    will-change: transform;
+    transition: opacity 0.3s ease;
+  }
+  .tw-pin[data-show] { opacity: 1; }
+  .tw-pin i {
+    position: absolute;
+    left: -5px;
+    top: -5px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #8cc4f5;
+    box-shadow: 0 0 0 2px #fff;
+  }
+  .tw-pin__label {
+    position: absolute;
+    left: 0;
+    bottom: 13px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: #1a1a1c;
+    color: #f4f2ee;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+    translate: -50% 0;
+  }
+
+  .tw-ui {
+    --ss-surface: #1d1d1f;
+    --ss-raised: #1d1d1f;
+    --ss-ink-3: rgb(255 255 255 / 0.1);
+    --ss-ink-4: rgb(255 255 255 / 0.14);
+    --ss-line: rgb(255 255 255 / 0.1);
+    --ss-text: #b9b6b0;
+    --ss-text-strong: #f4f2ee;
+    --ss-text-faint: #a3a09a;
+    --ss-icon: #b9b6b0;
+    --ss-accent-soft: rgb(232 169 107 / 0.2);
+    --ss-popover-shadow: 0 0 0 1px rgb(255 255 255 / 0.09), 0 18px 36px -14px rgb(0 0 0 / 0.65);
+    position: absolute;
+    inset: 0;
+    color: #f4f2ee;
+  }
+  .tw-mat {
+    background: #1d1d1f;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.09), 0 12px 28px -12px rgb(0 0 0 / 0.6);
+  }
+
+  .tw-plan {
+    position: absolute;
+    left: 14px;
+    top: 14px;
+    width: 178px;
+    padding: 6px;
+    border-radius: 14px;
+  }
+  .tw-plan__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 28px;
+    padding: 0 6px 4px;
+  }
+  .tw-brand {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 650;
+    letter-spacing: 0.05em;
+  }
+  .tw-brand svg { color: #e8a96b; }
+  .tw-plan__tools { display: flex; gap: 9px; color: #b9b6b0; }
+  .tw-mini {
+    position: relative;
+    overflow: hidden;
+    border-radius: 9px;
+    background: #0f0f11;
+  }
+  .tw-mini svg { display: block; width: 100%; height: auto; }
+  .tw-mini__wall { fill: none; stroke: #f3ead9; stroke-width: 15; }
+  .tw-mini__route { fill: none; stroke: #e8a96b; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.3s ease; }
+  .tw-mini__spot { fill: #e8a96b; }
+  .tw-mini__cone { fill: rgb(255 255 255 / 0.28); }
+  .tw-mini__me { fill: #fff; stroke: #e8a96b; stroke-width: 8; }
+  .tw-mini__hit { position: absolute; width: 14px; height: 14px; translate: -50% -50%; }
+
+  .tw-find {
+    position: absolute;
+    left: 50%;
+    top: 14px;
+    width: 336px;
+    margin-left: -168px;
+  }
+  .tw-find .ss-field { --ss-control: 38px; }
+  .tw-hits {
+    top: 44px;
+    left: 0;
+    right: 0;
+  }
+  .tw-hit[data-hover] { background: rgb(255 255 255 / 0.08); }
+  .tw-hit { border-radius: 7px; transition: background 0.15s ease; }
+  .tw-thumb {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
+    background: url('/img/door.webp') 56% 42% / 190px;
+  }
+  .tw-thumb--ask { background: rgb(232 169 107 / 0.16); color: #e8a96b; }
+
+  .tw-route {
+    position: absolute;
+    top: 46px;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 10px 10px 12px;
+    border-radius: 11px;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+  .tw-route[data-show] { opacity: 1; }
+  .tw-route__arrow { flex: none; color: #e8a96b; }
+  .tw-route__text { flex: 1; display: grid; gap: 2px; }
+  .tw-route__text b { font-size: 13px; font-weight: 600; line-height: 1.3; }
+  .tw-route__text small { font-size: 11.5px; line-height: 1.3; color: #b9b6b0; font-variant-numeric: tabular-nums; }
+  .tw-go[data-on] { background: #e8a96b; color: #1c1209; }
+  .tw-toast {
+    position: absolute;
+    top: 52px;
+    left: 50%;
+    translate: -50% 0;
+    background: #1d1d1f;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .tw-ask {
+    position: absolute;
+    right: 14px;
+    top: 14px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 38px;
+    padding: 0 13px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .tw-ask svg { color: #e8a96b; }
+
+  /* Phone column: the tour on a phone, at true points. Search under the island, the plan above the fold of the crop */
+  .ss-stage[data-layout='compact'] {
+    .tw-find { left: 14px; right: 14px; width: auto; margin: 0; top: 14px; }
+    .tw-find .ss-field { --ss-control: 44px; }
+    .tw-find .ss-field__box { font-size: 16px; }
+    .tw-hits { top: 50px; }
+    .tw-hit .ss-row__title, .tw-route__text b { font-size: 15px; }
+    .tw-hit .ss-row__subtitle, .tw-route__text small { font-size: 13px; }
+    .tw-route { top: 52px; }
+    .tw-toast { top: 60px; font-size: 15px; }
+    .tw-pin__label { font-size: 14px; }
+    .tw-plan { left: auto; right: 14px; top: 386px; width: 164px; }
+    .tw-brand { font-size: 14px; }
+    .tw-plan__tools { display: none; }
+  }
+}

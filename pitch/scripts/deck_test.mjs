@@ -1,0 +1,34 @@
+// Uses the deck the way a speaker does: keys, wheel, buttons, clicks in the diagrams, drags, all slides, less motion, one file.
+//   node scripts/deck_test.mjs [url] [file:///.../dist-one/index.html]
+import { launch } from './browser.mjs'
+const url = process.argv[2] || 'http://127.0.0.1:8471/', one = process.argv[3]
+const b = await launch(); let failed = 0
+const ok = (name, got, want = true) => { const good = typeof want === 'function' ? want(got) : JSON.stringify(got) === JSON.stringify(want); if (!good) failed++; console.log(good ? 'ok  ' : 'FAIL', name, good ? '' : JSON.stringify(got)) }
+const open = async (hash = '', opt = {}) => { const c = await b.newContext({ viewport: { width: 1440, height: 900 }, ...opt }), p = await c.newPage(); p.bad = []; p.on('pageerror', (e) => p.bad.push(e.message)); p.on('console', (m) => ['error', 'warning'].includes(m.type()) && p.bad.push(m.text())); await p.goto(url + hash); await p.waitForTimeout(900); return p }
+const at = (p) => p.evaluate(() => location.hash), wait = (p, ms) => p.waitForTimeout(ms)
+const slide = (p) => p.locator('.slide[data-pos=now]')
+const go = async (p, hash, ms = 900) => { await p.goto(url + hash); await wait(p, ms) }
+const drag = async (p, loc, dx, dy) => { const r = await loc.boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2; await p.mouse.move(x, y); await p.mouse.down(); for (let i = 1; i <= 10; i++) await p.mouse.move(x + (dx * i) / 10, y + (dy * i) / 10); await p.mouse.up() }
+const END = 17                                        // presses from the first slide to the last, with some to spare
+
+let p = await open()
+for (const [k, want] of [['PageDown', '#sop'], ['ArrowRight', '#cameras'], [' ', '#cameras/1'], ['PageUp', '#cameras'], ['ArrowLeft', '#sop'], ['End', '#end'], ['PageDown', '#end'], ['Home', '#start'], ['PageUp', '#start']]) { await p.keyboard.press(k); await wait(p, 120); ok(`key ${k === ' ' ? 'Space' : k}`, await at(p), want) }
+await p.mouse.move(700, 400); await p.mouse.wheel(0, 120); await wait(p, 150); await p.mouse.wheel(0, 120); await wait(p, 200); ok('one wheel turn is one step', await at(p), '#sop')
+ok('only the buttons are left of the bar', [await p.locator('.keys button').count(), await p.locator('.stops, .bar').count()], [4, 0])
+await p.getByRole('button', { name: 'Next' }).click(); await wait(p, 900); ok('next button', await at(p), '#cameras'); await p.getByRole('button', { name: 'Back' }).click(); await wait(p, 900); ok('back button', await at(p), '#sop')
+await p.keyboard.press('o'); await wait(p, 200); ok('all slides: ten', await p.locator('.all button').count(), 10); await p.locator('.all button').nth(4).click(); await wait(p, 900); ok('jump to a slide', await at(p), '#features')
+
+await go(p, '#sop'); const r = await slide(p).locator('input').boundingBox(); await p.mouse.click(r.x + r.width * 0.75, r.y + r.height / 2); await wait(p, 300); ok('phone moved by hand', await slide(p).locator('figcaption b').innerText(), (t) => /^0:5/.test(t)); await p.keyboard.press('ArrowRight'); await wait(p, 150); ok('arrow after the slider is the next slide', await at(p), '#cameras')
+await go(p, '#cameras'); await slide(p).locator('.node', { hasText: 'Solve' }).click(); await wait(p, 300); ok('a box opens its stage', await at(p), '#cameras/2'); await p.keyboard.press('ArrowRight'); await wait(p, 150); ok('keys still move on after a click', await at(p), '#cameras/3')
+await go(p, '#room', 5500); ok('training picture ends at the real room', await slide(p).locator('.paint figcaption').innerText(), (t) => t.includes('1.5 million')); await p.keyboard.press('ArrowRight'); await wait(p, 4200); ok('mesh, then floor', await slide(p).locator('.layers p').innerText(), 'Where you walk'); await p.keyboard.press('ArrowRight'); await wait(p, 300); ok('routes are drawn', await slide(p).locator('.ways > path').count(), (n) => n > 30)
+await go(p, '#features'); ok('the demo is on the page', await slide(p).locator('.tw-window').count(), 1); await slide(p).locator('.pick button', { hasText: 'AI assistant' }).first().click(); await wait(p, 300); ok('feature picked', await at(p), '#features/1')
+await slide(p).locator('.ask .pick button', { hasText: 'Show me around' }).click(); await wait(p, 2600); ok('another question, another action', await slide(p).locator('.ask__did b').innerText(), 'It starts a guided walk')
+await go(p, '#features/2', 2800); const t0 = await slide(p).locator('.map .count').innerText(); await drag(p, slide(p).locator('.map__block'), -20, -70); await wait(p, 300); ok('obstacle moved, way planned again', (await slide(p).locator('.map .count').innerText()) !== t0)
+await drag(p, slide(p).locator('.map__you circle').last(), -120, 90); await wait(p, 300); ok('start moved', await slide(p).locator('.map .count').innerText(), (t) => / m /.test(t)); await slide(p).locator('.map__goal', { hasText: 'Cable tray' }).click(); await wait(p, 2000); ok('another goal', await slide(p).locator('.map__goal[data-on] text').textContent(), 'Cable tray')
+await go(p, '#limits', 7000); ok('grows to the campus', await slide(p).locator('.grow').getAttribute('data-step'), '3'); await slide(p).locator('.pick button', { hasText: 'A room' }).click(); await wait(p, 300); ok('a size can be held', await slide(p).locator('.grow').getAttribute('data-step'), '0')
+const text = async () => (await p.locator('.slide[data-pos=now]').innerText()); let said = ''; for (const id of ['sop', 'cameras', 'room', 'features', 'numbers', 'challenges', 'harder', 'limits', 'end']) { await go(p, `#${id}`, 300); said += await text() } ok('no speaker is named after the first slide', /\b(Raj|Faraz|Farazuddin|Suryansh|Anas)\b/.test(said), false)
+await go(p, '#end', 2600); ok('code on the last slide', await slide(p).locator('.qr svg path').count(), 1); ok('no errors', p.bad, []); await p.close()
+
+p = await open('', { reducedMotion: 'reduce' }); for (let i = 0; i < END; i++) { await p.keyboard.press('PageDown'); await wait(p, 90) } ok('less motion: nothing runs', await p.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length), 0); ok('less motion: to the end', await at(p), '#end'); ok('less motion: no errors', p.bad, []); await p.close()
+if (one) { p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); const net = []; p.on('request', (q) => !/^(file|data|blob):/.test(q.url()) && net.push(q.url())); p.on('pageerror', (e) => net.push(e.message)); p.on('requestfailed', (q) => net.push('failed ' + q.url().slice(0, 80))); await p.goto(one); await wait(p, 1500); for (let i = 0; i < END; i++) { await p.keyboard.press('PageDown'); await wait(p, 140) } ok('one file, from disk, without internet', net, []); ok('one file: to the end', await at(p), '#end') }
+console.log(failed ? `${failed} failed` : 'all passed'); await b.close(); process.exit(failed ? 1 : 0)

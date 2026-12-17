@@ -1,0 +1,16 @@
+node_modules/
+dist/
+shots/
+dist-one/
+demo/*.mp4
+# copied from ../site/media by scripts/media.mjs
+public/room*
+public/walk/
+public/img/panels.webp
+public/img/plan.webp
+public/img/room.webp
+public/img/window.webp
+# VITE_TOUR_URL: the live tour's address (link-only, so it stays out of git)
+.env.local
+# the repo's own .gitignore hides every data/ folder; the slides cannot be built without this one
+!src/data/
