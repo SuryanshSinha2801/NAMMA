@@ -12,5 +12,5 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
-      - env: {HF_TOKEN: "${{ secrets.HUGGINGFACE_WRITE_TOKEN }}", MSG: "${{ github.event.head_commit.message }}"}
+      - env: {HF_TOKEN: "${{ secrets.HUGGINGFACE_WRITE_TOKEN }}", HF_SPACE_TOKEN: "${{ secrets.HUGGINGFACE_FINE_TOKEN }}", MSG: "${{ github.event.head_commit.message }}"}
         run: pip -q install huggingface_hub && python -u putlod.py
