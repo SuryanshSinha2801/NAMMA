@@ -61,10 +61,11 @@ if cfg.get('collect'):                         # only wait for the version alrea
     if BACKEND == 'modal': assert cfg.get('modal_run'), 'collect on Modal: name the run to fetch in "modal_run"'
 else:
     if BACKEND == 'rent':                                                                     # the machine fetches its big inputs itself
-        assert src.startswith('hf:') or cfg.get('prep'), 'backend rent: "source": "hf:<repo>:<job>/video.json" and/or "prep": "<name>"'
+        assert src.startswith('hf:') or cfg.get('prep') or cfg.get('warm'), 'backend rent: "source": "hf:<repo>:<job>/video.json" and/or "prep": "<name>"'
         datasets = []; info['rent'] = dict(prep=cfg.get('prep'))
         if src.startswith('hf:'): env['SOURCE'] = 'kaggle:namma-in-video'
-        if cfg.get('prep'): env['REUSE'] = '1'
+        if cfg.get('prep') or cfg.get('warm'): env['REUSE'] = '1'
+        if cfg.get('warm'): env['WARM'] = '1'; info['warm'] = cfg['warm']
     elif src == 'prep':                                                                      # 16 Dec: a Kaggle job trains from a prep stored in the
         import rent_gpu; from huggingface_hub import HfApi                                   # private results dataset (frames + cameras of a rented or
         assert cfg.get('prep'), '"source": "prep" needs "prep": "<name>"'                    # Kaggle prep run), fetched by the job through signed links
@@ -348,7 +349,7 @@ if BACKEND == 'kaggle' and cfg.get('env', {}).get('PREP_STOP') == '1' and cfg.ge
     except Exception as e: say('PREP NOT STORED:', type(e).__name__, str(e)[:300]); ok = False; s = 'complete, but the prep could not be stored'
 
 for f in ['sfm_report.json', 'precheck.json', 'prep.json', 'fit.json', 'v3_summary.json', 'preview/metrics.json', 'full/metrics.json', 'budget.json', 'dense_report.json',
-          'speed_bench.json', 'speed_report.json']:
+          'speed_bench.json', 'speed_report.json', 'warm_report.json']:
     if os.path.exists(f'{OUT}/{f}'): print(f'==== {f}\n' + open(f'{OUT}/{f}').read(), flush=True)
 for lg in glob.glob(f'{OUT}/*.log'): print(f'==== {os.path.basename(lg)} (last 120 lines)\n' + ''.join(open(lg, errors='ignore').readlines()[-120:]), flush=True)
 say('files:', sorted(os.path.relpath(f, OUT) for f in glob.glob(f'{OUT}/**/*', recursive=True) if os.path.isfile(f)))
@@ -415,7 +416,9 @@ if tok:                                       # the trained model goes to HF FIR
         lfs_types(api, repo); api.upload_folder(folder_path=OUT, path_in_repo=RUN, repo_id=repo, repo_type='dataset', ignore_patterns=skip())
         say(f'results (before the tour): https://huggingface.co/datasets/{repo}/tree/main/{RUN}')
     except Exception as e: say('HF upload failed:', str(e)[:300])
-try: tour_step()
+try:
+    if cfg.get('own_tour') is False: say('tour: built by the venue-tour workflow from the stored model')
+    else: tour_step()
 except Exception as e: say('tour failed:', str(e)[:400])
 if tok:
     try:

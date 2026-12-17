@@ -165,6 +165,7 @@ def recipe(kind, steps, fused=True, dense=None, full=None):
       thin<k>      train on every k-th training frame                           cache  frames kept in memory
       ppisp        PPISP camera model instead of the colour grid (the grid if PPISP is not installed)
       res<s>_<f>   s of full size for the first f of the steps                  dense  dense start points (if they were made)
+      warm         start from a stored model instead of points (final/warm_start.py)
       full         train on the video's own full-size frames (run.py FULL_RES / a prep run's images_full), whole frames
     Returns None for a kind without any of them (the stock recipe), else env (text for the command line), flags, grid (the
     colour-grid flag), scaler (for --steps-scaler with --max-steps NOMINAL: exactly `steps` steps), notes, and data (the data
@@ -193,6 +194,8 @@ def recipe(kind, steps, fused=True, dense=None, full=None):
             fast = True
             if full: data = full; env['NM_EVAL_L'] = str(int(os.environ.get('LONG') or 1440))   # held-out scores at the usual size: comparable with the
             else: notes.append('no full-size frames: trained at the usual size')                # other runs, and the colour-matched score's solver fails on 8 M pixels
+        elif t == 'warm':                        # 17 Dec: continue a stored model (final/warm_start.py; run.py WARM=1)
+            fast = True; env['NM_WARM'] = os.environ['WARM_PLY']; env['NM_WORKERS'] = os.environ.get('WARM_WORKERS', '4')
         elif t.startswith('res') and '_' in t:
             fast = True; s, f = t[3:].split('_'); env['NM_RES'] = f'{float(s)}:{float(f)}'
         elif t == 'dense':

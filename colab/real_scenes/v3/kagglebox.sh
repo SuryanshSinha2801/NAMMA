@@ -30,6 +30,23 @@ print(f'packed {len(files)} files, {sum(s for _, s in files) / 1e9:.2f} GB, in {
 PY
 set -e
 say "machine: $(nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader); RAM $(free -g | awk '/Mem/{print $2}') GB; $(nproc) cores; disk $(df -h / | tail -1 | awk '{print $4}') free"
+# the big video is fetched while the packages install (17 Dec: 9 minutes of waiting each time); run.py takes it from here, or fetches it itself
+mkdir -p $W/pre; (python3 - <<'PY' >/dev/null 2>&1 &
+import json, os, re, urllib.request
+m = re.search(r'^NAMMA_FETCH = (".*")  # input links', open('/root/w/code/run.py').read(), re.M)
+for x in json.loads(json.loads(m.group(1))):
+    for f in x.get('cat', []):
+        if len(f['urls']) != 1 or f.get('sha256'): continue
+        d = '/root/w/pre/' + f['name']; n = 0
+        with urllib.request.urlopen(f['urls'][0], timeout=60) as r, open(d + '.part', 'wb') as o:
+            want = int(r.headers.get('Content-Length') or 0)
+            while True:
+                b = r.read(8 << 20)
+                if not b: break
+                o.write(b); n += len(b)
+        os.rename(d + '.part', d) if n == want else os.remove(d + '.part')
+PY
+) || true
 export DEBIAN_FRONTEND=noninteractive PIP_BREAK_SYSTEM_PACKAGES=1 PIP_ROOT_USER_ACTION=ignore PIP_DISABLE_PIP_VERSION_CHECK=1
 export CUDA_HOME=${CUDA_HOME:-/usr/local/cuda}; export PATH=$CUDA_HOME/bin:$PATH
 T0=$(date +%s)

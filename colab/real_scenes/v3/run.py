@@ -64,7 +64,10 @@ if globals().get('NAMMA_FETCH'):
             for _f in _x['cat']:
                 _dst = f"{_d}/{_f['name']}"; os.makedirs(os.path.dirname(_dst), exist_ok=True); _h = hashlib.sha256()
                 if len(_f['urls']) == 1 and not _f.get('sha256'):                # one whole file (the venue's 15 GB videos): straight to
-                    _get(_f['urls'][0], _dst)                                    # its place, no second copy on the disk
+                    _pre = f"/root/w/pre/{_f['name']}"                             # (kagglebox.sh may be fetching it since the machine started)
+                    while os.path.exists(_pre + '.part') and time.time() - os.path.getmtime(_pre + '.part') < 60: time.sleep(2)
+                    if os.path.exists(_pre): shutil.move(_pre, _dst); say('video fetched during the set-up')
+                    else: _get(_f['urls'][0], _dst)                                    # its place, no second copy on the disk
                     assert os.path.getsize(_dst) == (_f.get('size') or os.path.getsize(_dst)), f"{_f['name']}: not the size the source gave"
                     _n += 1; continue
                 with open(_dst, 'wb') as _o:
@@ -250,8 +253,16 @@ def take(k):
                 reused=R0, thin=k, images_in=info['images_in'], points_in=info['points_in'])
     json.dump(rep_, open(f'{W}/sfm/sfm_report.json', 'w')); say('reused cameras, every', k, 'th frame:', rep_); return rep_
 
+WARM = os.environ.get('WARM') == '1'        # 17 Dec: a finished model trained further on the same frames at the video's full size (final/warm_start.py)
+if WARM:
+    import warm_start
+    _t4 = time.time(); _wi = f'{W}/warm_in'; _src = f'{INP}/namma-warm'; shutil.copytree(f'{_src}/sparse', f'{_wi}/sparse'); os.environ['WARM_PLY'] = f'{_src}/full/model.ply'; assert os.path.getsize(os.environ['WARM_PLY']) > 1e6
+    _v = sorted(glob.glob(f'{INP}/namma-in-video/*'))[0]; _r = warm_start.frames_4k(_v, f'{INP}/namma-pick/pick.npz', f'{_wi}/sparse/0', _wi, int(os.environ.get('LONG_FULL') or 3840), LONG)
+    os.environ['WARM_WORKERS'] = str(warm_start.workers()); os.environ['WARM_OUT'] = f'{O}/warm_report.json'
+    say(f'frames of the stored cameras read again: {_r[0]} at {_r[1]}x{_r[2]} in {(time.time() - _t4) / 60:.1f} min; loader workers', os.environ['WARM_WORKERS'])
+
 if REUSE:
-    hits = glob.glob(f'{INP}/**/sparse/0/images.bin', recursive=True); assert hits, 'REUSE: no sparse/0/images.bin under /kaggle/input'
+    hits = glob.glob(f'{W}/warm_in/sparse/0/images.bin' if WARM else f'{INP}/**/sparse/0/images.bin', recursive=True); assert hits, 'REUSE: no sparse/0/images.bin under /kaggle/input'
     R0 = os.path.dirname(os.path.dirname(os.path.dirname(hits[0]))); assert os.path.isdir(f'{R0}/images'), f'REUSE: no images/ in {R0}'
     t_fr = t_sfm = time.time(); VTOT = 0; frames_min = sfm_min = 0.0
     if RESOLVE:
@@ -522,6 +533,7 @@ import budget_patch                                                             
 TIMED = budget_patch.patch(f'{EX}/simple_trainer.py'); say('deadline stop patched in:', TIMED)
 import fast_patch                                                                       # fast training (kinds fbg, thin<k>, res<s>_<f>, dense, cache)
 FASTP = fast_patch.patch(f'{EX}/simple_trainer.py'); say('fast training patched in:', FASTP)
+if WARM: assert FASTP and warm_start.patch(f'{EX}/simple_trainer.py'), 'the warm start could not be put into the trainer'; say('warm start patched in')
 FBG = os.environ.get('FAST_DEPS') == '1' and sh('python -c "from fused_bilagrid import BilateralGrid, color_correct, slice, total_variation_loss"') == 0
 if os.environ.get('FAST_DEPS') == '1': say('fused colour grid:', 'installed' if FBG else 'NOT installed (the plain grid is used)')
 import ppisp_patch                                                                      # kind 'ppisp' (11 Dec): PPISP instead of the colour grid

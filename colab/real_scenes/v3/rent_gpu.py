@@ -289,6 +289,9 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             e, vi = video_entry(repo_, path_, vtok, probe=False); f.append(e); info['videos'] = vi
         if cfg.get('prior'):                                          # rough camera positions for the solve's loop pairs (final/vggt_prior.py; run.py RESOLVE)
             f.append(dict(dir='namma-prior', files=[['prior.npz', hf_links(res_repo, [f"priors/{cfg['prior']}/prior.npz"], tok)[0]]])); info['prior'] = cfg['prior']
+        if cfg.get('warm'):                                           # a finished run to train further (run.py WARM=1, final/warm_start.py): its cameras and model
+            w_ = str(cfg['warm']); p_ = ['sparse/0/cameras.bin', 'sparse/0/images.bin', 'sparse/0/points3D.bin', 'full/model.ply']
+            f.append(dict(dir='namma-warm', files=[[a_, u_] for a_, u_ in zip(p_, hf_links(res_repo, [f'{w_}/{x_}' for x_ in p_], tok))])); info['warm'] = w_
         if cfg.get('placed'): f.append(dict(dir='namma-join', files=[['a_prior.npz', hf_links(res_repo, [str(cfg['placed'])], tok)[0]]]))   # placed poses (sfm_chunks.py) for final/dense_frames.py
         if cfg.get('pick_from'): f.append(dict(dir='namma-pick', files=[['pick.npz', hf_links(res_repo, [f"priors/{cfg['pick_from']}/pick.npz"], tok)[0]]]))   # the first run's candidate list (final/dense_frames.py)
         if cfg.get('join'):                                           # two videos' own camera solves, to be laid onto each other (final/sfm_join.py; run.py RESOLVE_HOW=join).

@@ -282,3 +282,13 @@ def test_colour_bake_picks_only_opaque_unclipped_pixels():
     r = np.full((2, 2, 3), 0.5); al = np.array([[1.0, 0.5], [1.0, 1.0]]); ph = np.array([[[0.5] * 3, [0.5] * 3], [[0.99, 0.5, 0.5], [0.4] * 3]])
     x, y = colour_bake.pick_pixels(r, al, ph, 10, np.random.RandomState(0))
     assert len(x) == 2 and sorted(y[:, 0].tolist()) == [0.4, 0.5]
+
+
+def test_warm_start_colour_fit_and_token(monkeypatch):
+    """17 Dec: a stored model trained further at full size: the colour fit finds a known change, the token passes the model on."""
+    import torch, warm_start
+    torch.manual_seed(0); ren = torch.rand(4000, 3); M = torch.tensor([[1.1, 0.02, 0, 0.03], [0, 0.9, 0.01, -0.02], [0.01, 0, 1.05, 0.01]])
+    fit = warm_start.colour_fit(ren, ren @ M[:, :3].T + M[:, 3], lam=1e-6); assert torch.allclose(fit, M, atol=1e-3)
+    same = warm_start.colour_fit(torch.full((50, 3), 0.5), torch.full((50, 3), 0.5)); assert torch.allclose(same, torch.eye(4)[:3], atol=1e-4)   # a frame that says nothing: no change
+    monkeypatch.setenv('WARM_PLY', '/m.ply'); r = fast_patch.recipe('fbg+full+warm', 45000, True, None, '/full')
+    assert 'NM_WARM=/m.ply' in r['env'] and r['data'] == '/full' and 'NM_DENSE' not in r['env']
