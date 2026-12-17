@@ -14,7 +14,7 @@ jobs:
         run: |
           set -eo pipefail
           df -h / /mnt | cat; sudo mkdir -p /mnt/v && sudo chmod 777 /mnt/v
-          pip -q install huggingface_hub hf_xet numpy; sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip -q install huggingface_hub hf_xet numpy opencv-python-headless; sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null
           python3 probe.py ${{ matrix.f }}
           tar cf o.tar out; openssl rand -hex 32 > key; openssl enc -aes-256-ctr -pbkdf2 -in o.tar -out o.enc -pass file:key
           openssl pkeyutl -encrypt -pubin -inkey pub.pem -in key -out key.enc; rm key o.tar
