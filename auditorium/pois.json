@@ -1,0 +1,60 @@
+{
+ "version": 1,
+ "frame": "room-metres",
+ "updated": "2026-12-17T10:00:00.000Z",
+ "removed": [],
+ "pois": [
+  {
+   "id": "aud-door-right",
+   "name": "Double doors, right side",
+   "category": "room",
+   "note": "At the back of the auditorium, on the right when you face the stage. They lead out to the hall.",
+   "pos": [
+    0.04,
+    2.3,
+    5.42
+   ],
+   "approach": [
+    0.25,
+    4.45
+   ],
+   "stand": [
+    0.25,
+    4.45
+   ],
+   "source": "admin",
+   "confidence": 1,
+   "link": "{HALL}index.html?at=hall-doors-window",
+   "linkLabel": "Exit to the hall",
+   "card": "",
+   "thumb": null,
+   "created": "2026-12-17T10:00:00.000Z"
+  },
+  {
+   "id": "aud-door-left",
+   "name": "Double doors, left side",
+   "category": "room",
+   "note": "At the back of the auditorium, on the left when you face the stage. They lead out to the hall.",
+   "pos": [
+    -6.71,
+    2.3,
+    3.91
+   ],
+   "approach": [
+    -6.5,
+    2.95
+   ],
+   "stand": [
+    -6.5,
+    2.95
+   ],
+   "source": "admin",
+   "confidence": 1,
+   "link": "{HALL}index.html?at=hall-doors-corridor",
+   "linkLabel": "Exit to the hall",
+   "card": "",
+   "thumb": null,
+   "created": "2026-12-17T10:00:00.000Z"
+  }
+ ]
+}
