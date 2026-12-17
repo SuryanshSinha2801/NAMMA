@@ -9,6 +9,9 @@ on:
       prep: { description: "prep with the pictures", default: "venue-dpvo" }
       format: { description: "cply (quick) or lod (streamed)", default: "cply" }
       url: { description: "name of the private link file", default: "tour_url.txt" }
+      look: { description: "sharpness,contrast,saturation (0.2,1,1 = as before)", default: "0.2,1,1" }
+      eyemax: { description: "highest eye height in walk mode, m (below the collision's ceiling)", default: "2.2" }
+      places: { description: "1 = named places by Gemini (5 min)", default: "1" }
 jobs:
   tour:
     runs-on: ubuntu-latest
@@ -26,6 +29,9 @@ jobs:
           TOUR_FORMAT: ${{ inputs.format }}
           TOUR_SH: "3"
           URLF: ${{ inputs.url }}
+          LOOK: ${{ inputs.look }}
+          EYEMAX: ${{ inputs.eyemax }}
+          PLACES: ${{ inputs.places }}
         run: |
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q huggingface_hub numpy opencv-python-headless pillow imageio tqdm plyfile scipy trimesh fast-simplification typing_extensions "git+https://github.com/rmbrualla/pycolmap@cc7ea4b7301720ac29287dbe450952511b32125e"
           sed -i "s/np.uint64(-1)/np.uint64(np.iinfo(np.uint64).max)/" $(python -c "import importlib.util as u; print(u.find_spec('pycolmap').submodule_search_locations[0])")/scene_manager.py
@@ -56,9 +62,13 @@ jobs:
           ex = os.path.abspath('gsplat/examples'); sh = lambda c: subprocess.run(c, shell=True, check=True)
           sh(f'python {FIN}/make_tour.py plan {ex} {D} {O} {O}/tour'); say('planned')
           sh(f'python {FIN}/make_tour.py build {O} {O}/tour st/node_modules/@playcanvas/supersplat-viewer/public {os.path.abspath("st/node_modules/.bin/splat-transform")}'); say('built')
-          if os.environ.get('GEMINI_API_KEY'):
+          if os.environ.get('GEMINI_API_KEY') and os.environ['PLACES'] == '1':
               try: subprocess.run(f'timeout 420 python {FIN}/gemini_places.py {O} {O}/tour 40', shell=True, check=True)
               except Exception as e: say('no named places:', type(e).__name__)
+          sh_, con, sat = (float(x) for x in os.environ['LOOK'].split(','))                  # the viewer's own sharpening and colour, no change to the model
+          f = f'{O}/tour/settings.json'; q = json.load(open(f)); fx = q['postEffectSettings']; fx['sharpness'] = dict(enabled=sh_ > 0, amount=sh_); fx['grading'].update(enabled=con != 1 or sat != 1, contrast=con, saturation=sat); json.dump(q, open(f, 'w'))
+          em = float(os.environ['EYEMAX']); f = f'{O}/tour/index.html'; h = open(f).read(); a_ = 'Math.min(2.2, h)'; b_ = "eye = parseFloat(localStorage.getItem('nammaEye2')) || 1.35;"
+          say('eye height limit:', em, '| places found in the page:', h.count(a_), h.count(b_)); h = h.replace(a_, f'Math.min({em}, h)').replace(b_, b_ + f' if (eye > {em}) eye = 1.35;'); open(f, 'w').write(h)
           j = lambda f: json.load(open(f)) if os.path.exists(f) else None
           try: make_tour.write_build_log(f'{O}/tour', j(f'{O}/budget.json'), j(f'{O}/full/metrics.json'))
           except Exception as e: say('build log skipped', type(e).__name__)
