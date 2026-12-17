@@ -284,8 +284,9 @@ if REUSE:
             if os.path.exists(f'{_j}/a_images.bin'):
                 _m = f'{W}/join_in/a'; os.makedirs(_m, exist_ok=True)
                 for _b in ('cameras.bin', 'images.bin', 'points3D.bin'): shutil.copy(f'{_j}/a_{_b}', f'{_m}/{_b}')
+            _ms_ = f'{_j}/a_prior.npz' if os.path.exists(f'{_j}/a_prior.npz') else _m      # placed poses of the solved frames, where there is no refined model yet
             _pk = next(f for f in (f'{INP}/namma-pick/pick.npz', f'{R0}/pick.json') if os.path.exists(f)); _pa = glob.glob(f'{R0}/dpvo/*path*.npz')[0]; _v = sorted(glob.glob(f'{INP}/namma-in-video/*'))[0]
-            sh(f"{sys.executable} {F}/dense_frames.py {_v} {_pk} {_pa} {_m} {W}/dense_in {os.environ.get('DENSE_N', '3600')} {os.environ.get('DENSE_LAST', '')}", check=True)
+            sh(f"{sys.executable} {F}/dense_frames.py {_v} {_pk} {_pa} {_ms_} {W}/dense_in {os.environ.get('DENSE_N', '3600')} {os.environ.get('DENSE_LAST', '')}", check=True)
             shutil.copy(f'{W}/dense_in/dense_frames.json', f'{O}/dense_frames.json'); os.makedirs(f'{W}/dense_in/sparse'); shutil.copytree(_m, f'{W}/dense_in/sparse/0'); open(f'{W}/dense_in/pick.json', 'w').write(json.dumps(__import__('dense_frames').pick_list(_pk)))
             R0 = f'{W}/dense_in'; _pri = f'{W}/dense_in/prior.npz'; HOW = 'prior'
         if HOW in ('locate', 'chunks'):                      # 17 Dec: the passes of the walk(s) onto each other, stretch by stretch (final/sfm_chunks.py): locate = matches only

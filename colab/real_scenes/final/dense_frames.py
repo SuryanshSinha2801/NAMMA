@@ -59,7 +59,14 @@ def read(video, want, out, long_side):
 
 def main(video, pickf, pathf, model, out, n, last=10 ** 9):
     t0 = time.time(); pk = pick_list(pickf); at, sharp = pk['at'], pk['sharp']; z = np.load(pathf); fr, Cp, Rp = z['frame'].astype(int), z['C'], z['R']; last = min(int(last), int(fr[-1]))
-    _, ims, _ = thin_model.read_model(model); S = {}
+    S = {}
+    if str(model).endswith('.npz'):                                        # poses only (sfm_chunks.py's placement, before any refinement)
+        m_ = np.load(model, allow_pickle=True)
+        for n_, r_, c_ in zip(m_['names'], m_['R'], m_['C']):
+            c = int(os.path.splitext(str(n_))[0])
+            if c < len(at) and at[c] <= last: S[c] = (np.asarray(r_, float), np.asarray(c_, float))
+        ims = {}
+    else: _, ims, _ = thin_model.read_model(model)
     for im in ims.values():
         c = int(os.path.splitext(im['name'])[0])
         if c < len(at) and at[c] <= last: Rw = qrot(im['qt'][:4]); S[c] = (Rw.T, -Rw.T @ np.asarray(im['qt'][4:7], float))
