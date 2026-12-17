@@ -43,7 +43,7 @@ room (run `20261127-1605`); "new copy" = `tour_r3team`, the copy built on `round
 
 | Feature | Where it lives | Team tour | New copy |
 |---|---|---|---|
-| Walk mode with collision, jump onto furniture | viewer + `collision.glb` (`final/make_tour.py`, `collide.py`) | on | on (rebuilt 10 Dec: flush walls, no hanging specks) |
+| Walk mode with collision, jump onto furniture | viewer + `collision.glb` (`final/make_tour.py`, `collide.py`) | on | on (rebuilt 10 Dec: flush walls, no hanging specks; the auditorium (run `20261217-1320`) has measured shapes since 17 Dec |
 | Floor plan, click a point to route there | `make_tour.py` OVERLAY | on | on |
 | Six filmed spots with photos | `settings.json`, `overlay.json` | on | on |
 | Places with pins, categories, notes | `pois.json` (saved in the page's admin mode) | 12 | 12 (carried over 10 Dec; were 0) |
@@ -3600,3 +3600,22 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
   counts only while nothing arrives. Proof: a local copy with the model at 1 MB/s: the number from 120 s, inside the door at 157 s. Opening a tour by its plain link was never affected.
 - **Doors with the measured collision** (the other session's publish, run 50012614610): checked live after it: arrival at the right door on the floor, the button at both doors.
 - **To undo:** put back both files from the Space commit before it: hall `390380c5e3`; auditorium `d7a6435ec5` (it had no `pois.json` then).
+
+### 17 Dec, 13:45-14:45 IST: measured collision on the newer auditorium tour, live (Suryansh's session)
+
+- **Asked:** the collision of the fixed copy of run `20261217-0427` (local on Suryansh's laptop, never published) on the newer auditorium tour, run `20261217-1320`; then: publish it.
+- **Done:** the same hall, so nothing was measured from nothing: the old model's splats fitted on the new ones (this model is 1.2036 times larger and turned; half of the points within 3 cm), the shapes
+  put through that fit and each one compared with this model's own splats: walls, seats and most things within about 1 cm, floors within about 3 cm, the hanging wing flats up to 4 cm. 41 border
+  sides, 29 things (nine rows of seats), 12 treads and floors, 13 ceiling parts. One change: the open side at the right of the stage stands 24 cm further out (the phone was there).
+- **Fault found and fixed in this page:** raising the eye height quickly pushed the walker's feet through the floor (the eye height changed, the body did not move). Now the head moves and the feet stay.
+  **Every other tour still has it.** The eye height in this tour ends at 2.0 m, below the ceiling.
+- **Changed live, in place, same link:** nine files of the tour folder in Space `namma-tour-4`: `index.html` (the door version plus three lines), `collision.glb`, `collision.json`, `collision_check.json`,
+  `collision_map.jpg`, `nav.json`, `walls.json`, `shapes.json`, `tour.json`. The doors and `pois.json` are as they were. Workflow run 50012614610, branch `claude/venue-collision`; it stops if a live file is
+  not the one that was tested, and deletes nothing.
+- **Proof:** the build's walk test: 0 blocked, 0 tight (the tour had 17 blocked); collision file 29 KB (was 2.3 MB). Locally: 75.8 m2 can be reached, no point of it outside the border; the seven row
+  gaps tested walked both ways. Live, in a desktop browser: both aisles, stage steps, walls, seats, curtains, both doors (button, arrival on the floor), eye height at five spots. Shape tests 9 of 9.
+- **Not tested:** a real phone; other browsers. The stage wings stay closed (seen from inside they are smears).
+- **Not done:** the floater clean-up and the seat patch of the older copy. Pressing Walk while the opening film is over a seat puts the visitor on top of that seat.
+- **Watch out:** the stored copy of this tour in the results dataset still has the old collision: a republish from it takes this away.
+- **Code:** `collide.py`, `navgrid.py`, `make_tour.py`, `exact_shapes.py`, two shape files and tests are on Suryansh's laptop, not pushed; the branch above has only the built files.
+- **To undo:** put back the nine files from the Space commit before it, `980ddeb930` (keeps the doors).
