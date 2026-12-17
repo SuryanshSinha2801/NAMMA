@@ -3495,3 +3495,11 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
 - **Voice:** 51 sentences recorded again. A place named by a person is said "Next: Main counter." (no article to guess).
 - **Same link:** `20261215-1911-4c26ef911c6c6d837237`; tour-publish 49874983152 (stairs, ceiling), 49877247311 (walk fix), 49879212253 (places), all green.
 - **Not checked:** a phone; the official names of the rooms behind the double doors and of the counters (named from what is seen).
+
+### 17 Dec, 07:08 IST: the video-1 model's tour is published (owner asked for the model of the longest video)
+
+- Run `20261216-2138` (video 1 alone, 1,289 frames, 2 M splats, 18.2 dB colour-matched) as it was built, from branch
+  `round3/venue-v1-tour` (own PUBLISH.json; the hall's is untouched). tour-publish run 49951803580; it went on to Space 4 (the new
+  rule for a Space full by file count works). Space 3 holds a partial copy of the failed upload (folder `20261216-2138-58d3...`).
+- Looked at: start view and spots 1, 2, 4, 6. Stage, speakers, door with exit sign readable; seat rows, walls and ceiling smeared and
+  ghosted (the misplaced passes). Not demo quality; the placed-passes model replaces it.
