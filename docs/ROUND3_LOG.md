@@ -3537,3 +3537,25 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
 - Free backup: both videos on Kaggle, fourth account (run 49967746345, 24 steps per view, 2 M).
 - Owner's target: over 30 dB held-out. Not reached yet; best so far 26.84 (27.72).
 
+### 17 Dec, 09:12-13:40 IST: the full venue models: 26.95 dB colour-matched over the whole hall; tours published
+
+| model | frames | splats | steps | held-out | colour-matched | SSIM | tour folder (Space `namma-tour-4`) |
+|---|---|---|---|---|---|---|---|
+| **best: video 1, 3 x the frames** (GridShare RTX 5090, run 49977953812, results `20261217-0446`) | 3,600 | 3 M | 125,640 | **24.64** | **26.95** | 0.833 | `20261217-0446-68c8b3da61f8c2666654` |
+| video 1, pictures at two thirds (free Kaggle, 49975736626) | 1,298 | 2 M | 45,200 | 22.94 | 24.82 | 0.796 | `20261217-0427-20dc4b6e64059cfeda77` |
+| both videos (free Kaggle, 49967746345) | 2,196 | 2 M | 24 per view | 22.66 | 24.89 | 0.802 | `20261217-0328-512a3bcaa9eec47c79a4` (not looked at) |
+| test stretch, first 14,995 video frames (free Kaggle) | 620 | 1.5 M | 15,000 | 26.84 | 27.72 | 0.849 | `20261217-0209-d90cae21b9095f21794c` |
+| this morning, wrong positions | 1,298 | 2 M | 86,856 | 16.79 | 18.20 | 0.669 | |
+(The held-out frames differ between rows: each is every 8th of its own frames.)
+- Solve of the 3,600 frames: 430,404 points, PASSES 100 % of 3,344 pairs (first try), one round at 5 px. **My fault:** the old jump rule (8 x the median step) read brisk
+  walking as 29 jumps, stopped the first run before training and the solve went with the machine (about Rs 67, 1 h). Now a jump is a step the tracked path
+  does not have (0 here), and the solve is stored before any check.
+- The job's own tour build sat in the view-by-view clean-up (over an hour on a runner without a graphics card): `venue-tour.yml` builds from the stored
+  model without it (9 min, quick format, 180 MB). The streamed copy for phones is being built (`tour_lod_url.txt`).
+- Looked at: stage, seats, ceiling tiles, doors single and sharp. Rough: floor between the rows, carpet, parts of the ceiling. The floor plan picture is
+  dark. No named places (Gemini found 0).
+- **Walking:** with the eye at 1.35 m nine walks from spots 1, 2 and 6 stayed on the floor and inside. With 2.2 m (stored in the owner's browser) the head meets
+  the collision's ceiling at about 2.3 m and the walker is put on top of it and can leave the hall. To fix: cap the eye height below the ceiling. The build's own walk test
+  reports 8 blocked points on the filmed walk (ok: false).
+- Owner's target of 30 dB: **not reached.** Refiners: our own test of NVIDIA Fixer gave +0.19 dB with no control, and it invents detail: not used.
+
