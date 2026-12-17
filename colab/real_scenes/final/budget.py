@@ -23,7 +23,7 @@ TAIL_MIN = dict(base=15, mesh=20, objects=25, after=8)    # QA + copies + upload
                                                           # coarse one: mesh_minutes; a finer one runs when more is left);
                                                           # objects3d (14.5 min, 27 Oct); after = copies + uploads alone
 MESH_VOX = (512, 384, 256)                     # voxels on the mesh grid's long side, best first
-MESH_FLOOR_MIN = 30                            # a mesh's time limit is never shorter than this (if that much is left)
+MESH_FLOOR_MIN = float(os.environ.get('MESH_FLOOR_MIN', 30))                            # a mesh's time limit is never shorter than this (if that much is left)
 SFM_MAX = 1000                                 # frames: runs 4 / 6 / house solved 411 / 900 / 982 in one piece
 
 

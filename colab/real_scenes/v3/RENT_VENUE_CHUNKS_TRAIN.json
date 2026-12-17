@@ -39,7 +39,8 @@
   "DROP_NO_POINTS": "1",
   "REFINE_STEPS": "26",
   "PLY_PARTS": "3",
-  "TRAIN_FLAGS": "--opacity-reg 0.0"
+  "TRAIN_FLAGS": "--opacity-reg 0.0",
+  "MESH_FLOOR_MIN": "8"
  },
  "scene": "VENUE, both videos on the placed passes (prep 'venue-chunks-r'); the recipe that held: no opacity regulariser, clean-up every 26 steps, up to 3 M splats.",
  "how": "Judge by the tour itself: the six spots against their filmed pictures, then held-out PSNR / LPIPS against the first venue model (16.1 dB)."
