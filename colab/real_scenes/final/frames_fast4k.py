@@ -26,7 +26,7 @@ def main(video, pickf, model, out):
         mid = [f for f in have if c[0] < f < c[-1]]
         if mid: test.add(mid[len(mid) // 2]); c.append(mid[len(mid) // 2]); c.sort()
     total = sum(len(c) for c in parts); vf = frames.HDR_TO_SDR.format(curve=os.environ.get('HDR_CURVE', 'hable'))
-    assert vf.startswith('zscale=t=linear'); vf = vf.replace('zscale=t=linear', 'zscale=tin=arib-std-b67:pin=2020:min=2020_ncl:rin=limited:t=linear', 1) + (',hflip,vflip' if rot == 180 else '') + ',format=bgr24'
+    assert vf.startswith('zscale=t=linear'); vf = 'setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc:range=tv,' + vf + (',hflip,vflip' if rot == 180 else '') + ',format=bgr24'
     gate = threading.BoundedSemaphore(60); bad = []; done = [0]
 
     def convert(fr, buf):
