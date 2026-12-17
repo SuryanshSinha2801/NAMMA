@@ -3570,3 +3570,10 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
   reports 8 blocked points on the filmed walk (ok: false).
 - Owner's target of 30 dB: **not reached.** Refiners: our own test of NVIDIA Fixer gave +0.19 dB with no control, and it invents detail: not used.
 
+### 17 Dec, 13:40-13:50 IST: a sharper-looking copy of the best venue tour (no new training)
+
+- Tour folder `20261217-0446-9d1f524ac783eedfcab3` (Space `namma-tour-4`, run 50007648570): the same model as `20261217-0446-68c8b3da61f8c2666654`, with the viewer's own
+  sharpening at 0.5 (was 0.2), contrast 1.06 and saturation 1.07. **The model and its score are unchanged (24.64 dB, 26.95 colour-matched); this is display only.**
+- Compared live on spot 2 at 0.2, 0.6 and 1.0, and on spot 6 at 0.2 and 0.75: speakers, carton, woven wall and stage boards look crisper; the weak areas (wall close up) get a little harsher, so 0.5 was taken.
+- Eye height in walk mode is now limited to 1.8 m (a stored higher value goes back to 1.35): four walks from spot 2 at 1.8 m stayed inside the hall. `venue-tour.yml` has the inputs `look`, `eyemax`, `places`.
+
