@@ -18,7 +18,8 @@
   "streams": 12,
   "min_balance": 12,
   "wait_min": 20,
-  "swap_id": "0b43b09d"
+  "adopt_label": "venue5090",
+  "adopt_wait_min": 25
  },
  "env": {
   "NAMMA_REF": "round3/finale",
