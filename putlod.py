@@ -7,7 +7,7 @@ if '[putlod' in msg:
     d=snapshot_download(f'{u}/namma-v3-out',repo_type='dataset',token=T,local_dir='dl',allow_patterns=f'20261217-1530/{src}/*')
     p=f'{d}/20261217-1530/{src}'; assert os.path.exists(p+'/lod-meta.json')
     n=sum(len(f) for _,_,f in os.walk(p)); print(n,'files')
-    api2.upload_folder(folder_path=p,path_in_repo=f'{F}/lod',repo_id=sp,repo_type='space',commit_message='Auditorium: best model in streamed chunks (not used yet)')
+    api2.upload_folder(folder_path=p,path_in_repo=f'{F}/lod/h3',repo_id=sp,repo_type='space',commit_message='Auditorium: best model in streamed chunks, merged levels (not used yet)')
 if '[switch]' in msg:
     sha=lambda f:hashlib.sha256(open(f,'rb').read()).hexdigest()
     want={'index.html':'81b11fdbc3b18b7ae228f228d3d7e34964e2b3573096a28eb9a66dfd41cd63d7','settings.json':'2074054843bc4bf59859c6059718f8625f356cff5030d04174ae7b87cc294d2e'}
