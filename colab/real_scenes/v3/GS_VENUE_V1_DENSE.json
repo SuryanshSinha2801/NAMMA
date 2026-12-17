@@ -18,8 +18,7 @@
   "streams": 12,
   "min_balance": 12,
   "wait_min": 20,
-  "adopt_label": "ubuntu",
-  "adopt_wait_min": 30
+  "swap_id": "0b43b09d"
  },
  "env": {
   "NAMMA_REF": "round3/finale",

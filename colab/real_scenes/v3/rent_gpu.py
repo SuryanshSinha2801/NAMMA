@@ -403,6 +403,10 @@ def run(cfg, env, src, name, kg, say, out, weights=None):
             iid = m['id']; rate = float(m.get('rate_per_hr_inr') or 0); sshs = ' '.join(ssh); t_run = time.time(); say('machine launched by hand taken over:', brief(m))
         else:
             st, k = api('POST', '/buyers/ssh-keys/', dict(label=label, public_key=pub)); kid = k.get('id') if isinstance(k, dict) else None; say('ssh key added:', st)
+            if R.get('swap_id'):                                                                      # 17 Dec: the owner launched this card on the website (no key of ours in it) and said to use it through the API:
+                for x in machines():                                                                  # that empty machine is stopped and the same card is asked for at once, with our key
+                    if str(x.get('id', '')).startswith(str(R['swap_id'])) and len(str(R['swap_id'])) >= 8 and x.get('status') == 'running' and not str(x.get('label', '')).startswith('namma-'):
+                        say('the empty machine launched by hand is stopped to take its card:', api('DELETE', f"/v1/instances/{x['id']}")[0]); time.sleep(3)
             need = float(R.get('need_min') or 60)                                                     # minutes of machine this job needs at the very least
             for k in range(max(1, int(R.get('wait_min', 30)))):                                       # 15 Dec: "no NVIDIA GPU available right now, try again shortly"
                 if runner_left() < need + 25: st, m = 0, f'no machine in time: {runner_left():.0f} min of this GitHub job are left, the run needs at least {need:.0f}'; LAST['retry'] = 'no GPU free'; break
