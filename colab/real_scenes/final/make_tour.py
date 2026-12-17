@@ -358,7 +358,7 @@ OVERLAY = """<style>
   // and Q / E; eye = camera above the floor (controller eyeHeight + its 0.2 m hover). Jump button on touch screens, walk only.
   let eye = 1.35, hv = null; try { eye = parseFloat(localStorage.getItem('nammaEye2')) || 1.35; } catch (e) {}   // 1.35 m = the filmed height (plan(): the scale), so walk mode sees what the spots show (was 1.5)
   const setEye = (h) => { eye = Math.round(Math.max(0.9, Math.min(2.2, h)) * 10) / 10; if (hv) hv.textContent = eye.toFixed(1) + ' m';
-    const w = window.nammaWalk; if (w) w.eyeHeight = eye - 0.2; try { localStorage.setItem('nammaEye2', String(eye)); } catch (e) {} };
+    const w = window.nammaWalk; if (w) { const up = eye - 0.2 - w.eyeHeight; w.eyeHeight = eye - 0.2; if (window.viewer && window.viewer.state.cameraMode === 'walk' && w._position) { w._position.y += up; if (w._prevPosition) w._prevPosition.y += up; } } try { localStorage.setItem('nammaEye2', String(eye)); } catch (e) {} };
   const eyeRow = () => { const sp = document.querySelector('.sse-settingsPanel'); if (!sp || !window.nammaWalk) return setTimeout(eyeRow, 400);
     if (document.getElementById('nm-eyegrp')) return;
     const g = document.createElement('div'); g.className = 'sse-settingsGroup'; g.id = 'nm-eyegrp';
@@ -1679,7 +1679,7 @@ def collision(run, tour, faces=int(os.environ.get('TOUR_COLLISION_FACES', 80000)
         say_ = lambda *a: print(*a, flush=True); wk_ = ng.camera_path(tour); hh_ = float((wj or {}).get('height', max(2.5, float(hi[1])))); mir_ = collide.mirrors_of(tour)
         obj_ = (wj or {}).get('objects'); floor_ = None
         if obj_ is not None and os.path.exists(f'{tour}/shapes.json'):                       # with their height in every cell, and the floor of a place not on one level
-            try: sh_ = json.load(open(f'{tour}/shapes.json')); obj_ = sh_['objects']; floor_ = sh_.get('floor')
+            try: sh_ = json.load(open(f'{tour}/shapes.json')); obj_ = sh_['objects']; floor_ = None if wj.get('exact') else sh_.get('floor')   # (measured: the floor is in `steps`)
             except Exception: pass
         parts, rep = collide.assemble(lo, hi, wj, m, wk_, hh_, say_, mir_, bound=(wj or {}).get('bound'), objects=obj_, floor=floor_)
         # 16 Dec: the border-and-shapes collision is right for a place on one level (the hall: walk test 0 blocked) and wrong, so far,
