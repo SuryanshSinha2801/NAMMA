@@ -3672,6 +3672,7 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
   Fast off now lasts one visit only. **To undo:** Space commits `f51de40db6` (namma-tour-5) and `798894ee11` (namma-tour-3).
 - **Not tested:** the gyro solve inside the automatic pipeline (`v3/run.py` does not use it); iPhone and other Android phones for the phone pages.
 - **Guide:** `docs/guide.pdf`, how to use the tours for visitors and admins, checked against the live page code.
+
 ### 18 Dec, IST: Suryansh's repo main brought up to this repo's main (Suryansh's session)
 
 - **Asked:** check every branch of this repo and bring all its changes into `SuryanshSinha2801/NAMMA` main.
@@ -3685,3 +3686,20 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
   this laptop (no `kaggle` command, Windows paths); the fifth needs `torch`, not installed in that environment.
 - **Not tested:** the other test folders; Linux CI on the merged main.
 - **To undo:** force main there back to `b95fce9` (owner's word needed).
+
+### 18 Dec, IST: both repos' main made identical, with every branch in it (Suryansh's session)
+
+- **Asked:** make `RazyAnas/NAMMA` main and `SuryanshSinha2801/NAMMA` main identical, with all code of every branch in them.
+- **Done:** one merge commit, pushed as `main` to both repos and as `round3/finale` here. Merged into it: `round3/finale` (this log; the two
+  new entries of 18 Dec kept), `claude/final-submission`, `claude/wonderful-cori-i3fn41` (CI trigger file), `round3/venue-v1-tour` (its
+  `PUBLISH.json` kept as `publish_jobs/round3-venue-v1-tour/PUBLISH.json`; the hall's `v3/PUBLISH.json` unchanged), and the five branches
+  with their own history, each in `publish_jobs/<branch>/` exactly as on its branch: `door-link`, `door-link-1405`, `venue-collision`,
+  `venue-collision-1405`, `venue-look`. Workflows under `publish_jobs/` do not run (GitHub reads only `.github/workflows/` at the top).
+  Suryansh's `claude/namma-pitch-site-problems-b8695e`: `pitch/REHEARSAL.md` added; main's pitch kit kept, so its Linear, American Express
+  and USDC brand files (left out of main's kit) are not added.
+- **Already in, nothing to merge:** all other branches of both repos, and Suryansh's local branches `claude/beautiful-zhukovsky-79f293`,
+  `claude/voice-natural-ai-attribution-88635e` and the collision-mapping ones (same changes under other commit ids; `site/` equal byte for byte).
+- **Proof:** every branch of both repos is an ancestor of the new main (checked one by one); each `publish_jobs/<branch>` tree is identical
+  to its branch. No workflow that runs on pushes to `main` or `round3/finale` matches a changed path. `tests/v3` on Windows: 222 passed, 15 skipped, the same 5 failed as before (no `kaggle` command, no `torch` there).
+- **Not tested:** Linux CI; the pages under `publish_jobs/` (copies only).
+- **To undo:** main here back to `2e6fa50`, Suryansh's main to `72786bb`, `round3/finale` to `4ef5f94` (owner's word needed).
