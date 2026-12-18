@@ -1,0 +1,20 @@
+{
+ "rule": "area",
+ "radius": 0.1,
+ "walls_plan": 41,
+ "walls_boxed_m": 0.0,
+ "walls_by_mesh_m": 0.0,
+ "open_freed_m": 0.0,
+ "door_cuts": 0,
+ "specks_faces": 0,
+ "tunnel_faces": 0,
+ "floor_faces": 0,
+ "mesh_faces": 0,
+ "mirrors": 0,
+ "mirror_faces": 0,
+ "steps": 12,
+ "ceiling": 13,
+ "objects": 29,
+ "object_faces": 593,
+ "bound_m": 51.73
+}
