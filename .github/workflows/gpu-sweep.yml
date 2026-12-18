@@ -14,6 +14,7 @@ permissions:
 concurrency: { group: "gpu-sweep-${{ inputs.chain || 'no' }}", cancel-in-progress: false }
 jobs:
   sweep:
+    if: github.repository == 'RazyAnas/NAMMA'   # the machines, keys and rented jobs are that repo's; a second sweeper elsewhere would race it
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
