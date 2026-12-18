@@ -3672,3 +3672,16 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
   Fast off now lasts one visit only. **To undo:** Space commits `f51de40db6` (namma-tour-5) and `798894ee11` (namma-tour-3).
 - **Not tested:** the gyro solve inside the automatic pipeline (`v3/run.py` does not use it); iPhone and other Android phones for the phone pages.
 - **Guide:** `docs/guide.pdf`, how to use the tours for visitors and admins, checked against the live page code.
+### 18 Dec, IST: Suryansh's repo main brought up to this repo's main (Suryansh's session)
+
+- **Asked:** check every branch of this repo and bring all its changes into `SuryanshSinha2801/NAMMA` main.
+- **Done:** `main` there was an ancestor of this repo's `main` (`2e6fa50`, which holds all of `round3/finale`): fast-forwarded, then
+  `claude/final-submission` merged on top (its workflow runs only on pushes to that branch, so on main it is inert). Main there is now `72786bb`.
+- **Not merged, on purpose:** `claude/door-link`, `claude/door-link-1405`, `claude/venue-collision`, `claude/venue-collision-1405`,
+  `claude/venue-look` (separate histories with no common commit: payloads for publish jobs, not code for main); `round3/venue-v1-tour`
+  (its only change swaps `v3/PUBLISH.json` to a one-off run and would overwrite the hall's settings); `claude/wonderful-cori-i3fn41`
+  (three CI test-trigger commits). None of these branches was pushed to Suryansh's repo, so no publish workflow starts there.
+- **Proof:** `tests/v3` on Windows (UTF-8 mode): 222 passed, 15 skipped, 5 failed. Four of the failures also fail on the old main on
+  this laptop (no `kaggle` command, Windows paths); the fifth needs `torch`, not installed in that environment.
+- **Not tested:** the other test folders; Linux CI on the merged main.
+- **To undo:** force main there back to `b95fce9` (owner's word needed).
