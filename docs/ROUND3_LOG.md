@@ -3652,3 +3652,23 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
 - **Not tested:** the 270 MB model over the network; a phone. Going back into the hall took 56 s on that slow line.
 - **Slow point:** one 270 MB file: at 1 MB/s the auditorium takes about 4.5 minutes to open. A streamed copy (`lod`) would fix that.
 - **To undo:** auditorium: `index.html` from Space commit `24a4fe3797` (keeps the collision) and delete its `pois.json`; hall: `pois.json` from `c0a5f85cdb` (doors to the older auditorium).
+
+### 17 Dec, 09:00-23:10 IST: the auditorium from the iPhone's own gyro; phone tours; written up 18 Dec (Anas's session)
+
+- **Found:** the venue's iPhone `.MOV` files carry a `live-photo-info` track with one sample per video frame: the shutter time and a 3x3 matrix
+  `H = K_cam · R · K_ref⁻¹` (focal 1688 px at 3840x2160), so `R` is the phone's rotation from its gyro for every frame. Fit error about 0.001 over both
+  videos; about 870 of 157,321 samples are empty. Code: `colab/real_scenes/auditorium/cameras/frames.py` (reading it, sharp-frame pick from
+  turning speed x shutter time), `gyrotest.py` (gyro against the pictures).
+- **Camera solve** (`sfm.py`, `ba.py`, `refine.py`): gyro rotations as the prior, links only through things that do not repeat (not seats, floor or
+  ceiling lights), one rotation between the two videos found by a vote, slow gyro drift corrected per frame, then bundle adjustment. This fixed the
+  passes on wrong seat rows of the morning (16.79 dB, entry of 05:43 above) and put both videos in one model.
+- **Scores, plain held-out PSNR on left-out frames:** run `20261217-1320` (both videos): **22.9 dB** (24.6 on single frames). Run `20261217-1350`
+  (continued 32k steps on 2560x1440 frames, 4.4 M splats): **23.6 dB**. Run `20261217-1425` (one colour gain per frame against the iPhone's changing
+  white balance): 22.9 dB, but no colour stains. Not reached: the 30 dB asked for.
+- **Live:** the auditorium tour (Space `namma-tour-5`, run `20261217-1405`) is built on this solve, streamed in chunks (`page/chunks.py`, `putlod.py`),
+  lens 75 degrees, 18 places.
+- **Phones (22:36 and 23:00):** `page/patch_hq.py` + `putlow.py` on the auditorium and hall pages: drawing without depth sorting, smaller picture
+  while moving, sharp at rest. Measured on a Nothing Phone 3a: auditorium about 51 frames a second, hall 53-68 (sorted drawing gave 4-12). Turning
+  Fast off now lasts one visit only. **To undo:** Space commits `f51de40db6` (namma-tour-5) and `798894ee11` (namma-tour-3).
+- **Not tested:** the gyro solve inside the automatic pipeline (`v3/run.py` does not use it); iPhone and other Android phones for the phone pages.
+- **Guide:** `docs/guide.pdf`, how to use the tours for visitors and admins, checked against the live page code.

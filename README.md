@@ -2,203 +2,149 @@
 
 # NAMMA
 
-**Turn one smartphone video of a room into a walkable, searchable 3D web app, with indoor navigation that routes around real obstacles.**
+**Film a room on your phone. Get a walkable, searchable 3D tour in the browser, with routes that go around real obstacles.**
 
-[![Live demo](https://img.shields.io/badge/Live%20demo-open%20the%20room-c46f2a?style=for-the-badge)](https://jarvis2801-namma-tour.static.hf.space/)
-[![Round 2](https://img.shields.io/badge/Techfest%202026--27-Namma%20Space%20%C2%B7%20Round%202-1f1d1b?style=for-the-badge)](docs/ROUND2_POI_NAVIGATION.md)
-[![Tests](https://img.shields.io/badge/navigation%20tests-16%20passing-2e7d32?style=for-the-badge)](tests/browser/poi_e2e.mjs)
+[![Open the auditorium](https://img.shields.io/badge/Open-the%20auditorium-c46f2a?style=for-the-badge)](https://anasrazy1-namma-tour-5.static.hf.space/20261217-1405-86f73892667d7dc0384e/index.html?budget=6&showcollision=0&hpr=1)
+[![Techfest 2026-27](https://img.shields.io/badge/Techfest%202026--27-Final%20round-1f1d1b?style=for-the-badge)](docs/ROUND3_LOG.md)
+[![Guide](https://img.shields.io/badge/How%20to%20use-guide.pdf-2e7d32?style=for-the-badge)](docs/guide.pdf)
 
-![A real electrical switch room, reconstructed in 3D from one phone video](docs/img/round2/hero.jpg)
+![The venue auditorium, rebuilt in 3D from two iPhone videos](docs/img/round3/auditorium.jpg)
 
-**[Open the live app](https://jarvis2801-namma-tour.static.hf.space/)** · [How it works](#how-it-works) · [Quick start](#quick-start) · [Repository map](#repository-map) · [Round 2 write-up](docs/ROUND2_POI_NAVIGATION.md)
+[Links](#links) · [Use it](#use-it) · [Pipeline](#pipeline) · [Phone sensors](#new-in-round-3-the-phones-own-sensors) · [Where is what](#where-is-what) · [How it connects](#how-the-parts-connect) · [Run it](#run-it)
 
 </div>
 
----
+## Links
 
-## Final round: Techfest, IIT Bombay, 17 December 2026
-
-Team Tron: Anas Razy, Farazuddin Khan, Raj Kamal Bhakat, Suryansh Sinha
+Team Tron: Anas Razy ([@RazyAnas](https://github.com/RazyAnas)), Farazuddin Khan, Raj Kamal Bhakat, Suryansh Sinha ([@SuryanshSinha2801](https://github.com/SuryanshSinha2801)). Final round, Techfest, IIT Bombay, 17 December 2026.
 
 | What | Link |
 | --- | --- |
 | Auditorium tour (the venue) | [Open](https://anasrazy1-namma-tour-5.static.hf.space/20261217-1405-86f73892667d7dc0384e/index.html?budget=6&showcollision=0&hpr=1) |
-| Hall tour | [Open](https://anasrazy1-namma-tour-3.static.hf.space/20261215-1911-4c26ef911c6c6d837237/index.html?showcollision=0) |
+| Hall tour (its doors lead into the auditorium) | [Open](https://anasrazy1-namma-tour-3.static.hf.space/20261215-1911-4c26ef911c6c6d837237/index.html?showcollision=0) |
 | Switch room tour | [Open](https://anasrazy1-namma-tour.static.hf.space/20261211-1840-9517976a921baf7719ac/index.html) |
-| Website | [anasrazy-namma.static.hf.space](https://anasrazy-namma.static.hf.space) |
-| Presentation | [jarvis2801-namma-pitch.static.hf.space](https://jarvis2801-namma-pitch.static.hf.space/) |
+| How to use, for visitors and admins | [docs/guide.pdf](docs/guide.pdf) |
+| Website · Presentation | [anasrazy-namma.static.hf.space](https://anasrazy-namma.static.hf.space) · [jarvis2801-namma-pitch.static.hf.space](https://jarvis2801-namma-pitch.static.hf.space/) |
 | Raw videos | [Hugging Face dataset](https://huggingface.co/datasets/anasrazy/namma-final-submission/tree/main/raw_videos) |
-| Android app | [APK 1.0.23](https://github.com/RazyAnas/NAMMA/releases/download/app-v1.0.23/namma-capture-1.0.23.apk) |
-| Auditorium code | [`colab/real_scenes/auditorium`](colab/real_scenes/auditorium) |
+| Android Capture app | [APK 1.0.23](https://github.com/RazyAnas/NAMMA/releases/download/app-v1.0.23/namma-capture-1.0.23.apk) |
 
-## New in the final round: the phone's own sensors
+## Use it
 
-Every iPhone video already stores, for each frame, which way the phone was pointing (from its gyroscope), how long the shutter was open and the lens focal length. We now read this data straight from the video file. There is nothing extra to install, carry or film: the same one video goes in.
+Open a link in Chrome, Edge or Safari, on a laptop or a phone. There is nothing to install and no sign-in. Press **Start exploring**, then **Walk**.
 
-| Where we use it | What it changes |
-| --- | --- |
-| **Picking frames** | Turning speed × shutter time predicts motion blur before a frame is even decoded, so only sharp frames are kept. |
-| **Camera positions** | Rows of identical seats fool picture matching. The gyro already knows which way each frame faced, so wrong matches are thrown out, and frames are linked only through things that do not repeat. |
-| **Joining two videos** | The rotation between the two recordings is found by a vote over many frame pairs. Both videos then make one model. |
-| **Drift** | The small, slow gyro drift is corrected frame by frame with the pictures. |
+- **Move:** <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> and the mouse, or the joystick on a phone. Walls and seats stop you.
+- **Find a place:** type `stage`, `nearest exit` or `within 2 m of the stage`. Results are ranked by walking distance. **Take me there** walks you along the route.
+- **Guided tour:** visits every place and reads its note aloud.
+- **Ask NAMMA:** ask by typing or talking, in English and 9 Indian languages. It sees your view and can walk you somewhere.
+- **Also:** floor plan, measuring tape, an AR route on Android phones, and doors that open the next tour.
+- **Slow on a phone?** Keep **Fast** on (orange). The auditorium and hall open that way on phones.
+- **Admin:** add `?admin=1` to the link to add, move or delete places and save them for everyone. This needs a Hugging Face account with write access.
 
-**Result on the venue auditorium:** the old picture-only method put whole passes on the wrong seat row (16.8 dB on held-out frames). With the phone's sensors it reaches **22.9 dB**, and 23.6 dB for the sharper model: **about 6 dB better from the same video**, with no added hardware. Code: [`colab/real_scenes/auditorium/cameras`](colab/real_scenes/auditorium/cameras) (`frames.py`, `gyrotest.py`, `sfm.py`).
+<table><tr>
+<td width="40%"><img src="docs/img/round3/route.jpg" alt="Route to a place"><br><sub>A route on the real floor, with distance and time</sub></td>
+<td width="40%"><img src="docs/img/round3/admin.jpg" alt="Admin mode"><br><sub>Admin mode: tap to place, name it, save it</sub></td>
+<td width="20%"><img src="docs/img/round3/phone.jpg" alt="On a phone"><br><sub>On a phone</sub></td>
+</tr></table>
 
-The **Android app** records the gyroscope, gravity and step sensors while you film. It coaches you live (too fast, too dark) and scores the take before uploading. The server accepts phone sensor bundles with ARCore camera positions as starting points ([`app/pipeline/stages/capture.py`](app/pipeline/stages/capture.py)).
-
-**On phones, the tours now run smoothly too.** They draw without depth sorting and use a smaller picture while you move, then sharpen when you stop. On a mid-range Android phone this goes from 4–12 to about 50–68 frames a second. A how-to guide for visitors and admins is in [`docs/guide.pdf`](docs/guide.pdf).
-
-## What it does
-
-Open a link and you are standing inside a real room, filmed on a phone and rebuilt as a photorealistic 3D model. No install, no sign-in, any modern browser, laptop or phone.
-
-- **Walk it like a game.** First-person <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> and mouse on the scanned floor, with collision; drone and orbit cameras; jump to any filmed spot.
-- **Points of interest in 3D.** Places pinned on the real surfaces: doors, panel switches, safety items. Help pins open menu cards anchored in the scene.
-- **Search that understands space.** `switch`, `take me to the window`, `nearest exit`, `near me`, `within 2 m of the main door`. Results are ranked by **walking** distance, not straight-line distance.
-- **Routes that avoid obstacles.** A* on a walkable grid built from the scan. The route is drawn as a band with moving arrows on the floor, re-planned as you move. **Take me there** glides you along it.
-- **Watch it re-plan.** Show the walkable area, drop a test obstacle on the floor plan, and the route bends round it instantly.
-- **Ask NAMMA.** An AI assistant that sees your view, answers in your language (typed or spoken) and can walk you to a place. Search hands it any question the tour itself cannot answer.
-- **Tag new places.** Admin mode (`?admin=1`): tap a spot in 3D, name it, save it for every visitor.
-
-<table>
-<tr>
-<td width="50%"><img src="docs/img/round2/poi-route.jpg" alt="Route to a point of interest"><br><sub><b>Click a point of interest:</b> a walking route with distance and time</sub></td>
-<td width="50%"><img src="docs/img/round2/spatial-search.jpg" alt="Spatial search"><br><sub><b>Spatial search:</b> "within 2 m of the main door", ranked by walking distance</sub></td>
-</tr>
-<tr>
-<td><img src="docs/img/round2/obstacle-plan.jpg" alt="Obstacle on the floor plan"><br><sub><b>Obstacle-aware:</b> drop an obstacle and the route bends round it</sub></td>
-<td><img src="docs/img/round2/drone-route.jpg" alt="Route in drone view"><br><sub><b>Drone view:</b> the same route on the real floor, around the obstacle</sub></td>
-</tr>
-<tr>
-<td><img src="docs/img/round2/ask-namma.jpg" alt="Ask NAMMA"><br><sub><b>Ask NAMMA:</b> the assistant describes what it sees</sub></td>
-<td><img src="docs/img/round2/admin.jpg" alt="Admin mode"><br><sub><b>Admin mode:</b> tap to place, name it, save for everyone</sub></td>
-</tr>
-</table>
-
-## How it works
+## Pipeline
 
 ```mermaid
 flowchart LR
-  V["📱 Phone video"] --> F["Sharp frames"]
-  Q["🧭 Phone sensors in the video<br/>gyro · shutter · lens"] --> F
-  Q --> C
-  F --> C["Camera poses<br/>matches + gyro"]
-  C --> S["3D Gaussian splat<br/>(how it looks)"]
-  C --> M["2DGS surface mesh<br/>(what is solid)"]
-  M --> G["Walkable grid<br/>10 cm cells · 25 cm body radius"]
-  S --> W["🌐 Web app"]
-  G --> W
-  P["Points of interest<br/>Morton-keyed spatial index"] --> W
-  W --> R["Search · A* routes · Take me there · Ask NAMMA"]
+  V["📱 Phone video"] --> I["Private inbox<br/>HF dataset namma-inbox"]
+  I --> J["GitHub Actions job<br/>inbox.yml · rent.yml · kaggle-run.yml"]
+  J --> G["GPU: free Kaggle or rented<br/>v3/run.py"]
+  G --> R
+  Q["🧭 Phone sensors in the video<br/>gyro · shutter · lens"] --> AU["Venue solve and training<br/>auditorium/cameras"] --> R["Results<br/>HF dataset namma-v3-out/&lt;run&gt;"]
+  R --> T["Tour builder<br/>final/make_tour.py"]
+  T --> P["Public tour<br/>HF Space namma-tour-N"]
 ```
 
-| Stage | What happens |
+| Step | What happens | Files |
+| --- | --- | --- |
+| 1. Film | One slow video per room, filmed as the [capture guide](docs/CAPTURE_GUIDE.md) says | Android app, or `scripts/venue_upload.py` for big iPhone files (the website runs the same steps on your own Kaggle) |
+| 2. Upload | The video goes in parts to a private Hugging Face dataset (`namma-inbox`). A small trigger file starts a GitHub job | `v3/inbox.py`, `inbox.yml`, `stage-videos.yml` |
+| 3. Reconstruct | On a GPU: sharp frames, camera positions (ALIKED + LightGlue + COLMAP), 3D Gaussian splat training, then a quality check on left-out frames | `v3/gh_run.py` sends `v3/run.py` to the GPU |
+| 4. Store | Model, cameras, scores and the QA sheet go to the private dataset `namma-v3-out/<YYYYMMDD-HHMM>` | `v3/gh_run.py` |
+| 5. Build the tour | Start view and spots, a compressed or streamed model, collision, a walkable grid (10 cm cells), places, voice and the AR page | `final/make_tour.py`, `final/navgrid.py` |
+| 6. Publish | Upload to a random folder of a public static Hugging Face Space. The link is saved only in the private results | `v3/tour_publish.py`, `tour-publish.yml`, `venue-tour.yml` |
+
+`v3/` and `final/` are short for `colab/real_scenes/v3/` and `colab/real_scenes/final/`. The app and the website start their jobs on branch `round3/finale`.
+
+## New in Round 3: the phone's own sensors
+
+Every iPhone video already stores, for each frame, which way the phone was pointing (from its gyroscope), the shutter time and the lens focal length. We read this straight from the video file. There is nothing extra to install, carry or film.
+
+| Where we use it | What it changes |
 | --- | --- |
-| **Capture** | One uncut phone video, filmed per the [capture guide](docs/CAPTURE_GUIDE.md): slow, overlapping passes, every room and doorway. |
-| **Reconstruct** | A GitHub Actions job runs the pipeline on a free Kaggle GPU: sharp frames, camera poses (SuperPoint + LightGlue + COLMAP), a photorealistic 3D Gaussian splat, a 2DGS surface mesh, and a QA report with held-out PSNR / SSIM / LPIPS. |
-| **Walkable grid** | Every 10 cm floor cell with nothing between 0.15 m and 1.7 m within a 25 cm body radius is walkable, so walls, panels and furniture become obstacles automatically. |
-| **Spatial index** | Places live in a 3D hash grid of 0.5 m cells keyed by 30-bit Morton codes: "within", "nearest" and "what did I click" read only nearby cells. |
-| **Pathfinding** | A*, 8 directions, never cutting corners, with extra cost near obstacles so routes keep to open floor, then straightened along clear lines of sight. About 1 ms a route, so every search result gets its own route. |
-| **Web app** | A static page (PlayCanvas / SuperSplat viewer) on a Hugging Face Space, with the floor plan, search, routes and assistant layered on top. |
+| **Picking frames** | Turning speed × shutter time predicts motion blur before a frame is decoded, so only sharp frames are kept |
+| **Camera positions** | Rows of identical seats fool picture matching. The gyro knows which way each frame faced, so wrong matches are dropped, and frames are linked only through things that do not repeat |
+| **Two videos, one model** | The rotation between the two recordings is found by a vote over many frame pairs |
+| **Drift** | The small, slow gyro drift is corrected frame by frame against the pictures |
 
-## Quick start
+**Result:** the picture-only solve put whole passes on the wrong seat row (16.8 dB on left-out frames). The gyro solve fixes that and joins both videos into one model (22.9 dB, and 23.6 dB for the sharper version; see the [log](docs/ROUND3_LOG.md)). The live auditorium tour is built on it. These scripts are run by hand; the automatic pipeline does not use the gyro yet. Code: [`colab/real_scenes/auditorium/cameras`](colab/real_scenes/auditorium/cameras) (`frames.py`, `gyrotest.py`, `sfm.py`).
 
-**Try it:** open **https://jarvis2801-namma-tour.static.hf.space/** and type `nearest exit` in the search box.
+**On phones, the auditorium and hall tours now run smoothly.** They draw without depth sorting and use a smaller picture while you move, then sharpen when you stop. On a mid-range Android phone this goes from 4–12 to about 50–68 frames a second (`auditorium/page/patch_hq.py`).
 
-**Run the navigation tests** (Node 18+, no browser, under a second):
+## Where is what
 
-```bash
-git clone https://github.com/SuryanshSinha2801/NAMMA.git
-cd NAMMA
-node --test tests/browser/poi_e2e.mjs
-```
-
-**Build a tour locally** from a published one, with the current page code:
-
-```bash
-pip install huggingface_hub
-python scripts/copy_tour.py anasrazy/namma-tour-2 20261127-1605-ec4a3a769690788628f7 out/tour --no-objects
-python -m http.server 8000 --directory out/tour      # open http://localhost:8000
-```
-
-**Publish to your own Space:** run the **Deploy a NAMMA tour** workflow ([`deploy-tour.yml`](.github/workflows/deploy-tour.yml)) from the Actions tab. It needs an `HF_TOKEN` repository secret.
-
-<details>
-<summary><b>Reconstruct your own space</b> (cloud pipeline on a free Kaggle GPU)</summary>
-
-<br>
-
-The sample follows the production path with an isolated configuration at [`test/RUN.sample.json`](test/RUN.sample.json): it stages the included video as a private Kaggle dataset, trains on a Kaggle GPU and uploads results to a private Hugging Face dataset. The full, credential-safe walkthrough is in [`test/README.md`](test/README.md).
-
-| Repository secret | Purpose |
+| Folder | What it holds |
 | --- | --- |
-| `KAGGLE_API_TOKEN` or `KAGGLE_TOKEN` | Kaggle dataset and kernel operations |
-| `HF_TOKEN` or `HUGGINGFACE_WRITE_TOKEN` | Publishing results to Hugging Face |
-
-A run publishes a timestamped folder: `source.json`, `sfm_report.json`, `full/model.ply`, `full/metrics.json`, `full/qa_sheet.jpg`, `mesh/mesh.glb` and the web-tour assets. Treat the QA sheet and metrics as release evidence: a finished job is not automatically a validated scene. Never commit credentials, tokens or private video.
-
-</details>
-
-<details>
-<summary><b>Local FastAPI prototype</b> (laptop-first, separate from the cloud pipeline)</summary>
-
-<br>
-
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-Copy-Item .env.example .env
-Set-Location viewer; npm install; npm run build; Set-Location ..
-.\run.ps1
-```
-
-API at `http://127.0.0.1:8000/docs`, viewer at `http://127.0.0.1:8000/viewer/`. Tests: `python -m pytest -q`.
-
-</details>
-
-## Repository map
-
-| Path | What it contains |
-| --- | --- |
-| [`colab/real_scenes/v3/`](colab/real_scenes/v3) | **Reconstruction pipeline**, run from GitHub Actions on Kaggle GPUs: frames, poses, splat and mesh training, QA, upload |
-| [`colab/real_scenes/final/`](colab/real_scenes/final) | **Tour builder and every in-browser feature**: page, floor plan, walkable grid, points of interest, search, routes, assistant, AR guide. [`NOTES.md`](colab/real_scenes/final/NOTES.md) logs measured results |
-| [`colab/real_scenes/auditorium/`](colab/real_scenes/auditorium) | **Final round venue**: camera positions from the phone's gyro, training, and the phone-ready tour pages |
-| [`pitch/`](pitch) | The final pitch deck as a website (React and Vite, by Suryansh Sinha): `npm install`, then `npm run dev` |
-| [`tours/switch-room/`](tours/switch-room) | Points of interest of the live room (`pois.json`) |
-| [`scripts/`](scripts) | Tools; [`copy_tour.py`](scripts/copy_tour.py) builds and publishes a tour |
-| [`agent_worker/`](agent_worker) | Secure relay for Ask NAMMA (Cloudflare Worker): keeps the AI key server-side, enforces daily limits |
-| [`.github/workflows/`](.github/workflows) | One-click jobs: [`deploy-tour.yml`](.github/workflows/deploy-tour.yml), [`deploy-agent.yml`](.github/workflows/deploy-agent.yml), [`namma-v3.yml`](.github/workflows/namma-v3.yml) and more |
-| [`tests/`](tests), [`test/`](test) | Automated tests (navigation, tour page, pipeline) and the sample run with data |
-| [`docs/`](docs) | Capture guide, Round 2 write-up, pipeline hand-off, research notes and the [user and admin guide](docs/guide.pdf) |
-| [`viewer/`](viewer), [`app/`](app), [`site/`](site) | Standalone Three.js viewer, local FastAPI prototype, project website |
+| [`colab/real_scenes/v3/`](colab/real_scenes/v3) | **Reconstruction pipeline:** the GPU job (`run.py`), job runner (`gh_run.py`), inbox, rented GPUs (`rent_gpu.py`), publisher (`tour_publish.py`), job settings (`*.json`) |
+| [`colab/real_scenes/final/`](colab/real_scenes/final) | **The tour page:** builder (`make_tour.py`), navigation engine (`poi_core.js`), places, search and routes (`poi_overlay.js`), guided tour (`guide_overlay.js`), Ask NAMMA (`agent_overlay.js`), interface (`ui_skin.*`), AR page (`ar_page.html`, `ar_core.js`), walkable grid (`navgrid.py`) |
+| [`colab/real_scenes/auditorium/`](colab/real_scenes/auditorium) | **The venue:** gyro-based camera solve and training (`cameras/`), streamed and phone pages (`page/`) |
+| [`.github/workflows/`](.github/workflows) | One job per step, started by a trigger file or by hand (see below) |
+| [`app/android/`](app/android) | **Capture app:** films with spoken tips, uploads in parts, starts the job and shows "Open the 3D tour" when done |
+| [`site/`](site) | **Website:** each visitor runs the pipeline on their own Hugging Face and Kaggle accounts |
+| [`agent_worker/`](agent_worker) | **Ask NAMMA relay** (Cloudflare Worker): keeps the Gemini key off the page; 200 Gemini calls a day in all, 10 a minute per visitor |
+| [`pitch/`](pitch) | The final presentation as a website (React and Vite) |
+| [`scripts/`](scripts) | Tools, for example `copy_tour.py` (a published tour with the current page code) and `venue_upload.py` |
+| [`app/`](app), [`viewer/`](viewer) | Local FastAPI server with a step-by-step pipeline API and the phone studio; a standalone Three.js viewer |
+| [`tests/`](tests), [`test/`](test) | Navigation, website, relay and pipeline tests; a sample run |
+| [`docs/`](docs) | [Round 3 log](docs/ROUND3_LOG.md), [guide](docs/guide.pdf), [capture guide](docs/CAPTURE_GUIDE.md), [Round 2 write-up](docs/ROUND2_POI_NAVIGATION.md), [pipeline API](docs/PIPELINE_API.md) |
 | [`research/`](research), [`experiments/`](experiments), [`pipeline_cpu/`](pipeline_cpu) | Earlier experiments, kept for reference |
 
-**Navigation core**, in `colab/real_scenes/final/`:
+**Workflows that matter most:** `inbox.yml` (app video to tour) · `stage-videos.yml` (big laptop videos into the inbox) · `fast.yml` and `kaggle-run.yml` (free Kaggle GPU) · `rent.yml` (rented GPU; `gpu-sweep.yml` stops forgotten machines) · `tour-publish.yml` and `venue-tour.yml` (build or rebuild a tour from stored results) · `deploy-tour.yml` (copy a tour to your own Space) · `deploy-agent.yml` (Ask NAMMA relay) · `android-app.yml` (build the APK) · `site.yml` (website).
 
-| File | Role |
-| --- | --- |
-| [`poi_core.js`](colab/real_scenes/final/poi_core.js) | The engine with no UI: spatial index, walkable grid, A*, smoothing, spatial-query parser, obstacles. Runs in the page and in the tests |
-| [`poi_overlay.js`](colab/real_scenes/final/poi_overlay.js) | What you see: pins, search, route band, Take me there, floor-plan tools, admin mode |
-| [`navgrid.py`](colab/real_scenes/final/navgrid.py) | Builds the walkable grid (`nav.json`) from the scanned collision mesh |
-| [`make_tour.py`](colab/real_scenes/final/make_tour.py) | Assembles the tour page: viewer settings, floor plan, search, help cards |
-| [`agent_overlay.js`](colab/real_scenes/final/agent_overlay.js) | The Ask NAMMA panel: chat, voice and actions |
+## How the parts connect
 
-## Documentation
+```mermaid
+flowchart TB
+  APP["Android app"] -- "video in parts" --> INBOX[("namma-inbox<br/>private dataset")]
+  APP -- "trigger file" --> GH["GitHub Actions"]
+  GH -- "run.py" --> GPU["Kaggle or rented GPU"]
+  INBOX --> GPU
+  GPU --> OUT[("namma-v3-out<br/>private results")]
+  OUT --> GH2["make_tour.py + tour_publish.py"]
+  GH2 --> SPACE[("namma-tour-N<br/>public Space")]
+  GH2 -- "status: done + link" --> INBOX
+  SPACE --> PAGE["Tour page in the browser"]
+  PAGE -- "Ask NAMMA" --> RELAY["agent_worker relay"] --> GEM["Gemini"]
+  PAGE -- "admin save: pois.json" --> SPACE
+  PAGE -- "door" --> SPACE
+```
 
-- [Round 2: points of interest and navigation](docs/ROUND2_POI_NAVIGATION.md): how to try it, how it works, tests
-- [Capture guide](docs/CAPTURE_GUIDE.md): how to film a space so it reconstructs well
-- [Pipeline hand-off](docs/HANDOFF_V3.md): the v3 pipeline, how runs are started and collected, results
-- [Sample run](test/README.md): reproduce a reconstruction end to end
+- The **website** skips GitHub: it sends the same `run.py` to the visitor's own Kaggle account as a notebook, which also builds the tour. **Big laptop videos** go in through `venue_upload.py` and `stage-videos.yml`, and a `rent.yml` job then reads them.
+- The **tour page** loads its files from its own folder: the model, `settings.json`, `nav.json` (walkable grid), `pois.json` (places), `agent.json` (relay address), `voice/` and `ar.html`. Without `nav.json` there are no routes, and without `pois.json` there are no places. The 3D view works either way.
+- **Admin mode** saves `pois.json` straight back to the Space, and visitors see it about a minute later.
+- **Secrets** (names only): `KAGGLE_API_TOKEN`, `HF_TOKEN`, `HUGGINGFACE_FINE_TOKEN` (tour Spaces), `GEMINI_API_KEY`, `GPU_API` / `AICLOUD_GPU_API` (rented GPUs), `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (relay).
 
-## Team Tron
+## Run it
 
-| Member | GitHub |
-| --- | --- |
-| **Anas Razy** | [@RazyAnas](https://github.com/RazyAnas) · [RazyAnas/NAMMA](https://github.com/RazyAnas/NAMMA) |
-| **Farazuddin Khan** | |
-| **Raj Kamal Bhakat** | |
-| **Suryansh Sinha** | [@SuryanshSinha2801](https://github.com/SuryanshSinha2801) · main repository |
+Tests, with Node 18+ and nothing to install:
+
+```bash
+git clone https://github.com/RazyAnas/NAMMA.git && cd NAMMA
+node --test tests/browser/poi_e2e.mjs tests/browser/agent_worker.test.mjs tests/browser/site_api.test.mjs
+```
+
+A published tour on your laptop, with the current page code (needs `pip install huggingface_hub numpy`; add the Ask NAMMA relay address as a fourth argument to keep the assistant):
+
+```bash
+python scripts/copy_tour.py anasrazy1/namma-tour-3 20261215-1911-4c26ef911c6c6d837237 out/tour --no-objects
+python -m http.server 8000 --directory out/tour
+```
+
+Reconstruct your own room: sign in on the [website](https://anasrazy-namma.static.hf.space) and upload the video. It runs on your own free Kaggle GPU and keeps the tour in your Hugging Face account. For the GitHub route, follow [`test/README.md`](test/README.md): set the `KAGGLE_API_TOKEN` and `HF_TOKEN` secrets, then push a run config whose `source` is your video. Pitch deck: `cd pitch && npm install && npm run dev`.
 
 ## Built with
 
