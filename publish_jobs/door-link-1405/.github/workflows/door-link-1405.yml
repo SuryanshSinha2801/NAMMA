@@ -1,0 +1,14 @@
+# Joins the hall and the sharper auditorium at their doors (publish.py: three files, same links). One push, one run.
+name: door-link-1405
+on:
+  push:
+    branches: [claude/door-link-1405]
+permissions: {contents: read}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - env: {HF_SPACE_TOKEN: "${{ secrets.HUGGINGFACE_FINE_TOKEN }}"}
+        run: pip -q install huggingface_hub && python publish.py
