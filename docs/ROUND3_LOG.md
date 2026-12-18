@@ -3652,3 +3652,17 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
 - **Not tested:** the 270 MB model over the network; a phone. Going back into the hall took 56 s on that slow line.
 - **Slow point:** one 270 MB file: at 1 MB/s the auditorium takes about 4.5 minutes to open. A streamed copy (`lod`) would fix that.
 - **To undo:** auditorium: `index.html` from Space commit `24a4fe3797` (keeps the collision) and delete its `pois.json`; hall: `pois.json` from `c0a5f85cdb` (doors to the older auditorium).
+
+### 18 Dec, IST: Suryansh's repo main brought up to this repo's main (Suryansh's session)
+
+- **Asked:** check every branch of this repo and bring all its changes into `SuryanshSinha2801/NAMMA` main.
+- **Done:** `main` there was an ancestor of this repo's `main` (`2e6fa50`, which holds all of `round3/finale`): fast-forwarded, then
+  `claude/final-submission` merged on top (its workflow runs only on pushes to that branch, so on main it is inert). Main there is now `72786bb`.
+- **Not merged, on purpose:** `claude/door-link`, `claude/door-link-1405`, `claude/venue-collision`, `claude/venue-collision-1405`,
+  `claude/venue-look` (separate histories with no common commit: payloads for publish jobs, not code for main); `round3/venue-v1-tour`
+  (its only change swaps `v3/PUBLISH.json` to a one-off run and would overwrite the hall's settings); `claude/wonderful-cori-i3fn41`
+  (three CI test-trigger commits). None of these branches was pushed to Suryansh's repo, so no publish workflow starts there.
+- **Proof:** `tests/v3` on Windows (UTF-8 mode): 222 passed, 15 skipped, 5 failed. Four of the failures also fail on the old main on
+  this laptop (no `kaggle` command, Windows paths); the fifth needs `torch`, not installed in that environment.
+- **Not tested:** the other test folders; Linux CI on the merged main.
+- **To undo:** force main there back to `b95fce9` (owner's word needed).
