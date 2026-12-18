@@ -1,128 +1,21 @@
-NAMMA PROPRIETARY LICENSE
-All Rights Reserved
+MIT License
 
-Copyright (c) 2026 Team Tron: Suryansh Sinha, Anas Razy, Farazuddin Khan
-and Raj Kamal Bhakat (the "Authors"). All rights reserved.
+Copyright (c) 2026 Team Tron: Anas Razy, Farazuddin Khan, Raj Kamal Bhakat and Suryansh Sinha
 
-1. OWNERSHIP
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-This repository, including all source code, scripts, notebooks, models,
-trained weights, configuration, documentation, designs, images, video, 3D
-scenes, tours, data, capture procedures, measurements, scores, logs and
-reports, its full history and all of its branches, and every output made
-with it (including 3D models, tours, floor plans, place lists, route data
-and pictures) wherever those outputs are published (together, the
-"Software"), is the exclusive property of the Authors and is protected by
-copyright and other intellectual property laws of India and of other
-countries, and by international treaties.
-
-2. NO LICENCE GRANTED
-
-The Software is NOT open source. No licence or right of any kind is granted
-to anyone, whether expressly, by implication, by estoppel or otherwise,
-except as stated in section 5 or in writing signed by all of the Authors.
-
-The fact that the Software can be viewed, downloaded or accessed does not
-give any person permission to use it.
-
-3. PROHIBITED ACTS
-
-Without the prior written permission of all of the Authors, you may not,
-in whole or in part, directly or indirectly:
-
-  (a) use, run, execute, deploy or host the Software for any purpose,
-      whether personal, academic, research, commercial or non-commercial;
-  (b) copy, reproduce, download for reuse, mirror or store the Software;
-  (c) modify, adapt, translate, refactor or create derivative works based
-      on the Software;
-  (d) distribute, publish, sublicense, sell, rent, lease, lend, transfer or
-      otherwise make the Software available to any third party;
-  (e) submit, present or claim the Software, or any work based on it, as
-      your own in any competition, hackathon, assignment, publication,
-      product or portfolio;
-  (f) use the Software, its outputs or its data to train, fine-tune,
-      evaluate, distil or ground any machine learning or artificial
-      intelligence model or system, or to build embeddings, search or
-      retrieval indexes, or datasets;
-  (g) reverse engineer, decompile or disassemble any part of the Software,
-      except to the extent that applicable law expressly allows this
-      despite this restriction;
-  (h) remove, alter or obscure this notice or any copyright, attribution or
-      proprietary notice in the Software; or
-  (i) access, crawl, scrape, harvest, index, cache, download or collect
-      the Software by any automated means, including web scrapers,
-      crawlers, bots, spiders and artificial intelligence systems, agents
-      or coding assistants, or use any such tool or system to read, copy,
-      reproduce, summarise, compare, extract, rewrite, replicate or
-      re-implement the Software or its code, settings, scores, methods,
-      design, logic, structure or functionality.
-
-The restrictions in this section apply equally to any person, company or
-organisation, and to any automated tool, bot or artificial intelligence
-system acting on anyone's behalf. Output produced by such a tool or system
-that reproduces or replicates the Software, in whole or in part, is a
-derivative work of the Software and is covered by this notice.
-
-4. TEXT AND DATA MINING RESERVATION
-
-The Authors expressly reserve the right of text and data mining of the
-Software under Article 4(3) of Directive (EU) 2019/790 and under every
-similar law in any country. No text and data mining exception or
-limitation applies to the Software.
-
-5. COMPETITION JUDGING
-
-The organisers and judges of Techfest 2026-27 "Namma Space" (IIT Bombay)
-may view, run and evaluate the Software, and only for the purpose of
-judging that competition. This permission ends when the judging ends. It
-gives no other right, and it does not extend to any other person.
-
-6. PERMITTED VIEWING
-
-Where this repository is hosted on a platform such as GitHub, the only acts
-permitted are those that the platform's own terms of service make
-unavoidable for the repository to be displayed there (for example, viewing
-it in a browser). Those acts give no right to use, copy or reuse the
-Software in any other way or anywhere else.
-
-7. THIRD-PARTY COMPONENTS
-
-Some files in this repository are third-party software or material that
-remain under their own licences (for example, files accompanied by their
-own LICENSE file). The open-source libraries, tools and models this project
-uses are listed with their licences in CREDITS.md. Those components are
-governed solely by their own licences, and nothing in this notice limits
-the rights their licences grant. This notice applies to everything else in
-the repository.
-
-8. TERMINATION AND ENFORCEMENT
-
-Any use of the Software not expressly authorised in this notice or in
-writing by the Authors is an infringement of their rights. Any permission
-the Authors give ends automatically and immediately if its terms are
-breached. On any breach you must stop all use at once and destroy every
-copy of the Software in your possession or control.
-
-The Authors reserve the right to pursue every remedy available at law or in
-equity, including injunctive relief, damages and the recovery of legal
-costs, against any person who infringes their rights.
-
-9. NO WARRANTY
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL
-THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN
-AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
-CONNECTION WITH THE SOFTWARE OR ANY USE OF IT.
-
-10. GOVERNING LAW
-
-This notice is governed by the laws of India. The courts of India have
-exclusive jurisdiction over any dispute arising from it.
-
-11. PERMISSION REQUESTS
-
-To request permission for any use of the Software, contact the Authors
-through the repository owner's GitHub profile:
-https://github.com/SuryanshSinha2801
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

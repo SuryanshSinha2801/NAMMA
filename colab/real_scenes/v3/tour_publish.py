@@ -44,13 +44,13 @@ def api_for(api, sp):
 
 
 def root_files(api, sp, say=print):
-    """14 Dec owner: no crawler or AI may use the tours. robots.txt (every crawler and the named AI bots: Disallow /), ai.txt,
-    /.well-known/tdmrep.json (W3C TDM reservation) and LICENSE.txt at the Space's root, where crawlers look; the tour
-    folders themselves are not touched. Files: v3/space_root."""
+    """18 Dec owner: the project is open source (MIT); crawlers and AI use are allowed. robots.txt and ai.txt (Allow /),
+    /.well-known/tdmrep.json (no TDM reservation) and LICENSE.txt (MIT) at the Space's root, where crawlers look; the tour
+    folders themselves are not touched. Files: v3/space_root. (14 Dec to 17 Dec these files blocked every crawler.)"""
     d = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'space_root')
     for f in ('robots.txt', 'ai.txt', 'LICENSE.txt', '.well-known/tdmrep.json'):
         if os.path.isfile(os.path.join(d, f)):
-            try: api.upload_file(path_or_fileobj=os.path.join(d, f), path_in_repo=f, repo_id=sp, repo_type='space', commit_message='No crawling, no AI use')
+            try: api.upload_file(path_or_fileobj=os.path.join(d, f), path_in_repo=f, repo_id=sp, repo_type='space', commit_message='Open source (MIT): crawling and AI use allowed')
             except Exception as e: say('root file', f, 'not uploaded:', type(e).__name__, str(e)[:100])
 
 
@@ -249,7 +249,7 @@ def publish(api, user, results_repo, run, tour_dir, say=print, url_path=None):
             sp = f"{sp.split('/')[0]}/namma-tour-{k + 1}"; say('Space full, publishing to the next Space, number', k + 1)
             api.create_repo(sp, repo_type='space', space_sdk='static', private=False, exist_ok=True)
     root_files(api, sp, say)
-    page = '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex, nofollow, noarchive, noai, noimageai"><title>NAMMA</title><body style="font:16px sans-serif;padding:24px;background:#111;color:#ddd"><h1>NAMMA 3D tours</h1><p>Open a tour with its link.</p>'
+    page = '<!doctype html><meta charset="utf-8"><title>NAMMA</title><body style="font:16px sans-serif;padding:24px;background:#111;color:#ddd"><h1>NAMMA 3D tours</h1><p>Open a tour with its link.</p>'
     open('tours_index.html', 'w').write(page); api.upload_file(path_or_fileobj='tours_index.html', path_in_repo='index.html', repo_id=sp, repo_type='space')
     open('space_readme.md', 'w').write('---\ntitle: NAMMA tour\nemoji: 🏠\ncolorFrom: gray\ncolorTo: gray\nsdk: static\npinned: false\nhf_oauth: true\nhf_oauth_expiration_minutes: 480\nhf_oauth_scopes:\n- read-repos\n- write-repos\n---\n')
     api.upload_file(path_or_fileobj='space_readme.md', path_in_repo='README.md', repo_id=sp, repo_type='space')

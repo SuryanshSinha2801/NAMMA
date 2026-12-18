@@ -3703,3 +3703,11 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
   to its branch. No workflow that runs on pushes to `main` or `round3/finale` matches a changed path. `tests/v3` on Windows: 222 passed, 15 skipped, the same 5 failed as before (no `kaggle` command, no `torch` there).
 - **Not tested:** Linux CI; the pages under `publish_jobs/` (copies only).
 - **To undo:** main here back to `2e6fa50`, Suryansh's main to `72786bb`, `round3/finale` to `4ef5f94` (owner's word needed).
+### 18 Dec: open source (MIT), crawling and AI use allowed (Anas's session)
+
+- **Asked by the owner:** remove the strict licence, make the project open source, allow scraping.
+- **Changed:** `LICENSE` is now MIT (Team Tron); README licence section rewritten. `robots.txt` and `ai.txt` (repo root and `v3/space_root`) now
+  say `Allow: /`; `.well-known/tdmrep.json` no longer reserves text and data mining; `v3/space_root/LICENSE.txt` is MIT. `make_tour.py` no longer adds
+  the `noindex, noai` tag to tour pages and takes it out of pages it re-builds; `tour_publish.py` and `link_check.html` lost the same tag.
+- **Not changed yet:** the live tour Spaces still serve the old root files and pages with the old tag until `space-root.yml` runs and the
+  pages are re-published. The entries of 14 Dec above describe the old, closed setup.
