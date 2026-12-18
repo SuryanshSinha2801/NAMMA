@@ -1,0 +1,14 @@
+# Puts the door buttons into the two published venue tours (publish.py: four files, same links). One push, one run.
+name: door-link
+on:
+  push:
+    branches: [claude/door-link]
+permissions: {contents: read}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - env: {HF_SPACE_TOKEN: "${{ secrets.HUGGINGFACE_FINE_TOKEN }}"}
+        run: pip -q install huggingface_hub && python publish.py
