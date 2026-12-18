@@ -3703,6 +3703,7 @@ Each placement solved jointly on Kaggle (2,196 frames, SEQ 8, NEAR 8, stored loc
   to its branch. No workflow that runs on pushes to `main` or `round3/finale` matches a changed path. `tests/v3` on Windows: 222 passed, 15 skipped, the same 5 failed as before (no `kaggle` command, no `torch` there).
 - **Not tested:** Linux CI; the pages under `publish_jobs/` (copies only).
 - **To undo:** main here back to `2e6fa50`, Suryansh's main to `72786bb`, `round3/finale` to `4ef5f94` (owner's word needed).
+
 ### 18 Dec: open source (MIT), crawling and AI use allowed (Anas's session)
 
 - **Asked by the owner:** remove the strict licence, make the project open source, allow scraping.
