@@ -1,0 +1,41 @@
+{
+ "metres_per_unit": 0.95,
+ "frames": 6884,
+ "start_frame": 6157,
+ "fov": 97.6,
+ "fov_kind": "horizontal",
+ "eye_m": 1.35,
+ "room_box": [
+  [
+   -8.608,
+   -0.152,
+   -9.406
+  ],
+  [
+   4.751,
+   3.199,
+   6.528
+  ]
+ ],
+ "walk_seconds": 1147.3,
+ "spots": 6,
+ "objects": 0,
+ "smears_removed": 0,
+ "collision": true,
+ "nav": {
+  "cells": [
+   288,
+   371
+  ],
+  "walkable_m2": 66.0,
+  "walked_cells": 1501,
+  "floor_m": [
+   0.02,
+   0.97
+  ],
+  "kb": 5.5
+ },
+ "scene_mb": 270.5,
+ "format": "cply",
+ "sh_bands": 3
+}

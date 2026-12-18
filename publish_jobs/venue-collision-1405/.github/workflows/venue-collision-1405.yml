@@ -1,0 +1,14 @@
+# Puts the measured collision into the published auditorium tour (publish.py: the files in tour/, same link). One push, one run.
+name: venue-collision-1405
+on:
+  push:
+    branches: [claude/venue-collision-1405]
+permissions: {contents: read}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - env: {HF_SPACE_TOKEN: "${{ secrets.HUGGINGFACE_FINE_TOKEN }}"}
+        run: pip -q install huggingface_hub && python publish.py
