@@ -20,6 +20,6 @@ Order: `setup.sh`, `frames.py`, `full.sh`, `train.sh`.
 
 ## `page/`: the web tour
 
-`chunks.py` splits the model into pieces that load as you move, `putlod.py` adds them to the tour, `putlow.py` and `patch.py` make the lighter phone setup, `look.py`, `two.py` and `three.py` publish copies.
+`chunks.py` splits the model into pieces that load as you move, `putlod.py` adds them to the tour, `patch.py`, then `patch_hq.py` (17 Dec night: sharp and fast phone setup, Fast off lasts one visit only), make the phone pages, and `putlow.py` publishes them. `look.py`, `two.py` and `three.py` publish copies.
 
 Raw videos: <https://huggingface.co/datasets/anasrazy/namma-final-submission>

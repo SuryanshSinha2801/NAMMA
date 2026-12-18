@@ -31,6 +31,23 @@ Team Tron: Anas Razy, Farazuddin Khan, Raj Kamal Bhakat, Suryansh Sinha
 | Android app | [APK 1.0.23](https://github.com/RazyAnas/NAMMA/releases/download/app-v1.0.23/namma-capture-1.0.23.apk) |
 | Auditorium code | [`colab/real_scenes/auditorium`](colab/real_scenes/auditorium) |
 
+## New in the final round: the phone's own sensors
+
+Every iPhone video already stores, for each frame, which way the phone was pointing (from its gyroscope), how long the shutter was open and the lens focal length. We now read this data straight from the video file. There is nothing extra to install, carry or film: the same one video goes in.
+
+| Where we use it | What it changes |
+| --- | --- |
+| **Picking frames** | Turning speed × shutter time predicts motion blur before a frame is even decoded, so only sharp frames are kept. |
+| **Camera positions** | Rows of identical seats fool picture matching. The gyro already knows which way each frame faced, so wrong matches are thrown out, and frames are linked only through things that do not repeat. |
+| **Joining two videos** | The rotation between the two recordings is found by a vote over many frame pairs. Both videos then make one model. |
+| **Drift** | The small, slow gyro drift is corrected frame by frame with the pictures. |
+
+**Result on the venue auditorium:** the old picture-only method put whole passes on the wrong seat row (16.8 dB on held-out frames). With the phone's sensors it reaches **22.9 dB**, and 23.6 dB for the sharper model: **about 6 dB better from the same video**, with no added hardware. Code: [`colab/real_scenes/auditorium/cameras`](colab/real_scenes/auditorium/cameras) (`frames.py`, `gyrotest.py`, `sfm.py`).
+
+The **Android app** records the gyroscope, gravity and step sensors while you film. It coaches you live (too fast, too dark) and scores the take before uploading. The server accepts phone sensor bundles with ARCore camera positions as starting points ([`app/pipeline/stages/capture.py`](app/pipeline/stages/capture.py)).
+
+**On phones, the tours now run smoothly too.** They draw without depth sorting and use a smaller picture while you move, then sharpen when you stop. On a mid-range Android phone this goes from 4–12 to about 50–68 frames a second. A how-to guide for visitors and admins is in [`docs/guide.pdf`](docs/guide.pdf).
+
 ## What it does
 
 Open a link and you are standing inside a real room, filmed on a phone and rebuilt as a photorealistic 3D model. No install, no sign-in, any modern browser, laptop or phone.
@@ -63,7 +80,9 @@ Open a link and you are standing inside a real room, filmed on a phone and rebui
 ```mermaid
 flowchart LR
   V["📱 Phone video"] --> F["Sharp frames"]
-  F --> C["Camera poses<br/>hloc + COLMAP"]
+  Q["🧭 Phone sensors in the video<br/>gyro · shutter · lens"] --> F
+  Q --> C
+  F --> C["Camera poses<br/>matches + gyro"]
   C --> S["3D Gaussian splat<br/>(how it looks)"]
   C --> M["2DGS surface mesh<br/>(what is solid)"]
   M --> G["Walkable grid<br/>10 cm cells · 25 cm body radius"]
@@ -144,12 +163,14 @@ API at `http://127.0.0.1:8000/docs`, viewer at `http://127.0.0.1:8000/viewer/`. 
 | --- | --- |
 | [`colab/real_scenes/v3/`](colab/real_scenes/v3) | **Reconstruction pipeline**, run from GitHub Actions on Kaggle GPUs: frames, poses, splat and mesh training, QA, upload |
 | [`colab/real_scenes/final/`](colab/real_scenes/final) | **Tour builder and every in-browser feature**: page, floor plan, walkable grid, points of interest, search, routes, assistant, AR guide. [`NOTES.md`](colab/real_scenes/final/NOTES.md) logs measured results |
+| [`colab/real_scenes/auditorium/`](colab/real_scenes/auditorium) | **Final round venue**: camera positions from the phone's gyro, training, and the phone-ready tour pages |
+| [`pitch/`](pitch) | The final pitch deck as a website (React and Vite, by Suryansh Sinha): `npm install`, then `npm run dev` |
 | [`tours/switch-room/`](tours/switch-room) | Points of interest of the live room (`pois.json`) |
 | [`scripts/`](scripts) | Tools; [`copy_tour.py`](scripts/copy_tour.py) builds and publishes a tour |
 | [`agent_worker/`](agent_worker) | Secure relay for Ask NAMMA (Cloudflare Worker): keeps the AI key server-side, enforces daily limits |
 | [`.github/workflows/`](.github/workflows) | One-click jobs: [`deploy-tour.yml`](.github/workflows/deploy-tour.yml), [`deploy-agent.yml`](.github/workflows/deploy-agent.yml), [`namma-v3.yml`](.github/workflows/namma-v3.yml) and more |
 | [`tests/`](tests), [`test/`](test) | Automated tests (navigation, tour page, pipeline) and the sample run with data |
-| [`docs/`](docs) | Capture guide, Round 2 write-up, pipeline hand-off and research notes |
+| [`docs/`](docs) | Capture guide, Round 2 write-up, pipeline hand-off, research notes and the [user and admin guide](docs/guide.pdf) |
 | [`viewer/`](viewer), [`app/`](app), [`site/`](site) | Standalone Three.js viewer, local FastAPI prototype, project website |
 | [`research/`](research), [`experiments/`](experiments), [`pipeline_cpu/`](pipeline_cpu) | Earlier experiments, kept for reference |
 
