@@ -1,4 +1,4 @@
-name: Tour Spaces root files (robots.txt, ai.txt, LICENSE.txt: open source, crawling allowed)
+name: "Tour Spaces root files (open source, crawling allowed)"
 # Uploads robots.txt, ai.txt, LICENSE.txt and .well-known/tdmrep.json (colab/real_scenes/v3/space_root) to the root of the
 # public tour Spaces. Tour folders are not touched. Runs on a push that changes these files, or by hand.
 on:
